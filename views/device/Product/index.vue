@@ -1,13 +1,13 @@
 <template>
   <DefineEmptyCreate>
-    <j-permission-button type="primary" hasPermission="device/Product:add" @click="add">
+    <j-permission-button v-if="!isProject" type="primary" hasPermission="device/Product:add" @click="add">
       <template #icon><AIcon type="PlusOutlined" /></template>
       {{ $t('Product.index.660348-0') }}
     </j-permission-button>
   </DefineEmptyCreate>
   <j-page-container v-bind="$attrs" class="product-page">
     <FullPage transparentBackground>
-    <div class="product-page__main">
+    <div ref="tableLayoutPanel" class="product-page__main">
 	    <EqualHeightColumns class="product-page__layout" left-width="15rem" right-width="1fr">
 		      <template #left>
 			      <ProductCategoryTree
@@ -32,15 +32,16 @@
 
 				      <JProTable
 					      :columns="columns"
-					      :request="queryDetailList"
+					      :request="queryProductList"
 					      class="product-page__table pro-table__no-padding"
 					      ref="tableRef"
 					      :defaultParams="{
                 sorts: [{ name: 'createTime', order: 'desc' }],
               }"
 					      mode="TABLE"
+					      table-layout="fixed"
+					      :scroll="{ x: columnLayout.tableWidth }"
 					      :params="tableParams"
-					      :pagination="{ isShowContent: true }"
 				      >
 					      <template #headerLeftRender>
 						      <a-flex class="product-page__toolbar" :gap="16" align="center" wrap="wrap">
@@ -53,9 +54,24 @@
 								      @update:model-value="handleFilterTermsUpdate"
 								      @change="handleFilterSearch"
 							      />
-							      <a-space class="product-page__actions">
-								      <EmptyCreateButton key="add" />
-								      <BatchDropdown key="batch" :actions="batchActions" />
+							      <a-space v-if="!isProject || batchActions.length" class="product-page__actions">
+								      <EmptyCreateButton v-if="!isProject" key="add" />
+                      <a-dropdown>
+                        <a-button>{{ $t('UnifiedDeviceList.batch') }} <AIcon type="DownOutlined" /></a-button>
+                        <template #overlay>
+                          <a-menu>
+                            <a-menu-item
+                              v-for="item in batchActions"
+                              :key="item.key"
+                              :disabled="item.disabled"
+                              @click="!item.disabled && item.onClick()"
+                            >
+                              <span :title="item.disabled ? $t('Detail.index.478940-4') : undefined">{{ item.text }}</span>
+                              <DocumentHelp v-if="item.key === 'syncCache'" code="device/Product" help-key="syncCache" />
+                            </a-menu-item>
+                          </a-menu>
+                        </template>
+                      </a-dropdown>
 							      </a-space>
 						      </a-flex>
 					      </template>
@@ -63,7 +79,7 @@
 					        <CloudEmpty :description="hasSearch
                         ? $t('components.CloudEmpty.searchEmpty', { name: $t('Product.index.660348-15') })
                         : undefined">
-					          <EmptyCreateButton v-if="showEmptyCreate" />
+					          <EmptyCreateButton v-if="!isProject && showEmptyCreate" />
 					        </CloudEmpty>
 					      </template>
 					      <template #deviceType="slotProps">
@@ -100,15 +116,20 @@
                       </a>
                       <RegistryComponent page-code="device/Product" code="name-badges" :record="slotProps" />
                     </a-flex>
-                    <small>{{ slotProps.id }}</small>
+                    <small><j-ellipsis>{{ slotProps.id }}</j-ellipsis></small>
                   </span>
 						      </span>
 					      </template>
 					      <template #classifiedName="slotProps">
-						      {{ getI18nText(slotProps, 'classifiedName') || $t('comm.table.empty') }}
+						      <j-ellipsis>{{ getI18nText(slotProps, 'classifiedName') || $t('comm.table.empty') }}</j-ellipsis>
 					      </template>
 					      <template #brandModel="slotProps">
-						      {{ getBrandModel(slotProps) }}
+						      <div>
+						        <j-ellipsis>{{ getI18nText(slotProps, 'manufacturer') || $t('comm.table.empty') }}</j-ellipsis>
+						      </div>
+						      <small class="product-page__brand-model">
+						        <j-ellipsis>{{ getI18nText(slotProps, 'model') || $t('comm.table.empty') }}</j-ellipsis>
+						      </small>
 					      </template>
 					      <template #deviceCount="slotProps">
 						      <a-button
@@ -158,12 +179,14 @@
     />
     <SyncCache v-if="syncCacheVisible" :params="tableParams" @success="refresh" @close="syncCacheVisible = false" />
     <ResourcePackage
+      v-if="!isProject"
       ref="resourcePackageRef"
       :can-import-basic="canImportBasic"
       :can-import-resource-package="canImportResourcePackage"
       @success="refresh"
     />
     <ProductExportModal
+      v-if="!isProject"
       v-model:open="exportVisible"
       :loading="exporting"
       @export="exportProduct"
@@ -177,7 +200,6 @@ import {
   getProviders,
   queryOrgThree,
   queryGatewayList,
-  queryDetailList,
   _deploy,
   _undeploy,
   deleteProduct,
@@ -202,7 +224,7 @@ import ConditionFilter, {
   type ConditionFilterTerm,
 } from '@jetlinks-web-core/components/ConditionFilter';
 import { useTermOptions } from '@jetlinks-web/components/es/Search/hooks/useTermOptions'
-import BatchDropdown from "@jetlinks-web-core/components/BatchDropdown/index.vue";
+import DocumentHelp from '@jetlinks-web-core/components/DocumentHelp'
 import { IconBadge } from '@jetlinks-web-core/components'
 import { getI18nText } from '../../../utils/i18n'
 import ResourcePackage from './ResourcePackage/index.vue'
@@ -210,7 +232,13 @@ import { createReusableTemplate } from '@vueuse/core'
 import { useEmptyCreateState } from '@jetlinks-web-core/hooks'
 import ProductExportModal from './components/ProductExportModal.vue'
 import { useProductTransfer } from './hooks/useProductTransfer'
+import { useProductListColumnLayout } from './hooks/useProductListColumnLayout'
+import { queryProductList } from './services/productListRequest'
 import { getDeviceListFilterFields } from '../../../deviceListFilter'
+import { isProjectRuntime } from '@jetlinks-web-core/utils/project-runtime'
+import { isPrivateDeployment } from '@jetlinks-web-core/utils/deployment'
+
+const isProject = isProjectRuntime() && !isPrivateDeployment()
 
 const { t: $t } = useI18n();
 const route = useRoute()
@@ -232,20 +260,31 @@ const unclassifiedProductCount = ref(0);
 const productUnclassifiedScopeId = '__product-unclassified__';
 const { termOptions: dimAssetsTermOptions } = useTermOptions({ pick: ['eq']})
 
-const columns = [
+const tableLayoutPanel = ref<HTMLElement>()
+const columnLayout = useProductListColumnLayout(tableLayoutPanel)
+const columns = computed(() => [
   {
     title: $t("Product.index.660348-7"),
     dataIndex: "name",
     key: "name",
+    width: columnLayout.value.name,
     scopedSlots: true,
     ellipsis: true,
+  },
+  {
+    title: $t("Product.index.660348-4"),
+    dataIndex: "deviceType",
+    key: "deviceType",
+    scopedSlots: true,
+    ellipsis: true,
+    width: columnLayout.value.deviceType,
   },
   {
     title: $t("Product.index.660348-36"),
     dataIndex: "classifiedName",
     key: "classifiedName",
     scopedSlots: true,
-    width: 180,
+    width: columnLayout.value.category,
     ellipsis: true,
   },
   {
@@ -254,14 +293,14 @@ const columns = [
     key: "brandModel",
     scopedSlots: true,
     ellipsis: true,
-    width: 240,
+    width: columnLayout.value.brand,
   },
   {
     title: $t("Product.index.660348-45"),
     dataIndex: "deviceCount",
     key: "deviceCount",
     scopedSlots: true,
-    width: 100,
+    width: columnLayout.value.deviceCount,
   },
   {
     title: $t("Product.index.660348-9"),
@@ -269,24 +308,16 @@ const columns = [
     key: "state",
     scopedSlots: true,
     ellipsis: true,
-    width: 90,
-  },
-  {
-    title: $t("Product.index.660348-4"),
-    dataIndex: "deviceType",
-    key: "deviceType",
-    scopedSlots: true,
-    ellipsis: true,
-    width: 120,
+    width: columnLayout.value.state,
   },
   {
     title: $t("Product.index.660348-11"),
     key: "action",
     fixed: "right",
-    width: 90,
+    width: columnLayout.value.action,
     scopedSlots: true,
   },
-];
+]);
 const hasDepartmentMenu = menuStory.hasMenu('system/Department');
 const currentForm = ref({});
 const syncCacheVisible = ref(false)
@@ -298,8 +329,8 @@ const categoryTitle = ref('');
 const canAddCategory = computed(() => authStore.hasPermission('device/Product:category-add'));
 const canUpdateCategory = computed(() => authStore.hasPermission('device/Product:category-update'));
 const canDeleteCategory = computed(() => authStore.hasPermission('device/Product:category-delete'));
-const canImportBasic = computed(() => authStore.hasPermission('device/Product:import'))
-const canImportResourcePackage = computed(() => authStore.hasPermission('device/Product:resource-package-import'))
+const canImportBasic = computed(() => !isProject && authStore.hasPermission('device/Product:import'))
+const canImportResourcePackage = computed(() => !isProject && authStore.hasPermission('device/Product:resource-package-import'))
 const canImportProduct = computed(() => canImportBasic.value || canImportResourcePackage.value)
 const {
   exportVisible,
@@ -335,20 +366,19 @@ const tableParams = computed(() => {
 });
 const { hasSearch, showEmptyCreate } = useEmptyCreateState(() => tableParams.value.terms);
 
-// 产品管理入口同时服务私有化与运行时，不能按 SaaS 编译标识隐藏导入和缓存同步能力。
+// 项目产品由设备库安装，不提供产品导入入口；缓存同步沿用现有授权。
 const batchActions = computed(() => {
   return [
     ...(canImportProduct.value ? [{
       key: 'import',
       text: $t("Product.index.660348-1"),
-      icon: 'UploadOutlined',
+      disabled: false,
       onClick: () => resourcePackageRef.value?.show(),
     }] : []),
     {
       key: 'syncCache',
       text: $t('Product.index.660348-41'),
-      icon: 'SyncOutlined',
-      permission: 'device/Product:update',
+      disabled: !authStore.hasPermission('device/Product:update'),
       onClick: () => {
         syncCacheVisible.value = true;
       }
@@ -465,7 +495,8 @@ const getActions = (data: Partial<Record<string, any>>): any[] => {
   if (parentActions && parentActions.length > 0) {
     actions = mergeObjectArrays(actions, parentActions)
   }
-  return actions;
+  // 项目可维护现有产品，仅隐藏产品传入传出入口。
+  return isProject ? actions.filter(action => action.key !== 'export') : actions;
 };
 
 /**
@@ -507,12 +538,6 @@ const jumpDevice = (productId: string) => {
 const refresh = () => {
   tableRef.value?.reload();
   void refreshCategoryTree();
-};
-
-const getBrandModel = (product: Record<string, any>) => {
-  const manufacturer = getI18nText(product, 'manufacturer');
-  const model = getI18nText(product, 'model');
-  return [manufacturer, model].filter(Boolean).join(' / ') || $t('comm.table.empty');
 };
 
 const normalizeCategoryTree = (nodes: Record<string, any>[] = []): ProductCategoryTreeNode[] => {
@@ -929,6 +954,10 @@ onActivated(() => {
     flex: 1 1 0;
     min-height: 0;
     overflow: hidden;
+
+    :deep(.j-ellipsis) {
+      white-space: normal;
+    }
   }
 
   &__search {
@@ -981,6 +1010,12 @@ onActivated(() => {
   &__name-body > small {
     color: var(--color-jet-text-secondary);
     font-size: var(--fs-12);
+  }
+
+  &__brand-model {
+    display: block;
+    color: var(--ink-3);
+    font-weight: normal;
   }
 }
 

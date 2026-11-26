@@ -1,10 +1,20 @@
+import { useAlarmRecipients } from '../views/device/alarm/hooks/useAlarmRecipients'
+import { createAlarmRecipientCache } from '../views/device/alarm/hooks/alarmRecipientCache'
+import { useAlarmNotificationBlocks } from '../views/device/alarm/hooks/useAlarmNotificationBlocks'
+import { useAlarmDimensionOptions } from '../views/device/alarm/hooks/useAlarmDimensionOptions'
+import { useAlarmNotificationGroups } from '../views/device/alarm/hooks/useAlarmNotificationGroups'
+import { alarmRecipientKinds, queryAlarmRecipientDimensions } from '../views/device/alarm/notificationTargets'
+import { notificationRecipientGroups, notificationIsConfigured, notificationUserIds, removeNotificationRecipient } from '../views/device/alarm/notificationRecipients'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createRenderer, defineComponent, nextTick, reactive, ref } from 'vue'
+import { componentsRegistry } from '@jetlinks-web-core/utils/components-registry'
 import { createI18n } from 'vue-i18n'
 import { useDeviceAlarmEditor } from '../views/device/alarm/components/editor/useDeviceAlarmEditor'
 import { setAlarmRequestHandler } from './alarmRequest.test-shim'
 import { queryRuleRecords, queryRecordHistory, queryActiveRuleCounts } from '../views/device/alarm/workspaceApi'
+import { useDeviceAlarmDetail } from '../views/device/list/components/device-detail/useDeviceAlarmDetail'
+import type { IotDevice } from '../views/device/list/types'
 import { useDeviceAlarmRecords } from '../views/device/alarm/hooks/useDeviceAlarmRecords'
 import { handleDeviceAlarm } from '../views/device/alarm/workspaceApi'
 import { alarmDeviceId, alarmDuration, canHandleRecord } from '../views/device/alarm/workspaceUtils'
@@ -16,6 +26,7 @@ import {
   getNotificationMessageMode,
   isDeviceAlarmPreprocess,
   matchesAlarmNotifyMethod,
+  hasFixedNotification, hasNotificationRecipients,
   selectAlarmNotificationTypes,
   toDeviceAlarmRow,
 } from '../views/device/alarm/utils'
@@ -26,6 +37,8 @@ import { localizeDeviceLibraryPreprocessors } from '../views/device/alarm/device
 import { queryDeviceAlarmNotifyMethods, toNotifyMethods } from '../views/device/alarm/api'
 import { aggregateTemplateState, hasTemplateBinding, verifiedTemplateState } from '../views/device/alarm/notificationTemplateStatus'
 import { useAlarmNotification } from '../views/device/alarm/hooks/useAlarmNotification'
+import { useDeviceAlarmPage } from '../views/device/alarm/hooks/useDeviceAlarmPage'
+import type { DeviceAlarmRow, DeviceAlarmTargetOption } from '../views/device/alarm/types'
 
 const response = (id: string, total = 1) => ({ result: { data: [{ id, sourceName: id }], total } })
 const flush = async () => { await nextTick(); await new Promise(resolve => setTimeout(resolve, 0)); await nextTick() }
@@ -122,6 +135,107 @@ test('notification options require accessible enabled trigger templates and keep
     channel('s', 'notifier-sms', { templateId: '', notifierId: 'sender' }),
   ] }]).map(method => method.id), ['inside-mail'])
   assert.equal(matchesAlarmNotifyMethod({ ...createEmptyNotification(), notifyChannelIds: ['email-b'] }, email), true)
+})
+
+test('WebHook selection needs no users and retains fixed delivery through save and readback', async () => {
+  const channel = { id: 'webhook-a', name: 'WebHook', channelProvider: 'notifier-webhook', state: 'enabled',
+    channelConfiguration: { templateId: 'webhook-template', notifierId: 'webhook-config' } }
+  for (const receiverPolicy of ['explicit', { value: 'explicit', text: 'Fixed receiver' }]) {
+    const requests: string[] = []
+    setAlarmRequestHandler(async url => {
+      requests.push(url)
+      if (url === '/notify/channel/providers') return { result: [{ id: 'notifier-webhook', name: 'WebHook', receiverPolicy }] }
+      if (url === '/notify/channel/all') return { result: [{ id: 'trigger-webhook', provider: 'alarm-device', state: 'enabled', channels: [channel] }] }
+      if (url === '/notify/channel/trigger-webhook/_query-with-templates') return { result: {
+        provider: { state: 'enabled' }, channels: [{ channel, template: { id: 'webhook-template', configId: 'webhook-config' } }],
+      } }
+      throw new Error(`Unexpected request ${url}`)
+    })
+    const methods = await queryDeviceAlarmNotifyMethods()
+    assert.equal(methods.length, 1)
+    assert.equal(methods[0].key, 'webhook')
+    assert.equal(methods[0].label, 'WebHook')
+    assert.deepEqual(methods[0].templates, { trigger: 'ready', relieve: 'missing' })
+    assert.equal(requests.length, 3, 'fixed-receiver channels also verify the bound template')
+    const selected = selectAlarmNotificationTypes({ ...createEmptyNotification(), enabled: true, userIds: ['user-a'] }, [methods[0].id], methods)
+    assert.deepEqual(selected.channelProviders, [])
+    assert.deepEqual(selected.userIds, [])
+    assert.deepEqual(selected.notifyChannelIds, [])
+    assert.deepEqual(selected.fixedReceiverChannels, [{ channelId: 'webhook-a', templateId: 'webhook-template' }])
+    assert.equal(hasNotificationRecipients(selected), true)
+    assert.equal(matchesAlarmNotifyMethod(selected, methods[0]), true)
+    const payload = buildPreprocessPayload({ ...editorProps().model, name: 'Temperature alarm', targetId: 'product-a',
+      property: 'temperature', limit: { lower: 10, upper: 20 }, notification: selected })
+    const saved = toDeviceAlarmRow({ id: 'alarm-a', templateId: 'product-a', thingId: '@all', property: 'temperature',
+      provider: payload.provider, configuration: payload.configuration }, 'product', 'Product A')
+    assert.deepEqual(saved?.notification.channelProviders, [])
+    assert.deepEqual(saved?.notification.userIds, [])
+    assert.deepEqual(saved?.notification.fixedReceiverChannels, selected.fixedReceiverChannels)
+    assert.equal(saved?.notificationConfigured, true)
+    assert.equal(saved?.notificationEnabled, true)
+    assert.equal(useDeviceAlarmEditor({ ...editorProps(), model: saved! }, key => key).panelStates.value.notification, 'complete')
+    const types = [{ id: 'notifier-webhook', receiverPolicy }]
+    for (const unavailable of [
+      { ...channel, state: 'disabled' },
+      { ...channel, channelConfiguration: { templateId: '', notifierId: 'webhook-config' } },
+      { ...channel, channelConfiguration: { templateId: 'webhook-template', notifierId: '' } },
+    ]) {
+      assert.deepEqual(toNotifyMethods(types, [{ provider: 'alarm-device', channels: [unavailable] }]), [])
+    }
+    assert.deepEqual(toNotifyMethods(types, [{ provider: 'alarm-device', state: 'disabled', channels: [channel] }]), [])
+  }
+})
+
+test('WebHooks and robots share fixed recipients while mixed personnel channels still require users', () => {
+  const channel = (id: string, type: string, notifierId: string, channelKey = id) => ({ id, name: id, channelKey,
+    channelProvider: type, channelConfiguration: { notifierId, templateId: `${id}-template` } })
+  const trigger = [channel('hook-a', 'notifier-webhook', 'hook-config', 'a'), channel('hook-b', 'notifier-webhook', 'hook-config', 'b'),
+    channel('robot', 'notifier-dingTalk', 'robot-config'), channel('email', 'notifier-email', 'email-config')]
+  const recovery = [channel('hook-b-relieve', 'notifier-webhook', 'hook-config', 'b'), channel('hook-a-relieve', 'notifier-webhook', 'hook-config', 'a')]
+  const providers = [{ id: 'trigger', provider: 'alarm-device', channels: trigger }, { id: 'relieve', provider: 'alarm-device-relieve', channels: recovery }]
+  const detail = (channels: ReturnType<typeof channel>[]) => ({ channels: channels.map(channel => ({ channel,
+    template: { id: channel.channelConfiguration.templateId, configId: channel.channelConfiguration.notifierId } })) })
+  const methods = toNotifyMethods([{ id: 'notifier-webhook' }, { id: 'notifier-dingTalk' }, { id: 'notifier-email' }], providers,
+    new Map([['trigger', detail(trigger)], ['relieve', detail(recovery)]]),
+    new Map([['robot-config', { type: 'dingTalk', provider: 'dingTalkRobotWebHook' }]]))
+  assert.deepEqual(methods.map(method => method.id), ['notifier-email', 'hook-a', 'hook-b', 'robot'])
+  assert.equal(methods[1].fixedReceiver?.relieveTemplateId, 'hook-a-relieve-template')
+  assert.equal(methods[2].fixedReceiver?.relieveTemplateId, 'hook-b-relieve-template')
+  assert.deepEqual(methods[1].templates, { trigger: 'ready', relieve: 'ready' })
+  const model = reactive({ ...editorProps().model, id: 'saved', property: 'temperature', trigger: 'gt' as const, value: 50,
+    autoRelieve: true, notification: selectAlarmNotificationTypes({ ...createEmptyNotification(), enabled: true, includeRelieve: true }, ['hook-a', 'hook-b', 'robot'], methods) })
+  const editor = useDeviceAlarmEditor({ ...editorProps(), model }, key => key)
+  const { state, unmount } = mount(() => useAlarmNotification({ model, methods }, () => {}, () => {}))
+  try {
+    assert.equal(state.requiresRecipients.value, false)
+    assert.equal(editor.panelStates.value.notification, 'complete')
+    state.setPanel('recipients', true)
+    assert.equal(state.activePanel.value, undefined)
+    const payload = buildPreprocessPayload(model)
+    const [alarm, relieve] = payload.configuration.processors
+    for (const branch of [alarm, relieve]) {
+      const notify = branch.configuration.processors.find((item: { provider: string }) => item.provider === 'notify')
+      assert.deepEqual(notify.configuration.userIds, [])
+      assert.deepEqual(notify.configuration.channelProviders, [])
+      assert.equal(notify.configuration.fixedReceiverChannels.length, 3)
+      assert.equal(notify.configuration.fixedReceiverChannels[0].relieveTemplateId, 'hook-a-relieve-template')
+    }
+    state.channelIds.value = ['hook-a', 'notifier-email']
+    assert.equal(state.requiresRecipients.value, true)
+    assert.equal(hasNotificationRecipients(model.notification), false)
+    assert.equal(editor.panelStates.value.notification, 'pending')
+    model.notification.userIds = ['user-a']
+    assert.equal(editor.panelStates.value.notification, 'complete')
+    state.setPanel('recipients', true)
+    assert.equal(state.activePanel.value, 'recipients')
+    state.channelIds.value = ['hook-a']
+    assert.equal(state.requiresRecipients.value, false)
+    assert.equal(state.activePanel.value, undefined)
+    assert.deepEqual(model.notification.userIds, [])
+    assert.equal(editor.panelStates.value.notification, 'complete')
+    state.channelIds.value = []
+    assert.equal(editor.panelStates.value.notification, 'pending')
+  } finally { unmount() }
 })
 
 test('explicit type selection drops channel bindings but preserves recipients and custom message formats', () => {
@@ -378,6 +492,116 @@ function mount<T>(setup: () => T) {
   return { state, unmount: () => app.unmount() }
 }
 
+const alarmProperty = (id: string) => ({ id, name: id, valueType: { type: 'double', unit: '%' } })
+const alarmTarget = (id: string, source: 'product' | 'device' = 'device') => {
+  const data: DeviceAlarmTargetOption = { label: id, value: id, source, productId: 'product-a',
+    ...(source === 'device' ? { deviceId: id } : {}), metadata: { properties: [alarmProperty('product-property')] } }
+  return { label: id, value: id, data }
+}
+
+test('single-device alarms load effective detail metadata, clear old selections and return to product scope', async () => {
+  const requests: string[] = []
+  setAlarmRequestHandler(async url => {
+    requests.push(url)
+    if (url === '/device-instance/device-a/detail') return { result: { metadata: JSON.stringify({ properties: [alarmProperty('device-only')] }) } }
+    if (url === '/device-instance/device-inherited/detail') return { result: { independentMetadata: false,
+      metadata: { properties: [alarmProperty('inherited-property')] } } }
+    if (url.includes('/property/_list') || url === '/protocol/units') return { result: [] }
+    throw new Error(`Unexpected request: ${url}`)
+  })
+  const { state, unmount } = mount(() => useDeviceAlarmPage(key => key))
+  try {
+    await state.onProductChange(alarmTarget('product-a', 'product'))
+    state.onPropertyChange('product-property')
+    const selecting = state.onDeviceChange('device-a', alarmTarget('device-a'))
+    assert.equal(state.form.value.property, '')
+    assert.equal(state.form.value.propertyName, '')
+    assert.equal(state.form.value.propertyUnit, '')
+    assert.deepEqual(state.propertyOptions.value, [])
+    await selecting
+    assert.deepEqual(state.propertyOptions.value.map(item => item.id), ['device-only'])
+    state.onPropertyChange('device-only')
+    await state.onDeviceChange('device-inherited', alarmTarget('device-inherited'))
+    assert.deepEqual(state.propertyOptions.value.map(item => item.id), ['inherited-property'])
+    await state.onDeviceChange('__all__')
+    assert.equal(state.form.value.source, 'product')
+    assert.equal(state.form.value.property, '')
+    assert.deepEqual(state.propertyOptions.value.map(item => item.id), ['product-property'])
+    assert.equal(requests.some(url => url.startsWith('/device-product/')), false)
+  } finally { unmount() }
+})
+
+test('editing a device alarm reloads its effective model without losing the selected property', async () => {
+  setAlarmRequestHandler(async url => url === '/device-instance/device-a/detail'
+    ? { result: { metadata: { properties: [alarmProperty('device-only')] } } }
+    : { result: [] })
+  const { state, unmount } = mount(() => useDeviceAlarmPage(key => key))
+  try {
+    const row: DeviceAlarmRow = { ...state.form.value, key: 'alarm-a', id: 'alarm-a', name: 'Device alarm', source: 'device',
+      targetId: 'device-a', deviceId: 'device-a', productId: 'product-a', property: 'device-only' }
+    await state.openEdit(row)
+    assert.equal(state.editorOpen.value, true)
+    assert.equal(state.form.value.property, 'device-only')
+    assert.deepEqual(state.propertyOptions.value.map(item => item.id), ['device-only'])
+  } finally { unmount() }
+})
+
+test('late device metadata and configured-rule responses cannot replace the current device properties', async () => {
+  const pending = new Map<string, (value: unknown) => void>()
+  setAlarmRequestHandler(async url => url === '/protocol/units' ? { result: [] }
+    : new Promise(resolve => { pending.set(url, resolve) }))
+  const { state, unmount } = mount(() => useDeviceAlarmPage(key => key))
+  try {
+    const first = state.onDeviceChange('device-a', alarmTarget('device-a'))
+    pending.get('/device-instance/device-a/detail')!({ result: { metadata: { properties: [alarmProperty('old-a')] } } })
+    await flush()
+    const second = state.onDeviceChange('device-b', alarmTarget('device-b'))
+    const third = state.onDeviceChange('device-c', alarmTarget('device-c'))
+    pending.get('/device-instance/device-c/detail')!({ result: { metadata: { properties: [alarmProperty('current-c')] } } })
+    await flush()
+    pending.get('/message/preprocessor/product/product-a/device-c/property/_list')!({ result: [] })
+    await third
+    pending.get('/device-instance/device-b/detail')!({ result: { metadata: { properties: [alarmProperty('old-b')] } } })
+    await second
+    pending.get('/message/preprocessor/product/product-a/device-a/property/_list')!({ result: [] })
+    await first
+    assert.deepEqual(state.propertyOptions.value.map(item => item.id), ['current-c'])
+    assert.equal(pending.has('/message/preprocessor/product/product-a/device-b/property/_list'), false)
+  } finally { unmount() }
+})
+
+test('a failed or empty device model never falls back to stale product properties', async () => {
+  setAlarmRequestHandler(async url => {
+    if (url === '/device-instance/device-a/detail') throw new Error('Device unavailable')
+    return { result: [] }
+  })
+  const { state, unmount } = mount(() => useDeviceAlarmPage(key => key))
+  try {
+    await state.onProductChange(alarmTarget('product-a', 'product'))
+    await assert.rejects(state.onDeviceChange('device-a', alarmTarget('device-a')), /Device unavailable/)
+    assert.deepEqual(state.propertyOptions.value, [])
+    setAlarmRequestHandler(async url => url === '/device-instance/device-a/detail'
+      ? { result: { metadata: { properties: [] } } } : { result: [] })
+    await state.onDeviceChange('device-a', alarmTarget('device-a'))
+    assert.deepEqual(state.propertyOptions.value, [])
+  } finally { unmount() }
+})
+
+test('clearing a product invalidates a pending device metadata request', async () => {
+  let complete!: (value: unknown) => void
+  setAlarmRequestHandler(async url => url === '/protocol/units' ? { result: [] }
+    : new Promise(resolve => { complete = resolve }))
+  const { state, unmount } = mount(() => useDeviceAlarmPage(key => key))
+  try {
+    const selecting = state.onDeviceChange('device-a', alarmTarget('device-a'))
+    await state.onProductChange()
+    complete({ result: { metadata: { properties: [alarmProperty('old-device')] } } })
+    await selecting
+    assert.deepEqual(state.propertyOptions.value, [])
+    assert.equal(state.form.value.targetId, '')
+  } finally { unmount() }
+})
+
 test('record queries default to all; scope switches preserve search and discard late responses', async () => {
   const pending: { body: Record<string, unknown>; resolve: (value: unknown) => void }[] = []
   setAlarmRequestHandler((_url, body) => new Promise(resolve => pending.push({ body, resolve })))
@@ -520,6 +744,27 @@ test('editor notifications distinguish off from incomplete and accept persisted 
   unmount()
 })
 
+test('hidden alarm panels disappear from navigation and preview without clearing saved notification settings', () => {
+  const getRegistry = componentsRegistry.getRegistry
+  componentsRegistry.getRegistry = code => code === 'device/alarm:alarm-editor'
+    ? [{ targetPage: 'device/alarm', targetModule: 'alarm-editor', target: 'notification', mode: 'hide', code: 'hide-device-alarm-notification', key: 'notification' }]
+    : []
+  const props = editorProps()
+  props.model.notification = { ...createEmptyNotification(), enabled: true, channelProviders: ['email'], userIds: ['user-a'] }
+  const savedNotification = JSON.stringify(props.model.notification)
+  const { state, unmount } = mount(() => useDeviceAlarmEditor(props, key => key))
+  try {
+    assert.deepEqual(state.panels.map(panel => panel.key), ['level', 'target', 'trigger'])
+    assert.equal(state.summaryItems.value.some(item => item.panel === 'notification'), false)
+    state.selectPanel('notification')
+    assert.equal(state.activePanel.value, 'level')
+    assert.equal(JSON.stringify(props.model.notification), savedNotification)
+  } finally {
+    unmount()
+    componentsRegistry.getRegistry = getRegistry
+  }
+})
+
 test('editor preview destinations preserve drafts, block navigation during save and reset on reopen', async () => {
   const props = editorProps()
   const { state, unmount } = mount(() => useDeviceAlarmEditor(props, key => key))
@@ -544,4 +789,761 @@ test('editor preview destinations preserve drafts, block navigation during save 
   assert.equal(props.model.name, 'Unsaved alarm')
   assert.equal(props.model.level, 1)
   unmount()
+})
+
+
+test('device alarm records and rule counts always constrain the requested device', async () => {
+  const calls: { url: string; body: Record<string, any> }[] = []
+  setAlarmRequestHandler(async (url, body) => {
+    calls.push({ url, body })
+    return url.endsWith('_aggregation') ? { result: [{ alarmConfigId: 'inherited-rule', count: 1 }] } : response('device-record')
+  })
+  await queryRuleRecords(undefined, { pageIndex: 0, pageSize: 10, terms: [{ column: 'sourceId', termType: 'eq', value: 'other-device' }] }, 'device-a')
+  assert.deepEqual(calls[0].body.terms.slice(0, 2), [
+    { column: 'sourceId', termType: 'eq', value: 'device-a' },
+    { column: 'targetType', termType: 'eq', value: 'device' },
+  ])
+  assert.deepEqual(calls[0].body.terms[2], { terms: [{ column: 'sourceId', termType: 'eq', value: 'other-device' }] })
+  await queryRuleRecords('inherited-rule', { pageIndex: 1, pageSize: 10 }, 'device-a')
+  assert.deepEqual(calls[1].body.terms[0], { column: 'alarmConfigId', termType: 'eq', value: 'inherited-rule' })
+  assert.ok(calls[1].body.terms.some((term: any) => term.column === 'sourceId' && term.value === 'device-a'))
+  await queryActiveRuleCounts(['inherited-rule'], 'device-a')
+  assert.ok(calls[2].body.filter.terms.some((term: any) => term.column === 'sourceId' && term.value === 'device-a'))
+})
+
+test('changing the device rebuilds record pagination and discards an old device response', async () => {
+  const pending: { body: Record<string, any>; resolve: (value: unknown) => void }[] = []
+  setAlarmRequestHandler((_url, body) => new Promise(resolve => pending.push({ body, resolve })))
+  const device = ref('device-a'), rule = ref<string>()
+  const { state, unmount } = mount(() => useDeviceAlarmRecords(rule, key => key, device))
+  const old = state.table.value.request({ pageIndex: 2, pageSize: 10 })
+  const key = state.table.value.key
+  device.value = 'device-b'
+  await flush()
+  assert.notEqual(state.table.value.key, key)
+  const current = state.table.value.request({ pageIndex: 0, pageSize: 10 })
+  assert.ok(pending[1].body.terms.some((term: any) => term.column === 'sourceId' && term.value === 'device-b'))
+  pending[1].resolve(response('device-b-record'))
+  assert.equal((await current).result?.data[0].id, 'device-b-record')
+  pending[0].resolve(response('device-a-record'))
+  assert.equal((await old).success, false)
+  unmount()
+})
+
+
+test('device alarm sidebar includes inherited rules while explicit and empty device overrides suppress product rules', async () => {
+  const make = (id: string, property: string, thingId = '@all') => ({
+    ...buildPreprocessPayload({ name: id, source: 'product', targetId: 'product-a', productId: 'product-a',
+      property, propertyName: property, level: 2, trigger: 'outside', limit: { lower: 10, upper: 20 },
+      autoRelieve: true, notification: createEmptyNotification() }),
+    id, property, templateId: 'product-a', thingId,
+  })
+  setAlarmRequestHandler(async url => {
+    if (url === '/alarm/config/default/level') return { result: { levels: [] } }
+    if (url.endsWith('/product-a/property/_list')) return { result: [make('inherited-1', 'p1'), make('inherited-2', 'p2'), make('inherited-3', 'p3')] }
+    if (url.endsWith('/product-a/device-a/property/_list')) return { result: [make('override-1', 'p1', 'device-a'),
+      { id: 'disabled-2', property: 'p2', templateId: 'product-a', thingId: 'device-a', provider: 'composite', configuration: { processors: [] } }] }
+    if (url.endsWith('_aggregation')) return { result: [] }
+    throw new Error(url)
+  })
+  const device = ref({ id: 'device-a', productKey: 'product-a', name: 'Device', productName: 'Product', thingModelMetadata: { properties: [] } } as unknown as IotDevice)
+  const { state, unmount } = mount(() => useDeviceAlarmDetail(device))
+  await flush()
+  assert.equal(state.error.value, false)
+  assert.deepEqual(state.rows.value.map(row => row.id), ['inherited-3', 'override-1'])
+  assert.deepEqual(state.rows.value.map(row => row.source), ['product', 'device'])
+  unmount()
+})
+
+
+test('DingTalk robots remain separate instances alongside work notifications with their own recovery templates', () => {
+  const channel = (id: string, notifierId: string, templateId = `${id}-template`) => ({ id, name: id,
+    channelProvider: 'notifier-dingTalk', channelConfiguration: { notifierId, templateId } })
+  const trigger = [channel('robot-a', 'robot-a-config'), channel('robot-b', 'robot-b-config'), channel('work', 'work-config')]
+  const recovery = [channel('robot-a-relieve', 'robot-a-config'), channel('work-relieve', 'work-config')]
+  const providers = [{ id: 'trigger', provider: 'alarm-device', channels: trigger }, { id: 'relieve', provider: 'alarm-device-relieve', channels: recovery }]
+  const detail = (channels: ReturnType<typeof channel>[]) => ({ channels: channels.map(channel => ({ channel,
+    template: { id: channel.channelConfiguration.templateId, configId: channel.channelConfiguration.notifierId } })) })
+  const notifiers = new Map(['robot-a-config', 'robot-b-config', 'work-config'].map(id => [id, { type: 'dingTalk', provider: id === 'work-config' ? 'dingTalkMessage' : 'dingTalkRobotWebHook' }]))
+  const methods = toNotifyMethods([{ id: 'notifier-dingTalk', name: 'DingTalk' }], providers, new Map([
+    ['trigger', detail(trigger)], ['relieve', detail(recovery)],
+  ]), notifiers)
+  assert.deepEqual(methods.map(method => method.id), ['notifier-dingTalk', 'robot-a', 'robot-b'])
+  assert.equal(methods[1].fixedReceiver?.relieveTemplateId, 'robot-a-relieve-template')
+  assert.equal(methods[2].templates?.relieve, 'missing')
+  assert.deepEqual(methods[0].channelIds, ['work'])
+  const fixed = selectAlarmNotificationTypes({ ...createEmptyNotification(), enabled: true }, ['robot-a', 'robot-b'], methods)
+  assert.deepEqual(fixed.channelProviders, [])
+  assert.equal(fixed.fixedReceiverChannels.length, 2)
+  assert.equal(hasNotificationRecipients(fixed), true)
+  assert.equal(matchesAlarmNotifyMethod(fixed, methods[1]), true)
+  assert.equal(matchesAlarmNotifyMethod(fixed, methods[0]), false)
+  const mixed = selectAlarmNotificationTypes(fixed, ['robot-a', 'notifier-dingTalk'], methods)
+  assert.equal(hasNotificationRecipients(mixed), false)
+  assert.equal(hasNotificationRecipients({ ...mixed, userIds: ['u1'] }), true)
+  assert.equal(selectAlarmNotificationTypes(mixed, [], methods).fixedReceiverChannels.length, 0)
+})
+
+test('fixed-only alarms retain selection and templates through trigger/recovery payload and readback', () => {
+  const model = editorProps().model
+  model.property = 'temperature'
+  model.trigger = 'gt'
+  model.value = 50
+  model.autoRelieve = true
+  model.notification = { ...createEmptyNotification(), enabled: true, includeRelieve: true,
+    fixedReceiverChannels: [{ channelId: 'robot-a', templateId: 'trigger-template', relieveTemplateId: 'recovery-template' }] }
+  const payload = buildPreprocessPayload(model)
+  const restored = toDeviceAlarmRow({ ...payload, property: model.property }, model.source, model.targetId)
+  if (!restored) throw new Error('Fixed notification payload must remain editable after readback')
+  assert.equal(restored.notification.enabled, true)
+  assert.equal(hasFixedNotification(restored.notification), true)
+  assert.deepEqual(restored.notification.fixedReceiverChannels, model.notification.fixedReceiverChannels)
+  const editor = useDeviceAlarmEditor({ ...editorProps(), model }, key => key)
+  assert.equal(editor.panelStates.value.notification, 'complete')
+  const selected = reactive({ model, methods: [{ id: 'robot-a', providerId: 'notifier-dingTalk', key: 'dingtalk', label: 'Robot A', desc: '', icon: '',
+    fixedReceiver: model.notification.fixedReceiverChannels![0] }] as DeviceAlarmNotifyMethod[] })
+  const { state: notification, unmount } = mount(() => useAlarmNotification(selected, () => {}, () => {}))
+  assert.deepEqual(notification.channelIds.value, ['robot-a'])
+  assert.equal(notification.requiresRecipients.value, false)
+  notification.channelIds.value = []
+  assert.equal(hasFixedNotification(model.notification), false)
+  unmount()
+})
+
+
+test('notify resources load robot identities once per config and retain work-only recovery status', async () => {
+  const calls: string[] = []
+  const channel = (id: string, notifierId: string) => ({ id, name: id, channelProvider: 'notifier-dingTalk',
+    channelConfiguration: { notifierId, templateId: `${id}-template` } })
+  const trigger = [channel('robot-a', 'robot'), channel('robot-b', 'robot'), channel('work', 'work')]
+  setAlarmRequestHandler(async url => {
+    calls.push(url)
+    if (url === '/notify/channel/providers') return { result: [{ id: 'notifier-dingTalk', name: 'DingTalk' }] }
+    if (url === '/notify/channel/all') return { result: [{ id: 'trigger', provider: 'alarm-device', channels: trigger }] }
+    if (url === '/notify/channel/trigger/_query-with-templates') return { result: { channels: trigger.map(channel => ({ channel,
+      template: { id: channel.channelConfiguration.templateId, configId: channel.channelConfiguration.notifierId } })) } }
+    if (url.startsWith('/notifier/config/')) return { result: { type: 'dingTalk', provider: url.endsWith('/robot') ? 'dingTalkRobotWebHook' : 'dingTalkMessage' } }
+    throw new Error(`Unexpected request ${url}`)
+  })
+  const methods = await queryDeviceAlarmNotifyMethods()
+  assert.deepEqual(methods.map(method => method.id), ['notifier-dingTalk', 'robot-a', 'robot-b'])
+  assert.equal(calls.filter(url => url === '/notifier/config/robot').length, 1)
+  assert.deepEqual(methods[0].personnelChannels, { providerId: 'notifier-dingTalk', trigger: ['work'], relieve: [] })
+  assert.equal(methods[0].templates?.relieve, 'missing')
+})
+
+test('missing robot resources keep a saved fixed selection removable without requiring personnel', () => {
+  const model = reactive({ ...editorProps().model, id: 'saved', notification: { ...createEmptyNotification(), enabled: true,
+    fixedReceiverChannels: [{ channelId: 'missing-robot', templateId: 'saved-template' }] } })
+  const props = reactive({ model, methods: [] as DeviceAlarmNotifyMethod[] })
+  const { state, unmount } = mount(() => useAlarmNotification(props, () => {}, () => {}))
+  try {
+    assert.deepEqual(state.channelIds.value, ['missing-robot'])
+    assert.equal(state.requiresRecipients.value, false)
+    state.channelIds.value = []
+    assert.deepEqual(model.notification.fixedReceiverChannels, [])
+  } finally { unmount() }
+})
+
+
+test('channel editor preserves independent recipients across switches and serializes both alarm events', () => {
+  const model = reactive<DeviceAlarmFormModel>({ ...editorProps().model, name: 'alarm', targetId: 'product', property: 'temperature',
+    trigger: 'gt', value: 80, autoRelieve: true, notification: { ...createEmptyNotification(), enabled: true, includeRelieve: true } })
+  const methods = [
+    { id: 'email', providerId: 'email', key: 'email', label: 'Email' },
+    { id: 'sms', providerId: 'sms', key: 'sms', label: 'SMS' },
+    { id: 'hook', providerId: 'webhook', key: 'webhook', label: 'Hook', fixedReceiver: { channelId: 'hook', templateId: 'hook-template' } },
+  ] as DeviceAlarmNotifyMethod[]
+  const { state, unmount } = mount(() => useAlarmNotification({ model, methods }, () => {}, () => {}))
+  try {
+    state.selectChannel('email')
+    state.currentUserIds.value = ['zhang']
+    state.selectChannel('sms')
+    assert.deepEqual(state.currentUserIds.value, [])
+    assert.equal(hasNotificationRecipients(model.notification), false)
+    state.currentUserIds.value = ['li']
+    state.selectChannel('email')
+    assert.deepEqual(state.currentUserIds.value, ['zhang'])
+    assert.deepEqual(model.notification.userIds, [])
+    state.selectChannel('hook')
+    assert.equal(state.currentFixed.value, true)
+    assert.equal(hasNotificationRecipients(model.notification), true)
+    const payload = buildPreprocessPayload(model)
+    const restored = toDeviceAlarmRow(payload, 'product', 'Product')!
+    assert.deepEqual(restored.notification.channelRecipients, model.notification.channelRecipients)
+    assert.equal(restored.notification.includeRelieve, true)
+    assert.equal(restored.notificationEnabled, true)
+    const notify = JSON.stringify(payload.configuration)
+    assert.match(notify, /alarm-device-relieve/)
+    assert.deepEqual(notificationUserIds(restored.notification), ['zhang', 'li'])
+    state.removeSelection({ channelId: 'email', userId: 'zhang' })
+    state.selectChannel('sms')
+    assert.deepEqual(state.currentUserIds.value, ['li'])
+    state.selectChannel('email')
+    state.removeSelection({ channelId: 'email' })
+    assert.equal(state.selectedChannelId.value, 'sms')
+    assert.deepEqual(model.notification.channelProviders, ['sms'])
+    assert.equal(model.notification.fixedReceiverChannels?.length, 1)
+  } finally { unmount() }
+})
+
+test('legacy shared recipients and explicit unknown channels survive an edit without guessing providers', () => {
+  const model = reactive<DeviceAlarmFormModel>({ ...editorProps().model, id: 'saved', notification: { ...createEmptyNotification(), enabled: true,
+    channelProviders: ['email', 'sms'], userIds: ['shared'], dimensions: [{ type: 'org', id: 'org-a' }], notifyChannelIds: ['unmapped'] } })
+  const before = JSON.stringify(model.notification)
+  const props = reactive({ model, methods: [{ id: 'email', providerId: 'email', key: 'email', label: 'Email' }] as DeviceAlarmNotifyMethod[] })
+  const { state, unmount } = mount(() => useAlarmNotification(props, () => {}, () => {}))
+  try {
+    assert.equal(JSON.stringify(model.notification), before)
+    state.selectChannel('email')
+    assert.equal(JSON.stringify(model.notification), before, 'switching a saved group does not migrate persistence')
+    state.currentUserIds.value = ['zhang']
+    const groups = notificationRecipientGroups(model.notification)
+    assert.deepEqual(groups.find(group => group.providerId === 'sms')?.userIds, ['shared'])
+    assert.deepEqual(groups.find(group => group.providerId === '')?.notifyChannelIds, ['unmapped'])
+    assert.deepEqual(groups[0].dimensions, [{ type: 'org', id: 'org-a' }])
+    props.methods = []
+    assert.equal(state.channelOptions.value.some(option => option.value === 'sms'), true)
+    state.removeSelection({ channelId: 'sms' })
+    assert.deepEqual(notificationRecipientGroups(model.notification).find(group => group.providerId === '')?.userIds, ['shared'])
+  } finally { unmount() }
+})
+
+test('explicit empty or invalid groups never revive legacy recipients and fixed templates remain independent', () => {
+  const legacy = { ...createEmptyNotification(), channelProviders: ['email'], userIds: ['shared'] }
+  assert.equal(notificationIsConfigured(legacy), true)
+  for (const channelRecipients of [[], [{ providerId: 'email', userIds: [] }], [{ providerId: '', userIds: ['u'] }]]) {
+    assert.equal(notificationIsConfigured({ ...legacy, channelRecipients }), false)
+  }
+  assert.equal(notificationIsConfigured({ ...legacy, channelRecipients: null }), false)
+  const mixed = { ...legacy, channelRecipients: [{ providerId: 'email', userIds: ['zhang'] }, { providerId: 'sms', userIds: ['li'] }] }
+  const removed = removeNotificationRecipient(mixed, { channelId: 'email' })
+  assert.deepEqual(notificationUserIds(removed), ['li'])
+  assert.equal(notificationIsConfigured({ ...legacy, channelRecipients: [], fixedReceiverChannels: [{ channelId: 'hook', templateId: 'template' }] }), true)
+})
+
+
+test('editing known legacy provider and channel IDs retains one recipient group', () => {
+  const model = reactive<DeviceAlarmFormModel>({ ...editorProps().model, id: 'saved', notification: { ...createEmptyNotification(), enabled: true,
+    channelProviders: ['email'], notifyChannelIds: ['email-channel'], userIds: ['shared'] } })
+  const props = { model, methods: [{ id: 'email', providerId: 'email', key: 'email', label: 'Email', channelIds: ['email-channel'] }] as DeviceAlarmNotifyMethod[] }
+  const { state, unmount } = mount(() => useAlarmNotification(props, () => {}, () => {}))
+  try {
+    assert.deepEqual(state.configuredChannelIds.value, ['email'])
+    state.currentUserIds.value = ['zhang']
+    assert.equal(model.notification.channelRecipients?.length, 1)
+    assert.deepEqual(model.notification.channelRecipients?.[0].notifyChannelIds, ['email-channel'])
+    state.removeSelection({ channelId: 'email' })
+    assert.deepEqual(model.notification.notifyChannelIds, [])
+    assert.deepEqual(model.notification.channelProviders, [])
+  } finally { unmount() }
+})
+
+
+test('optional form notification needs no switch and selecting a channel alone sends nothing', () => {
+  const model = reactive<DeviceAlarmFormModel>({ ...editorProps().model, notification: createEmptyNotification() })
+  const methods = [{ id: 'email', providerId: 'email', key: 'email', label: 'Email' },
+    { id: 'sms', providerId: 'sms', key: 'sms', label: 'SMS' },
+    { id: 'inside-mail', providerId: 'inside-mail', key: 'inbox', label: 'Inbox' }] as DeviceAlarmNotifyMethod[]
+  let requests = 0
+  const props = reactive({ model, methods, layout: 'form' as const })
+  const before = JSON.stringify(model.notification)
+  const { state, unmount } = mount(() => useAlarmNotification(props, () => requests++, () => {}))
+  try {
+    assert.equal(requests, 1, 'channels load while the optional notification is empty')
+    assert.deepEqual(state.configuredChannelIds.value, [], 'do not auto-select inbox')
+    state.selectChannel('email')
+    assert.equal(JSON.stringify(model.notification), before, 'viewing a channel does not create an empty delivery group')
+    state.setPanel('recipients', true)
+    assert.equal(state.activePanel.value, 'recipients')
+    state.currentUserIds.value = ['zhang']
+    assert.equal(model.notification.enabled, true)
+    state.selectChannel('sms')
+    assert.deepEqual(state.currentUserIds.value, [])
+    assert.deepEqual(model.notification.channelProviders, ['email'])
+    state.currentUserIds.value = ['li']
+    state.selectChannel('email')
+    assert.deepEqual(state.currentUserIds.value, ['zhang'])
+    state.currentUserIds.value = []
+    assert.deepEqual(model.notification.channelProviders, ['sms'])
+    state.removeSelection({ channelId: 'sms' })
+    assert.equal(model.notification.enabled, false)
+    assert.equal(notificationIsConfigured(model.notification), false)
+  } finally { unmount() }
+})
+
+test('optional form retains disabled legacy data until explicit configuration without reactivating old channels', () => {
+  const model = reactive<DeviceAlarmFormModel>({ ...editorProps().model, id: 'saved', notification: { ...createEmptyNotification(),
+    channelProviders: ['email', 'sms'], userIds: ['old-user'], fixedReceiverChannels: [{ channelId: 'old-hook', templateId: 'old-template' }] } })
+  const props = { model, layout: 'form' as const, methods: [{ id: 'email', providerId: 'email', key: 'email', label: 'Email' }] as DeviceAlarmNotifyMethod[] }
+  const before = JSON.stringify(model.notification)
+  const { state, unmount } = mount(() => useAlarmNotification(props, () => {}, () => {}))
+  try {
+    assert.deepEqual(state.configuredChannelIds.value, [])
+    assert.equal(JSON.stringify(model.notification), before)
+    state.selectChannel('email')
+    assert.deepEqual(state.currentUserIds.value, [])
+    assert.equal(model.notification.enabled, false)
+    state.currentUserIds.value = ['new-user']
+    assert.equal(model.notification.enabled, true)
+    assert.deepEqual(model.notification.channelProviders, ['email'])
+    assert.deepEqual(model.notification.fixedReceiverChannels, [])
+    assert.deepEqual(notificationUserIds(model.notification), ['new-user'])
+  } finally { unmount() }
+})
+
+test('optional form fixed destinations enable delivery without users and last removal disables it', () => {
+  const model = reactive<DeviceAlarmFormModel>({ ...editorProps().model, notification: createEmptyNotification() })
+  const methods = [{ id: 'hook', providerId: 'webhook', key: 'webhook', label: 'Hook', fixedReceiver: { channelId: 'hook', templateId: 'template' } }] as DeviceAlarmNotifyMethod[]
+  const { state, unmount } = mount(() => useAlarmNotification({ model, methods, layout: 'form' }, () => {}, () => {}))
+  try {
+    state.selectChannel('hook')
+    assert.equal(model.notification.enabled, true)
+    assert.equal(state.currentFixed.value, true)
+    assert.deepEqual(model.notification.userIds, [])
+    state.removeSelection({ channelId: 'hook' })
+    assert.equal(model.notification.enabled, false)
+  } finally { unmount() }
+})
+
+test('editor preview removes empty personnel groups and disables notification after the final destination', () => {
+  const props = reactive(editorProps())
+  props.model.notification = { ...createEmptyNotification(), enabled: true, channelProviders: ['email'],
+    channelRecipients: [{ providerId: 'email', userIds: ['zhang'] }],
+    fixedReceiverChannels: [{ channelId: 'hook', templateId: 'template' }] }
+  const { state, unmount } = mount(() => useDeviceAlarmEditor(props, key => key))
+  try {
+    state.removeNotificationSelection({ channelId: 'email', userId: 'zhang' })
+    assert.deepEqual(props.model.notification.channelRecipients, [])
+    assert.equal(props.model.notification.enabled, true)
+    assert.equal(hasNotificationRecipients(props.model.notification), true)
+    state.removeNotificationSelection({ channelId: 'hook' })
+    assert.equal(props.model.notification.enabled, false)
+    assert.equal(state.panelStates.value.notification, 'off')
+  } finally { unmount() }
+})
+
+
+test('compact channel blocks preserve the explicit notification switch and isolate recipient removal', async () => {
+  setAlarmRequestHandler(async () => ({ result: [] }))
+  const model = editorProps().model
+  model.notification = { ...createEmptyNotification(), enabled: false, channelProviders: ['wechat', 'ding'], channelRecipients: [
+    { providerId: 'wechat', userIds: ['zhang'], dimensions: [{ type: 'org', id: 'dept' }, { type: 'role', id: 'tag' }] },
+    { providerId: 'ding', userIds: ['li'], dimensions: [] },
+  ] }
+  const props = reactive({ model, compact: true, disabled: false, loading: false, failed: false, reveal: false, methods: [
+    { id: 'wechat', providerId: 'wechat', key: 'wechat', recipientKinds: ['org', 'role'] },
+    { id: 'ding', providerId: 'ding', key: 'dingtalk', recipientKinds: ['org'] },
+  ] as DeviceAlarmNotifyMethod[] })
+  const before = JSON.stringify(model.notification)
+  const { state, unmount } = mount(() => useAlarmNotificationBlocks(props))
+  try {
+    assert.equal(state.items.value.length, 2)
+    assert.equal(JSON.stringify(model.notification), before, 'mounting never enables a disabled saved rule')
+    model.notification.enabled = true
+    const first = state.items.value[0].key
+    state.setKind(first, 'role')
+    state.removeRecipient({ channelId: 'wechat', dimension: { type: 'org', id: 'dept' } })
+    assert.deepEqual(model.notification.channelRecipients?.[0].dimensions, [{ type: 'role', id: 'tag' }])
+    assert.deepEqual(model.notification.channelRecipients?.[1].userIds, ['li'])
+    props.reveal = true
+    await flush()
+    assert.equal(state.recipientKey.value, first)
+    props.reveal = false
+    await flush()
+    assert.equal(state.recipientKey.value, undefined)
+    for (const flag of ['disabled', 'loading', 'failed'] as const) {
+      props[flag] = true
+      const snapshot = JSON.stringify(model.notification)
+      state.add(); state.remove(first); state.setTargets(first, 'role', []); state.removeRecipient({ channelId: 'ding', userId: 'li' })
+      assert.equal(state.items.value.length, 2)
+      assert.equal(JSON.stringify(model.notification), snapshot)
+      props[flag] = false
+    }
+    state.remove(first)
+    state.remove(state.items.value[0].key)
+    assert.equal(model.notification.enabled, true, 'removing the last channel leaves the explicit switch on and save validation active')
+    assert.equal(notificationIsConfigured(model.notification), false)
+    assert.equal(state.items.value.length, 1)
+    assert.equal(state.items.value[0].channelId, undefined)
+  } finally { unmount() }
+})
+
+test('compact blocks honor initial summary navigation and close the picker when editing is disabled', async () => {
+  const model = editorProps().model
+  model.notification = { ...createEmptyNotification(), enabled: true, channelProviders: ['ding'], userIds: ['zhang'] }
+  const props = reactive({ model, compact: true, reveal: true, disabled: false,
+    methods: [{ id: 'ding', providerId: 'ding', key: 'dingtalk', recipientKinds: ['org'] }] as DeviceAlarmNotifyMethod[] })
+  const { state, unmount } = mount(() => useAlarmNotificationBlocks(props))
+  try {
+    assert.equal(state.recipientKey.value, state.items.value[0].key)
+    props.disabled = true
+    await flush()
+    assert.equal(state.recipientKey.value, undefined)
+    assert.deepEqual(model.notification.userIds, ['zhang'])
+  } finally { unmount() }
+})
+
+test('channel-local summaries hydrate only their own recipients and preserve legacy dimensions', async () => {
+  const users: string[][] = []
+  setAlarmRequestHandler(async (url, body) => {
+    if (url.startsWith('/user/')) {
+      const ids = (body.terms as Array<{ value: string[] }>)[0].value
+      users.push(ids)
+      return { result: { data: ids.map(id => ({ id, name: id === 'zhang' ? 'Zhang' : 'Li' })), total: ids.length } }
+    }
+    return { result: [{ id: 'dept', name: 'Operations' }] }
+  })
+  const props = reactive({ notification: { ...createEmptyNotification(), channelProviders: ['wechat', 'ding'],
+    userIds: ['zhang'], dimensions: [{ type: 'org', id: 'dept' }] }, methods: [] as DeviceAlarmNotifyMethod[], scopeKey: 'device-a', channelId: 'wechat' })
+  const { state, unmount } = mount(() => useAlarmNotificationGroups(props))
+  try {
+    await flush()
+    assert.deepEqual(state.groups.value.map(group => group.id), ['wechat'])
+    assert.equal(state.groups.value[0].users[0].name, 'Zhang')
+    assert.equal(state.groups.value[0].targets[0].label, 'DeviceAlarm.notification.workTarget.org · Operations')
+    assert.deepEqual(users, [['zhang']])
+    props.notification = { ...createEmptyNotification(), channelProviders: ['wechat', 'ding'], userIds: [], dimensions: [],
+      channelRecipients: [{ providerId: 'wechat', userIds: ['zhang'] }, { providerId: 'ding', userIds: ['li'] }] } as typeof props.notification
+    props.channelId = 'ding'
+    await flush()
+    assert.deepEqual(state.groups.value.map(group => group.id), ['ding'])
+    assert.equal(state.groups.value[0].users[0].name, 'Li')
+    assert.deepEqual(users.at(-1), ['li'])
+  } finally { unmount() }
+})
+
+test('notification blocks keep empty placeholders local, reject duplicates and isolate per-channel targets', () => {
+  const props = reactive({ model: editorProps().model, methods: [
+    { id: 'email', providerId: 'email', key: 'email' }, { id: 'sms', providerId: 'sms', key: 'sms' },
+    { id: 'hook', providerId: 'webhook', key: 'webhook', fixedReceiver: { channelId: 'hook', templateId: 'tpl' } },
+  ] as DeviceAlarmNotifyMethod[], disabled: false })
+  const before = JSON.stringify(props.model.notification)
+  const { state, unmount } = mount(() => useAlarmNotificationBlocks(props))
+  try {
+    assert.equal(state.items.value.length, 1)
+    state.add()
+    assert.equal(JSON.stringify(props.model.notification), before)
+    const [first, second] = state.items.value
+    state.selectChannel(first.key, 'email')
+    assert.equal(props.model.notification.enabled, true)
+    assert.equal(hasNotificationRecipients(props.model.notification), false, 'selected channel needs a target before saving')
+    state.setTargets(first.key, 'people', ['zhang'])
+    state.selectChannel(second.key, 'email')
+    assert.equal(state.items.value[1].channelId, undefined)
+    assert.equal(state.items.value[1].channelOptions.find(item => item.value === 'email')?.disabled, true)
+    state.selectChannel(second.key, 'sms')
+    state.setTargets(second.key, 'people', ['li'])
+    assert.deepEqual(props.model.notification.channelRecipients?.map(group => group.userIds), [['zhang'], ['li']])
+    state.setRecipientOpen(first.key, true)
+    state.setRecipientOpen(second.key, true)
+    state.setRecipientOpen(first.key, false)
+    assert.equal(state.recipientKey.value, second.key, 'late close from another block does not close the current picker')
+    state.selectChannel(first.key, 'hook')
+    assert.deepEqual(props.model.notification.channelProviders, ['sms'])
+    assert.deepEqual(props.model.notification.channelRecipients?.[0].userIds, ['li'])
+    assert.equal(state.items.value[0].fixed, true)
+    state.remove(first.key)
+    state.setTargets(second.key, 'people', [])
+    assert.equal(hasNotificationRecipients(props.model.notification), false)
+    assert.equal(props.model.notification.enabled, true, 'empty selected block must not bypass validation')
+    state.remove(second.key)
+    assert.equal(props.model.notification.enabled, false)
+    assert.equal(state.items.value.length, 1)
+    assert.equal(state.items.value[0].channelId, undefined)
+    props.disabled = true
+    state.add()
+    state.selectChannel(state.items.value[0].key, 'hook')
+    assert.equal(state.items.value.length, 1)
+    assert.equal(props.model.notification.enabled, false)
+  } finally { unmount() }
+})
+
+test('dimension targets round-trip by channel and explicit kind changes leave other channels intact', async () => {
+  setAlarmRequestHandler(async url => url.startsWith('/role/') ? { result: [{ id: 'r1', name: 'Operators' }] }
+    : { result: [{ id: 'o1', name: 'Operations' }] })
+  const props = reactive({ model: editorProps().model, methods: [
+    { id: 'wechat', providerId: 'wechat', key: 'wechat', recipientKinds: ['org', 'role'] },
+    { id: 'email', providerId: 'email', key: 'email' },
+  ] as DeviceAlarmNotifyMethod[] })
+  const { state, unmount } = mount(() => useAlarmNotificationBlocks(props))
+  try {
+    const key = state.items.value[0].key
+    state.selectChannel(key, 'wechat')
+    state.setTargets(key, 'org', ['o1', 'o1'])
+    state.add()
+    const second = state.items.value[1].key
+    state.selectChannel(second, 'email')
+    state.setTargets(second, 'people', ['zhang'])
+    await flush()
+    assert.equal(state.items.value[0].options[0].label, 'Operations')
+    assert.deepEqual(props.model.notification.channelRecipients?.[0].dimensions, [{ type: 'org', id: 'o1' }])
+    const payload = buildPreprocessPayload({ ...props.model, targetId: 'product-a', property: 'temperature', limit: { lower: 10, upper: 20 } })
+    const saved = toDeviceAlarmRow({ id: 'alarm-a', templateId: 'product-a', thingId: '@all', property: 'temperature', provider: payload.provider, configuration: payload.configuration }, 'product', 'Product A')
+    assert.deepEqual(saved?.notification.channelRecipients, props.model.notification.channelRecipients)
+    state.setKind(key, 'role')
+    assert.equal(hasNotificationRecipients(props.model.notification), true, 'switching types retains the selected department')
+    assert.deepEqual(props.model.notification.channelRecipients?.[0].dimensions, [{ type: 'org', id: 'o1' }])
+    state.setTargets(key, 'role', ['r1'])
+    assert.deepEqual(props.model.notification.channelRecipients?.[0].dimensions, [{ type: 'org', id: 'o1' }, { type: 'role', id: 'r1' }])
+    assert.deepEqual(props.model.notification.channelRecipients?.[1].userIds, ['zhang'])
+    const editor = useDeviceAlarmEditor({ ...editorProps(), model: props.model }, key => key)
+    editor.removeNotificationSelection({ channelId: 'wechat', dimension: { type: 'role', id: 'r1' } })
+    assert.deepEqual(props.model.notification.channelRecipients?.[0].dimensions, [{ type: 'org', id: 'o1' }])
+    editor.removeNotificationSelection({ channelId: 'wechat', dimension: { type: 'org', id: 'o1' } })
+    assert.deepEqual(props.model.notification.channelProviders, ['email'])
+  } finally { unmount() }
+})
+
+test('blocks preserve disabled legacy drafts until a real edit and sync external preview removal', () => {
+  const model = editorProps().model
+  model.notification = { ...createEmptyNotification(), channelProviders: ['old'], userIds: ['old-user'] }
+  const props = reactive({ model, methods: [{ id: 'email', providerId: 'email', key: 'email' }] as DeviceAlarmNotifyMethod[] })
+  const before = JSON.stringify(model.notification)
+  const { state, unmount } = mount(() => useAlarmNotificationBlocks(props))
+  try {
+    assert.equal(JSON.stringify(model.notification), before)
+    state.selectChannel(state.items.value[0].key, 'email')
+    state.setTargets(state.items.value[0].key, 'people', ['new-user'])
+    assert.deepEqual(model.notification.channelProviders, ['email'])
+    assert.deepEqual(notificationUserIds(model.notification), ['new-user'])
+    model.notification = { ...createEmptyNotification() }
+    assert.equal(state.items.value.length, 1)
+    assert.equal(state.items.value[0].channelId, undefined)
+    props.model = { ...editorProps().model, targetId: 'another' }
+    assert.equal(state.items.value[0].channelId, undefined)
+  } finally { unmount() }
+})
+
+test('recipient capabilities require confirmed compatible notifier details', () => {
+  const channel = (id: string) => ({ channelConfiguration: { notifierId: id } })
+  const configs = new Map([['wechat', { type: 'weixin', provider: 'corpMessage' }], ['ding', { type: 'dingTalk', provider: 'dingTalkMessage' }]])
+  assert.deepEqual(alarmRecipientKinds([channel('wechat')], configs), ['org', 'role'])
+  assert.deepEqual(alarmRecipientKinds([channel('ding')], configs), ['org'])
+  assert.equal(alarmRecipientKinds([channel('unknown')], configs), undefined)
+  assert.equal(alarmRecipientKinds([channel('wechat'), channel('unknown')], configs), undefined)
+  assert.equal(alarmRecipientKinds([channel('wechat'), channel('ding')], configs), undefined)
+})
+
+test('dimension directories flatten accessible paths, reject invalid responses and ignore stale scopes', async () => {
+  setAlarmRequestHandler(async url => url.startsWith('/organization/')
+    ? { result: [{ id: 'o1', name: 'Root', children: [{ id: 'o2', name: 'Child' }] }] }
+    : { result: [{ id: 'r1', name: 'Operator' }] })
+  assert.deepEqual(await queryAlarmRecipientDimensions('org'), [{ value: 'o1', label: 'Root' }, { value: 'o2', label: 'Root / Child' }])
+  assert.deepEqual(await queryAlarmRecipientDimensions('role'), [{ value: 'r1', label: 'Operator' }])
+  setAlarmRequestHandler(async () => ({ success: false, result: [] }))
+  await assert.rejects(() => queryAlarmRecipientDimensions('org'))
+  let resolveOld!: (value: unknown) => void
+  let count = 0
+  setAlarmRequestHandler(async () => ++count === 1 ? new Promise(resolve => { resolveOld = resolve }) : { result: [{ id: 'new', name: 'New scope' }] })
+  const props = reactive({ scopeKey: 'old', kinds: ['org' as const] })
+  const { state, unmount } = mount(() => useAlarmDimensionOptions(props))
+  try {
+    props.scopeKey = 'new'
+    await flush()
+    resolveOld({ result: [{ id: 'old', name: 'Old scope' }] })
+    await flush()
+    assert.deepEqual(state.entries.org.options, [{ value: 'new', label: 'New scope' }])
+    setAlarmRequestHandler(async () => { throw new Error('forbidden') })
+    await state.retry('org')
+    assert.equal(state.entries.org.failed, true)
+    setAlarmRequestHandler(async () => ({ result: [] }))
+    await state.retry('org')
+    assert.equal(state.entries.org.failed, false)
+    assert.deepEqual(state.entries.org.options, [])
+  } finally { unmount() }
+})
+
+
+test('device notification directory identifies enterprise targets from real notifier details and safely falls back when unavailable', async () => {
+  let denied = false
+  setAlarmRequestHandler(async url => {
+    if (url === '/notify/channel/providers') return { result: [{ id: 'notifier-weixin', name: 'WeCom' }] }
+    if (url === '/notify/channel/all') return { result: [{ id: 'alarm-config', provider: 'alarm-device', channels: [
+      { id: 'wecom-channel', channelProvider: 'notifier-weixin', channelConfiguration: { notifierId: 'wecom-app', templateId: 'tpl' } },
+    ] }] }
+    if (url === '/notifier/config/wecom-app') {
+      if (denied) throw new Error('forbidden')
+      return { result: { type: 'weixin', provider: 'corpMessage' } }
+    }
+    if (url.includes('_query-with-templates')) return { result: {} }
+    throw new Error('Unexpected request: ' + url)
+  })
+  assert.deepEqual((await queryDeviceAlarmNotifyMethods())[0].recipientKinds, ['org', 'role'])
+  denied = true
+  assert.equal((await queryDeviceAlarmNotifyMethods())[0].recipientKinds, undefined)
+})
+
+
+test('inline rules edit enterprise recipients without losing other kinds or channel assignments', async () => {
+  const requests: string[] = []
+  setAlarmRequestHandler(async url => {
+    requests.push(url)
+    return { result: url.startsWith('/role/') ? [{ id: 'tag', name: 'Operators' }] : [{ id: 'dept', name: 'Operations' }] }
+  })
+  const props = reactive({ model: editorProps().model, methods: [
+    { id: 'wechat', providerId: 'wechat', key: 'wechat', recipientKinds: ['org', 'role'] },
+    { id: 'ding', providerId: 'ding', key: 'dingtalk', recipientKinds: ['org'] },
+    { id: 'email', providerId: 'email', key: 'email' },
+    { id: 'robot', providerId: 'ding', key: 'dingtalk', fixedReceiver: { channelId: 'robot', templateId: 'tpl' } },
+  ] as DeviceAlarmNotifyMethod[], layout: 'inline' as const, disabled: false, loading: false, failed: false })
+  props.model.notification.enabled = true
+  const { state, unmount } = mount(() => useAlarmNotification(props, () => {}, () => {}))
+  try {
+    state.selectChannel('wechat')
+    assert.deepEqual(state.currentTargets.value.kinds, ['people', 'org', 'role'])
+    state.setTargets('people', ['zhang'])
+    const before = JSON.stringify(props.model.notification)
+    state.setTargetKind('org')
+    assert.equal(JSON.stringify(props.model.notification), before)
+    state.setTargets('org', ['dept', 'dept'])
+    await flush()
+    assert.equal(state.currentTargets.value.options[0].label, 'Operations')
+    state.setTargetKind('role')
+    state.setTargets('role', ['tag'])
+    await flush()
+    assert.equal(state.currentTargets.value.options[0].label, 'Operators')
+    state.setTargetKind('people')
+    assert.deepEqual(state.currentTargets.value.ids, ['zhang'])
+    state.setTargets('people', [])
+    assert.deepEqual(state.currentGroup.value?.dimensions, [{ type: 'org', id: 'dept' }, { type: 'role', id: 'tag' }])
+    state.selectChannel('ding')
+    assert.deepEqual(state.currentTargets.value.kinds, ['people', 'org'])
+    state.setTargetKind('role')
+    state.setTargets('role', ['unsupported'])
+    assert.equal(state.currentTargets.value.kind, 'people')
+    assert.deepEqual(state.currentGroup.value?.dimensions, [])
+    state.setTargets('people', ['li'])
+    state.setTargets('org', ['dept'])
+    state.selectChannel('wechat')
+    assert.equal(state.currentTargets.value.kind, 'org', 'reopening a dimension-only channel selects its saved kind')
+    state.setTargets('org', [])
+    assert.deepEqual(state.currentGroup.value?.dimensions, [{ type: 'role', id: 'tag' }])
+    state.selectChannel('email')
+    assert.deepEqual(state.currentTargets.value.kinds, ['people'])
+    state.setTargets('people', ['mail-user'])
+    const payload = buildPreprocessPayload({ ...props.model, targetId: 'product-a', property: 'temperature', limit: { lower: 10, upper: 20 } })
+    const saved = toDeviceAlarmRow({ id: 'alarm-a', templateId: 'product-a', thingId: '@all', property: 'temperature', provider: payload.provider, configuration: payload.configuration }, 'product', 'Product A')
+    assert.deepEqual(saved?.notification.channelRecipients, props.model.notification.channelRecipients)
+    props.model = saved!
+    state.selectChannel('wechat')
+    assert.equal(state.currentTargets.value.kind, 'role')
+    assert.deepEqual(state.currentTargets.value.ids, ['tag'])
+    for (const flag of ['disabled', 'loading', 'failed'] as const) {
+      props[flag] = true
+      const snapshot = JSON.stringify(props.model.notification)
+      state.setTargetKind('people')
+      state.setTargets('role', [])
+      assert.equal(state.currentTargets.value.kind, 'role')
+      assert.equal(JSON.stringify(props.model.notification), snapshot)
+      props[flag] = false
+    }
+    state.selectChannel('robot')
+    const snapshot = JSON.stringify(props.model.notification)
+    state.setTargets('people', ['ignored'])
+    assert.equal(state.currentFixed.value, true)
+    assert.equal(JSON.stringify(props.model.notification), snapshot)
+    assert.equal(requests.filter(url => url.startsWith('/organization/')).length, 1)
+    assert.equal(requests.filter(url => url.startsWith('/role/')).length, 1)
+  } finally { unmount() }
+})
+
+test('inline dimension selection recovers directory errors and preserves unavailable saved IDs', async () => {
+  let denied = true
+  setAlarmRequestHandler(async () => { if (denied) throw new Error('forbidden'); return { result: [] } })
+  const model = editorProps().model
+  model.notification = { ...createEmptyNotification(), enabled: true, channelProviders: ['ding'], channelRecipients: [
+    { providerId: 'ding', userIds: [], dimensions: [{ type: 'org', id: 'old-dept' }] },
+  ] }
+  const props = reactive({ model, methods: [{ id: 'ding', providerId: 'ding', key: 'dingtalk', recipientKinds: ['org'] }] as DeviceAlarmNotifyMethod[], layout: 'inline' as const })
+  const before = JSON.stringify(model.notification)
+  const { state, unmount } = mount(() => useAlarmNotification(props, () => {}, () => {}))
+  try {
+    await flush()
+    assert.equal(state.currentTargets.value.kind, 'org')
+    assert.equal(state.currentTargets.value.directory?.failed, true)
+    assert.deepEqual(state.currentTargets.value.options, [{ value: 'old-dept', label: 'old-dept' }])
+    denied = false
+    await state.retryTargets('org')
+    assert.equal(state.currentTargets.value.directory?.failed, false)
+    assert.equal(JSON.stringify(model.notification), before)
+    props.methods = []
+    assert.deepEqual(state.currentTargets.value.kinds, ['org', 'people'])
+    state.setTargets('people', ['user'])
+    assert.deepEqual(state.currentGroup.value?.dimensions, [{ type: 'org', id: 'old-dept' }])
+  } finally { unmount() }
+})
+
+test('enterprise channels retain members departments and tags across type switches, clearing and saved reopening', async () => {
+  setAlarmRequestHandler(async () => ({ result: [] }))
+  const props = reactive({ model: editorProps().model, methods: [
+    { id: 'wechat', providerId: 'wechat', key: 'wechat', recipientKinds: ['org', 'role'] },
+    { id: 'ding', providerId: 'ding', key: 'dingtalk', recipientKinds: ['org'] },
+  ] as DeviceAlarmNotifyMethod[] })
+  const { state, unmount } = mount(() => useAlarmNotificationBlocks(props))
+  try {
+    const key = state.items.value[0].key
+    state.selectChannel(key, 'wechat')
+    assert.deepEqual(state.items.value[0].kinds, ['people', 'org', 'role'])
+    assert.equal(state.items.value[0].kind, 'people', 'new enterprise channels default to members like visual alarms')
+    state.setKind(key, 'people')
+    state.setTargets(key, 'people', ['zhang'])
+    state.setKind(key, 'org')
+    state.setTargets(key, 'org', ['dept'])
+    state.setKind(key, 'role')
+    state.setTargets(key, 'role', ['tag'])
+    state.setKind(key, 'people')
+    assert.deepEqual(state.items.value[0].ids, ['zhang'])
+    const before = JSON.stringify(props.model.notification)
+    state.setKind(key, 'org')
+    assert.equal(JSON.stringify(props.model.notification), before, 'tab selection alone does not mutate saved targets')
+    assert.deepEqual(state.items.value[0].ids, ['dept'])
+    state.setTargets(key, 'org', [])
+    assert.deepEqual(props.model.notification.channelRecipients?.[0].userIds, ['zhang'])
+    assert.deepEqual(props.model.notification.channelRecipients?.[0].dimensions, [{ type: 'role', id: 'tag' }])
+    state.setTargets(key, 'org', ['dept'])
+    state.setTargets(key, 'people', [])
+    assert.equal(props.model.notification.channelRecipients?.[0].dimensions?.length, 2)
+    state.setTargets(key, 'people', ['zhang'])
+    const payload = buildPreprocessPayload({ ...props.model, targetId: 'product-a', property: 'temperature', limit: { lower: 10, upper: 20 } })
+    const saved = toDeviceAlarmRow({ id: 'alarm-a', templateId: 'product-a', thingId: '@all', property: 'temperature', provider: payload.provider, configuration: payload.configuration }, 'product', 'Product A')
+    assert.deepEqual(saved?.notification.channelRecipients, props.model.notification.channelRecipients)
+    props.model = saved!
+    const restoredKey = state.items.value[0].key
+    state.setKind(restoredKey, 'role')
+    assert.deepEqual(state.items.value[0].ids, ['tag'])
+    state.add()
+    const dingKey = state.items.value[1].key
+    state.selectChannel(dingKey, 'ding')
+    assert.deepEqual(state.items.value[1].kinds, ['people', 'org'])
+    state.setKind(dingKey, 'role')
+    assert.notEqual(state.items.value[1].kind, 'role')
+    await flush()
+  } finally { unmount() }
+})
+
+
+test('recipient rows keep names and usernames distinct for duplicate names, missing accounts and cached selections', async () => {
+  setAlarmRequestHandler(async () => ({ result: { data: [
+    { id: 'u1', name: '陈小雨', username: 'chen.xiaoyu', telephone: '13812345678', orgName: '研发' },
+    { id: 'u2', name: '陈小雨', username: 'chen.xiaoyu02' },
+    { id: 'u3', name: '李四' },
+  ], total: 3 } }))
+  const props = reactive({ value: ['u1'], scopeKey: 'username-test', open: true })
+  const { state, unmount } = mount(() => useAlarmRecipients(props))
+  try {
+    await flush()
+    const rows = await state.config.value.loadOptions!('', { pageIndex: 0, pageSize: 20 })
+    assert.deepEqual(rows.map(row => [row.label, row.description]), [
+      ['陈小雨', 'chen.xiaoyu'], ['陈小雨', 'chen.xiaoyu02'], ['李四', ''],
+    ])
+    assert.equal(rows[0].description.includes('138'), false)
+    assert.equal(state.selected.value[0].description, 'chen.xiaoyu')
+    const selected = await state.config.value.loadSelectedOptions!(['u1'])
+    assert.equal(selected[0].description, 'chen.xiaoyu')
+    assert.deepEqual(state.selectionLabels.value, ['陈小雨'], 'selected tags still display names')
+    const cache = createAlarmRecipientCache()
+    await cache.load(['u1'])
+    assert.equal(cache.options.value.get('u1')?.description, 'chen.xiaoyu')
+  } finally { unmount() }
 })

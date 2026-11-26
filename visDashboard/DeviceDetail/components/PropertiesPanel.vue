@@ -1,6 +1,6 @@
 <template>
   <div class="detail-properties">
-    <CloudEmpty v-if="!rows.length" :description="t('IotDeviceDetail.overview.emptyPropertiesHint')" />
+    <CloudEmpty v-if="!rows.length" :description="t('IotDeviceDetail.overview.emptyPropertiesHint')"><slot name="empty-action" /></CloudEmpty>
     <template v-else>
       <div class="detail-properties__grid">
         <CardSummary v-for="metric in paged" :key="metric.id" class="detail-property" :data="{ title: metric.name }" @click="openHistory(metric)">
@@ -9,7 +9,7 @@
           <template #footer><small>{{ metric.updatedAt || '--' }}</small></template>
         </CardSummary>
       </div>
-      <a-pagination v-if="rows.length > pageSize" v-model:current="page" size="small" :page-size="pageSize" :total="rows.length" :show-size-changer="false" show-less-items />
+      <a-pagination v-if="rows.length > pageSize" v-model:current="page" size="default" :page-size="pageSize" :total="rows.length" :show-size-changer="false" show-less-items />
     </template>
     <PropertyDetail v-if="detailOpen && selected" v-model:open="detailOpen" :device-id="deviceId" :property="selected" :tone="selectedTone" />
   </div>

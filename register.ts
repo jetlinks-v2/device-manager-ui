@@ -102,6 +102,7 @@ export default {
     instancePage: query
   },
   components: {
+    DeviceDetailTagsHost: defineAsyncComponent(() => import('./views/device/list/components/device-detail/tags/DeviceDetailTagsHost.vue')),
     DeviceDetailActions: defineAsyncComponent(() => import('./views/device/list/components/device-detail/DeviceDetailActions.vue')),
     MetricObjectNavigator: defineAsyncComponent(() => import('./views/device/metrics/navigation/MetricObjectNavigator.vue')),
     ObjectMetrics: defineAsyncComponent(() => import('./views/device/metrics/ObjectMetrics.vue')),
