@@ -17,6 +17,7 @@ import type { DeviceAlarmCondition } from './types'
 import { notificationDateVariables, notificationDateFormat } from './notificationMessageVariables'
 import { formatPropertyValue } from '../components/PropertyRules/values/metadata'
 import { formatPropertyUnit } from './hooks/usePropertyUnits'
+import { normalizeChannelRecipients, notificationRecipientGroups, groupHasChannel, groupHasRecipients, notificationIsConfigured, withNotificationRecipientGroups } from './notificationRecipients'
 export { formatPropertyUnit } from './hooks/usePropertyUnits'
 
 const DEVICE_ALARM_PROCESSOR = 'device-alarm'
@@ -36,21 +37,52 @@ interface DeviceAlarmConfiguration {
 
 /** Display notification types; saved channel IDs are mapped for legacy readback only. */
 export function matchesAlarmNotifyMethod(notification: DeviceAlarmNotificationConfig, method: DeviceAlarmNotifyMethod) {
+  if (method.fixedReceiver) return Boolean(notification.fixedReceiverChannels?.some(channel => channel.channelId === method.id))
+  if (notification.channelRecipients !== undefined) return notificationRecipientGroups(notification).some(group => group.providerId === method.providerId
+    || group.notifyChannelIds?.some(id => method.channelIds?.includes(id)))
   return notification.channelProviders.includes(method.providerId)
     || Boolean(notification.notifyChannelIds?.some(id => method.channelIds?.includes(id)))
 }
 
 /** Explicit user selection removes obsolete channel bindings; simply opening a rule never migrates it. */
-export function selectAlarmNotificationTypes(notification: DeviceAlarmNotificationConfig, providers: string[]) {
+export function selectAlarmNotificationTypes(notification: DeviceAlarmNotificationConfig, selections: string[], methods: DeviceAlarmNotifyMethod[] = []) {
+  const fixed = selections.flatMap(id => {
+    const method = methods.find(item => item.id === id)
+    const channel = method?.fixedReceiver ?? notification.fixedReceiverChannels?.find(item => item.channelId === id)
+    return channel ? [{ ...channel }] : []
+  })
+  const providers = selections.filter(id => !fixed.some(channel => channel.channelId === id))
   const bindings = new Set([...notification.channelProviders, ...providers])
-  return {
+  const next = {
     ...notification,
     channelProviders: [...new Set(providers)],
     userIds: providers.length ? notification.userIds : [],
     notifyChannelIds: [],
+    fixedReceiverChannels: fixed,
+    personnelChannels: providers.flatMap(id => {
+      const binding = methods.find(method => method.id === id)?.personnelChannels
+        ?? notification.personnelChannels?.find(binding => binding.providerId === id)
+      return binding ? [{ ...binding, trigger: [...binding.trigger], relieve: [...binding.relieve] }] : []
+    }),
     relieveTopicProvider: 'alarm-device-relieve' as const,
     parameters: Object.fromEntries(Object.entries(notification.parameters ?? {}).filter(([key]) => !bindings.has(key))),
   }
+  return notification.channelRecipients === undefined ? next : withNotificationRecipientGroups(next,
+    providers.map(id => notificationRecipientGroups(notification).find(group => group.providerId === id)
+      ?? { providerId: id, userIds: [] }))
+}
+
+export function hasPersonnelNotification(notification: DeviceAlarmNotificationConfig) {
+  return notificationRecipientGroups(notification).some(groupHasChannel)
+}
+
+export function hasFixedNotification(notification: DeviceAlarmNotificationConfig) {
+  return Boolean(notification.fixedReceiverChannels?.some(channel => channel.channelId && channel.templateId))
+}
+
+/** 人员名单只约束人员通道；纯机器人配置无需虚构接收人。 */
+export function hasNotificationRecipients(notification: DeviceAlarmNotificationConfig) {
+  return notificationRecipientGroups(notification).filter(groupHasChannel).every(groupHasRecipients)
 }
 
 export const DEVICE_ALARM_NOTIFICATION_MESSAGE_MAX_LENGTH = 1024
@@ -465,7 +497,7 @@ export function validateNotificationMessage(
   return undefined
 }
 
-export function normalizeNotification(value: unknown) {
+export function normalizeNotification(value: unknown): DeviceAlarmNotificationConfig {
   const source = value && typeof value === 'object' && !Array.isArray(value)
     ? value as Record<string, any>
     : {}
@@ -474,12 +506,15 @@ export function normalizeNotification(value: unknown) {
     ...source,
     // 空通知配置不能被视为已启用；已有通知沿用后端省略 enabled 时的启用语义。
     enabled: source.enabled === undefined ? isNotificationConfigured(source) : Boolean(source.enabled),
+    ...(Object.prototype.hasOwnProperty.call(source, 'channelRecipients') ? { channelRecipients: normalizeChannelRecipients(source.channelRecipients) } : {}),
     includeRelieve: source.includeRelieve === true,
     relieveTopicProvider: source.relieveTopicProvider === 'alarm-device' ? 'alarm-device' as const : 'alarm-device-relieve' as const,
     userIds: Array.isArray(source.userIds) ? source.userIds.map(String).filter(Boolean) : [],
     dimensions: Array.isArray(source.dimensions) ? source.dimensions : [],
     channelProviders: Array.isArray(source.channelProviders) ? source.channelProviders.map(String).filter(Boolean) : [],
     notifyChannelIds: Array.isArray(source.notifyChannelIds) ? source.notifyChannelIds.map(String).filter(Boolean) : [],
+    fixedReceiverChannels: Array.isArray(source.fixedReceiverChannels)
+      ? source.fixedReceiverChannels.filter((item: any) => item && typeof item.channelId === 'string' && typeof item.templateId === 'string').map((item: any) => ({ ...item })) : [],
     parameters: source.parameters && typeof source.parameters === 'object' && !Array.isArray(source.parameters)
       ? source.parameters
       : {},
@@ -504,29 +539,19 @@ function buildNotifyConfig(form: DeviceAlarmFormModel) {
   return {
     enabled: notification.enabled,
     includeRelieve: Boolean(form.autoRelieve && notification.includeRelieve),
-    userIds: [...notification.userIds],
+    ...(notification.channelRecipients !== undefined ? { channelRecipients: normalizeChannelRecipients(notification.channelRecipients) } : {}),
+    userIds: notification.channelRecipients !== undefined ? [] : [...notification.userIds],
     dimensions: [...(notification.dimensions ?? [])],
     channelProviders: [...notification.channelProviders],
     notifyChannelIds: [...(notification.notifyChannelIds ?? [])],
+    ...(notification.fixedReceiverChannels?.length ? { fixedReceiverChannels: notification.fixedReceiverChannels.map(channel => ({ ...channel })) } : {}),
+    ...(notification.personnelChannels?.length ? { personnelChannels: notification.personnelChannels.map(binding => ({ ...binding })) } : {}),
     parameters: { ...(notification.parameters ?? {}) },
   }
 }
 
-function isNotificationConfigured(notification: {
-  userIds?: unknown
-  dimensions?: unknown
-  channelProviders?: unknown
-  notifyChannelIds?: unknown
-}) {
-  const hasReceiver = Boolean(
-    (Array.isArray(notification.userIds) && notification.userIds.length)
-    || (Array.isArray(notification.dimensions) && notification.dimensions.length),
-  )
-  const hasChannel = Boolean(
-    (Array.isArray(notification.channelProviders) && notification.channelProviders.length)
-    || (Array.isArray(notification.notifyChannelIds) && notification.notifyChannelIds.length),
-  )
-  return hasReceiver && hasChannel
+function isNotificationConfigured(notification: unknown) {
+  return notificationIsConfigured(notification)
 }
 
 function isNotificationEnabled(notification: ReturnType<typeof normalizeNotification>) {
