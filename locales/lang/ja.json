@@ -17,10 +17,8 @@
   "DeviceIdMapping.externalId": "外部デバイスID：{id}",
   "DeviceIdMapping.accessibleLabel": "デバイスIDマッピング：{status}",
   "DeviceIdMapping.loadFailed": "デバイスIDマッピングの読み込みに失敗しました。クリックして再試行してください。",
-
   "Product.codec.loadFailed": "データ解析設定の読み込みに失敗しました",
   "Product.codec.empty": "データ解析設定はありません",
-
   "UnifiedDeviceList.collapseScope": "エリア／グループを折りたたむ",
   "UnifiedDeviceList.expandScope": "エリア／グループを展開",
   "UnifiedDeviceList.batch": "一括操作",
@@ -9107,8 +9105,7 @@
   "UnifiedDeviceList.iotScope": "IoTデバイス",
   "GatewayEditor.methodUnavailable": "この接続方式は利用できません。対応する機能モジュールがインストールされ、アクセス可能であることを確認してください。",
   "IotDeviceDetail.detail.parentDevice": "親デバイス",
-  "IotDeviceExport.clearProduct": "製品の選択を解除"
-,
+  "IotDeviceExport.clearProduct": "製品の選択を解除",
   "deviceDetailOptimization": {
     "protocolEmpty": "プロトコルの説明はありません",
     "addGroup": "グループを追加",
@@ -9120,5 +9117,26 @@
     "input": "シミュレーション入力",
     "result": "デバッグ結果",
     "historyHint": "プロパティの読取や機能の呼出後に、操作履歴がここに表示されます。"
-}
+  },
+  "DeviceMetrics.title": "指標",
+  "DeviceMetrics.devices": "デバイス",
+  "DeviceMetrics.templates": "指標テンプレート",
+  "DeviceMetrics.save": "指標を設定",
+  "DeviceMetrics.businessMetrics": "指標管理",
+  "DeviceMetrics.ruleAndCalculation": "ルールと計算",
+  "DeviceMetrics.products": "製品",
+  "DeviceMetrics.groups": "グループ",
+  "DeviceMetrics.searchObjects": "対象を検索",
+  "DeviceMetrics.objectLoadError": "対象を読み込めませんでした。再試行してください。",
+  "DeviceMetrics.retry": "再試行",
+  "DeviceMetrics.noObjects": "アクセス可能な対象はありません",
+  "DeviceMetrics.openWorkspace": "指標ワークスペースで開く",
+  "DeviceMetrics.openBusiness": "業務ページを開く",
+  "DeviceMetrics.deviceInheritance": "この製品の各デバイス",
+  "DeviceMetrics.online": "オンライン",
+  "DeviceMetrics.offline": "オフライン",
+  "DeviceMetrics.notActive": "未稼働",
+  "DeviceMetrics.descendantGroups": "下位グループ",
+  "DeviceMetrics.memberMetrics": "メンバーデバイスの指標",
+  "DeviceMetrics.platformOnline": "プラットフォームとの接続状態"
 }
