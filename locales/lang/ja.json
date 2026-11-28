@@ -9142,7 +9142,7 @@
   "DeviceMetrics.notActive": "未稼働",
   "DeviceMetrics.descendantGroups": "下位グループ",
   "DeviceMetrics.memberMetrics": "メンバーデバイスの指標",
-  "DeviceMetrics.platformOnline": "プラットフォームとの接続状態"
+  "DeviceMetrics.platformOnline": "プラットフォームとの接続状態",
   "GatewayEditor.methodUnavailable": "この接続方式は利用できません。対応する機能モジュールがインストールされ、アクセス可能であることを確認してください。",
   "IotDeviceDetail.detail.parentDevice": "親デバイス",
   "IotDeviceExport.clearProduct": "製品の選択を解除"
@@ -9173,5 +9173,6 @@
   "DeviceAlarm.notification.workTarget.org": "部門",
   "DeviceAlarm.notification.workTarget.role": "タグ",
   "DeviceAlarm.notification.workTargetSearch.org": "部門を検索して選択",
-  "DeviceAlarm.notification.workTargetSearch.role": "タグを検索して選択"
+  "DeviceAlarm.notification.workTargetSearch.role": "タグを検索して選択",
+  "ObjectPresentation.thingData": "モノモデルデータ"
 }
