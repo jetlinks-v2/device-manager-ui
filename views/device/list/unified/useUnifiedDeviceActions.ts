@@ -4,8 +4,8 @@ import { useI18n } from 'vue-i18n'
 import { Modal } from 'ant-design-vue'
 import { useAuthStore, useMenuStore } from '@jetlinks-web-core/store'
 import { onlyMessage } from '@jetlinks-web/utils'
-import { deployDevice_api, undeployDevice_api, deleteDevice_api, batchDeployDevice_api, batchUndeployDevice_api } from '../../../../api/device'
-import { batchDeleteDevice } from '../../../../api/instance'
+import { deployDevice_api, undeployDevice_api, deleteDevice_api } from '../../../../api/device'
+import { useDeviceBatchOperation } from '../hooks/useDeviceBatchOperation'
 import { bindDeviceGroupDevices_api, type DeviceGroup } from '../../../../api/deviceGroup'
 import { reassignIotDevicesToArea } from '../hooks/iotDeviceAreaGroupBindings'
 import { buildIotDeviceDetailPath, resolveIotProjectId } from '../hooks/useIotDeviceRouting'
@@ -108,8 +108,11 @@ export function useUnifiedDeviceActions(
   }, { immediate: true })
   const detailDevice = ref<UnifiedDevice | null>(null)
   const busy = ref(false)
+  const batchOperation = useDeviceBatchOperation(completed => { if (completed) clearBatchSelection(); refresh() })
+  const assignmentError = ref('')
   const assignAreaOpen = ref(false)
   const assignGroupOpen = ref(false)
+  watch([assignAreaOpen, assignGroupOpen], () => { assignmentError.value = '' })
   const selected = computed(() => rows.value.filter(device => selectedIds.value.includes(device.id)))
   watch(editOpen, open => {
     if (!open) {
@@ -167,11 +170,15 @@ export function useUnifiedDeviceActions(
     if (provider?.editRoute) { menu.jumpPage(provider.editRoute, { params: { id: device.id }, query: { id: device.id } }); return }
     editing.value = device; editOpen.value = true
   }
-  async function execute(work: () => Promise<unknown>, onSuccess?: () => void) {
+  async function execute(work: () => Promise<unknown>, onSuccess?: () => void, inlineError?: Ref<string>) {
     if (busy.value) return
     busy.value = true
     try { await work(); onSuccess?.(); refresh() }
-    catch (reason) { onlyMessage(reason instanceof Error ? reason.message : t('UnifiedDeviceList.actionFailed'), 'error') }
+    catch (reason) {
+      const message = reason instanceof Error ? reason.message : t('UnifiedDeviceList.actionFailed')
+      if (inlineError) inlineError.value = message
+      else { onlyMessage(message, 'error'); throw reason }
+    }
     finally { busy.value = false }
   }
   function toggle(device: UnifiedDevice) {
@@ -186,20 +193,21 @@ export function useUnifiedDeviceActions(
   function batchToggle(action: 'enable' | 'disable') {
     const ids = selected.value.map(device => device.id)
     if (!ids.length) return
-    Modal.confirm({ title: t(action === 'enable' ? 'IotDeviceList.confirm.batchEnable' : 'IotDeviceList.confirm.batchDisable', { count: ids.length }), onOk: () => execute(() => action === 'enable' ? batchDeployDevice_api(ids) : batchUndeployDevice_api(ids), clearBatchSelection) })
+    batchOperation.open({ action, ids, terms: [{ column: 'id', termType: 'in', value: ids }], scopeLabel: t('DeviceBatch.selectedScope', { count: ids.length }) })
   }
   function batchRemove() {
     const ids = selected.value.map(device => device.id)
     if (!ids.length) return
-    Modal.confirm({ title: t('Instance.index.133466-36'), okButtonProps: { danger: true }, onOk: () => execute(() => batchDeleteDevice(ids), clearBatchSelection) })
+    batchOperation.open({ action: 'delete', ids, terms: [{ column: 'id', termType: 'in', value: ids }], scopeLabel: t('DeviceBatch.selectedScope', { count: ids.length }) })
   }
   async function assignArea(areaId: string) {
+    assignmentError.value = ''
     await execute(async () => {
       await reassignIotDevicesToArea(areaId, selected.value.map(device => ({ id: device.id, name: device.name, productName: device.productName, state: device.status })))
       assignAreaOpen.value = false
-    }, clearBatchSelection)
+    }, clearBatchSelection, assignmentError)
   }
-  async function assignGroup(group: DeviceGroup) { await execute(async () => { await bindDeviceGroupDevices_api(group.id, [...selectedIds.value]); assignGroupOpen.value = false }, clearBatchSelection) }
+  async function assignGroup(group: DeviceGroup) { assignmentError.value = ''; await execute(async () => { await bindDeviceGroupDevices_api(group.id, [...selectedIds.value]); assignGroupOpen.value = false }, clearBatchSelection, assignmentError) }
   function openDeviceImport(productId?: string) {
     if (isSaaS) return
     deviceImportProductId.value = productId
@@ -216,5 +224,5 @@ export function useUnifiedDeviceActions(
     })
   }
 
-  return { projectId, editing, editOpen, initialProductId, productOnboardingDeviceCreation, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, allowed, openDetail, edit, toggle, remove, canDelete, batchToggle, batchRemove, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, openDeviceImport, enableOnboardedDeviceAndOpenAccess }
+  return { projectId, editing, editOpen, initialProductId, productOnboardingDeviceCreation, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, allowed, openDetail, edit, toggle, remove, canDelete, batchToggle, batchRemove, batchOperation, assignmentError, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, openDeviceImport, enableOnboardedDeviceAndOpenAccess }
 }
