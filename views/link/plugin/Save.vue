@@ -39,39 +39,35 @@
                     />
                 </a-form-item>
                 <a-form-item
-	                  v-if="displayProviders.length > 1"
+                    v-if="pluginId || displayProviders.length > 1"
                     :label="$t('plugin.Save.providerLabel', '来源')"
                     name="provider"
                     :rules="providerRules"
                 >
-                    <p v-if="providerHint(currentProviderId())" class="plugin-provider-hint">
+                    <span v-if="pluginId" class="plugin-provider-value">
+                        <AIcon :type="pluginProviderFontIcon(currentProviderId())" class="plugin-provider-inline-icon" />
+                        <span>{{ providerLabel(currentProviderId()) }}</span>
+                    </span>
+                    <p v-else-if="providerHint(currentProviderId())" class="plugin-provider-hint">
                         {{ providerHint(currentProviderId()) }}
                     </p>
-                    <div
-                        class="plugin-provider-inline-row"
-                        :class="{ 'plugin-provider-inline-row--readonly': !!pluginId }"
+                    <a-radio-group
+                        v-if="!pluginId"
+                        :value="currentProviderId()"
+                        :disabled="loading || uploading"
+                        @change="onProviderItemClick($event.target.value)"
                     >
-                        <span
+                        <a-radio-button
                             v-for="provider in displayProviders"
                             :key="provider"
-                            class="plugin-provider-inline-item"
-                            :class="{
-                                'is-active': currentProviderId() === provider,
-                                'is-clickable': !pluginId,
-                            }"
-                            role="button"
-                            :tabindex="pluginId ? -1 : 0"
-                            @click="onProviderItemClick(provider)"
-                            @keydown.enter.prevent="onProviderItemClick(provider)"
-                            @keydown.space.prevent="onProviderItemClick(provider)"
+                            :value="provider"
                         >
-                            <AIcon
-                                :type="pluginProviderFontIcon(provider)"
-                                class="plugin-provider-inline-icon"
-                            />
-                            <span>{{ providerLabel(provider) }}</span>
-                        </span>
-                    </div>
+                            <span class="plugin-provider-value">
+                                <AIcon :type="pluginProviderFontIcon(provider)" class="plugin-provider-inline-icon" />
+                                <span>{{ providerLabel(provider) }}</span>
+                            </span>
+                        </a-radio-button>
+                    </a-radio-group>
                 </a-form-item>
                 <a-form-item
                     v-if="!isMarketplaceProvider"
@@ -157,7 +153,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import type { Rule } from 'ant-design-vue/es/form';
 import { I18nTextField, type I18nMessages } from '@jetlinks-web-core/components';
 import {
@@ -176,7 +172,6 @@ import { useI18n } from 'vue-i18n';
 import { useTabSaveSuccessBack } from '@jetlinks-web-core/hooks';
 import { usePluginProviderTypes } from './usePluginProviderTypes';
 import { pluginProviderFontIcon } from './pluginProviderAssets';
-import { PLUGIN_PROVIDER_ORDER } from './pluginProviders';
 
 defineOptions({ name: 'PluginSave' })
 
@@ -324,18 +319,8 @@ const installPayload = computed(() => ({
     provider: 'marketplace',
 }));
 
-/** 编辑态：固定 provider 顺序 + 可能的历史未知 provider */
-const providerRowTypes = computed(() => {
-    const cur = currentProviderId();
-    const base = [...PLUGIN_PROVIDER_ORDER] as string[];
-    if (cur && !base.includes(cur)) {
-        base.push(cur);
-    }
-    return base;
-});
-
 /** 新建：仅展示当前 UI 支持且后端开放的 provider */
-const providerPickTypes = computed(() => {
+const displayProviders = computed(() => {
     let values = [...supportedProviders.value];
     const cur = currentProviderId();
     if (cur && !values.includes(cur as any)) {
@@ -343,10 +328,6 @@ const providerPickTypes = computed(() => {
     }
     return values;
 });
-
-const displayProviders = computed(() =>
-    pluginId.value ? providerRowTypes.value : providerPickTypes.value,
-);
 
 function resetSourceState() {
     if (pluginId.value) return;
@@ -362,7 +343,7 @@ function resetSourceState() {
 }
 
 function onProviderItemClick(provider: string) {
-    if (pluginId.value) return;
+    if (pluginId.value || loading.value || uploading.value) return;
     if (currentProviderId() === provider) return;
     modelRef.provider = provider;
     resetSourceState();
@@ -474,48 +455,10 @@ const handleCancel = () => {
     margin: 0 0 8px;
 }
 
-.plugin-provider-inline-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-}
-
-.plugin-provider-inline-row--readonly .plugin-provider-inline-item {
-    cursor: default;
-}
-
-.plugin-provider-inline-item {
+.plugin-provider-value {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 6px 12px;
-    border-radius: 8px;
-    border: 1px solid rgba(0, 0, 0, 0.12);
-    background: rgba(0, 0, 0, 0.02);
-    color: rgba(0, 0, 0, 0.65);
-    font-size: 13px;
-    line-height: 1.2;
-    user-select: none;
-    transition:
-        border-color 0.2s,
-        background 0.2s,
-        color 0.2s;
-}
-
-.plugin-provider-inline-item.is-clickable {
-    cursor: pointer;
-}
-
-.plugin-provider-inline-item.is-clickable:hover:not(.is-active) {
-    border-color: rgba(0, 0, 0, 0.2);
-    background: rgba(0, 0, 0, 0.04);
-}
-
-.plugin-provider-inline-item.is-active {
-    border-color: @primary-color;
-    color: @primary-color;
-    background: fade(@primary-color, 8%);
 }
 
 .plugin-provider-inline-icon {
