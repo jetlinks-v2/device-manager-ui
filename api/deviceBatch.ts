@@ -2,7 +2,8 @@ import { ndJson } from '@jetlinks-web/core'
 import i18n from '@jetlinks-web-core/locales'
 import { from, map, type Observable } from 'rxjs'
 import { batchDeleteDevice, getDeviceNumber } from './instance'
-import { buildDeviceQueryBody, type DeviceQueryTerm, type ApiResponse } from './device'
+import type { DeviceQueryTerm, ApiResponse } from './device'
+import { prepareDeviceQueryTerm } from './deviceQueryTerms'
 
 export type DeviceBatchAction = 'enable' | 'disable' | 'delete' | 'sync'
 export interface DeviceBatchTarget {
@@ -32,7 +33,7 @@ function deployUpdate(value: DeployResult): DeviceBatchUpdate {
 }
 
 export async function previewDeviceBatch(target: DeviceBatchTarget) {
-  const query = buildDeviceQueryBody({ terms: target.terms })
+  const query = { terms: target.terms.map(prepareDeviceQueryTerm) }
   if (target.action === 'delete') {
     query.terms = [{ terms: query.terms }, { column: 'state', termType: 'eq', value: 'notActive' }]
   }
@@ -55,8 +56,9 @@ export function runDeviceBatch(target: DeviceBatchTarget): Observable<DeviceBatc
   if (target.action === 'disable') {
     return ndJson.post<DeployResult>('/device-instance/batch/_unDeploy', JSON.stringify(target.ids ?? [])).pipe(map(deployUpdate))
   }
+  const query = { terms: target.terms.map(prepareDeviceQueryTerm) }
   if (target.action === 'sync') {
-    return ndJson.post<number>('/device-instance/state/_sync', buildDeviceQueryBody({ terms: target.terms })).pipe(map(value => ({ processed: count(value) })))
+    return ndJson.post<number>('/device-instance/state/_sync', query).pipe(map(value => ({ processed: count(value) })))
   }
-  return ndJson.post<DeployResult>('/device-instance/deploy', buildDeviceQueryBody({ terms: target.terms })).pipe(map(deployUpdate))
+  return ndJson.post<DeployResult>('/device-instance/deploy', query).pipe(map(deployUpdate))
 }

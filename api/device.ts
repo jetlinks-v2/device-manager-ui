@@ -264,8 +264,6 @@ const buildQueryBody = (params: DeviceQueryParams = {}) => ({
   },
 })
 
-export { buildQueryBody as buildDeviceQueryBody }
-
 const buildDeviceListQueryBody = (params: DeviceQueryParams = {}) => ({
   ...buildQueryBody(params),
   terms: withIotDeviceListDefaultTerms((params.terms ?? []).map(prepareDeviceQueryTerm)),

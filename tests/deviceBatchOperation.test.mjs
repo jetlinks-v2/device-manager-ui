@@ -142,12 +142,6 @@ test('normal completion and expected-count changes have different selection outc
 test('API uses body-based streams and retains failures; delete preview groups existing OR terms', async () => {
   const requests = [], counts = [], stream = new Subject()
   const queryTerms = compile('../api/deviceQueryTerms.ts', {})
-  const queryBuilder = compile('../api/device.ts', { './deviceQueryTerms': queryTerms }, source => {
-    const start = source.indexOf('const buildQueryBody =')
-    const end = source.indexOf('const buildDeviceListQueryBody =', start)
-    assert.ok(start >= 0 && end > start)
-    return "const { prepareDeviceQueryTerm } = require('./deviceQueryTerms');\n" + source.slice(start, end)
-  })
   const api = compile('../api/deviceBatch.ts', {
     '@jetlinks-web-core/locales': { default: { global: { t: key => key } } },
     '@jetlinks-web/core': { ndJson: { post: (...args) => { requests.push(args); return stream } } },
@@ -155,7 +149,7 @@ test('API uses body-based streams and retains failures; delete preview groups ex
       batchDeleteDevice: async () => ({ result: 1 }),
       getDeviceNumber: async query => { counts.push(query); return { result: 1 } },
     },
-    './device': queryBuilder,
+    './deviceQueryTerms': queryTerms,
   })
   const deletion = { ...target('delete'), terms: [{ column: 'id', termType: 'eq', value: 'a' }, { column: 'id', termType: 'eq', type: 'or', value: 'b' }] }
   assert.equal(await api.previewDeviceBatch(deletion), 1)
