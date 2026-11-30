@@ -79,6 +79,23 @@ test('binding values loaded after opening become the initial draft', async t => 
   assert.deepEqual(state.draft, ['chosen'])
 })
 
+test('strict group checking preserves explicit IDs and search does not alter the draft', async t => {
+  const calls = []
+  const { state, props } = mount(t, async ids => calls.push(ids), { value: ['parent', 'child'] })
+  state.changeOpen(true); await vue.nextTick()
+  state.changeKeyword('Child')
+  assert.deepEqual(state.draft, ['parent', 'child'])
+  await state.selectDraft([{ value: 'child', label: 'Child' }])
+  assert.deepEqual(state.draft, ['child'])
+  assert.deepEqual(props.value, ['parent', 'child'])
+  assert.deepEqual(calls, [])
+  await state.submit()
+  assert.deepEqual(calls, [['child']])
+  state.changeOpen(true); await vue.nextTick()
+  assert.equal(state.keyword, '')
+  assert.deepEqual(state.draft, ['parent', 'child'])
+})
+
 
 test('scope saves share pending and success feedback, reject duplicates and retain failed drafts', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })

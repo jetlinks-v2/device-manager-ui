@@ -9333,6 +9333,7 @@
   "UnifiedDeviceList.notConfigured": "未配置",
   "UnifiedDeviceList.changeArea": "调整空间",
   "UnifiedDeviceList.changeGroups": "调整分组",
+  "UnifiedDeviceList.clearGroups": "清空分组",
   "UnifiedDeviceList.connectedAt": "上线于 {time}",
   "UnifiedDeviceList.disconnectedAt": "离线于 {time}",
   "UnifiedDeviceList.accessSource": "接入来源",

@@ -9332,6 +9332,7 @@
   "UnifiedDeviceList.notConfigured": "Not configured",
   "UnifiedDeviceList.changeArea": "Change space",
   "UnifiedDeviceList.changeGroups": "Change groups",
+  "UnifiedDeviceList.clearGroups": "Clear groups",
   "UnifiedDeviceList.connectedAt": "Connected {time}",
   "UnifiedDeviceList.disconnectedAt": "Disconnected {time}",
   "UnifiedDeviceList.accessSource": "Access source",

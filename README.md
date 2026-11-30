@@ -12,6 +12,14 @@
 
 设备管理前端模块，提供设备、产品与物联告警等页面。菜单定义由 `baseMenu.ts` 加载 `baseMenu.json`。
 
+## 属性规则与归属编辑
+
+产品与设备共用 `views/device/components/PropertyRules` 的规则编辑器。字体、控件尺寸和内部间距沿共享编辑组件；设备详情仅调整外层卡片与排列，不覆盖输入、选择、告警条件及按钮的内部样式。继承、草稿及显式保存仍由原规则服务处理。
+
+`components/IotDeviceScopeCell.vue` 在列表与详情共用原位归属编辑。阅读入口使用 core 的浅底悬停与编辑图标，图标及保存反馈共用固定位置；输入保留原语义图标、字体、可见宽度和文字起点，已有名称在候选加载期间继续显示。候选面板等原位表面就绪后直接显示，不使用透明缩放动画。候选区顶部搜索、中间树与底部确认各自固定，只有树内容滚动，弹层受视口边界约束。“清空分组”位于面板底部，不挤占名称。分组独立勾选，不级联改变父子节点；空间沿单选确认立即保存，分组沿明确保存提交，取消不写入。
+
+归属编辑回归入口为 `tests/deviceScopeCell.test.mjs`、`tests/deviceScopeCellPresentation.test.mjs`，规则编辑沿 `scripts/test-alarm-workspace.mjs` 验证。维护时集中核对类型、构建及真实页面的中英文、窄容器、键盘、保存失败与取消。
+
 ## 业务指标
 
 `metricDimensions.ts` 声明设备、产品和分组维度及菜单权限，`views/device/metrics` 提供属性、平台内置数据、已有指标和成员统计来源。配置与结果展示复用 core 的 `MetricWorkspace`、`MetricPanel` 和模板编辑器；产品统一配置按设备继承，产品与树范围的汇总读取已有指标结果。

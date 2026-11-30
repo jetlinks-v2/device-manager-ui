@@ -8,13 +8,13 @@ export function useDeviceScopeCellEditing(props: {
   loading: boolean; loadError: string; save: (ids: string[]) => Promise<void>
 }, onOpenChange: (open: boolean) => void) {
   const { t } = useI18n()
-  const open = ref(false), dropdownOpen = ref(false), draft = ref<string[]>([]), saving = ref(false), failure = ref('')
+  const open = ref(false), dropdownOpen = ref(false), draft = ref<string[]>([]), keyword = ref(''), saving = ref(false), failure = ref('')
   const dirty = computed(() => open.value && [...draft.value].sort().join('|') !== [...props.value].sort().join('|'))
   const { feedback, resetFeedback, markSaved, minimumFeedback } = useSaveFeedback({ saving: () => saving.value, dirty: () => dirty.value })
   let active = true
   onScopeDispose(() => { active = false })
   watch(open, value => {
-    if (value) { draft.value = [...props.value]; failure.value = ''; resetFeedback() }
+    if (value) { draft.value = [...props.value]; keyword.value = ''; failure.value = ''; resetFeedback() }
     dropdownOpen.value = value
     onOpenChange(value)
   })
@@ -29,9 +29,12 @@ export function useDeviceScopeCellEditing(props: {
     if (!value && !saving.value && !failure.value) changeOpen(false)
   }
   function changeDraft(value: unknown) {
-    draft.value = Array.isArray(value) ? value.map(String) : value ? [String(value)] : []
+    const values = Array.isArray(value) ? value : value ? [value] : []
+    // Strict tree checking returns labeled values; persistence still accepts explicit IDs only.
+    draft.value = values.map(item => String(item && typeof item === 'object' && 'value' in item ? item.value : item))
     failure.value = ''
   }
+  function changeKeyword(value: string) { keyword.value = value }
   async function selectDraft(value: unknown) {
     changeDraft(value)
     if (props.kind === 'area') await submit()
@@ -57,5 +60,5 @@ export function useDeviceScopeCellEditing(props: {
       if (open.value && props.allowed) dropdownOpen.value = true
     } finally { if (active) saving.value = false }
   }
-  return { open, dropdownOpen, draft, saving, failure, feedback, changeOpen, changeDropdownOpen, changeDraft, selectDraft, submit }
+  return { open, dropdownOpen, draft, keyword, saving, failure, feedback, changeOpen, changeDropdownOpen, changeDraft, changeKeyword, selectDraft, submit }
 }

@@ -9163,6 +9163,7 @@
   "UnifiedDeviceList.notConfigured": "未設定",
   "UnifiedDeviceList.changeArea": "空間を変更",
   "UnifiedDeviceList.changeGroups": "グループを変更",
+  "UnifiedDeviceList.clearGroups": "グループをクリア",
   "UnifiedDeviceList.connectedAt": "接続 {time}",
   "UnifiedDeviceList.disconnectedAt": "切断 {time}",
   "UnifiedDeviceList.accessSource": "接続元",
