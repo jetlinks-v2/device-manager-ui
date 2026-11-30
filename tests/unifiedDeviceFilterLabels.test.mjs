@@ -20,15 +20,21 @@ async function loadList(environment) {
     define: { 'import.meta.env.VITE_APP_ENVIRONMENT': JSON.stringify(environment) },
     plugins: [{ name: 'list-boundaries', setup(plugin) {
       plugin.onResolve({ filter: /^vue$/ }, () => ({ path: import.meta.resolve('vue'), external: true }))
-      plugin.onResolve({ filter: /^@jetlinks-web-core\/components\/ConditionFilter$/ }, () => ({ path: resolve(core, 'components/ConditionFilter/utils.ts') }))
+      plugin.onResolve({ filter: /^@jetlinks-web-core\/components\/ConditionFilter$/ }, () => ({ path: 'condition-filter', namespace: 'list-test' }))
+      plugin.onResolve({ filter: /^@jetlinks-web-core\/components\/AssetOwnershipCondition$/ }, () => ({ path: resolve(core, 'components/AssetOwnershipCondition/field.ts') }))
+      plugin.onResolve({ filter: /^\.\.\/\.\.\/locales$/ }, () => ({ path: 'fixture', namespace: 'list-test' }))
+      plugin.onResolve({ filter: /\/utils\/module-registry$/ }, () => ({ path: 'fixture', namespace: 'list-test' }))
       plugin.onResolve({ filter: /^@jetlinks-web-core\/utils\/deployment$/ }, () => ({ path: resolve(core, 'utils/deployment.ts') }))
       plugin.onResolve({ filter: /^(vue-router|vue-i18n|list-fixture|@jetlinks-web|.*\/(api|hooks)\/|.*deviceScope$|.*useSupportedDeviceListProviders$)/ }, ({ path }) => ({ path: path.endsWith('TagSearch.vue') ? 'tag' : 'fixture', namespace: 'list-test' }))
-      plugin.onResolve({ filter: /TagSearch\.vue$/ }, () => ({ path: 'tag', namespace: 'list-test' }))
-      plugin.onLoad({ filter: /.*/, namespace: 'list-test' }, ({ path }) => ({ loader: 'js', contents: path === 'tag' ? 'export default {}' : `
+      plugin.onResolve({ filter: /\.vue$/ }, () => ({ path: 'tag', namespace: 'list-test' }))
+      plugin.onLoad({ filter: /.*/, namespace: 'list-test' }, ({ path }) => ({ loader: 'js', resolveDir: root, contents: path === 'tag' ? 'export default {}'
+        : path === 'condition-filter' ? `export * from '${core}/components/ConditionFilter/utils.ts'; export * from '${core}/components/ConditionFilter/option-panel.ts';` : `
         import { computed, reactive, ref } from 'vue';
         export const route = reactive({path:'/iot/device',query:{},params:{}});
         export const sidebar = ref({areas:[],groups:[]});
         export const productCalls = [];
+        export const countCalls = [];
+        export const request = {post: async () => ({result:[]})};
         export const catalog = ref([]);
         let releaseCatalog;
         const catalogReady = new Promise(resolve => {releaseCatalog=resolve});
@@ -40,17 +46,19 @@ async function loadList(environment) {
         export const useRoute = () => route;
         export const useRouter = () => ({replace: async ({query}) => {route.query=query}});
         export const useMenuStore = () => ({hasMenu:()=>true});
-        export const moduleRegistry = {getAllModuleIds:()=>[]};
+        export const useUserStore = () => ({userInfo:{id:'current-user'}});
+        export const moduleRegistry = {getAllModuleIds:()=>[],getAllModules:()=>new Map(),onChange:()=>()=>{}};
         export const isNoCommunity = true;
+        export const getToken = () => 'test-session';
         export const randomString = () => Math.random().toString(36).slice(2);
-        export const resolveIotProjectId = () => 'project';
+        export const resolveIotProjectId = route => route.query.projectId || 'project';
         export const isIotDeviceListEntry = () => true;
         export const getIotDeviceListMenuCode = () => 'iot-device';
         export const buildIotDeviceDetailPath = () => '/device';
         export const useSupportedDeviceListProviders = source => source;
         export const useDeviceScope = () => ({sidebarProps:sidebar,terms:ref([]),scopeType:ref('area'),scopeId:ref(''),ensureReady:async()=>{}});
         export const queryDeviceLibraryProductFilterOptions_api = async () => {await catalogReady;return catalog.value};
-        export const countDevice_api = async () => 0;
+        export const countDevice_api = async query => {countCalls.push(query);return 0};
         export const queryDevicePage_api = async () => ({data:[{id:'d1',name:'设备',productId:'p1',productName:'风扇产品'}],total:1});
         export const queryRuntimeDevices_api = async () => ({data:[]});
         export const queryNoPagingPost = async data => {productCalls.push(data);return {result:[{id:'p1',name:'风扇产品'}]}};
@@ -70,7 +78,7 @@ function loadFilter() {
     'vue-i18n': {useI18n:()=>({t:key=>key})},
     '@jetlinks-web/utils': {randomString:()=>Math.random().toString(36).slice(2)},
     '@jetlinks-web/core': {request:{get:()=>{throw new Error('Unexpected dictionary request')}}},
-    '@jetlinks-web-core/locales': {default:{global:{t:key=>key,te:()=>false}}},
+    '@jetlinks-web-core/locales': {__esModule:true,default:{global:{t:key=>key,te:()=>false}}},
   }
   function load(filename, component = false) {
     if (cache.has(filename)) return cache.get(filename).exports
@@ -117,6 +125,46 @@ async function mountList(environment) {
   await settle()
   return {api,list,state,stop:()=>app.unmount(),label:()=>state.getValueLabel(state.termsModel[0])}
 }
+
+test('advanced state, organization ownership, shortcuts and share URLs use the same effective device scope', async () => {
+  const h = await mountList('saas')
+  try {
+    const ownershipField = h.list.filterFields.value.find(field => field.dataIndex === 'assetOwnership')
+    h.api.route.query.status = 'online'
+    await settle()
+    const ownership = {column:'id',termType:'dim-assets',value:{assetType:'device',targets:[{type:'org',id:'org-1'}],closure:true}}
+    h.list.searchTerms.value = [
+      {column:'productId',termType:'in',value:['p1']},
+      {column:'assetOwnership',termType:'eq',value:ownership},
+      {column:'state',termType:'eq',value:'offline'},
+    ]
+    h.list.search()
+    await settle()
+    assert.equal(h.api.route.query.status, undefined)
+    assert.equal(h.list.status.value, 'offline')
+    assert.equal(h.list.filterFields.value.find(field => field.dataIndex === 'assetOwnership'), ownershipField,
+      'changing URL conditions must preserve the resolved ownership labels')
+    const shared = h.api.route.query.q
+    const contains = (terms, column) => terms.some(term => term.column === column || term.terms && contains(term.terms,column))
+    assert.equal(contains(h.api.countCalls.at(-1).terms.slice(0,-1),'state'), false, 'state counts retain the other filters')
+    assert.ok(JSON.stringify(h.list.filterTerms.value).includes('org-1'))
+    assert.equal(h.list.filterTerms.value.at(-1).value, 'offline')
+    h.list.changeStatus('offline')
+    await settle()
+    assert.equal(h.list.status.value, 'all')
+    assert.equal(contains(h.list.searchTerms.value,'state'), false)
+    assert.ok(JSON.stringify(h.list.filterTerms.value).includes('org-1'))
+    h.list.changeStatus('online')
+    await settle()
+    assert.equal(h.list.status.value, 'online')
+    assert.ok(JSON.stringify(h.list.filterTerms.value).includes('org-1'))
+    h.api.route.query = {q:shared}
+    await settle()
+    assert.equal(h.list.status.value, 'offline')
+    assert.equal(contains(h.list.searchTerms.value,'state'), true)
+    assert.ok(JSON.stringify(h.list.filterTerms.value).includes('org-1'))
+  } finally { h.stop() }
+})
 
 test('private product name stays resolved through sidebar, catalog and device page refreshes', async () => {
   const h = await mountList('')

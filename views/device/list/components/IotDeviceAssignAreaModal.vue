@@ -3,6 +3,10 @@
     :open="open"
     :title="$t('IotDeviceList.assignArea.title', { count: selectedDeviceCount })"
     :confirm-loading="saving"
+    :mask-closable="false"
+    :closable="!saving"
+    :keyboard="!saving"
+    :cancel-button-props="{ disabled: saving }"
     :ok-button-props="{ disabled: !selectedAreaId }"
     :ok-text="$t('IotDeviceList.assignArea.confirm')"
     :cancel-text="$t('IotDeviceList.action.cancel')"
@@ -13,6 +17,7 @@
     @cancel="$emit('update:open', false)"
   >
     <div class="assign-area-modal">
+      <p class="assign-area-modal__hint">{{ $t(saving ? 'DeviceBatch.assigningHint' : 'DeviceBatch.assignAreaHint') }}</p>
       <a-tree-select
         v-model:value="selectedAreaId"
         :tree-data="areaTreeData"
@@ -103,4 +108,5 @@ function handleOk() {
   color: var(--jet-theme-error);
   font-size: var(--fs-meta);
 }
+.assign-area-modal__hint { margin: 0; color: var(--jet-theme-text-secondary); font-size: var(--fs-meta); }
 </style>

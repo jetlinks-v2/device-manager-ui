@@ -12,7 +12,7 @@ const deviceMenu = () => deviceCodes.find(code => useMenuStore().hasMenu(code) &
 const navigator = (type: 'device' | 'product' | 'deviceGroup') => defineComponent({
   name: `Metric${type}Navigator`, props: { selectedId: String }, emits: ['select'],
   setup: (props, { emit }) => () => h(MetricObjectNavigator, { selectedId: props.selectedId, tree: type === 'deviceGroup',
-    query: type === 'deviceGroup' ? queryMetricGroupTree : (keyword, page, exactId) => queryMetricOwnerPage(type, keyword, page, exactId),
+    query: (keyword, page, exactId, signal) => type === 'deviceGroup' ? queryMetricGroupTree(signal) : queryMetricOwnerPage(type, keyword, page, exactId, signal),
     onSelect: (selection, origin) => emit('select', selection, origin),
   }),
 })
@@ -26,7 +26,7 @@ export default {
     toBusiness: selection => {
       const code = deviceMenu()
       if (!code) return
-      return { name: useMenuStore().getMenu(code)?.routeName || code, query: { scopeType: 'group', scopeId: selection.ownerId, metricView: 'metrics' } }
+      return { name: useMenuStore().getMenu(code)?.routeName || code, query: { scopeType: 'group', scopeId: selection.ownerId } }
     },
   },
   product: { ownerType: 'product', label: () => i18n.global.t('DeviceMetrics.products'), icon: 'AppstoreOutlined', order: 30,

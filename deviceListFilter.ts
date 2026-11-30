@@ -1,10 +1,13 @@
 import { markRaw } from 'vue'
 import i18n from '@jetlinks-web-core/locales'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
+import { useUserStore } from '@jetlinks-web-core/store/user'
+import { createAssetOwnershipField } from '@jetlinks-web-core/components/AssetOwnershipCondition'
 import { isPrivateDeployment } from '@jetlinks-web-core/utils/deployment'
 import { isNoCommunity } from '@jetlinks-web-core/utils/utils'
 import {
   buildQueryFilter,
+  createQueryNoPagingOptionSource,
   decodeConditionFilterQuery,
   type ConditionFilterField,
   type ConditionFilterTerm,
@@ -12,7 +15,7 @@ import {
 } from '@jetlinks-web-core/components/ConditionFilter'
 import { queryDeviceProductById_api, type DeviceLibraryProductFilterOption, type DeviceQueryTerm } from './api/device'
 import { queryTree } from './api/category'
-import { queryGatewayList, queryNoPagingPost, queryOrgThree } from './api/product'
+import { queryNoPagingPost, queryOrgThree } from './api/product'
 import type { DeviceGroup } from './api/deviceGroup'
 import type { ProjectArea } from './modules/defaults/types'
 import { getI18nText } from './utils/i18n'
@@ -46,11 +49,55 @@ function createRemoteOptionPanel(load: (terms: DeviceQueryTerm[]) => Promise<Sea
   }
 }
 
+/** 大目录只按需读取候选，路由选中项按 ID 回查。 */
+function createDirectoryOptionPanel(url: string): ConditionOptionPanelConfig {
+  const includes = ['id', 'name']
+  const source = createQueryNoPagingOptionSource<SearchOption>({
+    url, includes, mapOption: item => ({ label: getI18nText(item, 'name') || item.id, value: item.id }),
+    buildQuery: (keyword, page) => ({
+      paging: true, ...page, includes,
+      sorts: [{ name: 'name', order: 'asc' }, { name: 'id', order: 'asc' }],
+      terms: keyword ? [{ terms: ['name', 'id'].map((column, index) => ({
+        column, termType: 'like', value: `%${keyword}%`, ...(index ? { type: 'or' } : {}),
+      })) }] : [],
+    }),
+    buildSelectedQuery: values => ({ paging: true, pageIndex: 0, pageSize: values?.length, includes,
+      terms: [{ column: 'id', termType: 'in', value: values }] }),
+  })
+  return { multiple: true, showSearch: true, loadOptions: source.loadOptions, loadSelectedOptions: source.loadSelectedOptions }
+}
+
+/** 字段持有候选及归属名称缓存，宿主应在同一查询身份内复用。 */
+export function getDeviceListCommonFilterFields(): ConditionFilterField[] {
+  return [
+    { dataIndex: 'state', title: i18n.global.t('IotDeviceList.filter.status'), search: {
+      type: 'select', defaultTermType: 'eq', options: deviceStateList.map(option => ({ ...option,
+        label: i18n.global.t(`UnifiedDeviceList.${option.value === 'notActive' ? 'disabled' : option.value}`),
+      })),
+    } },
+    { dataIndex: 'createTime', title: i18n.global.t('Instance.index.133466-5'), search: { type: 'date' } },
+    { dataIndex: 'parentId', title: i18n.global.t('IotDeviceList.filter.parentDevice'), search: {
+      type: 'select', defaultTermType: 'in', optionPanel: createDirectoryOptionPanel('/device-instance'),
+    } },
+    { dataIndex: 'classifiedId', title: i18n.global.t('Instance.index.133466-10'), search: {
+      type: 'treeSelect', options: async () => {
+        const response = await queryTree({ paging: false })
+        return toSearchOptions(Array.isArray(response.result) ? response.result : [])
+      },
+    } },
+    { dataIndex: 'accessId', title: i18n.global.t('IotDeviceList.filter.accessInstance'), search: {
+      type: 'select', defaultTermType: 'in', optionPanel: createDirectoryOptionPanel('/gateway/device'),
+    } },
+    createAssetOwnershipField({ assetType: 'device', column: 'id', userId: useUserStore().userInfo.id }),
+  ]
+}
+
 /** 统一列表和批量页使用相同的字段定义解码搜索，避免批量操作丢失列表条件。 */
 export function getDeviceListFilterFields(
   _areas: ProjectArea[] = [],
   _groups: DeviceGroup[] = [],
   products: DeviceLibraryProductFilterOption[] = [],
+  commonFields = getDeviceListCommonFilterFields(),
 ): ConditionFilterField[] {
   const deviceTypeField: ConditionFilterField = {
     dataIndex: 'deviceType',
@@ -66,7 +113,7 @@ export function getDeviceListFilterFields(
     },
   }
 
-  // 私有化沿用设备实例页的完整字段与选项源；SaaS 继续限定为资产列表的五个字段。
+  // 常用条件共享定义；私有化保留已有标签、说明和组织字段及其路由兼容。
   if (isPrivateDeployment()) {
     const fields: ConditionFilterField[] = [
       { dataIndex: 'id', title: i18n.global.t('IotDeviceList.filter.identifier'), search: { type: 'string', defaultTermType: 'eq' } },
@@ -83,31 +130,7 @@ export function getDeviceListFilterFields(
           }),
         },
       },
-      { dataIndex: 'createTime', title: i18n.global.t('Instance.index.133466-5'), search: { type: 'date' } },
-      { dataIndex: 'state', title: i18n.global.t('Instance.index.133466-6'), search: { type: 'select', options: deviceStateList } },
-      {
-        dataIndex: 'classifiedId',
-        title: i18n.global.t('Instance.index.133466-10'),
-        search: {
-          type: 'treeSelect',
-          options: async () => {
-            const response = await queryTree({ paging: false })
-            return toSearchOptions(Array.isArray(response.result) ? response.result : [])
-          },
-        },
-      },
-      {
-        dataIndex: 'accessId',
-        title: i18n.global.t('Instance.index.133466-11'),
-        search: {
-          type: 'select',
-          defaultTermType: 'in',
-          optionPanel: createRemoteOptionPanel(async (terms) => {
-            const response = await queryGatewayList({ paging: false, terms, sorts: [{ name: 'createTime', order: 'desc' }] })
-            return toSearchOptions(response.result || [])
-          }),
-        },
-      },
+      ...commonFields,
       deviceTypeField,
       {
         dataIndex: 'id$dev-tag',
@@ -201,6 +224,7 @@ export function getDeviceListFilterFields(
         },
       },
     },
+    ...commonFields,
   ]
 }
 
