@@ -1,13 +1,13 @@
 <template>
   <InlineEditSurface :open="open && allowed" :label="label">
     <template #display="{ contentId }">
-      <button v-bind="$attrs" class="device-scope-cell inline-edit-trigger" :class="{ 'is-missing': !text, 'is-editable': allowed }" type="button" :disabled="!allowed || disabled || saving" :aria-label="`${label} · ${text || placeholder}`" :aria-controls="contentId" :aria-expanded="open" @click="changeOpen(true)"><AIcon v-if="showIcon" :type="detailMetaIcons[kind === 'area' ? 'space' : 'group']" /><j-ellipsis class="device-scope-cell__text" :tooltip="{ mouseEnterDelay: 0.5 }">{{ text || placeholder }}</j-ellipsis><span v-if="allowed && !open" class="device-scope-cell__feedback"><SaveFeedback v-if="feedback" :state="feedback" /><AIcon v-else type="EditOutlined" class="inline-edit-trigger__icon" aria-hidden="true" /></span></button>
+      <button v-bind="$attrs" class="device-scope-cell inline-edit-trigger" :class="{ 'is-missing': !text, 'is-editable': allowed }" type="button" :disabled="!allowed || disabled || saving" :aria-label="`${label} · ${text || placeholder}`" :aria-controls="contentId" :aria-expanded="open" @click="changeOpen(true)"><AIcon v-if="showIcon" :type="detailMetaIcons[kind === 'area' ? 'space' : 'group']" /><span class="device-scope-cell__text"><j-ellipsis :style="{ font: 'inherit' }" :tooltip="{ mouseEnterDelay: 0.5 }">{{ text || placeholder }}</j-ellipsis></span><span v-if="allowed && !open" class="device-scope-cell__feedback"><SaveFeedback v-if="feedback" :state="feedback" /><AIcon v-else type="EditOutlined" class="inline-edit-trigger__icon" aria-hidden="true" /></span></button>
     </template>
     <template #default="{ ready = true }">
     <span v-if="open" class="device-scope-cell__editor inline-edit-surface" :style="{ fontSize: text ? undefined : '12px' }">
     <AIcon v-if="showIcon" :type="detailMetaIcons[kind === 'area' ? 'space' : 'group']" class="device-scope-cell__prefix" aria-hidden="true" />
     <span class="device-scope-cell__value" :aria-busy="loading">
-    <a-tree-select v-if="open" class="device-scope-cell__select" :class="{ 'is-loading': loading }" :value="kind === 'group' ? draft : draft[0]" :open="dropdownOpen && ready" :tree-data="options" :multiple="kind === 'group'" :tree-checkable="kind === 'group'" :tree-check-strictly="kind === 'group'" :max-tag-count="0" :max-tag-placeholder="selectionSummary" :bordered="false" size="small" :show-search="false" :search-value="keyword" tree-default-expand-all tree-node-filter-prop="title" :placeholder="placeholder" :aria-label="label" :disabled="saving || disabled" :loading="loading" :show-arrow="false" :transition-name="''" :choice-transition-name="''" :list-height="224" :dropdown-match-select-width="false" :dropdown-render="renderDropdown" :dropdown-style="{ minWidth: 'min(280px, calc(100vw - 32px))', maxWidth: 'calc(100vw - 32px)' }" @change="selectDraft" @dropdown-visible-change="changeDropdownOpen" @keydown.esc.stop.prevent="changeOpen(false)" @keydown.ctrl.enter.stop.prevent="submit" @keydown.meta.enter.stop.prevent="submit">
+    <a-tree-select v-if="open" class="device-scope-cell__select" :class="{ 'is-loading': loading }" :value="kind === 'group' ? draft : draft[0]" :open="dropdownOpen && ready" :tree-data="options" :multiple="kind === 'group'" :tree-checkable="kind === 'group'" :tree-check-strictly="kind === 'group'" :max-tag-count="0" :max-tag-placeholder="selectionSummary" :bordered="false" size="small" :show-search="false" :search-value="keyword" tree-default-expand-all tree-node-filter-prop="title" :placeholder="placeholder" :aria-label="label" :disabled="saving || disabled" :loading="loading" :show-arrow="false" :transition-name="''" :choice-transition-name="''" :list-height="224" :dropdown-match-select-width="280" :dropdown-render="renderDropdown" :dropdown-style="{ minWidth: 'min(280px, calc(100vw - 32px))', maxWidth: 'calc(100vw - 32px)' }" @change="selectDraft" @dropdown-visible-change="changeDropdownOpen" @keydown.esc.stop.prevent="changeOpen(false)" @keydown.ctrl.enter.stop.prevent="submit" @keydown.meta.enter.stop.prevent="submit">
     </a-tree-select>
     <span v-if="loading" class="device-scope-cell__loading-value" aria-hidden="true">{{ text || placeholder }}</span>
     </span>
@@ -49,21 +49,21 @@ const renderDropdown: TreeSelectProps['dropdownRender'] = options => h(ScopeDrop
 </script>
 <style scoped>
 .device-scope-cell { position:relative; display:flex; align-items:center; gap:calc(var(--space-3)/2); width:100%; min-width:6em; padding:0; border:0; background:transparent; font:inherit; color:inherit; text-align:start; line-height:var(--device-scope-line-height, 20px); }
-.device-scope-cell__text { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.device-scope-cell__text { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:inherit; }
 .device-scope-cell.is-editable { padding-inline-end:var(--space-6,24px); }
 .device-scope-cell__feedback { position:absolute; inset-inline-end:2px; }
 .device-scope-cell > .anticon { flex:none; font-size:12px; color:var(--jet-theme-text-secondary); }
 .device-scope-cell.is-missing { color:var(--jet-theme-text-secondary); font-size:12px; }
 .device-scope-cell.is-editable:not(:disabled) { cursor:pointer; }
 .device-scope-cell:focus-visible { outline:2px solid var(--jet-theme-primary); outline-offset:3px; }
-.device-scope-cell__editor { position:relative; display:flex; align-items:center; gap:calc(var(--space-3)/2); box-sizing:border-box; width:var(--inline-edit-anchor-width, 6em); max-width:calc(100vw - 52px); padding-inline-end:24px; line-height:var(--device-scope-line-height, 20px); }
+.device-scope-cell__editor { position:relative; display:flex; align-items:center; gap:calc(var(--space-3)/2); box-sizing:border-box; width:var(--inline-edit-anchor-width, 6em); max-width:calc(100vw - 52px); padding-inline-end:24px; line-height:inherit; }
 .device-scope-cell__prefix { flex:none; font-size:12px; color:var(--jet-theme-text-secondary); }
 .device-scope-cell__value { position:relative; flex:1; min-width:0; }
 .device-scope-cell__select { width:100%; min-width:0; font:inherit; transition:none; }
 .device-scope-cell__select.is-loading { opacity:0; }
 .device-scope-cell__loading-value { position:absolute; inset:0; display:flex; align-items:center; overflow:hidden; white-space:nowrap; pointer-events:none; }
 .device-scope-cell__editor .device-scope-cell__select :deep(.ant-select-selector), .device-scope-cell__editor .device-scope-cell__select :deep(.ant-select-selection-overflow), .device-scope-cell__editor .device-scope-cell__select :deep(.ant-select-selection-overflow-item), .device-scope-cell__editor .device-scope-cell__select :deep(.ant-select-selection-item), .device-scope-cell__editor .device-scope-cell__select :deep(.ant-select-selection-item-content) { font:inherit; transition:none; }
-.device-scope-cell__editor .device-scope-cell__select :deep(.ant-select-selector) { height:var(--device-scope-line-height, 20px); padding:0; border:0; }
+.device-scope-cell__editor .device-scope-cell__select :deep(.ant-select-selector) { height:auto; padding:0; border:0; }
 .device-scope-cell__select :deep(.ant-select-selection-item) { height:auto; margin:0; padding:0; border:0; background:transparent; }
 .device-scope-cell__select :deep(.ant-select-selection-item-content) { margin-inline-end:0; }
 .device-scope-cell__select :deep(.ant-select-selection-overflow) { flex-wrap:nowrap; }

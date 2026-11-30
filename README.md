@@ -20,6 +20,8 @@
 
 归属编辑回归入口为 `tests/deviceScopeCell.test.mjs`、`tests/deviceScopeCellPresentation.test.mjs`，规则编辑沿 `scripts/test-alarm-workspace.mjs` 验证。维护时集中核对类型、构建及真实页面的中英文、窄容器、键盘、保存失败与取消。
 
+候选面板通过 `dropdownMatchSelectWidth` 的数值宽度保持可读尺寸，并保留 TreeSelect 原生虚拟滚动；不能使用 `false` 解耦入口宽度，因为它同时关闭虚拟滚动，使每次展开全量挂载目录。视口边界继续由 `dropdownStyle` 限制。
+
 ## 业务指标
 
 `metricDimensions.ts` 声明设备、产品和分组维度及菜单权限，`views/device/metrics` 提供属性、平台内置数据、已有指标和成员统计来源。配置与结果展示复用 core 的 `MetricWorkspace`、`MetricPanel` 和模板编辑器；产品统一配置按设备继承，产品与树范围的汇总读取已有指标结果。
