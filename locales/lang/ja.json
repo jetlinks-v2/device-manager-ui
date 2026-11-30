@@ -5054,7 +5054,7 @@
   "IotDeviceList.filter.keyword": "デバイス名",
   "IotDeviceList.filter.keywordPlaceholder": "名前 / ID キーワード",
   "IotDeviceList.filter.identifier": "デバイスID",
-  "IotDeviceList.filter.conditionPlaceholder": "名称 / デバイス / タイプ / 接続方式 / 製品を検索",
+  "IotDeviceList.filter.conditionPlaceholder": "デバイスを検索、または条件を追加",
   "IotDeviceList.filter.type": "デバイスタイプ",
   "IotDeviceList.filter.typePlaceholder": "すべてのタイプ",
   "IotDeviceList.filter.accessMode": "接続方式",
@@ -9206,5 +9206,9 @@
   "IotDeviceList.scope.goAreaManagement": "スペース管理へ",
   "IotDeviceList.scope.groupCreateHint": "グループを作成してデバイスを整理できます",
   "IotDeviceDetail.header.actions": "操作",
-  "IotDeviceDetail.connection.traffic": "送受信トラフィック"
+  "IotDeviceDetail.connection.traffic": "送受信トラフィック",
+  "IotDeviceList.filter.parentDevice": "親デバイス",
+  "IotDeviceList.filter.accessInstance": "接続サービス",
+  "DeviceMetrics.loadMore": "さらに読み込む",
+  "DeviceMetrics.loadingMore": "読み込み中…"
 }

@@ -5995,7 +5995,7 @@
   "IotDeviceList.filter.keyword": "Device Name",
   "IotDeviceList.filter.keywordPlaceholder": "Name / ID keyword",
   "IotDeviceList.filter.identifier": "Device ID",
-  "IotDeviceList.filter.conditionPlaceholder": "Search name / device / type / access / product",
+  "IotDeviceList.filter.conditionPlaceholder": "Search devices or add filters",
   "IotDeviceList.filter.type": "Device Type",
   "IotDeviceList.filter.typePlaceholder": "All types",
   "IotDeviceList.filter.accessMode": "Access Method",
@@ -9375,5 +9375,9 @@
   "IotDeviceList.scope.goAreaManagement": "Go to Space Management",
   "IotDeviceList.scope.groupCreateHint": "Create groups to organize devices",
   "IotDeviceDetail.header.actions": "Actions",
-  "IotDeviceDetail.connection.traffic": "Total traffic"
+  "IotDeviceDetail.connection.traffic": "Total traffic",
+  "IotDeviceList.filter.parentDevice": "Parent device",
+  "IotDeviceList.filter.accessInstance": "Access service",
+  "DeviceMetrics.loadMore": "Load more",
+  "DeviceMetrics.loadingMore": "Loading more…"
 }

@@ -11,7 +11,8 @@ import { buildIotDeviceDetailPath, getIotDeviceListMenuCode, isIotDeviceListEntr
 import type { DeviceListProvider, UnifiedDevice } from '../../../../deviceListProvider'
 import { useDeviceScope } from '../../../../deviceScope'
 import { decodeConditionFilterQuery, encodeConditionFilterQuery, type ConditionFilterTerm } from '@jetlinks-web-core/components/ConditionFilter'
-import { getDeviceListFilterFields, getDeviceListSearchTerms } from '../../../../deviceListFilter'
+import { getDeviceListCommonFilterFields, getDeviceListFilterFields, getDeviceListSearchTerms } from '../../../../deviceListFilter'
+import { hasDeviceListStateTerm, splitDeviceListStatus } from '../../../../deviceListStatusFilter'
 import { useSupportedDeviceListProviders } from '../hooks/useSupportedDeviceListProviders'
 import { useUnifiedDeviceRows, type DeviceRowsSnapshot } from './useUnifiedDeviceRows'
 
@@ -61,13 +62,17 @@ export function useUnifiedDeviceList() {
       productName,
     })),
   ])
-  // 私有化字段自行按 ID 回查选项，不依赖侧栏和当前页产品；避免异步刷新重建字段后清空已解析的名称。
+  const filterProjectId = computed(() => resolveIotProjectId(route))
+  const sharedFilterFields = computed(() => {
+    filterProjectId.value
+    return getDeviceListCommonFilterFields()
+  })
+  // 产品选项刷新不重建公共字段，保留用户刚选择的归属名称与候选缓存。
   const filterFields = computed(() => isPrivateDeployment()
-    ? getDeviceListFilterFields()
-    : getDeviceListFilterFields([], [], filterProducts.value))
+    ? getDeviceListFilterFields([], [], [], sharedFilterFields.value)
+    : getDeviceListFilterFields([], [], filterProducts.value, sharedFilterFields.value))
   const commonFilterFields = computed(() => filterFields.value.map(field => String(field.dataIndex)))
   const searchTerms = ref<ConditionFilterTerm[]>([])
-  const status = computed(() => String(route.query.status || 'all'))
   const counts = ref<Record<string, number>>({})
   const countsLoading = ref(false)
   const tabs = computed(() => [
@@ -85,10 +90,12 @@ export function useUnifiedDeviceList() {
 
   // 搜索以已提交路由条件为准，固定所属范围和输入草稿不影响空态操作。
   const submittedSearchTerms = computed(() => getDeviceListSearchTerms(route.query.q, scope.sidebarProps.value.areas))
+  const stateSelection = computed(() => splitDeviceListStatus(submittedSearchTerms.value))
+  const status = computed(() => String(route.query.status || stateSelection.value.status || 'all'))
   const hasSearch = computed(() => submittedSearchTerms.value.length > 0 || status.value !== 'all')
   const scopeSearchTerms = computed<DeviceQueryTerm[]>(() => {
     const terms: DeviceQueryTerm[] = [...scope.terms.value]
-    const conditions = submittedSearchTerms.value
+    const conditions = stateSelection.value.terms
     if (conditions.length) terms.push({ terms: conditions })
     return terms
   })
@@ -185,15 +192,20 @@ export function useUnifiedDeviceList() {
   function search() {
     // URL 保存编辑态；change 的查询值已转义，回填后会被再次转义并触发搜索循环。
     const q = encodeConditionFilterQuery(searchTerms.value, filterFields.value) || undefined
+    const nextStatus = hasDeviceListStateTerm(searchTerms.value) ? undefined : route.query.status
     // 同条件再次搜索仍需重新请求，供用户刷新可能发生变化的设备数据。
-    if (q === (route.query.q || undefined) && !route.query.keyword) {
+    if (q === (route.query.q || undefined) && nextStatus === route.query.status && !route.query.keyword) {
       refresh()
       return
     }
-    void router.replace({ query: { ...route.query, keyword: undefined, q } })
+    void router.replace({ query: { ...route.query, keyword: undefined, q, status: nextStatus } })
   }
   // 再次点击已选状态即取消，其他搜索条件及左侧范围保持不变。
-  function changeStatus(value: string) { void router.replace({ query: { ...route.query, status: value === status.value ? undefined : value } }) }
+  function changeStatus(value: string) {
+    const remaining = splitDeviceListStatus(decodeConditionFilterQuery(route.query.q, filterFields.value)).terms
+    const q = encodeConditionFilterQuery(remaining, filterFields.value) || undefined
+    void router.replace({ query: { ...route.query, q, status: value === status.value ? undefined : value } })
+  }
   function refresh() { refreshKey.value++; void loadCounts() }
   // 产品与接入方式共用原设备列表的选项接口，区域和分组直接复用侧栏数据。
   watch(() => resolveIotProjectId(route), async (projectId, _, onCleanup) => {

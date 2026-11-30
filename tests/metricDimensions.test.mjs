@@ -40,7 +40,7 @@ test('four dimensions reuse business maintenance rights independently of rule pe
   allowed.add('iot-user-device-list:update');allowed.add('device/Product:update');allowed.add('space/Situation:metricSave')
   for(const provider of [...Object.values(device),space.space]) assert.equal(provider.canEdit({ownerId:'id',label:'label'}),true)
   assert.equal(device.device.toBusiness({ownerId:'d',label:'D'}).name,'project/iot-user-device-list/Detail')
-  assert.deepEqual(device.deviceGroup.toBusiness({ownerId:'g',label:'G'}).query,{scopeType:'group',scopeId:'g',metricView:'metrics'})
+  assert.deepEqual(device.deviceGroup.toBusiness({ownerId:'g',label:'G'}).query,{scopeType:'group',scopeId:'g'})
   assert.deepEqual(device.product.toBusiness({ownerId:'p',label:'P'}).params,{id:'p'})
   assert.deepEqual(space.space.toBusiness({ownerId:'s',label:'S'}).query,{spaceId:'s',metricView:'metrics'})
   globalThis.__metricHost.resource=()=>undefined
@@ -74,7 +74,7 @@ test('device menu aliases cannot combine a menu from one code with permissions f
   allowed.clear();menus.clear()
 })
 
-const {useMetricLinks}=await loadMetricTestModule('../views/device/metrics/useMetricLinks.ts',{
+const {useMetricLinks}=await loadMetricTestModule('../../rule-engine-manager-ui/components/Metric/useMetricLinks.ts',{
   '@jetlinks-web-core/store':store,
   'vue-router':'export const useRoute=()=>globalThis.__metricLinks.route;export const useRouter=()=>({resolve:to=>({fullPath:JSON.stringify(to)})})',
 })
