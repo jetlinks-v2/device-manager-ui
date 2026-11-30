@@ -6,16 +6,14 @@ const mocks={
   '@jetlinks-web-core/locales':'export default {global:{t:key=>key}}',
   '@jetlinks-web-core/store':store,
   './api/metricNavigation':'export const queryMetricGroupTree=async()=>({data:[],total:0});export const queryMetricOwnerPage=async()=>({data:[],total:0});export const resolveMetricObjects=async()=>[]',
-  '@rule-engine-manager-ui/metric':'export const useMetricSourceAdapter=()=>({pickSource:async()=>undefined})',
 }
 const {default:device}=await loadMetricTestModule('../metricDimensions.ts',mocks)
 const {default:space}=await loadMetricTestModule('../../jetlinks-space-ui/metricDimensions.ts',{
   '@jetlinks-web-core/locales':mocks['@jetlinks-web-core/locales'], '@jetlinks-web-core/store':store,
-  '@jetlinks-web-core/utils/module-registry':'export const moduleRegistry={getResourceItem:(...args)=>globalThis.__metricHost.resource(...args)}',
   './metricNavigation':'export const queryMetricSpaceTree=async()=>({data:[],total:0})',
 })
 const allowed=new Set(),menus=new Set()
-globalThis.__metricHost={auth:{hasPermission:codes=>(Array.isArray(codes)?codes:[codes]).some(code=>allowed.has(code))},menu:{hasMenu:code=>menus.has(code),getMenu:code=>menus.has(code)?{routeName:`project/${code}`}:undefined},resource:()=>undefined}
+globalThis.__metricHost={auth:{hasPermission:codes=>(Array.isArray(codes)?codes:[codes]).some(code=>allowed.has(code))},menu:{hasMenu:code=>menus.has(code),getMenu:code=>menus.has(code)?{routeName:`project/${code}`}:undefined}}
 
 test('business modules register recognizable dimension icons',()=>{
   assert.equal(device.device.icon,'DesktopOutlined')
@@ -27,7 +25,6 @@ test('business modules register recognizable dimension icons',()=>{
 test('four dimensions reuse business maintenance rights independently of rule permissions',()=>{
   for(const provider of [...Object.values(device),space.space]) assert.equal(provider.available(),false)
   for(const code of ['iot-user-device-list','device/Product','space/Situation']) {allowed.add(`${code}:view`);menus.add(code);menus.add(`${code}/Detail`)}
-  globalThis.__metricHost.resource=(_module,type)=>type==='hooks'?()=>({pickSource:async()=>undefined}):{name:'Navigator'}
   for(const provider of [...Object.values(device),space.space]) {
     assert.equal(provider.available(),true)
     assert.equal(provider.canEdit({ownerId:'id',label:'label'}),false)
@@ -43,14 +40,12 @@ test('four dimensions reuse business maintenance rights independently of rule pe
   assert.deepEqual(device.deviceGroup.toBusiness({ownerId:'g',label:'G'}).query,{scopeType:'group',scopeId:'g'})
   assert.deepEqual(device.product.toBusiness({ownerId:'p',label:'P'}).params,{id:'p'})
   assert.deepEqual(space.space.toBusiness({ownerId:'s',label:'S'}).query,{spaceId:'s',metricView:'metrics'})
-  globalThis.__metricHost.resource=()=>undefined
-  assert.equal(space.space.available(),false)
+  assert.equal(space.space.available(),true,'space provides its own navigator without device UI resources')
   allowed.clear();menus.clear()
 })
 
 test('each dimension requires both its business menu and view permission',()=>{
   for(const code of ['iot-user-device-list','device/Product','space/Situation']) allowed.add(`${code}:view`)
-  globalThis.__metricHost.resource=(_module,type)=>type==='hooks'?()=>({pickSource:async()=>undefined}):{name:'Navigator'}
   for(const provider of [...Object.values(device),space.space]) {
     assert.equal(provider.available(),false)
     assert.equal(provider.toBusiness({ownerId:'id',label:'Object'}),undefined)
