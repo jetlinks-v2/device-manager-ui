@@ -87,18 +87,28 @@ function cleanType(value: Record<string, any>): Record<string, any> {
 
 export function modelTypeSummary(
   value: ThingModelItem['valueType'],
-  t: (key: string, values: Record<string, string | number>) => string
+  t: (key: string, values: Record<string, string | number>) => string,
+  units: ThingModelContext['unitOptions'] = []
 ): string[] {
   if (!value?.type) return []
   if (value.type === 'object') return [t('ThingModelEditor.objectFields', { count: value.properties?.length || 0 })]
   if (value.type === 'enum') return [t('ThingModelEditor.enumValues', { count: value.elements?.length || 0 })]
   if (value.type === 'array') return value.elementType?.type ? [String(value.elementType.type)] : []
   return [
-    value.unit,
+    units.find(option => option.value === value.unit)?.label || value.unit,
     value.scale === undefined ? undefined : t('ThingModelEditor.scale', { value: value.scale }),
     value.expands?.maxLength === undefined
       ? undefined
       : t('ThingModelEditor.maxLength', { value: value.expands.maxLength }),
     value.type === 'boolean' ? [value.trueText, value.falseText].filter(Boolean).join(' / ') : undefined,
   ].filter((item): item is string => item !== undefined && item !== '')
+}
+
+export function matchesModelSearch(item: ThingModelItem, keyword: string): boolean {
+  const query = keyword.trim().toLocaleLowerCase()
+  if (!query) return true
+  return [item.id, item.name, item.expands?.groupName,
+    ...Object.values(item.expands?.i18nMessages?.name || {}),
+    ...Object.values(item.expands?.i18nMessages?.groupName || {}),
+  ].some(value => typeof value === 'string' && value.toLocaleLowerCase().includes(query))
 }

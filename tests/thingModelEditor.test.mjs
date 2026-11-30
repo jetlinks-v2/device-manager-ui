@@ -19,6 +19,24 @@ const defaults=compile('../components/Metadata/defaults.ts',{})
 const context={target:'product',kind:'properties',scope:'product:one:properties',readonly:false,canAdd:true,canEditExisting:true,immutableIds:['a','b']}
 const row=(id,group)=>({id,name:id,valueType:{type:'double',scale:0},expands:{source:'device',type:['report'],...(group?{groupId:group,groupName:group}:{}),custom:{zero:0,flag:false}}})
 
+test('unit summaries use dictionary labels, refresh with late options and preserve custom units and zero precision',()=>{
+  const value={type:'double',unit:'percent',scale:0},t=(key,values)=>`${key}:${values.value}`
+  assert.deepEqual(model.modelTypeSummary(value,t),['percent','ThingModelEditor.scale:0'])
+  assert.deepEqual(model.modelTypeSummary(value,t,[{value:'percent',label:'百分比 (%)'}]),['百分比 (%)','ThingModelEditor.scale:0'])
+  assert.equal(value.unit,'percent','display labels must not replace stored unit IDs')
+  assert.equal(model.modelTypeSummary({...value,unit:'custom/s'},t,[{value:'percent',label:'%'}])[0],'custom/s')
+})
+
+test('search matches names, identifiers, groups and translations without changing the complete model',()=>{
+  const items=[{...row('CPU','system'),name:'使用率',expands:{...row('CPU','system').expands,i18nMessages:{name:{en:'CPU usage'},groupName:{ja:'システム'}}}},row('other')]
+  const before=structuredClone(items)
+  for(const query of [' cpu ','使用率','SYSTEM','システム'])assert.deepEqual(items.filter(item=>model.matchesModelSearch(item,query)),[items[0]])
+  assert.equal(items.filter(item=>model.matchesModelSearch(item,'')).length,2)
+  assert.equal(items.filter(item=>model.matchesModelSearch(item,'absent')).length,0)
+  assert.deepEqual(items,before)
+  assert.deepEqual(model.serializeModelItems(items).map(item=>item.id),['CPU','other'])
+})
+
 test('group round trip preserves unknown extensions, zero/false, translations and drag ordering',()=>{
   const groups=model.collectModelGroups([row('a','one'),row('b','two'),row('c')],context)
   groups[1].messages={groupName:{en:'Power',ja:'電源'}}

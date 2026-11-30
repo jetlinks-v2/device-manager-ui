@@ -1,4 +1,10 @@
 {
+  "ThingModelEditor.searchPlaceholder": "搜索名称、标识或分组",
+  "ThingModelEditor.searchCount": "匹配 {count} / {total} 项",
+  "ThingModelEditor.noResults": "没有匹配的定义，可更换关键词或清除搜索。",
+  "ThingModelEditor.clearSearch": "清除搜索",
+  "ThingModelEditor.actions": "操作",
+  "ThingModelEditor.sourceAndAccess": "来源 / 读写",
   "ThingModelEditor.mode.read": "读取",
   "ThingModelEditor.mode.write": "写入",
   "ThingModelEditor.mode.report": "上报",

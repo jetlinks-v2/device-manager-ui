@@ -37,7 +37,7 @@ const { t } = useI18n(),
 const root = ref<HTMLElement>(),
   select = ref<{ focus?: () => void }>(),
   dropdownOpen = ref<boolean>()
-const summary = computed(() => modelTypeSummary(props.record.valueType, t).join(' · '))
+const summary = computed(() => modelTypeSummary(props.record.valueType, t, props.context.unitOptions).join(' · '))
 const sourceOptions = computed(
   () =>
     props.context.sourceOptions || [

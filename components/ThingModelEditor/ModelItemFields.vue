@@ -7,7 +7,7 @@
         <TypeParameters v-if="['properties','tags'].includes(context.kind)" ref="parameters" :value="record.valueType || {}" :kind="context.kind" />
         <div v-else class="model-nested-fields"><ObjectItem ref="object" v-model:value="objectValue" :type="context.kind" :level="2" /></div>
       </template>
-      <ModelDefinition v-else :value="context.kind==='functions'?{type:'object',properties:record.inputs}:record.valueType" />
+      <ModelDefinition v-else :value="context.kind==='functions'?{type:'object',properties:record.inputs}:record.valueType" :unit-options="context.unitOptions" />
     </section>
     <section class="model-field-section">
       <template v-if="context.kind==='properties'">
@@ -20,7 +20,7 @@
         <h4>{{ t('Base.columns.448718-28') }}</h4>
         <TypeSelect v-if="editable" v-model:value="record.output" class="inline-edit-surface model-output-type" :bordered="false" />
         <TypeParameters v-if="editable && record.output?.type" ref="output" :value="record.output" :kind="context.kind" />
-        <ModelDefinition v-else-if="!editable" :value="record.output" />
+        <ModelDefinition v-else-if="!editable" :value="record.output" :unit-options="context.unitOptions" />
         <div class="model-description-field"><label>{{ t('Base.columns.448718-26') }}</label><BooleanSelect v-if="editable" v-model:value="record.async" :true-label="t('Base.Base.640395-12')" :false-label="t('Base.Base.640395-13')" :true-value="true" :false-value="false" /><span v-else>{{ readonlyValue(record,'async') }}</span></div>
       </template>
       <div v-if="context.kind==='events'" class="model-narrow-controls"><label>{{ t('Base.columns.448718-31') }}</label><ModelItemControls field="source" :record="record" :index="index" :context="context" :editable="editable" :editing="editing" /></div>
@@ -80,7 +80,7 @@ onMounted(() => {
 onBeforeUnmount(() => unregister?.())
 </script>
 <style scoped>
-.model-item-fields {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 32px;padding:16px;min-width:0}
+.model-item-fields {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 32px;padding:12px 16px 16px var(--model-details-inset,16px);min-width:0}
 .model-field-section {min-width:0}
 .model-field-section h4 {margin:0 0 12px;font-size:13px;line-height:20px;font-weight:500;color:var(--ink,#262626)}
 .model-nested-fields {min-width:0;overflow:auto}

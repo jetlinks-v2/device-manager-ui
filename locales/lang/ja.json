@@ -1,4 +1,10 @@
 {
+  "ThingModelEditor.searchPlaceholder": "名前、識別子、グループを検索",
+  "ThingModelEditor.searchCount": "{total} 件中 {count} 件",
+  "ThingModelEditor.noResults": "一致する定義がありません。キーワードを変更するか、検索をクリアしてください。",
+  "ThingModelEditor.clearSearch": "検索をクリア",
+  "ThingModelEditor.actions": "操作",
+  "ThingModelEditor.sourceAndAccess": "ソース / 読み書き",
   "ThingModelEditor.mode.read": "読み取り",
   "ThingModelEditor.mode.write": "書き込み",
   "ThingModelEditor.mode.report": "報告",

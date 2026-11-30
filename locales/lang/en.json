@@ -1,4 +1,10 @@
 {
+  "ThingModelEditor.searchPlaceholder": "Search name, identifier or group",
+  "ThingModelEditor.searchCount": "{count} of {total} items",
+  "ThingModelEditor.noResults": "No matching definitions. Try another keyword or clear the search.",
+  "ThingModelEditor.clearSearch": "Clear search",
+  "ThingModelEditor.actions": "Actions",
+  "ThingModelEditor.sourceAndAccess": "Source / access",
   "ThingModelEditor.mode.read": "Read",
   "ThingModelEditor.mode.write": "Write",
   "ThingModelEditor.mode.report": "Report",

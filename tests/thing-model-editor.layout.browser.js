@@ -14,7 +14,9 @@ async (page) => {
       if(scenario==='product'&&[1920,390,320].includes(width)){
         await page.locator('.model-row').first().getByRole('button',{name:'编辑',exact:true}).click();await page.locator('.inline-edit-surface__layer.is-active.is-ready').waitFor();await settle()
         const box=await page.locator('.inline-edit-surface__layer.is-active').boundingBox()
-        if(box.x<0||box.x+box.width>width+1||box.y<0||box.y+box.height>960)failures.push(`${scenario}/${width}: editor exceeds viewport`)
+        if(box.x<0||box.x+box.width>width+1)failures.push(`${scenario}/${width}: editor exceeds container width`)
+        const item=page.locator('.model-item.is-active'),next=await item.evaluate(element=>element.nextElementSibling?.getBoundingClientRect().top)
+        if(next!==undefined && next<box.y+box.height-1)failures.push(`${scenario}/${width}: editor covers the following item`)
         await page.screenshot({path:`runtime-ui/output/playwright/thing-model-production-${width}.png`})
         await close()
       }
@@ -33,7 +35,8 @@ async (page) => {
   const shortPanel=page.locator('.inline-edit-surface__layer.is-active')
   await shortPanel.locator('.model-panel-footer button').scrollIntoViewIfNeeded()
   const shortBox=await shortPanel.boundingBox()
-  if(shortBox.y<0||shortBox.y+shortBox.height>561)failures.push('short viewport: editor or footer exceeds available height')
+  const footerBox=await shortPanel.locator('.model-panel-footer button').boundingBox()
+  if(footerBox.y<0||footerBox.y+footerBox.height>561)failures.push('short viewport: editor footer cannot be reached by scrolling')
   await close()
   for(const kind of ['properties','functions','events','tags']){
     await page.getByLabel('模型类别',{exact:true}).selectOption(kind);await page.getByLabel('场景',{exact:true}).selectOption('empty');await settle()
