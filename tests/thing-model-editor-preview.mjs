@@ -22,7 +22,7 @@ const App = { setup() {
         const context = computed(() => ({ target: scenario.value === 'inherited' ? 'device' : 'product', kind: kind.value, scope: `fixture:${scenario.value}:${kind.value}`, readonly: scenario.value === 'readonly', canAdd: scenario.value !== 'readonly', canEditExisting: scenario.value !== 'readonly', immutableIds: source().map(item=>item.id), unitOptions:[{label:'摄氏度',value:'°C'},{label:'百分比',value:'%'}] }));
         const allColumns = Object.fromEntries(['properties', 'functions', 'events', 'tags'].map(type => [type, useColumns(data, type, 'product', ref({}), ref({})).columns]));
         const columns = computed(() => allColumns[kind.value].value);
-        function load() { data.value = scenario.value === 'empty' ? [] : scenario.value === 'incomplete' ? [{id:'legacy',name:'尚未配置类型和来源',valueType:{},expands:{}}] : source(); if (scenario.value === 'ungrouped')
+        function load() { data.value = scenario.value === 'empty' ? [] : scenario.value === 'incomplete' ? [{id:'legacy',name:'尚未配置类型和来源',expands:{}}] : source(); if (scenario.value === 'ungrouped')
             data.value.forEach(row => { delete row.expands.groupId; delete row.expands.groupName; }); if (scenario.value === 'inherited')
             data.value[0].expands.isProduct = true; message.value = ''; }
         async function save() { const result = await editor.value?.validate(); if (!result) {

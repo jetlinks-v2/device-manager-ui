@@ -372,13 +372,13 @@
 
 本轮实施范围为运行端物模型编辑器及所需公共原位编辑能力，保留原属性/功能/事件/标签 Tab 样式。`tests/thing-model-editor-preview.html` 使用实际 `ThingModelEditor / ModelItemControls / ModelItemFields`，支持产品、无分组、继承、零定义、只读、类型/来源未配置六种场景；示例数据及模拟保存仅存在于验证入口，不写入业务数据。
 
-- 20 个模型/分组/表面用例通过：`node --test modules/device-manager-ui/tests/thingModelEditor.test.mjs modules/device-manager-ui/tests/metadataGroupPolicy.test.mjs jetlinks-web-core/tests/inlineEditSurface.test.mjs`。覆盖交错分组的初始保存、重复 ID、导入/放弃、无效嵌套草稿、零值/false/未知扩展、原始/响应式对象身份、保存失败、请求期间继续编辑及范围切换后的旧回执。
+- 21 个模型/分组/表面用例通过：`node --test modules/device-manager-ui/tests/thingModelEditor.test.mjs modules/device-manager-ui/tests/metadataGroupPolicy.test.mjs jetlinks-web-core/tests/inlineEditSurface.test.mjs`。覆盖交错分组的初始保存、重复 ID、导入/放弃、无效嵌套草稿、零值/false/未知扩展、原始/响应式对象身份、保存失败、请求期间继续编辑及范围切换后的旧回执。父容器克隆草稿后回传不更新保存基线，只有显式 `accept()` 确认保存成功。
 - 63 个公共编辑/数采消费者回归通过：`node --test jetlinks-web-core/tests/inlineEditing.test.mjs jetlinks-web-core/tests/i18nText.test.mjs jetlinks-web-core/tests/inlineEditForm.test.mjs modules/data-collector-ui/tests/editorDismiss.test.mjs modules/data-collector-ui/tests/pointEditorOverlay.test.mjs`。覆盖默认编辑表面、国际化、草稿、Esc/候选弹层、数采定位及清理。
 - 实际 Vue 组件的隔离浏览器验证通过：名称原位接受、精度 0、切项保留输入、星标、模拟保存失败/重试、空白新增校验、跨组拖动、继承/只读，以及四类模型展开/校验。已有属性缺来源时显示待选择状态，不伪装为设备来源，保存定位未完成项。检查脚本为 `tests/thing-model-editor.browser.js`。
 - 六种场景分别覆盖 1920/1280/1024/800/640/390/320px，共 42 组布局；无页面横向溢出，各组行宽一致。另验证 1600px 窗口内独立缩窄容器、390×560 短视口和可达的收起操作、四类空态不添加示例行。脚本为 `tests/thing-model-editor.layout.browser.js`，截图在 `runtime-ui/output/playwright/thing-model-production-{1920,390,320}.png`。浏览器没有未捕获应用异常；依赖仍有既有国际化键冲突及 Tooltip 弃用提示。
 - 模块构建通过：从 `runtime-ui/jetlinks-web-core` 执行 `node ../node_modules/vite/bin/vite.js build --outDir /private/tmp/jetlinks-thing-model-build -- --module-name device-manager-ui`。保留既有重复键、资源路径和体积提示。
 - 类型检查已执行：从 `runtime-ui` 运行 `node node_modules/vue-tsc/bin/vue-tsc.js --noEmit --pretty false -p modules/device-manager-ui/tsconfig.json`，退出码 2。基线 1712 项、当前 1593 项，新编辑器/适配器/公共表面无诊断。模块没有独立 lint 脚本，涉改路径的 `git diff --check` 通过，不将其称为 ESLint 通过。中英日编辑器文案键各 64 项且一致。
 
-按原型复核后，验证入口只传模型、上下文和校验规则，直接使用组件内置的四类编辑器。83 个自动化用例仍通过；浏览器额外覆盖未激活行不出现常驻输入框、条目激活后名称原位输入、行高与星标位置不变、字段/菜单/条目的 Esc 顺序、直接修改读写方式，以及宽屏切换到枚举、缩窄后恢复原数值类型时保留精度与单位。类型参数草稿按条目共享，窄区与宽区共用草稿，不存入物模型扩展。六场景 42 组尺寸、窄容器单列和短视口验证通过；组件构建通过，截图为 `runtime-ui/output/playwright/thing-model-editor-aligned-1280.png` 及同目录最新的 `thing-model-production-390.png`、`thing-model-production-320.png`。
+按原型复核后，验证入口只传模型、上下文和校验规则，直接使用组件内置的四类编辑器。84 个自动化用例通过；浏览器额外覆盖未激活行不出现常驻输入框、条目激活后名称原位输入、行高与星标位置不变、字段/菜单/条目的 Esc 顺序、直接修改读写方式，以及宽屏切换到枚举、缩窄后恢复原数值类型时保留精度与单位。缺少 `valueType`、功能入参或事件字段时也可展开编辑，不写入虚构定义。类型参数草稿按条目共享，窄区与宽区共用草稿，不存入物模型扩展。六场景 42 组尺寸、窄容器单列和短视口验证通过；组件构建通过，截图为 `runtime-ui/output/playwright/thing-model-editor-aligned-1280.png` 及同目录最新的 `thing-model-production-390.png`、`thing-model-production-320.png`。
 
 真实产品/设备保存、协议扩展配置接口、规则/指标独立请求及服务端解码/合并往返未完成端到端验收；仍需在后端接口可用的登录环境验证，不将本地模拟保存或序列化用例作为真实接口证据。实机触摸、网关宿主及原始设备详情整体改版不在本轮已验证范围。

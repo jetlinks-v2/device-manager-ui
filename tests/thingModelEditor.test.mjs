@@ -80,6 +80,15 @@ test('grouping interleaved source rows does not create a false dirty draft or ex
   fixture.editor.open(fixture.editor.rows.value[0]);await flush()
   assert.equal(fixture.editor.dirty.value,false)
 })
+test('a host that clones draft echoes cannot mark an unsaved model as saved',async t=>{
+  const fixture=mountEditor([row('a')]);t.after(fixture.dispose);await flush()
+  const item=fixture.editor.rows.value[0];item.name='Draft';await flush()
+  fixture.props.dataSource=structuredClone(vue.toRaw(fixture.props.dataSource));await flush()
+  assert.equal(fixture.editor.rows.value[0],item)
+  assert.equal(fixture.editor.dirty.value,true)
+  assert.equal(fixture.editor.incoming.value,undefined)
+  fixture.editor.accept();assert.equal(fixture.editor.dirty.value,false)
+})
 test('real identifier rules accept interleaved groups before any edit and still reject duplicate IDs',async t=>{
   const columns=compile('../views/device/components/Metadata/Base/columns.tsx',{
     '../../../../../api/instance':{},'lodash-es':lodash,'@jetlinks-web-core/utils/comm':{onlyMessage(){}},

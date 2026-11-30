@@ -110,7 +110,6 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
       }
       if (acknowledgements.has(toRaw(value))) return
       if (isEqual(normalized(value), clean())) {
-        baseline.value = normalized(value)
         return
       }
       if (dirty.value) {

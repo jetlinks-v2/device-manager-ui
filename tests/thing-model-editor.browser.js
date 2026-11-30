@@ -64,6 +64,12 @@ async (page) => {
   await page.getByLabel('模型类别',{exact:true}).selectOption('properties');await page.getByLabel('场景',{exact:true}).selectOption('incomplete')
   assert(/请选择/.test(await page.locator('.model-access .model-cell-read').innerText()),'missing source is presented as a configured source')
   await page.getByRole('button',{name:'保存',exact:true}).click();assert((await page.locator('output').innerText()).includes('未完成'),'incomplete definition bypassed validation')
+  await close()
+  for(const kind of ['functions','events','tags']){
+    await page.getByLabel('模型类别',{exact:true}).selectOption(kind)
+    await page.locator('.model-row').first().getByRole('button',{name:'编辑',exact:true}).click();await page.locator('.inline-edit-surface__layer.is-active.is-ready').waitFor();await close()
+  }
+  await page.getByLabel('模型类别',{exact:true}).selectOption('properties')
   await page.getByLabel('场景',{exact:true}).selectOption('product')
   assert(errors.length===0,`Browser exceptions: ${errors.join('; ')}`)
   console.log(JSON.stringify({result:'passed',wholeItemEditing:true,geometry:{before:before.height,after:after.height,starBefore:starBefore.x,starAfter:starAfter.x},pageErrors:errors}))

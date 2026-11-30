@@ -4,7 +4,7 @@
       <h4>{{ t(context.kind==='functions'?'Base.columns.448718-27':context.kind==='events'?'Base.columns.448718-28':'ThingModelEditor.typeParameters') }}</h4>
       <div v-if="editable && ['properties','tags'].includes(context.kind)" class="model-narrow-controls"><label>{{ t('Base.columns.448718-20') }}</label><ModelItemControls field="type" :record="record" :index="index" :context="context" :editable="editable" :editing="editing" /></div>
       <template v-if="editable">
-        <TypeParameters v-if="['properties','tags'].includes(context.kind)" ref="parameters" :value="record.valueType" :kind="context.kind" />
+        <TypeParameters v-if="['properties','tags'].includes(context.kind)" ref="parameters" :value="record.valueType || {}" :kind="context.kind" />
         <div v-else class="model-nested-fields"><ObjectItem ref="object" v-model:value="objectValue" :type="context.kind" :level="2" /></div>
       </template>
       <ModelDefinition v-else :value="context.kind==='functions'?{type:'object',properties:record.inputs}:record.valueType" />
@@ -53,10 +53,10 @@ const parameters = ref<{ validate: () => Promise<unknown> }>(),
   object = ref<{ validate: () => Promise<unknown> }>(),
   output = ref<{ validate: () => Promise<unknown> }>()
 const objectValue = computed({
-  get: () => (props.context.kind === 'functions' ? props.record.inputs : props.record.valueType.properties),
+  get: () => (props.context.kind === 'functions' ? props.record.inputs || [] : props.record.valueType?.properties || []),
   set: (value) => {
     if (props.context.kind === 'functions') props.record.inputs = value
-    else props.record.valueType.properties = value
+    else props.record.valueType={...props.record.valueType,type:props.record.valueType?.type||'object',properties:value}
   },
 })
 const modeOptions = computed(() => [
