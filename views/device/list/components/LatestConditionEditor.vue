@@ -15,7 +15,7 @@ const confirmKey = (event: KeyboardEvent) => { if (!event.isComposing) confirm()
 </script>
 
 <template>
-  <a-flex vertical :gap="12" style="min-width: 300px; max-width: 420px" @keydown.enter.stop="confirmKey">
+  <a-flex vertical :gap="12" style="width: 100%" @keydown.enter.stop="confirmKey">
     <a-typography-text v-if="!scopeId" type="secondary">{{ t('LatestValue.chooseProduct') }}</a-typography-text>
     <template v-else>
       <a-select v-model:value="mode" :aria-label="t('LatestValue.sourceKind')" :options="[
@@ -37,7 +37,7 @@ const confirmKey = (event: KeyboardEvent) => { if (!event.isComposing) confirm()
       <a-select v-if="selected" v-model:value="operator" :options="operators" :aria-label="t('LatestValue.comparison')" />
       <template v-if="selected && !nullary">
         <a-input v-if="['in', 'nin'].includes(operator)" v-model:value="textValue" :placeholder="t('LatestValue.setValues')" />
-        <a-input-number v-else-if="numeric" v-model:value="numberValue" style="width: 100%" :aria-label="t('LatestValue.value')" />
+        <a-input-number v-else-if="numeric" v-model:value="numberValue" style="width: 100%" :addon-after="selected.valueType.unit" :aria-label="t('LatestValue.value')" />
         <a-select v-else-if="selected.valueType.type === 'boolean'" v-model:value="booleanValue"
           :options="[{ value: 'true', label: t('LatestValue.true') }, { value: 'false', label: t('LatestValue.false') }]" />
         <a-input v-else v-model:value="textValue" :placeholder="t('LatestValue.value')" />
