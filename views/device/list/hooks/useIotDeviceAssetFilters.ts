@@ -298,9 +298,9 @@ export function useIotDeviceAssetFilters(
           if (!condition?.source) return $t('LatestValue.unavailable')
           const name = condition.label || condition.source.metadataId
           const operation = $t(`LatestValue.operator.${condition.operator}`)
-          const display = ['exists', 'missing', 'isnull', 'notnull'].includes(condition.operator)
-            ? '' : String(condition.value ?? '')
-          return `${name} ${operation} ${display}${condition.unit || ''}`.trim()
+          const comparison = ['exists', 'missing', 'isnull', 'notnull'].includes(condition.operator)
+            ? operation : `${operation} ${String(condition.value ?? '')}${condition.unit || ''}`
+          return `${comparison} · ${name}`
         },
       },
     },
