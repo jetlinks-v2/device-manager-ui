@@ -382,3 +382,16 @@
 按原型复核后，验证入口只传模型、上下文和校验规则，直接使用组件内置的四类编辑器。84 个自动化用例通过；浏览器额外覆盖未激活行不出现常驻输入框、条目激活后名称原位输入、行高与星标位置不变、字段/菜单/条目的 Esc 顺序、直接修改读写方式，以及宽屏切换到枚举、缩窄后恢复原数值类型时保留精度与单位。缺少 `valueType`、功能入参或事件字段时也可展开编辑，不写入虚构定义。类型参数草稿按条目共享，窄区与宽区共用草稿，不存入物模型扩展。六场景 42 组尺寸、窄容器单列和短视口验证通过；组件构建通过，截图为 `runtime-ui/output/playwright/thing-model-editor-aligned-1280.png` 及同目录最新的 `thing-model-production-390.png`、`thing-model-production-320.png`。
 
 真实产品/设备保存、协议扩展配置接口、规则/指标独立请求及服务端解码/合并往返未完成端到端验收；仍需在后端接口可用的登录环境验证，不将本地模拟保存或序列化用例作为真实接口证据。实机触摸、网关宿主及原始设备详情整体改版不在本轮已验证范围。
+
+### 实现与评审入口
+
+以下分支均基于对应仓库的 `2.21`，分支名为 `codex/thing-model-editor-prototype-221`，PR 保持草稿；各子仓库分别评审，运行端集成 PR 通过 gitlink 引用这些实现。提交范围不包含工作区其他未推送历史或暂存修改。
+
+| Owning module | 实现提交 | Pull Request |
+| --- | --- | --- |
+| `jetlinks-web-core`：公共相邻编辑表面与收起策略 | `8bbe375d4eec456760d5670240ace76798e1c60e` | https://github.com/jetlinks-v2/jetlinks-web-core/pull/296 |
+| `modules/device-manager-ui`：独立编辑器、页面适配与缺配置处理 | `46a9f72fa2fc5f00ee25a8c68ae839bbb2ebadae` | https://github.com/jetlinks-v2/device-manager-ui/pull/451 |
+| `modules/data-collector-ui`：沿用公开收起策略 | `23016f714c524e452206f812985484e01b7ce92e` | https://github.com/jetlinks-v2/data-collector-ui/pull/113 |
+| `runtime-ui`：三个依赖指针与拖动依赖锁文件 | `df11704b7098628ba41d5885937bd1c928c06792` | https://github.com/jetlinks-v2/saas-runtime-ui/pull/91 |
+
+运行端锁文件只新增 `vue-draggable-plus@0.6.1`、`@types/sortablejs@1.15.9` 及对应 importer/snapshot，已验证 YAML 可解析且引用一致。后续文档补充提交由同一 PR 承载，集成指针随文档提交更新；上表记录功能实现提交。
