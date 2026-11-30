@@ -50,6 +50,7 @@
               </a-flex>
             </a-flex>
             <IotDeviceAssetTable
+              :show-latest="devices.some(device => device.latestValues !== undefined)"
               :total-devices="totalDevices"
               :selected-count="selectedRowKeys.length"
               :has-active-filters="hasActiveFilters"

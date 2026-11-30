@@ -73,6 +73,7 @@ export type DeviceQueryParams = {
 }
 
 export type DeviceDetailResponse = {
+  latestValues?: import('../deviceLatestData').LatestPageValue[]
   id?: string
   name?: string
   productId?: string

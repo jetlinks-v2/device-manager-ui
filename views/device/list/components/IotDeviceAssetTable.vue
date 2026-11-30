@@ -69,6 +69,15 @@
           <span class="iot-device-list__cell-text">{{ productNameText(record) }}</span>
         </a-tooltip>
       </template>
+      <template #latestValues="record">
+        <a-flex vertical :gap="4">
+          <span v-for="value in record.latestValues || []" :key="`${value.namespace}/${value.targetType}/${value.targetId}/${value.source.metadataId}${value.source.fieldPath}`">
+            {{ value.name }}: {{ value.value == null ? '—' : String(value.value) }}{{ value.unit || '' }}
+            <a-tag v-if="value.state === 'invalid'" color="warning">{{ $t('LatestValue.invalid') }}</a-tag>
+          </span>
+          <span v-if="!record.latestValues?.length">—</span>
+        </a-flex>
+      </template>
       <template #brandModel="record">
         <a-tooltip :title="brandModelFullText(record)">
           <span class="iot-device-list__cell-stack">
@@ -170,6 +179,7 @@ const props = defineProps<{
   groupText: (device: IotDevice) => string
   groupFullText: (device: IotDevice) => string
   showArea: boolean
+  showLatest?: boolean
   isDeviceDisabled: (device: IotDevice) => boolean
   actionBusyId: string
   onDetail: (deviceId: string) => void
@@ -177,7 +187,7 @@ const props = defineProps<{
   onToggle: (device: IotDevice) => void | Promise<void>
   onDelete: (device: IotDevice) => void | Promise<void>
 }>()
-const columns = useIotDeviceAssetTableColumns($t, () => props.showArea)
+const columns = useIotDeviceAssetTableColumns($t, () => props.showArea, () => !!props.showLatest)
 const resultSummaryText = computed(() =>
   props.hasActiveFilters
     ? $t('IotDeviceList.toolbar.filteredSummary', { total: props.totalDevices })

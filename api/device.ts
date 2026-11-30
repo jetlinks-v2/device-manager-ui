@@ -310,6 +310,7 @@ export const toDevice = (item: DeviceDetailResponse): IotDevice => {
 
   return {
     id: String(item.id || ''),
+    latestValues: item.latestValues,
     projectId: extension.projectId || '',
     name: item.name || item.id || '--',
     productName: item.productName || '--',

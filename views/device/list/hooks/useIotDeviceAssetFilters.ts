@@ -1,4 +1,4 @@
-import { computed, ref, type ComputedRef, type Ref, watch } from 'vue'
+import { computed, markRaw, ref, type ComputedRef, type Ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { LocationQueryRaw, RouteLocationNormalizedLoaded, Router } from 'vue-router'
 import {
@@ -20,6 +20,8 @@ import {
 import type { ProjectArea } from '@device-manager-ui/modules/defaults/types'
 import { mergeDeviceBoundAreas } from './iotAreaTreeOptions'
 import { buildDeviceScopeTerms } from './iotDeviceScopeTerms'
+import LatestConditionEditor from '../components/LatestConditionEditor.vue'
+import { latestConditionTerm, type LatestFilterValue } from '@device-manager-ui/api/deviceLatestData'
 
 import type { IotDevice, IotDeviceConnectionStatus } from '../types'
 
@@ -118,6 +120,19 @@ export function useIotDeviceAssetFilters(
     { label: $t('IotDeviceList.filter.healthWatch'), value: 'watch' },
     { label: $t('IotDeviceList.filter.healthNormal'), value: 'normal' },
   ])
+
+  const latestRootId = computed(() => {
+    const roots = new Set<string>()
+    const collect = (terms: ConditionFilterTerm[]) => terms.forEach(term => {
+      if (term.column === 'productId' && ['eq', 'in'].includes(term.termType || '')) {
+        const values = Array.isArray(term.value) ? term.value : [term.value]
+        values.filter(Boolean).forEach(value => roots.add(String(value)))
+      }
+      if (term.terms) collect(term.terms)
+    })
+    collect(filterTerms.value)
+    return roots.size === 1 ? [...roots][0] : ''
+  })
 
   const filterFields = computed<ConditionFilterField[]>(() => [
     {
@@ -269,11 +284,31 @@ export function useIotDeviceAssetFilters(
         },
       },
     },
+    {
+      dataIndex: 'latestValue',
+      title: $t('LatestValue.title'),
+      search: {
+        type: 'component', components: markRaw(LatestConditionEditor),
+        componentProps: { rootId: latestRootId.value },
+        defaultTermType: 'eq', termOptions: [{ value: 'eq', label: $t('LatestValue.matches') }],
+        matchTokens: ['温度', '属性', '指标', '最新值', 'temperature', 'metric', 'latest'],
+        handleTerms: term => latestConditionTerm(term.value as LatestFilterValue, term.type),
+        formatValuePreview: value => {
+          const condition = value as LatestFilterValue
+          if (!condition?.source) return $t('LatestValue.unavailable')
+          const name = condition.label || condition.source.metadataId
+          const operation = $t(`LatestValue.operator.${condition.operator}`)
+          const display = ['exists', 'missing', 'isnull', 'notnull'].includes(condition.operator)
+            ? '' : String(condition.value ?? '')
+          return `${name} ${operation} ${display}${condition.unit || ''}`.trim()
+        },
+      },
+    },
   ])
   const commonFilterFields = computed(() => [
     'name', 'id', 'deviceType', 'accessProvider', 'productManufacturer', 'productModel', 'status',
     ...(spaceAreaSupported.value === false ? [] : ['areaId']),
-    'groupId', 'productId', 'healthScore',
+    'groupId', 'productId', 'healthScore', 'latestValue',
   ])
 
   function collectAreaScopeIds(areaId: string): string[] {
