@@ -697,6 +697,18 @@
               ],
               "buttons": [
                   {
+                      "id": "remote",
+                      "name": "远程调试",
+                      "i18nMessages": {
+                          "zh_CN": "远程调试",
+                          "en_US": "Remote Debugging",
+                          "en": "Remote Debugging",
+                          "ja": "リモートデバッグ",
+                          "ja_JP": "リモートデバッグ"
+                      },
+                      "permissions": []
+                  },
+                  {
                       "id": "algorithms",
                       "name": "算法配置",
                       "i18nMessages": {
