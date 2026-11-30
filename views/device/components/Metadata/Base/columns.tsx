@@ -6,6 +6,7 @@ import {omit, isObject,} from "lodash-es";
 import { onlyMessage } from "@jetlinks-web-core/utils/comm";
 import i18n from "@jetlinks-web-core/locales";
 interface DataTableColumnProps extends ColumnProps {
+  helpKey?: string,
   type?: string,
   components?: {
     name?: any
@@ -160,23 +161,11 @@ const isExtendsProduct = (id: string, productKeys: string, type: string) => {
 }
 
 export const useColumns = (dataSource: Ref<MetadataItem[]>, type?: MetadataType, target?: 'device' | 'product', noEdit?: Ref<any>, productNoEdit?: Ref<any>) => {
-
-  // 存储 ID 到索引的 Map
-  const idToIndicesMap = new Map<any, Set<number>>();
-
-
-  // 构建/重建 Map 的函数
-  const buildIdMap = (data: any[]) => {
-    idToIndicesMap.clear(); // 每次重建前清空 Map
-    data.forEach((item, index) => {
-      if (item.id !== undefined && item.id !== null) { // 确保 id 存在且有效
-        if (!idToIndicesMap.has(item.id)) {
-          idToIndicesMap.set(item.id, new Set());
-        }
-        idToIndicesMap.get(item.id)!.add(index);
-      }
-    });
-  };
+  const idCounts = computed(() => {
+    const counts = new Map<string, number>()
+    dataSource.value.forEach(item => { if (item.id) counts.set(item.id, (counts.get(item.id) || 0) + 1) })
+    return counts
+  })
 
   const BaseColumns: DataTableColumnProps[] = [
     {
@@ -187,18 +176,8 @@ export const useColumns = (dataSource: Ref<MetadataItem[]>, type?: MetadataType,
         rules: [{
           asyncValidator(rule:any,value: any, ...setting: any) {
             if (value) {
-              const option = setting[2]
-              const currentIndex = option.index;
-
-              if (idToIndicesMap.has(value)) {
-                const indicesWithThisId = idToIndicesMap.get(value)!;
-
-                // 检查除了当前项之外，是否有其他项使用了相同的 ID
-                const isDuplicate = Array.from(indicesWithThisId).some(idx => idx !== currentIndex);
-
-                if (isDuplicate) {
-                  return Promise.reject(i18n.global.t('Base.columns.448718-15'));
-                }
+              if ((idCounts.value.get(value) || 0) > 1) {
+                return Promise.reject(i18n.global.t('Base.columns.448718-15'));
               }
             }
               return Promise.resolve()
@@ -273,6 +252,7 @@ export const useColumns = (dataSource: Ref<MetadataItem[]>, type?: MetadataType,
     {
       title: i18n.global.t('Base.columns.448718-22'),
       dataIndex: 'expands',
+      helpKey: 'metadata.fields.expands',
       form: {
         required: true,
         rules: [
@@ -540,10 +520,6 @@ export const useColumns = (dataSource: Ref<MetadataItem[]>, type?: MetadataType,
         break ;
     }
   }, { immediate: true })
-
-  watch(() => JSON.stringify(dataSource.value), () => {
-    buildIdMap(dataSource.value)
-  },{ immediate: true})
 
   return {columns}
 }

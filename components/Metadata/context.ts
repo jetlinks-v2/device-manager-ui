@@ -1,4 +1,4 @@
-import { provide } from 'vue'
+import { provide, ref, type Ref } from 'vue'
 import {
     RIGHT_MENU,
     TABLE_DATA_SOURCE,
@@ -31,7 +31,7 @@ export const useInjectForm = () => {
 
 export const useInjectError = () => inject(TABLE_ERROR)
 
-export const useTableWrapper = () => inject(TABLE_WRAPPER)
+export const useTableWrapper = () => inject<Ref<HTMLElement | undefined>>(TABLE_WRAPPER,ref<HTMLElement>())
 
 export const useRightMenuContext = () => inject(RIGHT_MENU)
 

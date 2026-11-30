@@ -42,9 +42,9 @@ const myValue = ref(props.value)
 const rules = [{
   validator(_, v) {
     const isMax = Object.values(v).some(
-      (item) => item.length > 64,
+      (item) => String(item ?? '').length > 64,
     );
-    const isNull = Object.values(v).some((item) => !item);
+    const isNull = Object.values(v || {}).some((item) => item === undefined || item === null || item === '');
     if (isMax) {
       return Promise.reject($t('Boolean.Item.779470-1'));
     }

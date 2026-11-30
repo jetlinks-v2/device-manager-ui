@@ -3,10 +3,7 @@
     :placement="placement"
     trigger="click"
     :open="visible"
-    :overlay-class-name="{
-      [warpClassNames]: true,
-      'metadata-table-popover-warp': true
-    }"
+    :overlay-class-name="`${warpClassNames} metadata-table-popover-warp`"
     :overlayStyle="{
       'zIndex': 1070
     }"
@@ -14,13 +11,13 @@
     @visibleChange="null"
   >
     <template #content>
-      <div v-if="visible">
-        <div :style="bodyStyle">
+      <div v-if="visible" style="max-width:calc(100vw - 48px);overflow:auto">
+        <div :style="[bodyStyle, {maxWidth:'100%'}]">
           <slot name="content"/>
         </div>
         <div class="footer">
           <a-space>
-            <a-button v-if="showCancel" size="small" @click="cancel">{{ $t('Popover.index.047673-0') }}</a-button>
+            <a-button v-if="showCancel" size="small" @click="cancel">{{ cancelText || $t('Popover.index.047673-0') }}</a-button>
             <a-button v-if="showOk" type="primary" size="small" @click="submit" :loading="confirmLoading">{{ $t('Popover.index.047673-1') }}</a-button>
           </a-space>
         </div>
@@ -50,6 +47,10 @@ const props = defineProps({
   showCancel: {
     type: Boolean,
     default: true
+  },
+  cancelText: {
+    type: String,
+    default: undefined
   },
   showOk: {
     type: Boolean,

@@ -7,7 +7,8 @@ import {
   FileParams, IntegerParams, ObjectParams,
   StringParams, TypeSelect
 } from "../../index";
-import {isObject} from "lodash-es";
+import {isObject, isEqual, cloneDeep} from "lodash-es";
+import { handlePureRecord } from '../../utils';
 import { useI18n } from 'vue-i18n';
 
 defineOptions({ name: 'ObjectItem' })
@@ -37,6 +38,12 @@ const props = defineProps({
 
 const tableRef = ref();
 const dataSource = ref([]);
+const emit = defineEmits(['update:value']);
+const cleanRows = () => dataSource.value.map(item => handlePureRecord(cloneDeep(item)));
+watch(dataSource, () => {
+  const value = cleanRows();
+  if (!isEqual(value, props.value)) emit('update:value', value);
+}, { deep: true });
 
 const validatorConfig = (value, _isObject = false) => {
   if (!value) {
@@ -176,6 +183,7 @@ const addItem = () => {
 watch(
   () => JSON.stringify(props.value || []),
   (val) => {
+    if (isEqual(JSON.parse(val), cleanRows())) return;
     dataSource.value = JSON.parse(val).map(item => {
       item = {
         expands: { required: false, },

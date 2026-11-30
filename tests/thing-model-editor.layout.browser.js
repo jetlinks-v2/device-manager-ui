@@ -1,0 +1,47 @@
+async (page) => {
+  const failures=[],results=[]
+  const settle=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
+  const close=async()=>{const active=page.locator('.model-row.is-active');if(await active.count())await active.getByRole('button',{name:'收起',exact:true}).click()}
+  await page.reload();await page.locator('.thing-model-editor').waitFor()
+  for(const scenario of ['product','ungrouped','inherited','empty','readonly','incomplete']){
+    await page.getByLabel('场景',{exact:true}).selectOption(scenario)
+    for(const width of [1920,1280,1024,800,640,390,320]){
+      await page.setViewportSize({width,height:960});await settle()
+      const geometry=await page.evaluate(()=>({viewport:innerWidth,width:document.documentElement.scrollWidth,rows:[...document.querySelectorAll('.model-row')].map(element=>({width:element.getBoundingClientRect().width,columns:getComputedStyle(element).gridTemplateColumns}))}))
+      if(geometry.width>width+1)failures.push(`${scenario}/${width}: page overflow ${geometry.width}`)
+      if(new Set(geometry.rows.map(row=>Math.round(row.width))).size>1)failures.push(`${scenario}/${width}: inconsistent row widths`)
+      results.push({scenario,width,rowWidth:geometry.rows[0]?.width})
+      if(scenario==='product'&&[1920,390,320].includes(width)){
+        await page.locator('.model-row').first().getByRole('button',{name:'编辑',exact:true}).click();await page.locator('.inline-edit-surface__layer.is-active.is-ready').waitFor();await settle()
+        const box=await page.locator('.inline-edit-surface__layer.is-active').boundingBox()
+        if(box.x<0||box.x+box.width>width+1||box.y<0||box.y+box.height>960)failures.push(`${scenario}/${width}: editor exceeds viewport`)
+        await page.screenshot({path:`runtime-ui/output/playwright/thing-model-production-${width}.png`})
+        await close()
+      }
+    }
+  }
+  await page.setViewportSize({width:1600,height:960});await page.getByLabel('场景',{exact:true}).selectOption('product')
+  await page.getByLabel('容器宽度',{exact:true}).selectOption('640px');await settle()
+  await page.locator('.model-row').first().getByRole('button',{name:'编辑',exact:true}).click();await page.locator('.inline-edit-surface__layer.is-active.is-ready').waitFor()
+  if(await page.locator('.model-row.is-active [role="combobox"]:visible').count())failures.push('narrow row duplicates editable controls')
+  if(await page.locator('.inline-edit-surface__layer.is-active [role="combobox"]:visible').count()<2)failures.push('narrow editor hides type/source controls')
+  const columns=await page.locator('.inline-edit-surface__layer.is-active .model-item-fields').evaluate(element=>getComputedStyle(element).gridTemplateColumns)
+  if(columns.split(' ').length!==1)failures.push('narrow editor did not stack its sections')
+  await close()
+  await page.getByLabel('容器宽度',{exact:true}).selectOption('100%');await page.setViewportSize({width:390,height:560})
+  await page.locator('.model-row').last().getByRole('button',{name:'编辑',exact:true}).click();await page.locator('.inline-edit-surface__layer.is-active.is-ready').waitFor();await settle()
+  const shortPanel=page.locator('.inline-edit-surface__layer.is-active')
+  await shortPanel.locator('.model-panel-footer button').scrollIntoViewIfNeeded()
+  const shortBox=await shortPanel.boundingBox()
+  if(shortBox.y<0||shortBox.y+shortBox.height>561)failures.push('short viewport: editor or footer exceeds available height')
+  await close()
+  for(const kind of ['properties','functions','events','tags']){
+    await page.getByLabel('模型类别',{exact:true}).selectOption(kind);await page.getByLabel('场景',{exact:true}).selectOption('empty');await settle()
+    if(!await page.locator('.model-empty h3').textContent())failures.push(`${kind}: no empty guidance`)
+    if(await page.locator('.model-row').count())failures.push(`${kind}: illustrative rows were inserted into an empty model`)
+  }
+  await page.getByLabel('场景',{exact:true}).selectOption('product');await page.getByLabel('模型类别',{exact:true}).selectOption('properties')
+  await page.getByLabel('容器宽度',{exact:true}).selectOption('100%');await page.setViewportSize({width:1280,height:960})
+  if(failures.length)throw new Error(failures.join('\n'))
+  console.log(JSON.stringify({result:'passed',layouts:results,emptyKinds:4,containerAdaptation:true}))
+}

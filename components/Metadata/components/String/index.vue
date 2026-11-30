@@ -48,7 +48,7 @@ const props = defineProps({
 const formRef = ref()
 const visible = ref(false)
 const formData = reactive({
-  maxLength: props.value.maxLength || props.value.expands?.maxLength,
+  maxLength: props.value.maxLength ?? props.value.expands?.maxLength,
 })
 
 const onOk = () => {
@@ -56,6 +56,7 @@ const onOk = () => {
   const obj = {
     ...props.value,
     expands: {
+      ...props.value.expands,
       maxLength: formData.maxLength
     }
   }
@@ -66,12 +67,12 @@ const onOk = () => {
 
 const onCancel = () => {
   formRef.value?.resetFields();
-  formData.maxLength = props.value.maxLength || props.value.expands?.maxLength,
+  formData.maxLength = props.value.maxLength ?? props.value.expands?.maxLength
   emit('cancel');
 }
 
 watch(() => props.value, (newValue) => {
-  formData.maxLength = newValue.maxLength || newValue.expands?.maxLength
+  formData.maxLength = newValue.maxLength ?? newValue.expands?.maxLength
 })
 
 </script>
