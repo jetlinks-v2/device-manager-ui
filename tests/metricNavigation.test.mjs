@@ -26,18 +26,27 @@ test('引用名称通过授权查询批量读取，不展开全量对象或按�
   await assert.rejects(api.resolveMetricObjects('device',['a']), /denied/)
 })
 
-test('device and product queries stay paged; exact IDs replace keyword search', async () => {
+test('device and product navigation reads bounded slices without counts; exact IDs replace keyword search', async () => {
   const calls = []
-  globalThis.__metricNav = Object.fromEntries(['device', 'product'].map(type => [type, async q => { calls.push(q); return { status: 200, result: { data: [{id:'allowed',name:'授权对象'}],total:41 } } }]))
+  const signal = new AbortController().signal
+  globalThis.__metricNav = {request:async (...args)=>{calls.push(args);return {status:200,result:[{id:'allowed',name:'授权对象'}]}}}
   for (const type of ['device', 'product']) {
-    const result = await api.queryMetricOwnerPage(type, ' meter ', 2)
-    assert.deepEqual(result, { data: [{ ownerId:'allowed', label:'授权对象' }], total:41 })
-    assert.deepEqual(calls.at(-1), { pageIndex:2,pageSize:20,sorts:[{name:'name',order:'asc'}],terms:[{column:'name',termType:'like',value:'%meter%'}] })
+    const result = await api.queryMetricOwnerPage(type, ' meter ', 2, undefined, signal)
+    assert.deepEqual(result, { data: [{ ownerId:'allowed', label:'授权对象' }], hasMore:false })
+    assert.equal(calls.at(-1)[0],`/device-${type === 'device' ? 'instance' : 'product'}/_query/no-paging`)
+    assert.deepEqual(calls.at(-1)[1], { paging:true,pageIndex:2,pageSize:20,includes:['id','name','photoUrl',...(type === 'device' ? ['productName','state'] : [])],sorts:[{name:'name',order:'asc'},{name:'id',order:'asc'}],terms:[{column:'name',termType:'like',value:'%meter%'}] })
+    assert.equal(calls.at(-1)[2].signal,signal)
     await api.queryMetricOwnerPage(type, 'ignored', 0, 'route-id')
-    assert.deepEqual(calls.at(-1).terms,[{column:'id',termType:'eq',value:'route-id'}])
-    globalThis.__metricNav[type] = async () => ({success:false,message:'denied'})
+    assert.deepEqual(calls.at(-1)[1].terms,[{column:'id',termType:'eq',value:'route-id'}])
+    assert.equal(calls.at(-1)[1].pageSize,1)
+    const request = globalThis.__metricNav.request
+    globalThis.__metricNav.request = async () => ({success:false,message:'denied'})
     await assert.rejects(api.queryMetricOwnerPage(type,'',0),/denied/)
+    globalThis.__metricNav.request = request
   }
+  globalThis.__metricNav.request=async()=>({result:Array.from({length:20},(_,i)=>({id:String(i)}))})
+  assert.equal((await api.queryMetricOwnerPage('device','',0)).hasMore,true)
+  assert.equal(calls.length,4,'navigation does not issue a count request')
 })
 
 test('group tree uses authorized ordinary query and keeps hierarchy without fetching counts', async () => {
@@ -54,14 +63,14 @@ test('group tree uses authorized ordinary query and keeps hierarchy without fetc
   await assert.rejects(api.queryMetricGroupTree(),/not allowed/)
 })
 
-test('device navigation preserves product, image and real enum state from the same paged query',async()=>{
+test('device navigation preserves product, image and real enum state from the same slice',async()=>{
   let calls=0
   const rows=[
     {id:'a',name:'Machine',productName:'Pump',photoUrl:'/pump.png',state:{value:'online',text:'Connected'}},
     {id:'b',name:'Machine',state:'offline'},
     {id:'c',name:'Unknown'},
   ]
-  globalThis.__metricNav={device:async()=>{calls++;return {result:{data:rows,total:3}}}}
+  globalThis.__metricNav={request:async()=>{calls++;return {result:rows}}}
   const page=await api.queryMetricOwnerPage('device','',0)
   assert.equal(calls,1)
   assert.deepEqual(page.data,[
@@ -74,10 +83,14 @@ test('device navigation preserves product, image and real enum state from the sa
 
 test('empty accessible sets remain empty and unnamed objects use authorized IDs',async()=>{
   let body
-  globalThis.__metricNav={device:async q=>{body=q;return {result:{data:[{id:'device-no-name'}]}}},product:async()=>({result:{}}),request:async()=>({result:{data:[{id:'orphan',parentId:'hidden-parent'},{id:'self',parentId:'self'}]}})}
-  assert.deepEqual(await api.queryMetricOwnerPage('device','  ',0),{data:[{ownerId:'device-no-name',label:'device-no-name'}],total:0})
+  globalThis.__metricNav={request:async(url,q)=>{
+    if(url==='/device-instance/_query/no-paging'){body=q;return {result:[{id:'device-no-name'}]}}
+    if(url==='/device-product/_query/no-paging')return {result:[]}
+    return {result:{data:[{id:'orphan',parentId:'hidden-parent'},{id:'self',parentId:'self'}]}}
+  }}
+  assert.deepEqual(await api.queryMetricOwnerPage('device','  ',0),{data:[{ownerId:'device-no-name',label:'device-no-name'}],hasMore:false})
   assert.deepEqual(body.terms,[])
-  assert.deepEqual(await api.queryMetricOwnerPage('product','',0),{data:[],total:0})
+  assert.deepEqual(await api.queryMetricOwnerPage('product','',0),{data:[],hasMore:false})
   assert.deepEqual((await api.queryMetricGroupTree()).data,[{ownerId:'orphan',label:'orphan'},{ownerId:'self',label:'self'}])
   globalThis.__metricNav.request=async()=>({})
   assert.deepEqual(await api.queryMetricGroupTree(),{data:[],total:0})
@@ -111,19 +124,18 @@ test('owner changes and disposal cancel old validation; page failures do not mas
     if(id==='b') return second.promise
     page++
     if(page>1) throw new Error('page failed')
-    return {data:[{ownerId:'page',label:'Page'}],total:45}
+    return {data:[{ownerId:'page',label:'Page'}],hasMore:true}
   },selected,value=>emitted.push(value)))
   selected.value='b'; await flush()
   second.resolve({data:[{ownerId:'b',label:'B'}],total:1}); await flush()
   first.resolve({data:[{ownerId:'a',label:'A'}],total:1}); await flush()
   assert.equal(emitted.at(-1).ownerId,'b')
-  await state.changePage(2)
-  assert.equal(state.page.value,2)
+  await state.loadMore()
   assert.equal(state.error.value,true)
   assert.equal(state.nodes.value[0].ownerId,'page')
   assert.equal(emitted.at(-1).ownerId,'b')
   assert.equal(state.select('fake'),false)
-  assert.equal(state.select('page'),false)
+  assert.equal(state.select('page'),true,'loaded authorized objects remain usable after an append failure')
   page=0; await state.search()
   assert.equal(state.select('page'),true)
   assert.equal(emitted.at(-1).ownerId,'page')
@@ -142,6 +154,51 @@ test('tree initialization reuses its authorized load; local search preserves anc
   assert.equal(state.visibleNodes.value[0].ownerId,'parent')
   assert.equal(emitted.at(-1).ownerId,'child')
   scope.stop()
+})
+
+test('scroll batches append once, deduplicate records, retry the failed batch and stop at the end',async()=>{
+  const scope=effectScope(),selected=ref(),calls=[],pending=deferred(),events=[]
+  let fail=true
+  const state=scope.run(()=>useMetricNavigator(async(_keyword,page)=>{
+    calls.push(page)
+    if(page===0)return {data:[{ownerId:'a',label:'A'}],hasMore:true}
+    if(page===1){await pending.promise;if(fail)throw Error('append failed');return {data:[{ownerId:'a',label:'A'},{ownerId:'b',label:'B'}],hasMore:true}}
+    return {data:[],hasMore:false}
+  },selected,(...args)=>events.push(args)))
+  try{
+    await flush()
+    const append=state.loadMore();await state.loadMore()
+    assert.deepEqual(calls,[0,1])
+    assert.equal(state.select('a'),true,'append does not block loaded objects')
+    pending.resolve();await append
+    assert.equal(state.error.value,true)
+    assert.deepEqual(state.nodes.value.map(node=>node.ownerId),['a'])
+    await state.loadMore();assert.deepEqual(calls,[0,1],'failed append requires explicit retry')
+    fail=false;await state.retry()
+    assert.deepEqual(calls,[0,1,1]);assert.equal(state.error.value,false)
+    assert.deepEqual(state.nodes.value.map(node=>node.ownerId),['a','b'])
+    await state.loadMore();await state.loadMore()
+    assert.deepEqual(calls,[0,1,1,2]);assert.equal(state.hasMore.value,false)
+    assert.equal(events.some(([,origin])=>origin==='user'),true)
+  }finally{scope.stop()}
+})
+
+test('search and disposal abort old slices; late replies cannot append to the new keyword',async()=>{
+  const scope=effectScope(),selected=ref(),old=deferred(),pending=deferred(),calls=[]
+  const state=scope.run(()=>useMetricNavigator((keyword,page,_id,signal)=>{
+    calls.push({keyword,page,signal})
+    if(keyword==='')return old.promise
+    if(page===0)return Promise.resolve({data:[{ownerId:'new',label:'New'}],hasMore:true})
+    return pending.promise
+  },selected,()=>{}))
+  state.keyword.value='new';await state.search()
+  assert.equal(calls[0].signal.aborted,true)
+  old.resolve({data:[{ownerId:'old',label:'Old'}],hasMore:true});await flush()
+  assert.deepEqual(state.nodes.value.map(node=>node.ownerId),['new'])
+  const append=state.loadMore();scope.stop()
+  assert.equal(calls.at(-1).signal.aborted,true)
+  pending.resolve({data:[{ownerId:'late',label:'Late'}],hasMore:false});await append
+  assert.deepEqual(state.nodes.value.map(node=>node.ownerId),['new'])
 })
 
 test('automatic ID confirmation and explicit object selection expose their origin independently',async()=>{
