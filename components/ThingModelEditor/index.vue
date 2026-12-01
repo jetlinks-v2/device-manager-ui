@@ -168,7 +168,7 @@ defineExpose({ validate, accept, discard, replace: editor.replace, dirty: editor
 .thing-model-editor.is-readonly { --model-columns:minmax(160px,260px) minmax(110px,160px) minmax(170px,1fr) minmax(160px,1fr) minmax(100px,1fr) 88px; --model-content-start:1; --model-details-inset:16px; }
 .thing-model-editor.is-tag {--model-columns:24px minmax(160px,260px) minmax(110px,160px) minmax(170px,1fr) minmax(100px,1fr) 88px}
 .thing-model-editor.is-tag.is-readonly {--model-columns:minmax(160px,260px) minmax(110px,160px) minmax(170px,1fr) minmax(100px,1fr) 88px}
-.model-column-head { display:grid;grid-template-columns:var(--model-columns);gap:16px;padding:8px 16px;color:var(--ink-3,#8c8c8c);font-size:12px;border-bottom:1px solid var(--line,#e8e8e8); }
+.model-column-head { display:grid;grid-template-columns:var(--model-columns);gap:16px;padding:8px 16px;color:var(--ink,#262626);font-family:inherit;font-size:var(--fs-14,14px);font-weight:600;line-height:inherit;border-bottom:1px solid var(--line,#e8e8e8); }
 .thing-model-editor:fullscreen { padding:24px; overflow:auto; }
 .model-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:0 0 16px; }
 .model-search {display:flex;align-items:center;gap:12px;min-width:0;margin-inline-end:auto}
