@@ -11,6 +11,7 @@ export type ProductItem = {
   edgeMasterId?: string;
   name: string;
   i18nName?: string;
+  i18nMessages?: Record<string, Record<string, string>>;
   classifiedId: string | string[];
   classifiedName: string;
   i18nClassifiedName?: string;
@@ -41,6 +42,7 @@ export type ProductItem = {
   photoUrl?: string;
   storePolicy?: string;
   accessProvider?: string;
+  features?: Array<{ id: string; name?: string }>;
   modifyTime?: string;
 };
 

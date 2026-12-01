@@ -1,122 +1,87 @@
-import { computed, ref, shallowRef, type InjectionKey } from 'vue'
-import { getTransparentCodecSupports, productCode } from '../../../../../api/instance'
+import { computed, ref, shallowRef, onScopeDispose, type InjectionKey } from 'vue'
+import { productCode, getTransparentCodecSupports } from '../../../../../api/instance'
 
-const SCRIPT_PROVIDER = 'jsr223'
-const DEVICE_MODBUS_PROVIDER = 'modbus'
-type CodecProvider = { id: string; name: string }
-type CodecConfiguration = Record<string, unknown>
-
+type CodecProvider = { id: string; name?: string }
 export type ProductCodecSupport = ReturnType<typeof createProductCodecSupport>
 export const productCodecSupportKey: InjectionKey<ProductCodecSupport> = Symbol('productCodecSupport')
 
-/** 详情入口与编辑器共享一次能力查询，避免设备侧 Modbus 成为产品级选项。 */
+/** 详情导航与编辑器共用后端能力，解析器类型由实际注册结果决定。 */
 export function createProductCodecSupport() {
   const providers = shallowRef<CodecProvider[]>()
-  let pending: Promise<CodecProvider[]> | undefined
-
-  async function load(refresh = false) {
+  const failed = ref(false)
+  let pending: Promise<NonNullable<typeof providers.value>> | undefined
+  function load(refresh = false): Promise<CodecProvider[]> {
     if (pending) return pending
-    if (!refresh && providers.value) return providers.value
-    pending = getTransparentCodecSupports().then(res => {
-      if ((!res.success && res.status !== 200) || !Array.isArray(res.result)) throw new Error('Failed to load product codec providers')
-      const result = res.result.filter(option => typeof option?.id === 'string' && !!option.id.trim()
-        && option.id.trim().toLowerCase() !== DEVICE_MODBUS_PROVIDER)
-      providers.value = result
-      return result
-    }).finally(() => { pending = undefined })
-    return pending
+    if (!refresh && providers.value) return Promise.resolve(providers.value)
+    failed.value = false
+    const request: Promise<CodecProvider[]> = getTransparentCodecSupports().then((response: { success?: boolean; status?: number; result?: unknown }) => {
+      if ((!response.success && response.status !== 200) || !Array.isArray(response.result)) throw new Error('Failed to load codec providers')
+      providers.value = response.result.filter((option): option is CodecProvider => typeof option?.id === 'string' && !!option.id.trim())
+      return providers.value
+    }).catch((error: unknown) => { failed.value = true; throw error }).finally(() => { pending = undefined })
+    pending = request
+    return request
   }
-
-  return { providers, load }
+  return { providers, failed, load }
 }
 
-/** 已保存的解析器优先；未配置时仅从后端已注册的解析器初始化。 */
-export function useProductCodec(productId: () => string | undefined, defaultScript: string, support = createProductCodecSupport()) {
+interface ProductCodec {
+  provider?: string
+  configuration?: { script?: string; lang?: string; [key: string]: unknown }
+}
+
+/** 按实际解析器读取与构建配置；项目和后台共用编辑逻辑。 */
+export function useProductCodec(productId: () => string | undefined, defaultScript: string) {
   const editorValue = ref('')
-  const codecLoading = ref(true)
+  const codec = ref<ProductCodec>()
+  const codecLoading = ref(false)
   const codecFailed = ref(false)
-  const codecProvider = ref('')
-  const configuredProvider = ref('')
-  const codecProviders = ref<CodecProvider[]>([])
-  const loadedProductId = ref<string>()
-  let configuration: CodecConfiguration = {}
-  let requestSequence = 0
-
-  const isScript = computed(() => codecProvider.value === SCRIPT_PROVIDER)
-  const canUseCodec = computed(() => Boolean(!codecLoading.value && !codecFailed.value && loadedProductId.value && loadedProductId.value === productId()
-    && codecProviders.value.some(({ id }) => id === codecProvider.value)))
-
-  function loadEditor(provider: string, config: CodecConfiguration, isNew = false) {
-    codecProvider.value = provider
-    configuration = config
-    editorValue.value = !provider ? '' : isScript.value
-      ? (isNew ? defaultScript : typeof config.script === 'string' ? config.script : '')
-      : JSON.stringify(config, null, 2)
-  }
+  let request = 0
+  onScopeDispose(() => { request++ })
+  const editorLanguage = computed(() => codec.value && codec.value.provider !== 'jsr223' && typeof codec.value.configuration?.script !== 'string' ? 'json' : 'javascript')
 
   function selectProvider(provider: string) {
-    if (configuredProvider.value || codecLoading.value || codecFailed.value || loadedProductId.value !== productId()
-      || provider === codecProvider.value || !codecProviders.value.some(({ id }) => id === provider)) return
-    loadEditor(provider, {}, true)
+    if (provider === codec.value?.provider) return
+    codec.value = provider === 'jsr223'
+      ? { provider, configuration: { script: defaultScript, lang: 'javascript' } }
+      : { provider, configuration: {} }
+    editorValue.value = provider === 'jsr223' ? defaultScript : '{}'
   }
 
-  function buildProductCode() {
-    if (!canUseCodec.value) return
-    if (isScript.value) {
-      return {
-        provider: codecProvider.value,
-        configuration: { ...configuration, script: editorValue.value, lang: configuration.lang || 'javascript' },
-      }
+  function buildProductCode(): ProductCodec {
+    if (editorLanguage.value === 'json') {
+      const configuration: unknown = JSON.parse(editorValue.value)
+      if (!configuration || typeof configuration !== 'object' || Array.isArray(configuration)) throw new Error('Invalid codec configuration')
+      return { provider: codec.value?.provider, configuration: configuration as ProductCodec['configuration'] }
     }
-    const parsed: unknown = JSON.parse(editorValue.value)
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Invalid codec configuration')
-    return { provider: codecProvider.value, configuration: parsed as CodecConfiguration }
+    return {
+      provider: codec.value?.provider || 'jsr223',
+      configuration: { ...codec.value?.configuration, script: editorValue.value, lang: codec.value?.configuration?.lang || 'javascript' },
+    }
   }
 
-  async function getProductCode(refreshProviders = false) {
+  async function getProductCode() {
     const id = productId()
-    const request = ++requestSequence
-    const isCurrent = () => request === requestSequence && productId() === id
-    if (loadedProductId.value !== id) {
-      loadedProductId.value = undefined
-      configuredProvider.value = ''
-      codecProviders.value = []
-      loadEditor('', {})
-    }
-    codecLoading.value = Boolean(id)
-    codecFailed.value = false
+    const currentRequest = ++request
     if (!id) return
+    codecLoading.value = true
+    codecFailed.value = false
     try {
-      const [codec, providers] = await Promise.all([productCode(id), support.load(refreshProviders)])
-      if (!isCurrent()) return
-      if (!codec.success && codec.status !== 200) throw new Error('Failed to load product codec')
-      codecProviders.value = providers
-      configuredProvider.value = typeof codec.result?.provider === 'string' ? codec.result.provider.trim() : ''
-      if (configuredProvider.value.toLowerCase() === DEVICE_MODBUS_PROVIDER) {
-        // 不加载产品侧遗留的 Modbus 配置，也不能用其他配置覆盖这条记录。
-        loadEditor('', {})
-      } else if (configuredProvider.value) {
-        loadEditor(configuredProvider.value, codec.result?.configuration ?? {})
-      } else if (codec.result == null) {
-        // 仅在确实未配置且后端注册了 JS 时，保留原有的新建脚本入口。
-        const provider = codecProviders.value.some(({ id }) => id === SCRIPT_PROVIDER)
-          ? SCRIPT_PROVIDER : codecProviders.value[0]?.id || ''
-        loadEditor(provider, {}, true)
-      } else {
-        loadEditor('', {})
-      }
-      loadedProductId.value = id
+      const res = await productCode(id)
+      if (currentRequest !== request || id !== productId()) return
+      if (!res.success && res.status !== 200) throw new Error('Failed to load product codec')
+      codec.value = res.result as ProductCodec | undefined
+      editorValue.value = editorLanguage.value === 'javascript'
+        ? codec.value?.configuration?.script ?? defaultScript : JSON.stringify(codec.value?.configuration ?? {}, null, 2)
     } catch {
-      if (!isCurrent()) return
+      if (currentRequest !== request || id !== productId()) return
       codecFailed.value = true
-      codecProviders.value = []
-      configuredProvider.value = ''
-      loadedProductId.value = undefined
-      loadEditor('', {})
+      codec.value = undefined
+      editorValue.value = ''
     } finally {
-      if (isCurrent()) codecLoading.value = false
+      if (currentRequest === request) codecLoading.value = false
     }
   }
 
-  return { editorValue, codecLoading, codecFailed, codecProvider, configuredProvider, codecProviders, isScript, canUseCodec, getProductCode, buildProductCode, selectProvider }
+  return { codec, editorValue, editorLanguage, codecLoading, codecFailed, getProductCode, buildProductCode, selectProvider }
 }

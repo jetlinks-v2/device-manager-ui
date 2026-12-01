@@ -1,120 +1,21 @@
-
-.mm-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  padding-bottom: 16px;
-  flex: 1;
-  min-height: 0;
-  height: 100%;
+.mm-wrap { container: modbus-workspace / inline-size; display: flex; flex-direction: column; flex: 1; min-height: 0; height: 100%; color: var(--jet-theme-text); }
+.mm-main { flex: 1; min-height: 0; min-width: 0; display: flex; align-items: stretch; }
+.mm-splitter { flex: 0 0 9px; width: 9px; margin-inline: -4px; cursor: col-resize; align-self: stretch; position: relative; z-index: 5; user-select: none; touch-action: none; }
+.mm-splitter::after { content: ''; position: absolute; left: 4px; top: 0; bottom: 0; width: 1px; background: var(--line); }
+.mm-splitter:hover::after { background: var(--jet-theme-primary); }
+.mm-main-right { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 320px; min-height: 0; overflow: hidden; }
+@import './section.less';
+.mm-debug { flex: 1; min-height: 0; overflow: auto; }
+.mm-debug :deep(.ant-tabs-nav) { margin: 0; padding-inline: var(--space-4); }
+.mm-debug :deep(.ant-tabs-tab-btn) { display: flex; align-items: center; gap: var(--space-2); white-space: normal; line-height: 1.5; overflow-wrap: anywhere; }
+.mm-debug :deep(.ant-tabs-tab .anticon) { margin: 0; }
+.mm-stacked() {
+  .mm-main { flex-direction: column; flex: 0 0 auto; }
+  .mm-main-left { width: 100% !important; max-width: none; min-width: 0; }
+  .mm-main-left :deep(.mm-points-scroll) { flex: none; }
+  .mm-splitter { display: none; }
+  .mm-main-right { min-width: 0; overflow: visible; border-top: 1px solid var(--line); }
+  .mm-debug { overflow: visible; }
 }
-
-
-.mm-main {
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: row;
-  align-items: stretch;
-  gap: 0;
-}
-
-
-.mm-splitter {
-  flex: 0 0 8px;
-  width: 8px;
-  cursor: col-resize;
-  align-self: stretch;
-  position: relative;
-  z-index: 5;
-  user-select: none;
-  touch-action: none;
-  background: transparent;
-}
-
-
-.mm-splitter::after {
-  content: '';
-  position: absolute;
-  left: 3px;
-  top: 10px;
-  bottom: 10px;
-  width: 2px;
-  border-radius: 1px;
-  background: #e0e0e0;
-  transition: background 0.15s ease;
-}
-
-
-.mm-splitter:hover::after {
-  background: #1890ff;
-}
-
-
-.mm-main-right {
-  flex: 1 1 auto;
-  min-width: min(280px, 32vw);
-  width: auto;
-  max-width: none;
-  position: sticky;
-  top: 12px;
-  align-self: stretch;
-  min-height: 0;
-  max-height: calc(100vh - 96px);
-  overflow-y: auto;
-  overflow-x: hidden;
-  z-index: 4;
-  -webkit-overflow-scrolling: touch;
-}
-
-
-@media (max-width: 1100px) {
-  .mm-main {
-    flex-direction: column;
-  }
-
-  .mm-main-left {
-    width: 100% !important;
-    max-width: none;
-  }
-
-  .mm-splitter {
-    display: none;
-  }
-
-  .mm-main-right {
-    position: static;
-    min-width: 0;
-    max-height: none;
-    overflow-y: visible;
-  }
-}
-
-
-.mm-debug {
-  border: 1px solid #f0f0f0;
-  border-radius: 4px;
-  overflow: hidden;
-
-  :deep(.device-detail-tabs > .ant-tabs-nav) {
-    margin-bottom: 0;
-    padding: 0;
-    background: #fafafa;
-  }
-
-  :deep(.ant-tabs-nav-list) {
-    box-sizing: border-box;
-    width: 100%;
-    // Ant Design Vue 用整数宽度比较标签的小数像素边界，预留 1px 防止溢出误判。
-    padding-inline-end: 1px;
-  }
-  :deep(.ant-tabs-tab) { flex: 1; min-width: 0; justify-content: center; }
-  :deep(.ant-tabs-tab-btn) { white-space: normal; text-align: center; }
-}
-
-
-/* 右侧固定栏较窄，解码区改为上下布局避免两列挤压 */
-.mm-main-right .decode-debug-grid {
-  grid-template-columns: 1fr;
-}
+@media (max-width: 1100px) { .mm-stacked(); }
+@container modbus-workspace (max-width: 1100px) { .mm-stacked(); }

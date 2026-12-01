@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 
 const packageRoot = fileURLToPath(new URL('../', import.meta.url))
-const coreRoot = path.resolve(packageRoot, '../../jetlinks-web-core/src')
+const coreRoot = process.env.JETLINKS_RUNTIME_UI_ROOT ? path.resolve(process.env.JETLINKS_RUNTIME_UI_ROOT, 'jetlinks-web-core/src') : path.resolve(packageRoot, '../../jetlinks-web-core/src')
 const creationGuideId = 'device-product:create-private-product'
 const messages = Object.fromEntries(['zh', 'en'].map(language => [
   language,

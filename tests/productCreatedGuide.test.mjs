@@ -5,6 +5,7 @@ import test from 'node:test'
 const hookSource = await readFile(new URL('../views/device/Product/hooks/useProductCreatedGuide.ts', import.meta.url), 'utf8')
 const dialogSource = await readFile(new URL('../views/device/Product/DialogTips/index.vue', import.meta.url), 'utf8')
 const detailSource = await readFile(new URL('../views/device/Product/Detail/index.vue', import.meta.url), 'utf8')
+const navigationSource = await readFile(new URL('../views/device/Product/Detail/hooks/useProductDetailNavigation.ts', import.meta.url), 'utf8')
 const saveSource = await readFile(new URL('../views/device/Product/Save/index.vue', import.meta.url), 'utf8')
 
 test('keeps product onboarding in the current tab until the user skips or selects a device handoff', () => {
@@ -34,10 +35,10 @@ test('shows every onboarding step and explains disabled prerequisites', () => {
 
 test('only prompts from the explicit newly-created-product detail flow', () => {
   assert.match(detailSource, /route\.query\.onboarding === 'product-created'/)
-  assert.match(detailSource, /const activeTab = ref<ProductDetailTabKey>\(route\.query\.tab === 'Metadata' \? 'Metadata' : 'Device'\)/)
+  assert.match(navigationSource, /const activeTab = ref<ProductDetailTabKey>\(route\.query\.tab === 'Metadata' \? 'Metadata' : 'Device'\)/)
   assert.match(detailSource, /v-if="tabs\[activeTab\] && productStore\.current\?\.id"/)
   assert.match(detailSource, /syncActiveTab\(route\.query\.tab \?\? routerParams\.params\?\.value\.tab\)/)
-  assert.match(detailSource, /watch\(\(\) => route\.query\.tab, \(tab\) => \{[\s\S]*syncActiveTab\(tab\)/)
+  assert.match(detailSource, /watch\(\s*\(\) => route\.query\.tab,\s*\(tab\) => \{[\s\S]*syncActiveTab\(tab\)/)
   assert.match(detailSource, /EventEmitter\.subscribe\(\['ProductAccessConfigured'\]/)
   assert.match(detailSource, /EventEmitter\.subscribe\(\['MetadataChanged'\]/)
 })
@@ -49,11 +50,11 @@ test('confirms product enablement before the guide invokes the enable API', () =
 
 test('guided device creation enables the new device before opening its access configuration', async () => {
   const actionsSource = await readFile(new URL('../views/device/list/unified/useUnifiedDeviceActions.ts', import.meta.url), 'utf8')
-  const listSource = await readFile(new URL('../views/device/list/unified/index.vue', import.meta.url), 'utf8')
+  const workspaceSource = await readFile(new URL('../views/device/list/unified/useUnifiedDeviceWorkspace.ts', import.meta.url), 'utf8')
   assert.match(actionsSource, /productOnboardingDeviceCreation\.value = onboarding === 'product-created'/)
   assert.match(actionsSource, /await deployDevice_api\(deviceId\)[\s\S]*buildIotDeviceDetailPath\(projectId\.value, deviceId, \{ tab: 'access', sub: 'connection' \}, route\)/)
-  assert.match(listSource, /productOnboardingDeviceCreation\.value && payload\?\.deviceId/)
-  assert.match(listSource, /IotDeviceList\.onboarding\.enableDevice\.title/)
+  assert.match(workspaceSource, /productOnboardingDeviceCreation\.value && payload\?\.deviceId/)
+  assert.match(workspaceSource, /IotDeviceList\.onboarding\.enableDevice\.title/)
 })
 
 test('guided batch import waits for the dialog and selected product before advancing', async () => {

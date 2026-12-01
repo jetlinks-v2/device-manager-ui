@@ -92,9 +92,7 @@ export const getCodecs = () => request.get<{id: string, name: string}>('/device/
  * @returns
  */
 export const detail = (id: string) => request.get<ProductItem>(`/device-product/${id}`)
-export const queryDetailList = (data, config?: Record<string, unknown>) => config
-  ? request.post(`/device-product/detail/_query`, data, config)
-  : request.post(`/device-product/detail/_query`, data)
+export const queryDetailList = (data: Record<string, unknown>, config?: Record<string, unknown>) => request.post(`/device-product/detail/_query`, data, config)
 
 /**
  * 产品分类
@@ -237,11 +235,10 @@ export type DeviceDataStorePolicyInfo = {
 }
 
 /**
- * 产品存储策略由产品共享。本期新增设备仅在创建前更新这一产品字段，
- * 不会将 storePolicy 写入设备实例请求体。
+ * 按 ID 更新产品的独立策略字段，沿用更新校验，不触发新增或保存入口的创建校验。
  */
 export const saveProductStorePolicy = (productId: string, storePolicy: string) =>
-  request.patch('/device-product', { id: productId, storePolicy })
+  modify(productId, { storePolicy })
 
 /**
  * 保存设备(设备接入)

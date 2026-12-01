@@ -94,4 +94,5 @@ const tags = computed(() => [
 .access-method-summary__content { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .access-method-summary--with-icon { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr); gap: var(--space-3); align-items: start; }
 .access-method-summary__icon { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: var(--r-2); background: var(--jet-theme-primary-soft); color: var(--jet-theme-primary); font-size: var(--fs-20); }
+.access-method-summary--with-icon .access-method-summary__name { font-size: var(--fs-16); font-weight: 600; }
 </style>

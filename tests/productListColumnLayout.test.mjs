@@ -40,9 +40,11 @@ test('narrow product tables retain minimum content widths and scroll horizontall
   assert.deepEqual([layout.name, layout.category, layout.brand], [300, 140, 160])
 })
 
-test('device type follows product name before classification and brand', () => {
-  const columns = new Function('computed', 'columnLayout', '$t', `return ${declaration('columns')}`)(
-    computed, ref(getProductListColumnLayout(1340)), key => key,
-  )
-  assert.deepEqual(columns.value.map(column => column.key), ['name', 'deviceType', 'classifiedName', 'brandModel', 'deviceCount', 'state', 'action'])
+test('the product directory keeps type and state with the name and gives access and device count their own columns', () => {
+  const source = readFileSync(new URL('../views/device/Product/components/ProductDirectoryResults.vue', import.meta.url), 'utf8')
+  const identity = source.split('product-results__identity')[1].split('<div role="cell">')[0]
+  assert.match(identity, /deviceType\?\.text/)
+  assert.match(identity, /StatusTag/)
+  assert.match(source, /product-results__count/)
+  assert.doesNotMatch(source, /key:\s*['"]action['"]/)
 })

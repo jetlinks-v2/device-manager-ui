@@ -1,0 +1,8 @@
+.mm-main-left { flex: 0 0 auto; width: 62%; min-width: 260px; max-width: 85%; min-height: 0; display: flex; flex-direction: column; }
+@import '../section.less';
+.mm-point-count { color: var(--jet-theme-text-secondary); font-size: var(--fs-12); font-weight: 400; }
+.mm-section-actions, .mm-link-choice { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.mm-section-actions { flex-wrap: wrap; margin-inline-start: auto; }
+.mm-link-choice { color: var(--jet-theme-text-secondary); font-size: var(--fs-12); }
+.mm-points-scroll { width: 100%; min-width: 0; flex: 1; min-height: 0; overflow: auto; padding: var(--space-3); }
+.mm-points { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); align-items: start; gap: var(--space-3); }

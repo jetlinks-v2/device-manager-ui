@@ -1,22 +1,24 @@
-import { computed, onScopeDispose, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onScopeDispose, reactive, ref, watch } from 'vue'
 import type { SelectProps } from 'ant-design-vue'
-import { cloneDeep, pick } from 'lodash-es'
+import { cloneDeep, isEqual, pick } from 'lodash-es'
 import Driver from 'driver.js'
 import 'driver.js/dist/driver.min.css'
-import { marked } from 'marked'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@jetlinks-web-core/store'
+import { isProjectRuntime } from '@jetlinks-web-core/utils/project-runtime'
+import { isPrivateDeployment } from '@jetlinks-web-core/utils/deployment'
 import { useTabSaveSuccessBack } from '@jetlinks-web-core/hooks'
 import { EventEmitter, onlyMessage } from '@jetlinks-web/utils'
 import { useProductStore } from '../../../../../../store/product'
-import { getProviders, queryList, getConfigMetadata, productGuide, productGuideSave, getStoragList } from '../../../../../../api/product'
+import { getProviders, queryList, getConfigMetadata, productGuide, productGuideSave } from '../../../../../../api/product'
 import { getPluginData, getProductByPluginId } from '../../../../../../api/link/plugin'
 import { detail as queryPluginAccessDetail, getCompositeProviderDetail } from '../../../../../../api/link/accessConfig'
 import type { ConfigMetadata } from '../../../typings'
 import type { AccessSelection, AccessSaveData } from '../accessState'
 import { reconcileAccessConfiguration } from '../accessState'
-import { saveProductAccess } from '../accessService'
+import { buildProductAccessPatch, saveProductAccess } from '../accessService'
 import { steps, steps1 } from '../util'
+import { useProductStoragePolicy } from './useProductStoragePolicy'
 
 const metadataKeys = ['functions', 'properties', 'events', 'tags']
 
@@ -25,6 +27,7 @@ export function useProductDeviceAccess() {
   const { t: $t } = useI18n()
   const productStore = useProductStore()
   const permissionStore = useAuthStore()
+  const writable = () => permissionStore.hasPermission('device/Product:update') && (!isProjectRuntime() || isPrivateDeployment())
   const { onBack } = useTabSaveSuccessBack()
   const formRef = ref()
   const pluginFormRef = ref()
@@ -33,16 +36,19 @@ export function useProductDeviceAccess() {
   const accessId = ref('')
   const protocolDocument = computed(() => {
     const document = access.value.transportDetail?.document
-    return document ? marked.parse(String(document)) as string : ''
+    return document ? String(document) : ''
   })
   const metadata = ref<ConfigMetadata[]>([])
   const dataSource = ref<{ id: string; description?: string }[]>([])
-  const storageList = ref<{ id: string; name: string }[]>([])
   const activeKey = ref<string[]>([])
-  const form = reactive({ storePolicy: productStore.current.storePolicy || 'none' })
+  const form = reactive({ storePolicy: productStore.current.storePolicy || undefined })
+  const storage = useProductStoragePolicy(form)
   const formData = reactive({ data: {} as Record<string, unknown> })
   const productTypes = ref<Record<string, any>[]>([])
   const productData = reactive({ id: undefined as string | undefined, metadata: {} as Record<string, any> })
+  const parameterBaseline = ref<Record<string, unknown>>({})
+  const initialProductType = ref<string>()
+  const parametersDirty = computed(() => !isEqual(formData.data, parameterBaseline.value) || access.value.id !== productStore.current.accessId || productData.id !== initialProductType.value)
   const metadataVisible = ref(false)
   const metadataModalCacheData = ref<AccessSaveData>()
   const submitLoading = ref(false)
@@ -54,7 +60,7 @@ export function useProductDeviceAccess() {
   const isCurrentAccessLoad = (version: number) => !disposed && version === accessLoadVersion
 
   /** 打开选择器不清空当前草稿，取消选择后可继续编辑原网关。 */
-  const showDevice = () => { if (!submitLoading.value && !metadataVisible.value) visible.value = true }
+  const showDevice = () => { if (writable() && !submitLoading.value && !metadataVisible.value) visible.value = true }
   const showModal = showDevice
   const stepsRef = reactive({ current: 0 })
 
@@ -136,6 +142,7 @@ export function useProductDeviceAccess() {
       const next = allConfig(selected.metadata, gateway)
       formData.data = reconcileAccessConfiguration(formData.data, previous, next)
       applyAccess(selected)
+      parameterBaseline.value = cloneDeep(formData.data)
       configurationLoad = Promise.resolve(cloneDeep(next))
       if (selected.access.channel !== 'plugin') void getGuide(!!selected.metadata.length, version)
     } catch {
@@ -160,7 +167,9 @@ export function useProductDeviceAccess() {
     metadataVisible.value = false
     metadataModalCacheData.value = undefined
     formData.data = cloneDeep(product.configuration || {})
-    form.storePolicy = product.storePolicy || 'none'
+    parameterBaseline.value = cloneDeep(formData.data)
+    initialProductType.value = undefined
+    form.storePolicy = product.storePolicy || undefined
     accessError.value = false
     accessLoading.value = !!product.id
     if (!product.id) { configurationLoad = Promise.resolve([]); return }
@@ -188,6 +197,7 @@ export function useProductDeviceAccess() {
         productTypes.value = (types.result || []).map((item: Record<string, any>) => ({ ...item, label: item.name, value: item.id }))
         const selected = productTypes.value.find(item => item.id === binding.result?.externalId)
         productData.id = selected?.id
+        initialProductType.value = productData.id
         productData.metadata = selected?.metadata ? pick(selected.metadata, metadataKeys) : productData.metadata
       }
     } catch {
@@ -205,19 +215,20 @@ export function useProductDeviceAccess() {
 
   /** 冻结经校验的完整草稿，覆盖弹窗与直接保存共用同一保存服务。 */
   async function submitDevice() {
-    if (accessLoading.value || accessError.value || submitLoading.value || metadataVisible.value || !access.value.id) return
+    if (!writable() || accessLoading.value || accessError.value || submitLoading.value || metadataVisible.value || !access.value.id) return
     submitLoading.value = true
     const version = accessLoadVersion
     try {
       await pluginFormRef.value?.validate()
       const forms = Array.isArray(formRef.value) ? formRef.value : [formRef.value]
-      await Promise.all(forms.filter(Boolean).map(item => item.validate()))
+      const validated = await Promise.all(forms.filter(Boolean).map(item => item.validate()))
       if (!isCurrentAccessLoad(version)) return
+      validated.forEach(values => { if (values && typeof values === 'object') Object.assign(formData.data, values) })
       const snapshot: AccessSaveData = cloneDeep({
         id: productStore.current.id, product: productStore.current,
         access: { ...access.value, id: access.value.id },
-        values: { ...formData.data, storePolicy: form.storePolicy },
-        metadata: productData.metadata, productTypeId: productData.id,
+        values: { ...formData.data },
+        metadata: access.value.id !== productStore.current.accessId || access.value.protocol !== productStore.current.messageProtocol || productData.id !== initialProductType.value ? productData.metadata : {}, productTypeId: productData.id,
       })
       const original = JSON.parse(snapshot.product.metadata || '{}')
       const hasMetadata = (value: Record<string, any>) => metadataKeys.some(key => value[key]?.length)
@@ -229,12 +240,15 @@ export function useProductDeviceAccess() {
       const target = snapshot.product.metadata || (hasMetadata(snapshot.metadata) ? JSON.stringify(snapshot.metadata) : '')
       const response = await saveProductAccess(snapshot, target)
       if (!response.success || !isCurrentAccessLoad(version)) return
+      productStore.setCurrent({ ...productStore.current, ...buildProductAccessPatch(snapshot, target) })
+      parameterBaseline.value = cloneDeep(formData.data)
+      initialProductType.value = productData.id
       onlyMessage($t('DeviceAccess.index.594346-30'))
       EventEmitter.emit('ProductAccessConfigured', { id: snapshot.id })
       const isTabBack = await onBack(response)
       if (!isTabBack && isCurrentAccessLoad(version)) {
-        await productStore.getDetail(snapshot.id)
-        if (isCurrentAccessLoad(version)) MetaDataModalSubmit()
+        try { await productStore.getDetail(snapshot.id) } catch { /* 已确认的参数保留，正常刷新可补齐服务端展示字段。 */ }
+        if (isCurrentAccessLoad(version)) metadataVisible.value = false
       }
     } finally {
       submitLoading.value = false
@@ -242,7 +256,20 @@ export function useProductDeviceAccess() {
   }
 
   /** 保存完成后关闭处理弹窗并显示物模型页签。 */
-  function MetaDataModalSubmit() { metadataVisible.value = false; productStore.tabActiveKey = 'Metadata' }
+  function MetaDataModalSubmit() { metadataVisible.value = false; parameterBaseline.value = cloneDeep(formData.data); initialProductType.value = productData.id; productStore.tabActiveKey = 'Metadata' }
+
+  async function cancelParameters() {
+    formData.data = cloneDeep(parameterBaseline.value)
+    productData.id = initialProductType.value
+    await nextTick()
+    const forms = Array.isArray(formRef.value) ? formRef.value : [formRef.value]
+    forms.filter(Boolean).forEach(item => item.reset?.())
+  }
+  function editParameters() {
+    const first = Array.isArray(formRef.value) ? formRef.value[0] : formRef.value
+    first?.edit?.()
+  }
+  function updateParameters(values: Record<string, unknown>) { Object.assign(formData.data, cloneDeep(values)) }
 
   const tooltip = computed(() => (productStore.current.count || 0) > 0
     ? $t('DeviceAccess.index.594346-31') : productStore.current.state === 1 ? $t('DeviceAccess.index.594346-32') : '')
@@ -250,12 +277,11 @@ export function useProductDeviceAccess() {
 
   // 辅助选项与当前网关无关，切换网关不会丢弃存储策略列表。
   void getProviders().then((response: { success: boolean; result: { id: string; description?: string }[] }) => { if (!disposed && response.success) dataSource.value = response.result || [] })
-  void getStoragList().then((response: { success: boolean; result: { id: string; name: string }[] }) => { if (!disposed && response.success) storageList.value = response.result || [] })
   watch(() => productStore.current.id, () => { void getData() }, { immediate: true })
   onScopeDispose(() => { disposed = true; accessLoadVersion += 1 })
   return {
     productStore, permissionStore, formRef, visible, access, accessId, metadata, dataSource, protocolDocument,
-    storageList, activeKey, form, formData, productTypes, productData, pluginFormRef,
+    storage, activeKey, form, formData, productTypes, productData, pluginFormRef, parametersDirty, cancelParameters, editParameters, updateParameters,
     metadataVisible, metadataModalCacheData, submitLoading, accessLoading, accessError, getData,
     showModal, showDevice, checkAccess, productTypeChange, submitDevice, MetaDataModalSubmit, tooltip, checkDisabled,
   }
