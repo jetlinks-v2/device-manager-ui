@@ -435,8 +435,8 @@
 | Owning module | 实现提交 | Pull Request |
 | --- | --- | --- |
 | `jetlinks-web-core`：公共原位编辑表面与收起策略 | `ab406b379e5c031adeeedd67e74ece41e179d410` | https://github.com/jetlinks-v2/jetlinks-web-core/pull/296 |
-| `modules/device-manager-ui`：卡片要素、操作层级、原位编辑及动态配置 | `8b69101f446a222e8ed7e6c4bc57a9c46df354da` | https://github.com/jetlinks-v2/device-manager-ui/pull/451 |
+| `modules/device-manager-ui`：卡片要素、公共原位选择及内嵌扩展配置 | `580d1b85c3ff2a596184d1f1a4a276eb9ca74aca` | https://github.com/jetlinks-v2/device-manager-ui/pull/451 |
 | `modules/data-collector-ui`：沿用公开收起策略 | `23016f714c524e452206f812985484e01b7ce92e` | https://github.com/jetlinks-v2/data-collector-ui/pull/113 |
-| `runtime-ui`：依赖指针、拖动依赖锁文件及卡片编辑集成 | `020dab1d58713df2b5229483966d4e99f751fdda` | https://github.com/jetlinks-v2/saas-runtime-ui/pull/91 |
+| `runtime-ui`：依赖指针、拖动依赖锁文件及卡片编辑集成 | `7bf04e149b38c13bdb2a25146d393b6dce972ed5` | https://github.com/jetlinks-v2/saas-runtime-ui/pull/91 |
 
 运行端锁文件只新增 `vue-draggable-plus@0.6.1`、`@types/sortablejs@1.15.9` 及对应 importer/snapshot，已验证 YAML 可解析且引用一致。后续文档补充提交由同一 PR 承载，集成指针随文档提交更新；上表记录功能实现提交。
