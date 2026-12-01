@@ -696,6 +696,18 @@
                 }
               ],
               "buttons": [
+                {
+                  "id": "dashboardEdit",
+                  "name": "仪表盘编辑",
+                  "i18nMessages": {
+                    "zh_CN": "仪表盘编辑",
+                    "en_US": "Edit dashboard",
+                    "en": "Edit dashboard",
+                    "ja": "ダッシュボード編集",
+                    "ja_JP": "ダッシュボード編集"
+                  },
+                  "permissions": []
+                },
                   {
                       "id": "remote",
                       "name": "远程调试",
@@ -1141,6 +1153,20 @@
             ]
           }
         ],
+        "buttons": [
+          {
+            "id": "dashboardEdit",
+            "name": "仪表盘编辑",
+            "i18nMessages": {
+              "zh_CN": "仪表盘编辑",
+              "en_US": "Edit dashboard",
+              "en": "Edit dashboard",
+              "ja": "ダッシュボード編集",
+              "ja_JP": "ダッシュボード編集"
+            },
+            "permissions": []
+          }
+        ],
         "accessSupport": {
           "text": "不支持",
           "value": "unsupported"
@@ -1160,6 +1186,18 @@
         "permissions": [{ "permission": "dashboard", "actions": ["query"] }],
         "supportDataAccess": false,
         "buttons": [
+          {
+            "id": "dashboardEdit",
+            "name": "仪表盘编辑",
+            "i18nMessages": {
+              "zh_CN": "仪表盘编辑",
+              "en_US": "Edit dashboard",
+              "en": "Edit dashboard",
+              "ja": "ダッシュボード編集",
+              "ja_JP": "ダッシュボード編集"
+            },
+            "permissions": []
+          },
           { "id": "query", "name": "查看指标", "i18nMessages": { "zh_CN": "查看指标", "en_US": "View metrics", "en": "View metrics", "ja": "指標を表示", "ja_JP": "指標を表示" }, "permissions": [{ "permission": "dashboard", "actions": ["query"] }] },
           { "id": "monitor-query", "name": "查看JVM与MBean", "i18nMessages": { "zh_CN": "查看JVM与MBean", "en_US": "View JVM and MBeans", "en": "View JVM and MBeans", "ja": "JVM と MBean を表示", "ja_JP": "JVM と MBean を表示" }, "permissions": [{ "permission": "system-monitor", "actions": ["query"] }] },
           { "id": "session-query", "name": "查看设备会话", "i18nMessages": { "zh_CN": "查看设备会话", "en_US": "View device sessions", "en": "View device sessions", "ja": "デバイスセッションを表示", "ja_JP": "デバイスセッションを表示" }, "permissions": [{ "permission": "device-instance", "actions": ["query"] }] },

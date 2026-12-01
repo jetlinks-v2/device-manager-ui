@@ -2,10 +2,10 @@
   <div ref="root" class="node-overview">
     <NodeBottleneckHints :issues="bottlenecks" :access="{ jvm: view.access.value.threads || view.access.value.jfr || view.access.value.heap, monitor: view.access.value.monitor, query: view.access.value.query }" @inspect="inspectIssue" />
     <a-skeleton v-if="!dashboard" active :paragraph="{ rows: 6 }" />
-    <DashBoardCanvas v-if="dashboard" :key="`${scopeKey}:${nodeId}:${layout}`" :model-value="dashboard" :catalog="catalog" :editable="false" layout-editable :preview-mode="false" :storage-key="layoutKey" :aria-busy="initialLoading">
+    <PersonalDashboardCanvas v-if="dashboard" :key="`${scopeKey}:${nodeId}:${layout}`" :model-value="dashboard" :catalog="catalog" page-code="link/RuntimeMonitor" :storage-key="layoutKey" :aria-busy="initialLoading">
       <template #widget="{ widget }">
         <a-skeleton v-if="initialLoading" class="node-overview-skeleton" active :paragraph="{ rows: widget.type === 'summary' ? 1 : 4 }" />
-        <NodeRuntimeSummary v-else-if="widget.type === 'summary'" :metric="nodeOverviewSummaryMetric(widget.id)" :communication="communication" :recording="recording.view.value" :session="trends.find(trend => trend.key === 'sessions')" :buffer="bufferSnapshot" :live="live" :stale="stale" />
+        <NodeRuntimeSummary v-else-if="widget.type === 'summary'" :metric="nodeOverviewSummaryMetric(widget.sourceId ?? widget.id)" :communication="communication" :recording="recording.view.value" :session="trends.find(trend => trend.key === 'sessions')" :buffer="bufferSnapshot" :live="live" :stale="stale" />
         <section v-else class="node-overview-group" :data-overview-group="widget.type" tabindex="-1">
         <NodeOperationalSignals v-if="widget.type === 'device'" compact :active="active" :trends="trends" :communication="communication" :recording="recording.view.value" :config="deviceRuntimeConfig" @retry-recording="recording.refresh" @peak="selectPeak" @live="recording.live" @configure="configureDeviceRuntime" :signals="view.operational.signals.value" :state="view.operational.state.value" @session="emit('session')" @inspect="value => emit('inspect', value)" />
         <RuntimeMBeanOverview v-else-if="widget.type === 'buffer'" compact :beans="view.bufferBeans.value" :history="view.bufferHistory.value" :state="view.bufferState.value" :show-lifetime="false" :config="bufferConfig" :reset-access="view.bufferResetAccess.value" :reset-state="view.bufferReset.state.value" @reset="view.bufferReset.reset" @update:config="configureBuffer" @refresh="view.refreshBuffers" @settings="emit('settings')" @inspect="value => emit('inspect', value)">
@@ -16,7 +16,7 @@
           <template #default="{ expanded }"><NodeResourceSummary :compact="!expanded" :live="live" :metrics="resourceMetrics" /></template>
         </RuntimeMetricsPanel></div>
       </section></template>
-    </DashBoardCanvas>
+    </PersonalDashboardCanvas>
     <RuntimeMBeanExtensions v-if="view.access.value.monitor" :entries="extensions.entries.value" :target="nodeId" :active="active" @refresh="extensions.refresh" @inspect="value => emit('inspect', value)" />
   </div>
 </template>
@@ -25,7 +25,7 @@ import { computed, ref, toRef, type PropType } from 'vue'
 import { useElementSize } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { Skeleton as ASkeleton } from 'ant-design-vue'
-import { DashBoardCanvas } from '@jetlinks-web-core/components/DashBoardCanvas'
+import { PersonalDashboardCanvas } from '@jetlinks-web-core/components/DashBoardCanvas'
 import { nodeOverviewCatalog, nodeOverviewDashboard, nodeOverviewLayout, nodeOverviewLayoutKey, nodeOverviewSummaryMetric, nodeResourceChartCapacity, type NodeOverviewGroup, type NodeOverviewLayout } from './overview/nodeOverviewDashboard'
 import './overview/nodeOverviewDashboard.css'
 import { RuntimeMetricsPanel, RuntimeMBeanOverview, RuntimeMBeanExtensions, type TimeWindow, type BufferDisplayConfig } from '@jetlinks-web-core/components/RuntimeDiagnostics'
@@ -82,7 +82,16 @@ const availableGroups = computed(() => [
   ...(view.access.value.monitor && (view.bufferBeans.value.length > 0 || !['ready', 'empty', 'unsupported'].includes(view.bufferState.value.status)) ? ['buffer'] : []),
   ...(view.access.value.query ? ['resources'] : []),
 ].join(','))
-const dashboard = computed(() => layout.value ? nodeOverviewDashboard(layout.value, availableGroups.value.split(',') as NodeOverviewGroup[], resourcesExpanded.value) : undefined)
+const titles: Record<string, string> = {
+  device: 'RuntimeMonitor.deviceRuntime', buffer: 'runtimeDiagnostics.bufferQueues', resources: 'runtimeDiagnostics.systemResources',
+  'summary-messages': 'RuntimeMonitor.deviceRuntimeSeries.upstreamMessages', 'summary-backlog': 'RuntimeMonitor.runtimeSummary.pending',
+  'summary-cpu': 'RuntimeMonitor.runtimeSummary.jvmCpu', 'summary-heap': 'RuntimeMonitor.runtimeSummary.heap',
+}
+const dashboard = computed(() => {
+  if (!layout.value) return undefined
+  const value = nodeOverviewDashboard(layout.value, availableGroups.value.split(',') as NodeOverviewGroup[], resourcesExpanded.value)
+  return { ...value, components: value.components.map(widget => ({ ...widget, paletteLabelKey: titles[widget.id] })) }
+})
 const layoutKey = computed(() => layout.value ? nodeOverviewLayoutKey(preferences?.key.value, props.nodeId, layout.value) : undefined)
 const recording = useDeviceMessageRecording(toRef(props, 'nodeId'), computed(() => props.active && view.access.value.monitor && communication.value?.supported === true), toRef(props, 'scopeKey'), computed(() => preferences?.value.value.bufferIntervalSeconds), computed(() => communication.value?.history.findLast(point => point.startTime !== undefined)?.startTime))
 /** 定位同一真实时刻，设备曲线与资源历史共享排查范围。 */

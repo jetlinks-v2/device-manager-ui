@@ -33,7 +33,7 @@ function harness(t) {
     'ant-design-vue': { Skeleton: vue.defineComponent({ render: () => vue.h('skeleton') }) },
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
     '@vueuse/core': { useElementSize: () => vue.toRefs(sizes++ === 0 ? size : resourceSize) },
-    '@jetlinks-web-core/components/DashBoardCanvas': { DashBoardCanvas: Canvas },
+    '@jetlinks-web-core/components/DashBoardCanvas': { PersonalDashboardCanvas: Canvas },
     '@jetlinks-web-core/components/RuntimeDiagnostics': { RuntimeMetricsPanel: Panel, RuntimeMBeanExtensions: vue.defineComponent({ render: () => null }) },
     './overview/nodeOverviewDashboard': dashboard,
     './useNodeMetrics': { useNodeMetricsContext: () => view },

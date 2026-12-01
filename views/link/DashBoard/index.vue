@@ -4,12 +4,12 @@
     <a-result v-else-if="errors.length" status="error" :title="$t('components.SystemMonitor.loadError')">
       <template #extra><a-button @click="reload">{{ $t('components.SystemMonitor.retry') }}</a-button></template>
     </a-result>
-    <DashBoardCanvas v-else :model-value="dashboard" :catalog="catalog"
-      :editable="false" :layout-editable="true" :preview-mode="false" :storage-key="infrastructureLayoutStorageKey" />
+    <PersonalDashboardCanvas v-else :model-value="dashboard" :catalog="catalog"
+      page-code="link/DashBoard" :storage-key="infrastructureLayoutStorageKey" />
   </main>
 </template>
 <script setup lang="ts">
-import { DashBoardCanvas } from '@jetlinks-web-core/components/DashBoardCanvas'
+import { PersonalDashboardCanvas } from '@jetlinks-web-core/components/DashBoardCanvas'
 import { useInfrastructureDashboard } from './useInfrastructureDashboard'
 import { infrastructureLayoutStorageKey } from './infrastructureDashboardLayout'
 
