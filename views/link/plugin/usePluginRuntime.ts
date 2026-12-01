@@ -1,6 +1,6 @@
 import { computed, onActivated, onDeactivated, onScopeDispose, shallowRef, ref, watch } from 'vue'
 import { useDocumentVisibility, useTimestamp } from '@vueuse/core'
-import { timer, switchMap } from 'rxjs'
+import { animationFrameScheduler, observeOn, timer, switchMap } from 'rxjs'
 import { getRequestHeaders } from '@jetlinks-web-core/utils/request-context'
 import { observePluginRuntime, retryPluginRuntime, type PluginDriverRecord, type PluginRuntimeInfo, type PluginRuntimeTargets } from '../../../api/link/pluginRuntime'
 import { pluginAvailability, pluginRuntimeError, pluginDriverMetadata } from './runtimeState'
@@ -41,7 +41,11 @@ export function usePluginRuntime(drivers: () => PluginDriverRecord[], instances 
     loading.value = new Set(ids.filter(id => !rows.value.some(row => row.driverId === id)))
     const seen = new Map<string, Set<string>>()
     const nodeErrors = new Map<string, string>()
-    subscription = timer(runtimeDemandDebounce).pipe(switchMap(() => observePluginRuntime(ids, instances, metadata, targets?.()))).subscribe({
+    subscription = timer(runtimeDemandDebounce).pipe(
+      switchMap(() => observePluginRuntime(ids, instances, metadata, targets?.())),
+      // 保留快照顺序，交由 Vue 合并同一帧内的视图更新。
+      observeOn(animationFrameScheduler),
+    ).subscribe({
       next(value) {
         if (current !== generation) return
         if (identity !== JSON.stringify([scope.value, getRequestHeaders()])) { stop(); rows.value = []; pending.value = false; loading.value.clear(); return }

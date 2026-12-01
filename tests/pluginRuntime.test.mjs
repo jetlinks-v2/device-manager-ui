@@ -17,12 +17,12 @@ const pause = () => new Promise(resolve => setTimeout(resolve, 225))
 const row = (serverId, extra = {}) => ({ driverId: 'driver', serverId, serviceId: 'iot-service',
   status: 'ready', state: 'running', available: true, sampledAt: Date.now(), instanceKey: 'instance', ...extra })
 
-function setup(open = true, instances = true) {
+function setup(open = true, instances = true, frameScheduler = rx.queueScheduler) {
   const calls = [], demand = vue.ref(open ? [{ id: 'driver' }] : []), visibility = vue.ref('visible')
   const scope = vue.ref({ projectId: 'one' })
   const hooks = load('usePluginRuntime', name => {
     if (name === 'vue') return vue
-    if (name === 'rxjs') return rx
+    if (name === 'rxjs') return { ...rx, animationFrameScheduler: frameScheduler }
     if (name === '@vueuse/core') return { useDocumentVisibility: () => visibility, useTimestamp: () => vue.ref(Date.now()) }
     if (name.endsWith('/request-context')) return { getRequestHeaders: () => ({}) }
     if (name === './runtimeState') return state
@@ -39,10 +39,13 @@ function setup(open = true, instances = true) {
   const noop = () => {}
   const renderer = vue.createRenderer({ createComment: () => ({}), createText: () => ({}), createElement: () => ({}),
     insert: noop, remove: noop, setText: noop, setElementText: noop, patchProp: noop, parentNode: () => null, nextSibling: () => null })
-  let runtime
-  const app = renderer.createApp({ setup() { runtime = hooks.usePluginRuntime(() => demand.value, instances); return () => null } })
+  let runtime, renders = 0
+  const app = renderer.createApp({ setup() {
+    runtime = hooks.usePluginRuntime(() => demand.value, instances)
+    return () => { renders++; return vue.h('span', String(runtime.rows.value.length)) }
+  } })
   app.mount({})
-  return { runtime, calls, demand, visibility, scope, close: () => app.unmount() }
+  return { runtime, calls, demand, visibility, scope, renders: () => renders, close: () => app.unmount() }
 }
 
 test('unsupported node markers clear obsolete instances without warning or disturbing other nodes', async () => {
@@ -144,4 +147,61 @@ test('rapid demand changes debounce to the final range and hiding cancels a pend
     assert.equal(calls.length, 1)
     assert.equal(runtime.loading.value.size, 0)
   } finally { close() }
+})
+
+test('node snapshots arriving across microtasks refresh the view once per frame without losing records', async t => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  const previousRaf = globalThis.requestAnimationFrame, previousCancel = globalThis.cancelAnimationFrame
+  const frames = new Map()
+  let sequence = 0
+  globalThis.requestAnimationFrame = callback => { frames.set(++sequence, callback); return sequence }
+  globalThis.cancelAnimationFrame = id => frames.delete(id)
+  const { runtime, calls, demand, scope, renders, close } = setup(true, false, rx.animationFrameScheduler)
+  t.after(() => {
+    close()
+    globalThis.requestAnimationFrame = previousRaf
+    globalThis.cancelAnimationFrame = previousCancel
+  })
+  demand.value = Array.from({ length: 12 }, (_, index) => ({ id: `driver-${index}` }))
+  await vue.nextTick(); t.mock.timers.tick(200)
+  const before = renders()
+  for (let server = 0; server < 7; server++) {
+    for (const driver of demand.value) {
+      calls[0].subject.next(row(`node-${server}`, { driverId: driver.id }))
+      await vue.nextTick()
+    }
+  }
+  assert.equal(renders(), before)
+  assert.equal(frames.size, 1)
+  const flushFrame = () => { const [id, callback] = [...frames][0]; frames.delete(id); callback() }
+  flushFrame(); await vue.nextTick()
+  assert.equal(renders(), before + 1)
+  assert.equal(runtime.rows.value.length, 84)
+  assert.equal(runtime.loading.value.size, 0)
+  calls[0].subject.next(row('late', { driverId: 'driver-0' }))
+  scope.value = { projectId: 'other' }; await vue.nextTick()
+  assert.equal(frames.size, 0)
+  assert.equal(runtime.rows.value.length, 0)
+  t.mock.timers.tick(200)
+  calls[1].subject.next(row('error', { driverId: 'driver-0' }))
+  calls[1].subject.error(new Error('Disconnected'))
+  flushFrame(); await vue.nextTick()
+  assert.equal(runtime.rows.value.length, 1)
+  assert.equal(runtime.rows.value[0].status, 'unknown')
+  assert.equal(runtime.error.value, 'Disconnected')
+  assert.equal(runtime.loading.value.size, 0)
+  assert.equal(runtime.pending.value, false)
+  runtime.refresh(); t.mock.timers.tick(200)
+  calls[2].subject.next(row('complete', { driverId: 'driver-0' }))
+  calls[2].subject.complete()
+  flushFrame(); await vue.nextTick()
+  assert.equal(runtime.error.value, '')
+  assert.equal(runtime.pending.value, false)
+  assert.equal(runtime.loading.value.size, 0)
+  assert.ok(runtime.rows.value.some(node => node.serverId === 'complete'))
+  assert.ok(runtime.rows.value.every(node => node.status === 'unknown'))
+  runtime.refresh(); t.mock.timers.tick(200)
+  calls[3].subject.next(row('unmounted', { driverId: 'driver-0' }))
+  close()
+  assert.equal(frames.size, 0)
 })
