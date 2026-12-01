@@ -1,4 +1,5 @@
 <template>
+  <ConfigProvider component-size="middle">
   <section ref="root" class="thing-model-editor" :class="{'is-readonly':!sortable,'is-tag':context.kind==='tags'}" :data-kind="context.kind">
     <div class="model-toolbar">
       <div class="model-search">
@@ -8,7 +9,7 @@
       <slot name="toolbar" :is-fullscreen="isFullscreen" :toggle-fullscreen="toggle" />
       <a-button v-if="context.canAdd && !context.readonly" @click="add()"><template #icon><AIcon type="PlusOutlined" /></template>{{ t(`ThingModelEditor.add.${context.kind}`) }}</a-button>
       <a-button v-if="context.kind==='properties' && context.canAdd && !context.readonly" @click="addGroup(t('ThingModelEditor.newGroup'))">{{ t('ThingModelEditor.addGroup') }}</a-button>
-      <a-button :aria-label="t('ThingModelEditor.fullscreen')" @click="toggle"><AIcon :type="isFullscreen?'FullscreenExitOutlined':'FullscreenOutlined'" /></a-button>
+      <a-button :aria-label="t('ThingModelEditor.fullscreen')" @click="toggle"><template #icon><AIcon :type="isFullscreen?'FullscreenExitOutlined':'FullscreenOutlined'" /></template></a-button>
     </div>
     <a-alert v-if="incoming" type="warning" show-icon :message="t('ThingModelEditor.externalChange')"><template #action><a-button size="small" @click="discard">{{ t('ThingModelEditor.reload') }}</a-button></template></a-alert>
     <div v-if="!rows.length && !groups.length" class="model-empty">
@@ -22,12 +23,12 @@
     <VueDraggable v-model="groups" :disabled="!sortable || filtering" handle=".group-drag" filter=".is-inherited-group" :prevent-on-filter="false" :animation="160" @start="close" @end="syncGroups">
       <section v-for="group in groups" v-show="!filtering || group.items.some(item=>matchedRows.has(item))" :key="group.id" class="model-group" :class="{'is-inherited-group':group.inherited}">
         <header v-if="grouped" class="model-group-header">
-          <button v-if="sortable" class="group-drag" :disabled="group.inherited || filtering" :aria-label="t('ThingModelEditor.dragGroup')"><AIcon type="HolderOutlined" /></button>
-          <a-button type="text" size="small" :aria-expanded="expanded.includes(group.id)" @click="toggleGroup(group.id)"><AIcon :type="expanded.includes(group.id)?'DownOutlined':'RightOutlined'" /></a-button>
-          <I18nTextEditable v-if="!group.implicit" :value="group.name" :i18n-messages="group.messages" field="groupName" size="small" :label="t('ThingModelEditor.groupName')" :i18n-max-length="64" :disabled="context.readonly || group.inherited || !(group.items.length?group.items.every(canEdit):context.canAdd)" @change="renameGroup(group,$event.value,$event.i18nMessages)" />
-          <span v-else>{{ t('ThingModelEditor.ungrouped') }}</span><span class="model-group-count">{{ group.items.length }}</span>
-          <a-button v-if="context.canAdd && !context.readonly" class="group-add group-action" type="text" size="small" :aria-label="t(`ThingModelEditor.add.${context.kind}`)" @click="add(group.id)"><AIcon type="PlusOutlined" /><span>{{ t(`ThingModelEditor.add.${context.kind}`) }}</span></a-button>
-          <a-button v-if="!context.readonly && !group.inherited && !group.implicit && group.items.every(canEdit)" class="group-action" type="text" size="small" :aria-label="t('ThingModelEditor.removeGroup')" @click="confirmRemoveGroup(group)"><AIcon type="DeleteOutlined" /></a-button>
+          <a-button type="text" :aria-expanded="expanded.includes(group.id)" @click="toggleGroup(group.id)"><template #icon><AIcon :type="expanded.includes(group.id)?'DownOutlined':'RightOutlined'" /></template></a-button>
+          <I18nTextEditable v-if="!group.implicit" :value="group.name" :i18n-messages="group.messages" field="groupName" :text-style="{fontWeight:600}" :label="t('ThingModelEditor.groupName')" :i18n-max-length="64" :disabled="context.readonly || group.inherited || !(group.items.length?group.items.every(canEdit):context.canAdd)" @change="renameGroup(group,$event.value,$event.i18nMessages)" />
+          <span v-else class="model-group-name">{{ t('ThingModelEditor.ungrouped') }}</span><span class="model-group-count">{{ t('ThingModelEditor.count',{count:group.items.length}) }}</span>
+          <button v-if="sortable" class="group-drag group-secondary" :disabled="group.inherited || filtering" :aria-label="t('ThingModelEditor.dragGroup')"><AIcon type="HolderOutlined" /></button>
+          <a-button v-if="context.canAdd && !context.readonly" class="group-add group-action" type="text" :aria-label="t(`ThingModelEditor.add.${context.kind}`)" @click="add(group.id)"><template #icon><AIcon type="PlusOutlined" /></template><span>{{ t(`ThingModelEditor.add.${context.kind}`) }}</span></a-button>
+          <a-button v-if="!context.readonly && !group.inherited && !group.implicit && group.items.every(canEdit)" class="group-action group-secondary" type="text" :aria-label="t('ThingModelEditor.removeGroup')" @click="confirmRemoveGroup(group)"><template #icon><AIcon type="DeleteOutlined" /></template></a-button>
         </header>
         <div v-show="!grouped || expanded.includes(group.id) || filtering">
           <VueDraggable v-model="group.items" class="model-rows" :group="{name:dragScope}" handle=".row-drag" filter=".is-locked" :prevent-on-filter="false" :disabled="!sortable || filtering" :animation="160" @start="close" @end="syncGroups">
@@ -45,12 +46,13 @@
     <div v-if="filtering && !matchedRows.size" class="model-no-results"><p>{{ t('ThingModelEditor.noResults') }}</p><a-button @click="search=''">{{ t('ThingModelEditor.clearSearch') }}</a-button></div>
     </div>
   </section>
+  </ConfigProvider>
 </template>
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue'
 import { refDebounced } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
-import { Modal } from 'ant-design-vue'
+import { Modal, ConfigProvider } from 'ant-design-vue'
 import { VueDraggable } from 'vue-draggable-plus'
 import { I18nTextEditable } from '@jetlinks-web-core/components/I18n'
 import ThingModelRow from './ThingModelRow.vue'
@@ -168,25 +170,28 @@ defineExpose({ validate, accept, discard, replace: editor.replace, dirty: editor
 .thing-model-editor.is-readonly { --model-columns:minmax(160px,260px) minmax(110px,160px) minmax(170px,1fr) minmax(160px,1fr) minmax(100px,1fr) 88px; --model-content-start:1; --model-details-inset:16px; }
 .thing-model-editor.is-tag {--model-columns:24px minmax(160px,260px) minmax(110px,160px) minmax(170px,1fr) minmax(100px,1fr) 88px}
 .thing-model-editor.is-tag.is-readonly {--model-columns:minmax(160px,260px) minmax(110px,160px) minmax(170px,1fr) minmax(100px,1fr) 88px}
-.model-column-head { display:grid;grid-template-columns:var(--model-columns);gap:16px;padding:7px 16px;color:var(--ink,#262626);font-family:inherit;font-size:var(--fs-14,14px);font-weight:600;line-height:inherit;border-bottom:1px solid var(--line,#e8e8e8); }
+.model-column-head { display:grid;grid-template-columns:var(--model-columns);gap:16px;padding:10px 16px;color:var(--ink,#262626);font-family:inherit;font-size:var(--fs-14,14px);font-weight:600;line-height:inherit;border-bottom:1px solid var(--line,#e8e8e8); }
 .thing-model-editor:fullscreen { padding:24px; overflow:auto; }
 .model-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:0 0 12px; }
 .model-search {display:flex;align-items:center;gap:12px;min-width:0;margin-inline-end:auto}
 .model-search > :first-child {width:260px;max-width:100%}
-.model-count {color:var(--ink-2,#595959);white-space:nowrap;font-size:12px}
-.model-list {min-width:0}
+.model-count {color:var(--ink-2,#595959);white-space:nowrap;font-size:13px}
+.model-list {min-width:0;border:1px solid var(--line,#e8e8e8);border-radius:var(--r-2,6px)}
 .model-compact-label {display:none}
 .model-action-label {text-align:end}
 .model-no-results {padding:32px 16px;text-align:center;color:var(--ink-3,#8c8c8c)}
 .model-group { min-width:0; }
-.model-group + .model-group {margin-block-start:8px}
-.model-group-header { display:flex; align-items:center; gap:6px; min-height:32px; padding:2px 12px; }
-.model-group-count { margin-inline-end:auto; color:var(--ink-3,#8c8c8c); font-size:12px; }
-.group-drag { width:24px; height:24px; padding:0; border:0; background:none; color:var(--ink-3,#8c8c8c); cursor:grab; touch-action:none; }
+.model-group + .model-group {border-top:1px solid var(--line,#e8e8e8)}
+.model-group-header { display:flex; align-items:center; gap:8px; min-height:40px; padding:4px 12px; background:var(--jet-theme-bg-layout,#fafafa); border-bottom:1px solid var(--line,#e8e8e8); }
+.model-group-name {font-weight:600}
+.model-group-count { margin-inline-end:auto; color:var(--ink-2,#595959); font-size:12px; white-space:nowrap; }
+.group-drag { flex:none; width:32px; height:32px; padding:0; border:0; background:none; color:var(--ink-3,#8c8c8c); cursor:grab; touch-action:none; }
+.group-action {flex:none}
+.group-add {padding-inline:8px}
 .group-drag:disabled { visibility:hidden; }
 @media (hover:hover) and (pointer:fine) {
-  .model-group-header .group-action,.model-group-header .group-drag:not(:disabled) {opacity:0;transition:opacity .12s}
-  .model-group-header:hover .group-action,.model-group-header:hover .group-drag:not(:disabled),.model-group-header:focus-within .group-action,.model-group-header:focus-within .group-drag:not(:disabled) {opacity:1}
+  .model-group-header .group-secondary:not(:disabled) {opacity:0}
+  .model-group-header:hover .group-secondary,.model-group-header:focus-within .group-secondary {opacity:1}
 }
 .model-rows { min-height:12px; }
 .model-source-control {display:flex;align-items:center;gap:8px;min-width:0}.model-source-control > :first-child {flex:1;min-width:0}

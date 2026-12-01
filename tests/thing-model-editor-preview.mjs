@@ -1,7 +1,7 @@
 import { createApp, h, ref, computed, provide } from 'vue';
 import { createI18n } from 'vue-i18n';
 import { createPinia } from 'pinia';
-import Antd from 'ant-design-vue';
+import Antd, { Button } from 'ant-design-vue';
 import Jetlinks from '@jetlinks-web/components';
 import Editor from '../components/ThingModelEditor';
 import { useColumns } from '../views/device/components/Metadata/Base/columns';
@@ -44,7 +44,7 @@ const App = { setup() {
                 h('label', [h('input', { type: 'checkbox', 'aria-label': '单位字典已加载', checked: !!unitOptions.value.length, onChange: e => unitOptions.value = e.target.checked ? units : [] }), '单位字典已加载']),
             ]), h('output', { class: 'preview-summary' }, message.value),
             h('div', { class: 'preview-container', style: { width: width.value } }, [h(Editor, { key: context.value.scope, ref: editor, dataSource: data.value, columns: columns.value, context: context.value, 'onUpdate:dataSource': (value) => data.value = value }, {
-                    toolbar: () => h('button', { onClick: save }, '保存'),
+                    toolbar: () => h(Button, { onClick: save, 'aria-label': '保存' }, () => '保存'),
                 })]),
         ]);
     } };

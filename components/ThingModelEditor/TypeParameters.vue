@@ -59,9 +59,8 @@ defineExpose({ validate })
 <style scoped>
 .model-type-parameters {min-width:0}
 .model-type-parameters :deep(.ant-form-item) {margin-bottom:12px}
-.model-type-parameters :deep(.ant-form-item-label > label) {font-size:12px;color:var(--ink-3,#8c8c8c)}
+.model-type-parameters :deep(.ant-form-item-label > label) {font-size:14px;color:var(--ink-2,#595959)}
 .model-type-parameters:not(.is-complex) :deep(.ant-form-item-control) {max-width:320px;min-width:0}
-.model-type-parameters :deep(.ant-input-number) {max-width:120px}
 .model-type-parameters > :deep(*) { min-width:0; }
 .model-complex {overflow:auto}
 .model-type-placeholder { color:var(--ink-3,#8c8c8c); }

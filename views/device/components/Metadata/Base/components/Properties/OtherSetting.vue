@@ -5,7 +5,7 @@
       :has-permission='hasPermission'
       :tooltip='tooltip'
       type='text'
-      size='small'
+      size='middle'
       class='metadata-setting-action'
       @click='modalVisible = true'
     >
