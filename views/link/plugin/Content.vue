@@ -10,7 +10,7 @@
       </a-space>
     </header>
     <div ref="viewport" class="plugin-list__body">
-      <VirtualScroll v-if="list.items.value.length" ref="scroll" class="plugin-list__scroll" tabindex="0" role="region" :aria-label="t('AccessComponent.listTitle.plugin')" :data="list.rows.value" :item-height="list.rowHeight" :style="{ height: '0px' }" @range-change="list.setRange" @reach-bottom="list.loadMore">
+      <StreamList ref="scroll" class="plugin-list__scroll" tabindex="0" role="region" :aria-label="t('AccessComponent.listTitle.plugin')" :data="list.rows.value" :item-height="list.rowHeight" :loading="list.loading.value" :error="list.error.value" :has-more="list.more.value" @range-change="list.setRange" @load-more="list.loadMore" @retry="list.loadMore">
         <template #renderItem="{ plugins }">
           <div class="plugin-list__row" :style="{ gridTemplateColumns: `repeat(${list.columns.value}, minmax(0, 1fr))` }">
             <PluginCard v-for="plugin in plugins" :key="plugin.id" :data="plugin" :status="statusFor(plugin.id)" :metadata="runtime.descriptions.value[plugin.id]" :loading="runtime.loading.value.has(plugin.id)" :permission="permissionKey"
@@ -19,18 +19,11 @@
               @inspect="inspect(plugin.id, $event)" @refresh="refreshInspection" @retry="retryNode" @logs="openLogs" />
           </div>
         </template>
-      </VirtualScroll>
-      <div v-else-if="list.loading.value" class="plugin-list__skeleton" aria-hidden="true"><CardSummary v-for="n in 6" :key="n" class="plugin-list__placeholder" :data="{ title: '' }" :background-opacity="100" disabled><template #title><a-skeleton-input active size="small" /></template><template #description><a-skeleton active :title="false" :paragraph="{ rows: 2 }" /></template></CardSummary></div>
-      <a-result v-else-if="list.error.value" status="warning" :title="t('pluginRuntime.loadFailed')"><template #extra><a-button @click="list.loadMore">{{ t('pluginRuntime.reloadList') }}</a-button></template></a-result>
-      <CloudEmpty v-else :search="list.query.value.terms" :search-name="t('components.SecondKind.311605-0')">
+      <template #initial><div class="plugin-list__skeleton" aria-hidden="true"><CardSummary v-for="n in 6" :key="n" class="plugin-list__placeholder" :data="{ title: '' }" :background-opacity="100" disabled><template #title><a-skeleton-input active size="small" /></template><template #description><a-skeleton active :title="false" :paragraph="{ rows: 2 }" /></template></CardSummary></div></template>
+      <template #empty><CloudEmpty :search="list.query.value.terms" :search-name="t('components.SecondKind.311605-0')">
         <j-permission-button type="primary" :hasPermission="`${permissionKey}:add`" @click="add">{{ t('plugin.index.293829-0') }}</j-permission-button>
-      </CloudEmpty>
-      <div v-if="list.items.value.length" class="plugin-list__tail">
-        <template v-if="list.error.value">{{ t('pluginRuntime.loadFailed') }} <a-button type="link" @click="list.loadMore">{{ t('pluginRuntime.reloadList') }}</a-button></template>
-        <template v-else-if="list.loading.value"><a-spin size="small" />{{ t('pluginRuntime.loadingMore') }}</template>
-        <a-button v-else-if="list.more.value" type="link" @click="list.loadMore">{{ t('pluginRuntime.loadMore') }}</a-button>
-        <template v-else>{{ t('pluginRuntime.listEnd') }}</template>
-      </div>
+      </CloudEmpty></template>
+      </StreamList>
     </div>
   </FullPage>
   <SaveModal v-if="visible" :data="editData || {}" @cancel="visible = false" @ok="save" />
@@ -40,7 +33,7 @@ import { computed, inject, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import ConditionFilter from '@jetlinks-web-core/components/ConditionFilter'
-import VirtualScroll from '@jetlinks-web-core/components/VirtualScroll/index.vue'
+import StreamList from '@jetlinks-web-core/components/StreamList/index.vue'
 import { CardSummary } from '@jetlinks-web-core/components/CardBox'
 import { getTypes } from '../../../api/link/plugin'
 import { usePluginPermission } from '../../../hooks/usePermission'
@@ -111,5 +104,4 @@ onMounted(() => { list.refresh(); parentTable.initTableRef?.({ reload: () => lis
 .plugin-list__row { display:grid; gap:var(--space-4); padding-bottom:var(--space-4); }
 .plugin-list__skeleton { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr)); gap:var(--space-4); }
 .plugin-list__placeholder { --panel-radius:var(--r-2,6px); height:calc(var(--plugin-card-row-height) - 16px); border-color:var(--line); }
-.plugin-list__tail { display:flex; align-items:center; justify-content:center; gap:var(--space-2); min-height:32px; color:var(--ink-3); font-size:var(--fs-12,12px); }
 </style>

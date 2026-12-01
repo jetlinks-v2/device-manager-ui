@@ -2,25 +2,33 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { createCoreStreamLoader } from './coreStreamTestModule.mjs'
 
 const require = createRequire(import.meta.url)
-const vue = require('vue'), ts = require('typescript')
+const vue = require('vue'), ts = require('typescript'), rx = require('rxjs')
 const source = readFileSync(new URL('../views/link/plugin/usePluginList.ts', import.meta.url), 'utf8')
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText
 
 function setup() {
   const visibility = vue.ref('visible'), calls = []
   const width = vue.ref(960), height = vue.ref(400)
+  const vueuse = { useDocumentVisibility: () => visibility, useElementSize: () => ({ width, height }) }
+  const core = createCoreStreamLoader(name => {
+    if (name === '@vueuse/core') return vueuse
+    throw new Error(`Unexpected core dependency ${name}`)
+  }, true)
   const module = { exports: {} }
   new Function('require', 'module', 'exports', compiled)(name => {
     if (name === 'vue') return vue
-    if (name === '@vueuse/core') return { useDocumentVisibility: () => visibility,
-      useElementSize: () => ({ width, height }) }
+    if (name === 'rxjs') return rx
+    if (name === '@vueuse/core') return vueuse
+    if (name.endsWith('/useStreamList')) return core('hooks/useStreamList.ts')
+    if (name.endsWith('/request-context')) return { getRequestHeaders: () => ({}) }
     if (name.endsWith('/pluginListQuery')) return { pluginListBatchSize: 32 }
     if (name.endsWith('/plugin')) return { streamPlugins(query, cursor) {
       const call = { query, cursor, cancelled: false }
       calls.push(call)
-      return { subscribe(observer) { call.observer = observer; return { unsubscribe() { call.cancelled = true } } } }
+      return new rx.Observable(observer => { call.observer = observer; return () => { call.cancelled = true } })
     } }
     throw new Error(`Unexpected dependency ${name}`)
   }, module, module.exports)

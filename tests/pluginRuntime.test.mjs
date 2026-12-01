@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { createCoreStreamLoader } from './coreStreamTestModule.mjs'
 
 const require = createRequire(import.meta.url)
 const vue = require('vue'), ts = require('typescript'), rx = require('rxjs')
@@ -20,10 +21,16 @@ const row = (serverId, extra = {}) => ({ driverId: 'driver', serverId, serviceId
 function setup(open = true, instances = true, frameScheduler = rx.queueScheduler) {
   const calls = [], demand = vue.ref(open ? [{ id: 'driver' }] : []), visibility = vue.ref('visible')
   const scope = vue.ref({ projectId: 'one' })
+  const vueuse = { useDocumentVisibility: () => visibility, useTimestamp: () => vue.ref(Date.now()) }
+  const core = createCoreStreamLoader(name => {
+    if (name === '@vueuse/core') return vueuse
+    throw new Error(`Unexpected core dependency ${name}`)
+  }, frameScheduler === rx.queueScheduler)
   const hooks = load('usePluginRuntime', name => {
     if (name === 'vue') return vue
     if (name === 'rxjs') return { ...rx, animationFrameScheduler: frameScheduler }
-    if (name === '@vueuse/core') return { useDocumentVisibility: () => visibility, useTimestamp: () => vue.ref(Date.now()) }
+    if (name === '@vueuse/core') return vueuse
+    if (name.endsWith('/useVisibleSubscription')) return core('hooks/useVisibleSubscription.ts')
     if (name.endsWith('/request-context')) return { getRequestHeaders: () => ({}) }
     if (name === './runtimeState') return state
     if (name.endsWith('/useDiagnosticScope')) return { useDiagnosticScope: () => scope }
@@ -185,7 +192,8 @@ test('node snapshots arriving across microtasks refresh the view once per frame 
   t.mock.timers.tick(200)
   calls[1].subject.next(row('error', { driverId: 'driver-0' }))
   calls[1].subject.error(new Error('Disconnected'))
-  flushFrame(); await vue.nextTick()
+  await vue.nextTick()
+  assert.equal(frames.size, 0)
   assert.equal(runtime.rows.value.length, 1)
   assert.equal(runtime.rows.value[0].status, 'unknown')
   assert.equal(runtime.error.value, 'Disconnected')
@@ -194,7 +202,8 @@ test('node snapshots arriving across microtasks refresh the view once per frame 
   runtime.refresh(); t.mock.timers.tick(200)
   calls[2].subject.next(row('complete', { driverId: 'driver-0' }))
   calls[2].subject.complete()
-  flushFrame(); await vue.nextTick()
+  await vue.nextTick()
+  assert.equal(frames.size, 0)
   assert.equal(runtime.error.value, '')
   assert.equal(runtime.pending.value, false)
   assert.equal(runtime.loading.value.size, 0)
