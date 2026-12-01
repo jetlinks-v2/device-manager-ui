@@ -80,14 +80,14 @@ onMounted(() => {
 onBeforeUnmount(() => unregister?.())
 </script>
 <style scoped>
-.model-item-fields {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 32px;padding:12px 16px 16px var(--model-details-inset,16px);min-width:0}
+.model-item-fields {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px 24px;padding:8px 16px 8px var(--model-details-inset,16px);min-width:0}
 .model-field-section {min-width:0}
-.model-field-section h4 {margin:0 0 12px;font-size:13px;line-height:20px;font-weight:500;color:var(--ink,#262626)}
+.model-field-section h4 {margin:0 0 8px;font-size:13px;line-height:20px;font-weight:500;color:var(--ink,#262626)}
 .model-nested-fields {min-width:0;overflow:auto}
-.model-description-field {display:grid;grid-template-columns:88px minmax(0,1fr);gap:8px;align-items:start;margin-top:16px}
+.model-description-field {display:grid;grid-template-columns:88px minmax(0,1fr);gap:8px;align-items:start;margin-top:12px}
 .model-description-field > label,.model-narrow-controls > label {font-size:12px;color:var(--ink-3,#8c8c8c);line-height:28px}
 .model-narrow-controls {display:none}
 .model-mode-options {display:flex;flex-wrap:wrap;gap:8px}
 .model-output-type {max-width:320px;margin-bottom:12px}
-@container thing-model (max-width:740px) {.model-item-fields {grid-template-columns:minmax(0,1fr);gap:20px}.model-narrow-controls {display:grid;grid-template-columns:88px minmax(0,1fr);gap:8px;align-items:center;margin-bottom:12px}}
+@container thing-model (max-width:740px) {.model-item-fields {grid-template-columns:minmax(0,1fr);gap:12px}.model-narrow-controls {display:grid;grid-template-columns:88px minmax(0,1fr);gap:8px;align-items:center;margin-bottom:8px}}
 </style>

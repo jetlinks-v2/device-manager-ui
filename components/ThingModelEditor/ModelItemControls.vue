@@ -80,10 +80,10 @@ watch(
 </script>
 <style scoped>
 .model-item-control {min-width:0;font:inherit}
-.model-cell-read {display:block;width:100%;padding:0;border:0;background:none;text-align:start;font:inherit;color:inherit;cursor:pointer;line-height:24px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.model-cell-read {display:block;width:100%;padding:0;border:0;background:none;text-align:start;font:inherit;color:inherit;cursor:pointer;line-height:22px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .model-cell-read:focus-visible {outline:2px solid var(--jet-theme-primary,#1677ff);outline-offset:2px}
 .model-cell-read span {color:var(--ink-3,#8c8c8c);font-size:12px}
-.model-cell-summary {display:block;line-height:18px;color:var(--ink-3,#8c8c8c);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.model-cell-summary {display:block;line-height:16px;color:var(--ink-3,#8c8c8c);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .model-item-control :deep(.ant-select) {width:100%;font:inherit}
 .model-item-control :deep(.ant-select-selector) {font:inherit}
 </style>

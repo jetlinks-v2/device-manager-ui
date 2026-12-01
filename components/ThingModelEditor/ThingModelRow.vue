@@ -6,7 +6,7 @@
         <button v-if="state.sortable" class="model-drag" :class="{'row-drag':state.editable}" :disabled="!state.editable || state.filtering" :aria-label="t('ThingModelEditor.drag')" @keydown="!state.filtering && emit('move',$event)"><AIcon type="HolderOutlined" /></button>
         <div class="model-identity">
           <div class="model-name" @click="!state.active && emit('open','name')">
-            <I18nTextEditable v-model:value="state.item.name" v-model:i18n-messages="state.item.expands.i18nMessages" field="name" :label="t('Base.columns.448718-18')" :i18n-max-length="64" :disabled="!state.editable" :edit-request="state.active && state.focus==='name'?state.request:0" />
+            <I18nTextEditable v-model:value="state.item.name" v-model:i18n-messages="state.item.expands.i18nMessages" field="name" size="small" :label="t('Base.columns.448718-18')" :i18n-max-length="64" :disabled="!state.editable" :edit-request="state.active && state.focus==='name'?state.request:0" />
             <button v-if="context.kind==='properties' && (state.editable || state.item.expands.isKeyMetric)" class="model-star" :class="{'is-starred':state.item.expands.isKeyMetric}" :disabled="!state.editable" :aria-label="t(state.item.expands.isKeyMetric?'ThingModelEditor.unstar':'ThingModelEditor.star')" :aria-pressed="!!state.item.expands.isKeyMetric" @click.stop="emit('star')"><AIcon :type="state.item.expands.isKeyMetric?'StarFilled':'StarOutlined'" /></button>
           </div>
           <div class="model-id"><a-input v-if="newIdentifier" v-model:value="state.item.id" class="inline-edit-surface" :bordered="false" :maxlength="64" :placeholder="t('Base.Base.640395-9')" :aria-label="t('Base.columns.448718-14')" /><code v-else>{{ state.item.id || t('ThingModelEditor.idPending') }}</code><a-tag v-if="context.target==='device' && state.item.expands.isProduct">{{ t('ThingModelEditor.inherited') }}</a-tag></div>
@@ -22,7 +22,7 @@
         <span v-if="state.error" class="model-error" role="alert">{{ state.error }}</span>
       </div>
     </template>
-    <div v-if="state.visited" class="model-panel"><slot /><footer class="model-panel-footer"><span>{{ t(!state.editable?'ThingModelEditor.readonlyHint':state.dirty?'ThingModelEditor.unsaved':'ThingModelEditor.unchanged') }}</span><slot name="actions" /><a-button size="small" @click="emit('close')">{{ t('ThingModelEditor.collapse') }}</a-button></footer></div>
+    <div v-if="state.visited" class="model-panel"><slot /><footer class="model-panel-footer"><span v-if="state.editable && state.dirty">{{ t('ThingModelEditor.unsaved') }}</span><slot name="actions" /><a-button size="small" @click="emit('close')">{{ t('ThingModelEditor.collapse') }}</a-button></footer></div>
   </InlineEditSurface>
   </article>
 </template>
@@ -73,22 +73,22 @@ useEditorDismiss({
 .model-item::before {content:'';position:absolute;inset:0 auto 0 0;width:2px;z-index:1;pointer-events:none}
 .model-item.is-active::before {background:var(--jet-theme-primary,#1677ff)}
 .model-item.has-error::before {background:var(--jet-theme-error-color,#ff4d4f)}
-.model-row { display:grid;grid-template-columns:var(--model-columns);gap:16px;align-items:center;min-height:64px;padding:10px 16px;background:inherit; }
+.model-row { display:grid;grid-template-columns:var(--model-columns);gap:16px;align-items:center;min-height:48px;padding:4px 16px;background:inherit; }
 .model-row > * {min-width:0}
 .model-name {display:flex;align-items:center;gap:4px}
 .model-name > :first-child {flex:0 1 auto;min-width:0}
 .model-id {display:none;align-items:center;gap:6px;color:var(--ink-3,#8c8c8c);font-size:12px;overflow-wrap:anywhere}
 .model-id :deep(.ant-tag) {margin:0;font-size:11px;line-height:18px}
 .model-identifier {color:var(--ink-3,#8c8c8c);overflow-wrap:anywhere;font-size:12px}
-.model-star,.model-drag {flex:none;width:24px;height:28px;padding:0;border:0;background:none;color:var(--ink-3,#8c8c8c);cursor:pointer}
+.model-star,.model-drag {flex:none;width:24px;height:24px;padding:0;border:0;background:none;color:var(--ink-3,#8c8c8c);cursor:pointer}
 .model-star.is-starred {color:#d89614}.model-drag {cursor:grab;touch-action:none}.model-drag:disabled {visibility:hidden}
 .model-actions {display:flex;justify-content:flex-end;align-items:center;gap:2px;white-space:nowrap}
 .model-description {color:var(--ink-2,#595959)}
 .model-panel {container:thing-model / inline-size;background:inherit;color:var(--ink,#262626)}
-.model-panel-footer {display:flex;align-items:center;gap:12px;padding:10px 16px 12px var(--model-details-inset,16px);border-top:1px solid var(--line,#e8e8e8);color:var(--ink-3,#8c8c8c);font-size:12px}
+.model-panel-footer {display:flex;justify-content:flex-end;align-items:center;gap:8px;padding:4px 16px 8px var(--model-details-inset,16px);color:var(--ink-3,#8c8c8c);font-size:12px}
 .model-panel-footer > span {margin-inline-end:auto}
 .model-error {grid-column:1 / -1;color:var(--jet-theme-error-color,#ff4d4f);font-size:12px}
-@container thing-model (max-width:1100px) {.model-description,.model-identifier {display:none}.model-id {display:flex}}
+@container thing-model (max-width:1100px) {.model-description,.model-identifier {display:none}.model-id {display:flex}.model-row {min-height:56px}}
 @container thing-model (max-width:740px) {.model-access {display:none}.model-row {gap:12px}}
-@container thing-model (max-width:480px) {.model-row {gap:8px;padding:10px 12px}.model-type {grid-column:var(--model-content-start) / -1;grid-row:2}.model-actions {grid-column:-2 / -1;grid-row:1}}
+@container thing-model (max-width:480px) {.model-row {gap:4px 8px;padding:6px 12px}.model-type {grid-column:var(--model-content-start) / -1;grid-row:2}.model-actions {grid-column:-2 / -1;grid-row:1}}
 </style>

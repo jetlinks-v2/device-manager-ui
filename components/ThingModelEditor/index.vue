@@ -24,10 +24,10 @@
         <header v-if="grouped" class="model-group-header">
           <button v-if="sortable" class="group-drag" :disabled="group.inherited || filtering" :aria-label="t('ThingModelEditor.dragGroup')"><AIcon type="HolderOutlined" /></button>
           <a-button type="text" size="small" :aria-expanded="expanded.includes(group.id)" @click="toggleGroup(group.id)"><AIcon :type="expanded.includes(group.id)?'DownOutlined':'RightOutlined'" /></a-button>
-          <I18nTextEditable v-if="!group.implicit" :value="group.name" :i18n-messages="group.messages" field="groupName" :label="t('ThingModelEditor.groupName')" :i18n-max-length="64" :disabled="context.readonly || group.inherited || !(group.items.length?group.items.every(canEdit):context.canAdd)" @change="renameGroup(group,$event.value,$event.i18nMessages)" />
+          <I18nTextEditable v-if="!group.implicit" :value="group.name" :i18n-messages="group.messages" field="groupName" size="small" :label="t('ThingModelEditor.groupName')" :i18n-max-length="64" :disabled="context.readonly || group.inherited || !(group.items.length?group.items.every(canEdit):context.canAdd)" @change="renameGroup(group,$event.value,$event.i18nMessages)" />
           <span v-else>{{ t('ThingModelEditor.ungrouped') }}</span><span class="model-group-count">{{ group.items.length }}</span>
-          <a-button v-if="context.canAdd && !context.readonly" class="group-add" type="text" size="small" :aria-label="t(`ThingModelEditor.add.${context.kind}`)" @click="add(group.id)"><AIcon type="PlusOutlined" /><span>{{ t(`ThingModelEditor.add.${context.kind}`) }}</span></a-button>
-          <a-button v-if="!context.readonly && !group.inherited && !group.implicit && group.items.every(canEdit)" type="text" size="small" :aria-label="t('ThingModelEditor.removeGroup')" @click="confirmRemoveGroup(group)"><AIcon type="DeleteOutlined" /></a-button>
+          <a-button v-if="context.canAdd && !context.readonly" class="group-add group-action" type="text" size="small" :aria-label="t(`ThingModelEditor.add.${context.kind}`)" @click="add(group.id)"><AIcon type="PlusOutlined" /><span>{{ t(`ThingModelEditor.add.${context.kind}`) }}</span></a-button>
+          <a-button v-if="!context.readonly && !group.inherited && !group.implicit && group.items.every(canEdit)" class="group-action" type="text" size="small" :aria-label="t('ThingModelEditor.removeGroup')" @click="confirmRemoveGroup(group)"><AIcon type="DeleteOutlined" /></a-button>
         </header>
         <div v-show="!grouped || expanded.includes(group.id) || filtering">
           <VueDraggable v-model="group.items" class="model-rows" :group="{name:dragScope}" handle=".row-drag" filter=".is-locked" :prevent-on-filter="false" :disabled="!sortable || filtering" :animation="160" @start="close" @end="syncGroups">
@@ -168,9 +168,9 @@ defineExpose({ validate, accept, discard, replace: editor.replace, dirty: editor
 .thing-model-editor.is-readonly { --model-columns:minmax(160px,260px) minmax(110px,160px) minmax(170px,1fr) minmax(160px,1fr) minmax(100px,1fr) 88px; --model-content-start:1; --model-details-inset:16px; }
 .thing-model-editor.is-tag {--model-columns:24px minmax(160px,260px) minmax(110px,160px) minmax(170px,1fr) minmax(100px,1fr) 88px}
 .thing-model-editor.is-tag.is-readonly {--model-columns:minmax(160px,260px) minmax(110px,160px) minmax(170px,1fr) minmax(100px,1fr) 88px}
-.model-column-head { display:grid;grid-template-columns:var(--model-columns);gap:16px;padding:8px 16px;color:var(--ink,#262626);font-family:inherit;font-size:var(--fs-14,14px);font-weight:600;line-height:inherit;border-bottom:1px solid var(--line,#e8e8e8); }
+.model-column-head { display:grid;grid-template-columns:var(--model-columns);gap:16px;padding:7px 16px;color:var(--ink,#262626);font-family:inherit;font-size:var(--fs-14,14px);font-weight:600;line-height:inherit;border-bottom:1px solid var(--line,#e8e8e8); }
 .thing-model-editor:fullscreen { padding:24px; overflow:auto; }
-.model-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:0 0 16px; }
+.model-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:0 0 12px; }
 .model-search {display:flex;align-items:center;gap:12px;min-width:0;margin-inline-end:auto}
 .model-search > :first-child {width:260px;max-width:100%}
 .model-count {color:var(--ink-2,#595959);white-space:nowrap;font-size:12px}
@@ -179,13 +179,18 @@ defineExpose({ validate, accept, discard, replace: editor.replace, dirty: editor
 .model-action-label {text-align:end}
 .model-no-results {padding:32px 16px;text-align:center;color:var(--ink-3,#8c8c8c)}
 .model-group { min-width:0; }
-.model-group-header { display:flex; align-items:center; gap:8px; min-height:44px; padding:8px 12px; background:var(--jet-theme-bg-layout,#fafafa); border-bottom:1px solid var(--line,#e8e8e8); }
-.model-group-count { margin-inline-end:auto; color:var(--ink-3,#8c8c8c); }
-.group-drag { width:24px; border:0; background:none; color:var(--ink-3,#8c8c8c); cursor:grab; touch-action:none; }
+.model-group + .model-group {margin-block-start:8px}
+.model-group-header { display:flex; align-items:center; gap:6px; min-height:32px; padding:2px 12px; }
+.model-group-count { margin-inline-end:auto; color:var(--ink-3,#8c8c8c); font-size:12px; }
+.group-drag { width:24px; height:24px; padding:0; border:0; background:none; color:var(--ink-3,#8c8c8c); cursor:grab; touch-action:none; }
 .group-drag:disabled { visibility:hidden; }
+@media (hover:hover) and (pointer:fine) {
+  .model-group-header .group-action,.model-group-header .group-drag:not(:disabled) {opacity:0;transition:opacity .12s}
+  .model-group-header:hover .group-action,.model-group-header:hover .group-drag:not(:disabled),.model-group-header:focus-within .group-action,.model-group-header:focus-within .group-drag:not(:disabled) {opacity:1}
+}
 .model-rows { min-height:12px; }
 .model-source-control {display:flex;align-items:center;gap:8px;min-width:0}.model-source-control > :first-child {flex:1;min-width:0}
-.model-drop { padding:16px; color:var(--ink-3,#8c8c8c); text-align:center; }
+.model-drop { padding:8px 16px; color:var(--ink-3,#8c8c8c); text-align:center; font-size:12px; }
 .model-empty { padding:48px 16px; text-align:center; max-width:600px; margin:auto; }
 .model-empty > :first-child { font-size:28px; color:var(--jet-theme-primary,#1677ff); }
 .model-empty h3 { margin:16px 0 8px; }
