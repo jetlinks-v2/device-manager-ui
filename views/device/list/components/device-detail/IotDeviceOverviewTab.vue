@@ -4,23 +4,20 @@
     <CloudEmpty v-else-if="errors.length" :description="t('deviceDetailDashboard.loadError')">
       <a-button @click="reload">{{ t('deviceDetailDashboard.retry') }}</a-button>
     </CloudEmpty>
-    <PersonalDashboardCanvas v-else :key="storageKey" :model-value="dashboard" :catalog="catalog"
-      :page-code="getIotDeviceListMenuCode(route)" :storage-key="storageKey" />
+    <DashBoardCanvas v-else :key="storageKey" :model-value="dashboard" :catalog="catalog"
+      :editable="false" :layout-editable="true" :storage-key="storageKey" :preview-mode="false" />
   </section>
 </template>
 <script setup lang="ts">
 import { computed, ref, type PropType } from 'vue'
-import { useRoute } from 'vue-router'
-import { getIotDeviceListMenuCode } from '../../hooks/useIotDeviceRouting'
 import { useI18n } from 'vue-i18n'
 import { useElementSize } from '@vueuse/core'
-import { PersonalDashboardCanvas } from '@jetlinks-web-core/components/DashBoardCanvas'
+import { DashBoardCanvas } from '@jetlinks-web-core/components/DashBoardCanvas'
 import CloudEmpty from '@jetlinks-web-core/components/CloudEmpty/index.vue'
 import type { IotDevice } from '../../types'
 import type { RealtimePropertyRow } from './iotDeviceDetail.types'
 import { provideDeviceDetailContext } from '@device-manager-ui/visDashboard/DeviceDetail/hooks/context'
 import { useDeviceDetailDashboard } from '@device-manager-ui/visDashboard/DeviceDetail/hooks/useDeviceDetailDashboard'
-const route = useRoute()
 const props = defineProps({ device: { type: Object as PropType<IotDevice>, required: true }, properties: { type: Array as PropType<RealtimePropertyRow[]>, required: true } })
 const { t } = useI18n(), host = ref<HTMLElement>()
 const { width } = useElementSize(host)
