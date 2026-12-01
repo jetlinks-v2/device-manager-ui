@@ -55,7 +55,8 @@ export interface DeviceListProvider {
   editComponent?: Component
   editRoute?: string
   batchComponent?: Component
-  enrich?: (devices: UnifiedDevice[]) => Promise<UnifiedDevice[]>
+  /** 补充查询沿宿主 signal 取消，离开可见范围后不继续发起后续请求。 */
+  enrich?: (devices: UnifiedDevice[], signal?: AbortSignal) => Promise<UnifiedDevice[]>
   remove?: (device: UnifiedDevice) => Promise<unknown>
   canDelete?: (device: UnifiedDevice) => boolean
 }

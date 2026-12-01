@@ -20,9 +20,14 @@
 					v-if="!detailContent"
 					:active-key="state.activeTab"
 					:options="state.tabOptions"
+					:keyboard="false"
 					@change="state.setActiveTab(String($event))"
 				>
+                    <template #tab-extra="{ option }">
+                        <DocumentHelp v-if="['alarm', 'invalid'].includes(String(option.key))" code="iot-user-device-list" :help-key="`tabs.${option.key}`" />
+                    </template>
                 </SlantedTabs>
+			
 			
 			<div class="iot-device-detail__content-card" :padding="0">
 				<FullPage v-if="detailContent" class="iot-device-detail__legacy-content" flex transparent-background>

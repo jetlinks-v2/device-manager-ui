@@ -1,12 +1,78 @@
 # 物联告警规则与记录工作区
 
+## 操作失败提示
+
+S 级局部修复：`hooks/useDeviceAlarmWorkspace.ts` 的操作包装只负责捕获失败并恢复操作状态，接口错误由全局请求层在右上角统一通知，不再额外显示居中的“操作失败，请重试”。保存失败时保留弹窗和输入，允许重试；不调整接口、权限或告警规则范围。
+
+验证：Node 22.18.0 下，在 `runtime-ui` 执行 `node modules/device-manager-ui/scripts/test-alarm-workspace.mjs`，237/237 通过；使用现有请求替身挂载真实工作区 hook，模拟 PUT 返回 403，确认不追加页面错误提示、保留弹窗及草稿、释放 busy/saving 状态，并可再次保存成功。按模块 tsconfig 对修改 hook 做 TypeScript 语法及语义定向检查，0 条诊断；未执行全工作区类型检查，模块无独立 lint 脚本。在 `runtime-ui/jetlinks-web-core` 执行 `node ../node_modules/vite/bin/vite.js build --outDir /tmp/jetlinks-alarm-single-error-build -- --module-name device-manager-ui`，生产构建通过（2m19s，保留既有大包及依赖提示）；`git diff --check` 通过。真实页面上右上角通知与居中提示的展示仍待复验，未重放后端保存请求。
+
+## 通知交互对齐视联
+
+人员选择弹层按单行双列展示：名称靠左、用户名靠右，两列长文本省略。继续使用现有人员查询、分页和缓存，用户名仅作候选辨识，保存仍只提交用户 ID。 最终交付验证：最新 `2.20` PR 工作区复跑 237/237 通过；原工作区生产构建通过（7m43s），涉及的生产实现与 PR 工作区一致，语言文件保留最新基线增加的其他文案。全量类型检查 1,730 条诊断，变更生产文件无命中；无独立 lint，人员组件样式门禁通过。隔离浏览器确认同名人员、缺失用户名、长文本双列省略及缓存选中回显；真实通知投递仍待联调。
+
+### 通知“发送给”局部 UX（已实施）
+
+- 目标与范围：用户确认“分渠道配置”后实施，M 级，仅 `runtime-ui/modules/device-manager-ui` 的产品／设备属性规则通知区；让成员、部门和标签的归属在每个渠道内直接可见。“发送给”继续独立一行，告警条件、页面壳层、权限、后端及持久化协议不变。
+- 当前布局：`通知开关／说明 → [渠道图标／渠道选择 | 模板状态／模板／删除] → [发送给 | 接收类型 + 对象选择] → [该渠道全部已选对象] → [下一渠道] → [添加渠道 | 含解除]`。标题使用普通文字与无边框渠道选择，模板为次要操作；通知区不设外框，各渠道使用浅分隔线；标题、状态与操作同排，固定接收方说明贴近渠道名称。类型切换与对象选择使用与规则条件相同的 32px 高度，以统一宽度上限的两列网格排列，宽屏同排、窄屏一致堆叠。未采用“渠道页签＋独立摘要”，避免编辑区与接收结果再次分离。
+- 实现入口：`views/device/alarm/components/DeviceAlarmNotificationConfig.vue` 的行内模式使用 `DeviceAlarmNotificationBlocks.vue` 的 `compact` 呈现，复用 `hooks/useAlarmNotificationBlocks.ts` 的分渠道草稿与 `notificationRecipients.ts` 的更新模型。`DeviceAlarmRecipientTargets.vue` 将成员／部门／标签切换和对象选择相邻对齐；`DeviceAlarmRecipients.vue` 的紧凑模式与维度选择框显示已选数量，名称在当前渠道内集中回显。`DeviceAlarmNotificationGroups.vue`／`hooks/useAlarmNotificationGroups.ts` 按 `channelId` 过滤引用和目录查询，使用纯摘要呈现，不再重复渠道标题与全局预览。中英日数量提示共用 `DeviceAlarm.notification.selectedCount`。
+- 兼容边界：`compact` 模式保留显式通知开关，打开历史关闭规则不启用通知，删除最后一个渠道不自动关闭开关，空配置仍由原保存校验约束；表单模式继续使用无通知开关的既有配置块。成员／部门／标签可以混选，切换类型不写配置，编辑或删除单类目标不影响其他类型及渠道。站内信仍无需模板，固定渠道仍无需选择人员；能力未知的历史配置不自动迁移。父级通知区定位、选择器展开／关闭和卸载状态沿用原交互契约。未新增公共组件或外部通讯录映射。
+- 验证：Node 22.18.0 下在模块执行 `node scripts/test-alarm-workspace.mjs`，最终 236/236 通过，覆盖原告警／属性规则回归及紧凑模式的开关保留、跨渠道隔离删除、禁用／加载／失败防写、初始定位、历史分组摘要和按渠道引用查询。6 个变更样式文件通过运行时调用运营端 `ui/scripts/check-ui-style.mjs --files ...` 的定向检查，5 个最终 SFC 的脚本／模板／样式编译及中英日 JSON 检查通过，模块暂存／未暂存差异检查通过。运行时无独立 lint 脚本。
+- 构建与类型：在运行时 `jetlinks-web-core` 执行 `node ../node_modules/vite/bin/vite.js build --outDir /tmp/jetlinks-notification-ux-build -- --module-name device-manager-ui`，生产构建通过（3m1s，保留资源路径、Rollup output、循环 chunk 与体积提示）；随后仅补充定位初值与卸载收口，最终 SFC 编译和 236 项回归已覆盖，未再次完整打包。在运行时根目录执行 `node node_modules/vue-tsc/bin/vue-tsc.js --noEmit --pretty false -p modules/device-manager-ui/tsconfig.json`，报告 1,730 条诊断，与前次记录计数一致，当前修改的生产文件无命中；测试文件仍有原 Node 类型缺失和既有可空诊断，不视为全量类型检查通过。
+- 交互验证：隔离页装配真实 Vue／Ant／ConditionOptionPanel 和运行时通知组件，验证钉钉／企业微信两块独立编辑、成员增选、部门／标签切换、实际编解码回读后的名单保留、Escape 关闭、只读禁用、通知开关保留以及原表单入口可用。390px 视口无页面横向溢出，完成后已恢复视口。资源目录和导航为替身，保存回读仅验证本地编解码；登录后端保存与外部通知投递未联调。
+- 规则卡融合调整（S 级）：仅调整 `DeviceAlarmNotificationBlocks.vue` 与 `DeviceAlarmRecipientTargets.vue` 的 compact 样式，移除通知外框及内部卡片留白，收紧渠道内间距，控件使用内容宽度，固定接收方说明向渠道标题缩进。两个 SFC 的脚本／模板／样式编译、定向样式检查和差异检查通过。在规则卡场景样例中装配真实通知组件核对桌面布局，390px 无页面横向溢出，完成后恢复视口；周边条件为样例内容。行为代码未变，复用前述 236 项回归证据，未重复全模块构建与类型检查。
+- 选择器稳定性调整（S 级）：`DeviceAlarmNotificationBlocks.vue` 的渠道菜单不再跟随紧凑触发器宽度，选项独立限制宽度并允许长名称换行；成员选择器的全宽规则仅保留在表单模式，避免干扰 compact 布局。`DeviceAlarmRecipientTargets.vue` 统一成员／部门／标签的两列布局、选择框高度和位置，普通单类型渠道使用单列，目录错误仍独占一行；`DeviceAlarmNotificationGroups.vue` 的纯摘要模式在无已选对象、无目录错误时不渲染，避免重复的“选择对象”。三个变更 SFC 的脚本／模板／样式编译及定向样式检查、差异检查通过；在 Node 22.18.0 下运行 `node scripts/test-alarm-workspace.mjs`，当前 237/237 通过；交付时在 PR #432 工作区重跑同一套回归，237/237 通过，临时运行器仅调整独立工作区的依赖定位。三个组件与原工作区逐字一致。隔离组件页验证三种类型的控件尺寸及坐标一致、空名单仅一个选择入口、长钉钉／WebHook 菜单完整可读，390px 无横向溢出，随后恢复视口。当前 compact 使用统一宽度上限的两列网格，宽屏同排、窄屏一致堆叠。未改变配置协议与目标更新逻辑，未重复完整构建／类型检查；真实后端与外部投递仍未联调。
+- 作者 Review：PASS；实现符合已确认的局部方案，复用告警 feature 的配置与目录边界，没有扩展公共模型、后端或权限，也未引入新页面壳层。保留原工作区未提交修改；交付入口为 [PR #432](https://github.com/jetlinks-v2/device-manager-ui/pull/432)，基础提交 `c7cf7f437f006fe1d5e88a847d404a8dd6865578`，补充优化提交见该 PR 的提交列表。
+
+### 属性规则行内接收类型（已实施）
+
+行内通知的“发送给”与接收类型／对象选择整体另起一行；当前结构已统一为上节的紧凑分渠道布局。
+
+- 目标：产品／设备属性规则的行内通知配置支持与物联告警相同的接收类型；钉钉工作通知可选择成员、部门，企业微信工作通知可选择成员、部门、标签，并保留现有紧凑布局。
+- 级别与归属：M 级，用户确认计划后实施，仅 `runtime-ui/modules/device-manager-ui`。入口为 `views/device/components/PropertyRules/PropertyRuleFields.vue` 与 `views/device/alarm/components/DeviceAlarmNotificationConfig.vue`；复用 `DeviceAlarmNotificationBlocks.vue`、`hooks/useAlarmNotificationBlocks.ts`、`hooks/useAlarmDimensionOptions.ts` 和 `notificationRecipients.ts` 的既有能力。保留当前工作区已有的未提交修改。
+- 范围限制：不修改运营端 `ui/`、后端、通知中心映射、接口、权限、字段协议、告警触发／解除逻辑或页面壳层。
+- 实施：`components/DeviceAlarmRecipientTargets.vue` 共用接收类型切换、成员选择及维度多选控件；`notificationTargets.ts` 共用类型回显、选项派生与单类目标更新，`hooks/useAlarmNotification.ts` 接入行内类型状态和按需目录查询。表单与行内共用同一控件及更新规则；行内保留渠道切换、通知开关、模板入口和分组摘要。加载／失败时禁止目标编辑，目录失败可显式重试，失效 ID 保留回显；只切换类型不写配置。
+- 兼容与风险：继续保存 `channelRecipients[].userIds` 与 `dimensions[{type:org|role,id}]`，不展开人员；切换接收类型只切换视图，编辑或清空一类时保留其他类型及其他渠道的目标。能力未知时沿用成员入口；固定接收方和站内信保持现有语义。历史维度配置须可回显和编辑，组织／角色实际投递仍依赖通知中心现有映射及授权。
+- 验证：Node 22.18.0 下在模块运行 `node scripts/test-alarm-workspace.mjs`，233/233 通过；新增行内回归覆盖两类企业渠道、成员／部门／标签混选、切换不写入、单类清空、跨渠道保留、禁用／加载／失败、固定接收方、目录重试、失效 ID 和保存回读。四个变更样式文件通过 `ui/scripts/check-ui-style.mjs --files ...` 定向检查，模块 `git diff --check` 与 `git diff --cached --check` 通过。在运行时 `jetlinks-web-core` 执行 `node ../node_modules/vite/bin/vite.js build --outDir /tmp/jetlinks-rule-target-build -- --module-name device-manager-ui`，生产构建通过（2m59s，包含变更 SFC 编译；保留资源路径、Rollup output、循环 chunk 与体积等现有提示）。在运行时根目录执行 `node node_modules/vue-tsc/bin/vue-tsc.js --noEmit --pretty false -p modules/device-manager-ui/tsconfig.json`，报告 1,730 条诊断，与前次记录计数一致，本次变更生产文件无命中；未逐条对比其余诊断，不能视为全量类型检查通过。运行时未配置独立 lint。
+- 交互验证：隔离页装配真实 Vue／Ant／ConditionOptionPanel 与本次共用组件，确认规则页企业微信三类目标可同时保留，经过实际配置序列化回读后仍完整；切换钉钉只显示成员／部门，切回企业微信保留原目标，禁用态不可编辑，表单入口继续可用。390px 视口验证自然换行、页面无横向溢出，完成后已恢复视口。目录数据与模板导航为替身，保存回读为本地真实编解码，尚未进行登录后端保存或外部通知投递联调。
+- 作者 Review：PASS；按已确认计划补齐行内入口，复用 feature 内已有目录、渠道能力和配置协议，无公共层、后端或权限边界扩展；新增组件已加入 Git，未提交或推送。
+
+本轮同步视联 `6482a2d` 的企微／钉钉对象交互：企微显示“成员／部门／标签”，钉钉工作通知显示“成员／部门”；类型切换只改变当前视图，编辑当前类型时保留其他类型的目标。数据仍为 `userIds` 和 `dimensions[{type:org|role,id}]`，不新增外部通讯录映射。预览复用运行时 core 导出的企微／钉钉图片。范围仅运行时设备告警前端，站内信无需模板与固定接收方规则沿用。验证：231/231 回归通过，覆盖同渠道混选、切换不写入、清空一类不影响其他类、保存回读和预览移除；真实 Vue／Ant 组件交互及站内信模板入口回归通过。浏览器隔离页确认企微成员／部门／标签同时保留、钉钉成员／部门、新图标成功加载和 390px 无横向溢出。两个变更组件的脚本／模板／样式编译及样式门禁通过；生产构建通过（2m27s），保留资源路径、Rollup output、循环 chunk 和体积等现有提示。全量类型检查 1,730 条诊断，本轮变更生产文件无命中，不视为全量通过。作者 Review：PASS；不修改后端和字段契约，资源数据与导航为替身，真实通知投递待联调。
+
+站内信不展示触发／解除模板配置入口；表单配置块与属性规则行内入口使用相同限制。保留无需模板的中性状态图标，状态说明显示“站内信无需配置模板”，不再提示前往通知中心配置模板。 真实 Vue／Ant 组件验证了表单和行内的两类入口隐藏、状态图标保留、专用说明及行内混选其他渠道时仍显示站内信无需模板；三个修改组件编译及样式门禁通过，未重复全量构建与类型检查。
+
+模板状态图标紧邻每块的“通知渠道”标题显示，配置模板／配置解除模板与删除按钮收在标题右侧操作区，使用次要文本按钮并在窄屏自然换行；保留原有状态提示、模板跳转权限及参数，避免状态图标和蓝色配置链接各自占行打断渠道与对象的配置顺序。 此局部排版调整已通过 SFC 脚本／模板／样式编译、单文件样式门禁，以及隔离浏览器的状态弹层、触发／解除模板参数和 390px 换行检查；未重复完整构建与回归。
+
+视联表单对齐方案（已按用户“对其进行”授权实施）：运行时设备模块的告警弹窗通知区使用默认一块、底部添加、每块独立删除的平铺配置，人员选择继续复用 `DeviceAlarmRecipients`，空白块不保存，已选渠道无目标时沿用保存校验。同一渠道不可重复选择；右侧预览仍可逐渠道定位。已选但为空的渠道保留待配置状态以执行保存校验，空白占位块不参与保存。实际凭据确认的企微应用支持成员／部门／标签，钉钉工作通知支持成员／部门；同一类型下的具体渠道能力不一致或无法确认时保留普通人员入口；普通渠道选人，固定渠道不选对象。引用复用现有 `channelRecipients[].dimensions[{type,id}]` 与通知服务目标权限校验，不展开用户、不引入新的后端字段或外部通讯录映射；历史未编辑引用保留。该阶段保留了原属性规则行内入口，其接收类型现已按上节补齐；告警分类、触发逻辑、运营端与视联实现不调整。
+
+实施顺序：确认通知凭据与维度契约 → 配置块草稿与类型化目标选择 → 预览、三语文案和保存回读回归 → 样式／组件／类型和浏览器验证。风险：组织／角色投递沿用通知中心现有维度受众与订阅规则，不等同于新增钉钉群映射；真实渠道投递仍需联调。本轮验证：230/230 回归通过；真实 Vue／Ant／ConditionOptionPanel 的增加块、独立名单、替换固定渠道、逐块删除和 Escape 关闭检查通过。浏览器真实弹窗隔离页验证了已保存的邮件／短信／组织回显、组织切换角色与角色名预览、重复渠道禁用、固定目标免选人员、删除仅作用当前块，以及 390px 窄屏无页面横向溢出和底部操作可见。资源数据和导航为替身，未执行真实保存或外部投递。三个变更组件的脚本／模板／样式编译和样式门禁通过；最新全量类型检查有 1,730 条诊断，本轮变更生产文件无诊断，不能视为全量通过。生产构建通过（4m28s），产物包含新配置块；保留资源路径、Rollup output、循环 chunk 与体积等现有提示。作者 Review：PASS，范围仍为运行时设备模块，复用现有维度保存与发送边界。后端本轮未修改，复用前序 36 项通过和逐渠道维度命令断言的证据。
+
+补充调整：通知面板与视联一致，取消表单模式的“开启通知”开关和标题帮助图标，直接配置渠道与对象；未配置渠道时不发送；选中需要目标的渠道后，缺少对象会阻止保存，删除该配置块可恢复为不通知。保留行内规则的既有通知开关；历史关闭的通知不会因打开编辑器自动启用，显式配置时才建立新的有效名单。配置预览在宽屏内独立滚动，表单使用纵向 flex 约束工作区可用高度，避免百分比高度随长内容撑开；标题和底部操作保持可见，中屏由工作区、窄屏由表单统一滚动。验证覆盖通知可选、旧禁用草稿、多渠道切换和预览溢出。
+
+运行时物联告警按渠道分别维护通知对象。告警弹窗每个渠道一个平铺配置块，通过“添加通知渠道”增加，各块独立选择渠道与对象并支持删除；相同渠道不可重复选择。产品和设备属性规则采用上节的紧凑分渠道编辑。规则弹窗右侧按渠道显示人员，支持修改、移除人员或整个渠道；产品和设备属性规则在通知区内使用相同分组预览。WebHook、群机器人仍使用固定接收方，选中后隐藏人员选择。表单模式直接配置通知渠道和对象，行内属性规则保留通知开关；“含解除”、旧自定义消息及原有告警触发条件沿用原逻辑。
+
+- 前端归属 `runtime-ui/modules/device-manager-ui`；后端归属 `modules/device-manager`。视联、运营端、通知中心公共命令、接口、菜单和数据库表均未改动。
+- `notificationRecipients.ts` 统一分组、旧配置兼容、状态识别与移除语义；`hooks/useAlarmNotification.ts` 管理行内当前渠道和草稿；`useAlarmNotificationBlocks.ts` 管理弹窗配置块，`notificationTargets.ts` 根据真实凭据确认组织／角色能力并读取已有目录，`useAlarmDimensionOptions.ts` 隔离作用域和过期目录响应；`DeviceAlarmNotificationConfig.vue` 的表单模式使用 `DeviceAlarmNotificationBlocks.vue` 和现有 `DeviceAlarmRecipients`，继续复用权限查询、远程分页、缓存和过期请求保护；对象选择器按渠道挂载，切换时关闭旧弹层并隔离过期请求。`DeviceAlarmNotificationGroups.vue` 与 `useAlarmNotificationGroups.ts` 只按选中 ID 解析姓名，并复用同一分组预览。
+- `types.ts`、`utils.ts` 在既有 notify 配置 JSON 中保存 `channelRecipients[{providerId,userIds,dimensions?,notifyChannelIds?}]`。普通人员以渠道类型 ID 分组，固定渠道仍存 `fixedReceiverChannels`；钉钉工作通知保留 `personnelChannels` 的触发／解除精确绑定。顶层 `channelProviders` 和 `notifyChannelIds` 为分组的兼容投影，新分组不把人员合并到顶层 `userIds`。
+- 新字段存在时，以分组为人员发送真值；显式空组不回退到旧名单、不广播。前端逐组校验所选人员渠道需要接收人；后端逐组创建既有 `SendUserNotificationCommand`，每条命令只携带该组人员与渠道，单组失败不阻断其他组或固定模板。告警中心、属性规则保存校验及整链保存回读、列表状态及设备分析说明同步识别分组。
+- 缺少新字段的旧规则继续按共享名单发送；打开或切换已有渠道不写入迁移，显式修改人员或移除选择后才生成分组。能从可访问渠道信息确认的历史精确 ID 合入对应组，避免同一渠道显示为两个组；无法映射的 ID 保留为独立的不可用选择，可移除，不猜测类型或丢弃原绑定。
+- “含解除”沿用各组名单及原解除主题；新分组中的历史精确 ID 仅用于触发，独立解除不能拿它重发触发模板。可识别的渠道类型使用对应解除配置，钉钉使用已有解除绑定；无法映射的旧 ID 需要重新选择有效渠道后才能配置独立解除。
+- 发布要求：先升级设备后端，再发布配套运行时前端。新格式不承诺由旧前端编辑或由旧后端执行；无数据库迁移。真实通知服务权限、模板与实际投递仍需联调。
+
+验证：Node 22.18.0 下，前端 `node modules/device-manager-ui/scripts/test-alarm-workspace.mjs` 224/224 通过，新增覆盖无开关的可选通知、历史禁用数据不自动启用、固定接收方最后移除后关闭通知、预览移除末位人员时清理空组，以及渠道切换、独立名单、分组保存回显、局部移除、显式空组、历史维度／精确 ID 与已知绑定去重。模块构建通过（5m45s），保留资源路径、Rollup output、循环 chunk 与体积等既有提示；本轮表单与滚动调整后通过 224 项回归、两个修改组件的脚本／模板／Less 编译和样式门禁，未重复完整生产构建。全量 `vue-tsc --noEmit -p modules/device-manager-ui/tsconfig.json` 仍有 1,730 条诊断，本次修改文件无命中，未作同环境 HEAD 基线对比，不能视为全量通过。运行时未配置独立 lint，复用运营端样式脚本检查四个变更文件通过，差异空白检查通过。
+
+后端验证与依赖限制见 `modules/device-manager/README.md` 的“物联告警按渠道独立接收人”。浏览器隔离页使用真实编辑弹窗、ContentPanel 与 Vue／Ant Design 组件，资源数据和导航为替身，图标为占位。18 个固定通知渠道下，在 1280×720 验证预览独立滚动至末项、Home 返回顶部、通知开关移除；在 1100×800 验证工作区滚动至末项，在 390×844 验证表单滚动可访问末项、无页面横向溢出，三种尺寸保存操作均可见。尚未完成浏览器人员选择、三语窄屏和配置页返回刷新验收，未在已登录业务页面保存或实际投递；隔离环境不作为线上联调证据。本轮仅修改运行时前端，后端验证复用前述结果。
+
+补充组件验证：使用真实 Vue／Ant Design、生产通知配置／分组预览与 ConditionOptionPanel，在 jsdom 中通过邮件选张三、短信选李四、切回原渠道名单保留、分组姓名预览、Escape 关闭弹层和 WebHook 隐藏人员选择的完整检查。测试数据与导航为替身，未替换分组或选择逻辑；修复了快速切换时复用上一渠道弹层实例的问题，`DeviceAlarmRecipients` 按渠道 key 挂载。最终选择器 SFC 编译通过。该证据覆盖组件交互，不覆盖实际浏览器布局或真实通知投递。
+
+作者 Review：PASS；按渠道人员隔离在设备模块内实现，复用公开通知命令、原权限与响应式发送边界，不增加公共抽象、通知节点或告警状态机逻辑。新文件已纳入 Git，未提交或推送。
+
 ## 钉钉多实例与固定接收方通知
 
 - 渠道文案：普通钉钉显示为“钉钉 · 工作通知”，与“钉钉 · 群机器人”统一命名格式，说明企业应用发送和模板接收范围；群机器人继续使用各实例名称及固定群说明。该调整仅涉及展示和中英日文案，不改变选择、模板或投递逻辑。
 
 - 运行时 `runtime-ui/modules/device-manager-ui` 支持同时勾选多个具名钉钉机器人，并与钉钉工作通知、其他人员通知组合使用。机器人按配置实例保存，无需选择项目用户；混选人员渠道时继续校验接收人员。`text`、`markdown`、`link` 仍由通知中心的机器人消息模板控制。
-- 通知复选入口、草稿和预览沿用当前页面；告警中心、产品及设备属性规则共用同一实现。`api.ts#queryDeviceAlarmNotifyMethods` 读取当前可访问的告警配置、模板和钉钉凭据类型；`notificationFixedChannels.ts` 保留机器人实例，按同一通知配置关联触发与解除模板，多个解除候选时使用 `channelKey` 区分。模板失效或查询失败仍显示缺失／未知，已保存但不可用的选择保留并允许移除。
-- `types.ts` 与 `utils.ts` 中的 `fixedReceiverChannels` 保存 `{channelId, templateId, relieveChannelId?, relieveTemplateId?}`；普通通知仍保存 `channelProviders` 与共享 `userIds`／`dimensions`。钉钉人员渠道另以 `personnelChannels[{providerId,trigger,relieve}]` 保存具体通道 ID，后端据此排除同类型的机器人，避免混选时按人员重复投递到群。已有持久化规则的字段继续回显，打开页面不会自动迁移；只有显式修改选择时才更新绑定。
+- 通知选择入口、草稿和预览沿用当前页面；告警中心、产品及设备属性规则共用同一实现。`api.ts#queryDeviceAlarmNotifyMethods` 读取当前可访问的告警配置、模板和钉钉凭据类型；`notificationFixedChannels.ts` 保留机器人实例，按同一通知配置关联触发与解除模板，多个解除候选时使用 `channelKey` 区分。模板失效或查询失败仍显示缺失／未知，已保存但不可用的选择保留并允许移除。
+- `types.ts` 与 `utils.ts` 中的 `fixedReceiverChannels` 保存 `{channelId, templateId, relieveChannelId?, relieveTemplateId?}`；历史普通通知保存 `channelProviders` 与共享 `userIds`／`dimensions`；按渠道独立名单保存为本页“通知交互对齐视联”所述的 `channelRecipients`。钉钉人员渠道另以 `personnelChannels[{providerId,trigger,relieve}]` 保存具体通道 ID，后端据此排除同类型的机器人，避免混选时按人员重复投递到群。已有持久化规则的字段继续回显，打开页面不会自动迁移；只有显式修改选择时才更新绑定。
 - 后端归属 `modules/device-manager`：`DeviceNotificationIdentityHandler` 在保存入口和设备预处理持久化事件中覆盖固定通知的 `operatorId`；`MessageNotifyPreprocessor` 恢复保存者身份后，通过通知服务 `SendNotifyCommand` 的资产权限边界发送固定模板，普通通知继续使用 `SendUserNotificationCommand`。各目标失败互不阻断，错误沿用现有日志；首次告警、实际解除的发送时机保持不变。解除模板缺失时不回退发送触发模板。
 - 范围：仅上述运行时模块和设备后端；不修改 `ui/`、消息模板编辑器、告警状态机、菜单或路由。新字段位于现有预处理 JSON 配置中，无新增表或数据库列。部署需同时更新运行时设备模块和后端 `device-manager`；前端新增配置依赖该后端版本。
 - 验证：在运行时模块以 Node 22.18.0 执行 `node scripts/test-alarm-workspace.mjs`，213 项通过。两个变更 Vue 文件借用运营端通用样式脚本检查通过（运行时未配置独立 lint／样式脚本），`git diff --check` 通过；15 个业务实现／测试／语言文件与迁移前逐字一致，既有隔离组件交互证据可复用，运行时真实登录页面尚未验证。在 `runtime-ui/jetlinks-web-core` 执行 `node ../node_modules/vite/bin/vite.js build --outDir /tmp/iot-alarm-runtime-build -- --module-name device-manager-ui` 通过（4m12s，保留资源路径和大 chunk 等现有告警）。运行时全模块 `node node_modules/vue-tsc/bin/vue-tsc.js --noEmit --pretty false -p modules/device-manager-ui/tsconfig.json` 未通过，1738 项诊断；本次变更生产文件无诊断，变更测试文件仅命中原有的两个 Node 模块类型声明缺失。设备后端未改实现，复用源码编译及定向回归 22 项通过的证据；标准后端测试入口仍受地理组件测试依赖缺失影响，命令见后端 README。
@@ -14,10 +80,12 @@
 
 ## 告警通知选择 WebHook
 
-- 目标与范围：运行时 `runtime-ui/modules/device-manager-ui` 的告警通知允许选择已启用并绑定模板的 WebHook；固定接收地址沿用通知中心配置。
-- 实现：`api.ts` 不再按 `receiverPolicy=explicit` 排除通知类型，仍校验当前可见的 `alarm-device` 配置、渠道状态和模板绑定；复用既有通知选项、模板状态及保存参数，不修改后端或接口。
-- 验证：从远端 `2.20` 提取本次三文件修复后，Node 22.18.0 下告警回归 210/210 通过。临时运行器仅将依赖和共享组件定位到运行时工作区，业务和测试来自独立分支；覆盖 WebHook 模板状态、选择和保存参数回显、禁用和无模板渠道。`git diff --check` 通过。
-- 验证限制：此前在含其他未提交改动的运行时工作区执行告警回归 214/214 通过，模块构建通过（2m35s），类型检查未通过（1738 条诊断，修改的 API 文件无命中，测试文件仅命中原有两处 Node 测试模块导入）；这些不代表独立分支完成了完整构建或类型检查。独立分支未重复完整构建和类型检查，标准工作区可在 `runtime-ui/` 执行 `node modules/device-manager-ui/scripts/test-alarm-workspace.mjs` 和 `node node_modules/vue-tsc/bin/vue-tsc.js --noEmit --pretty false -p modules/device-manager-ui/tsconfig.json`，在 `runtime-ui/jetlinks-web-core/` 执行 `node ../node_modules/vite/bin/vite.js build -- --module-name device-manager-ui`。已登录页面及真实 WebHook 投递待联调环境验证；未修改 Vue 或样式，运行时无独立 lint 脚本。
+- 范围：运行时设备告警模块；复用已合入的固定接收方模型，不修改运营端或后端。
+- `notificationFixedChannels.ts` 将已启用且绑定告警模板的 WebHook 按通道实例列出，每个实例独立保存触发／解除模板。`api.ts` 从人员通知选项中排除固定实例，避免要求 WebHook 选择通知对象；混选邮件等人员渠道仍校验接收人。
+- 两个 WebHook 分别绑定设备告警模板时展示两个选项；只有通知凭证、未绑定告警模板的配置不作为告警通知选项。
+- `hooks/useAlarmNotification.ts` 区分 WebHook 接收地址与群机器人固定群的说明，中英日文案保持一致；底部共用提示使用“渠道配置的固定接收地址”。
+- 历史按 `channelProviders: ["notifier-webhook"]` 保存的配置不自动迁移；重新选择具体 WebHook 实例并保存后使用固定接收方语义。运行环境需包含设备后端固定模板通知能力（device-manager PR #483）。
+- 验证：告警回归 215/215 通过，覆盖纯 WebHook、多个实例、群机器人组合、混选人员渠道、触发／解除模板保存回显和对象显隐；模块构建通过，随后仅调整说明文案，三语资源校验与告警回归再次通过。`git diff --check` 通过。全模块类型检查仍有 1738 条诊断，修改的生产文件无命中；未验证登录环境中的真实保存与 WebHook 投递。
 
 ## “含解除”说明展示
 
@@ -162,6 +230,7 @@
 ```
 
 - 展示与编辑：保持当前双列/窄屏单列密度与 14px 控件；窄屏搜索独占首行，数量与右侧添加按钮保持同行，不新增侧栏、统计区、向导或独立编辑表单。复用 Ant Input/Button/选择浮层、现有属性分组与 `PropertyRuleFields` / `PropertyRuleActions`；核心视觉仍为规则卡片，来源状态在标题旁，不使用单侧色条。原位编辑和手动保存保持一致，浮层只选属性。
+- 添加按钮禁用布局（S 级）：产品与设备共用 `PropertyRulePicker.vue`。Ant 浮层会为禁用按钮增加兼容包装，按钮自身的自动边距不再作用于工具栏；改由固定触发器外层承担靠右布局，保留原禁用、属性选择及保存逻辑。Node 22.18.0 下 Picker SFC 脚本/模板/scoped CSS 编译、244/244 现有规则回归及 `git diff --check` 通过。本次仅改局部 DOM 包装与边距，未重跑全量 build/typecheck，沿用前述产品展示统一时的构建结果与类型诊断限制；无独立 lint 脚本。浏览器连接连续超时，设备/产品在可用、无候选及加载置灰时的实页位置与窄屏换行仍待复核，未写入真实规则。
 - 配置判定与风险：未配置及空的“不应用规则”卡片进入添加列表，保留空覆盖阻止产品继承的语义，选择器明确标记“不应用规则”；不因隐藏卡片而删除覆盖。继承的有效规则和无法解析的历史/自定义规则继续显示。新增空卡在本次操作中可配置，取消/撤销且无规则时回到添加列表；有草稿的卡片保持可达与离开保护。
 - 实施入口：`views/device/components/PropertyRules/PropertyRulesPanel.vue` 负责列表与添加入口；`usePropertyRules.ts` 隔离 detail 展示判定、搜索、分类、分块及深链接；复用 `cards/usePropertyRuleCards.ts` 的编辑器生命周期。`PropertyRulePicker.vue` 独立承载属性选择浮层，不访问接口或全局状态；Panel 291 行、Picker 62 行。已完成展示判定、选择状态、空态及权限接入，复用原有保存/撤销与设备切换保护。
 - 验证计划：覆盖有效/继承/空覆盖/历史规则、新增置顶、保存后按规则数降序、同数稳定、保存失败不重排、撤销、隐藏后草稿保留、重复添加、只读权限、搜索/分组/30 条分块、深链接与设备切换隔离；执行现有回归、SFC 编译、定向样式检查、模块构建及类型检查并如实记录既有诊断；9200 实际页面核验宽窄布局和添加操作，临时草稿不保存。验证结果回填本节，不新增任务流水文档。
@@ -177,7 +246,7 @@
 - 可读性微调（S 级）：在现有运行时设备详情属性卡内，统一规则正文/控件为 14px、控件高 32px，增强阶段标题和可编辑边界，扩大数值/条件输入区域并保持单位成组换行。范围为 `PropertyRulesPanel.vue` 的 detail 局部样式，复用既有 Ant 控件；不改变规则含义、校验、保存或产品默认呈现。验证：Node 22.18.0 下模块构建通过（5m56s，保留既有 chunk/资源等警告）；随后只补标签列宽、字号继承与 focus token，最终 SFC 脚本/模板/Less 编译、复用 `ui/scripts/check-ui-style.mjs` 的定向样式门禁、`git diff --check` 均通过。9200 真实页面验证宽屏双列与 1000×850 单列，规则正文 14px、标签与语句不重叠、规则与面板无横向溢出，临时最大跳变量/缺省补齐草稿已撤销，未保存设备规则。纯 CSS 修改未重复执行完整类型检查；既有全模块类型诊断见下文，模块无独立 lint 脚本。手机宽度与真实保存流程本次未复测。作者 Review：PASS，范围仅 detail 展示样式。
 
 - 当前结论（用户已确认的 M 级方案）：设备详情默认只展示有规则的属性，新增属性先在所在分组置顶，保存后组内按已保存规则项数降序、同数保持物模型顺序。当前展示的每张属性卡始终使用截图中的原位配置结构，保存、切换属性、筛选后返回与刷新后都展示相同的输入/选择控件、阶段标题、记录无效数据、移除和添加入口。保存更新基线、反馈与卡片排序，有修改才显示保存/撤销；保留图例、统计、清空和恢复产品规则。
-- owning module：运行时 `runtime-ui/modules/device-manager-ui`，设备详情显式传入 `presentation="detail"`。产品默认呈现沿用原来的摘要/单属性编辑；不修改运营端 `ui/`、后端、保存协议、权限、菜单或路由定义，不增加向导、独立表单、弹窗或自动保存。
+- owning module：运行时 `runtime-ui/modules/device-manager-ui`，设备与产品详情均显式传入 `presentation="detail"`，共用已配置属性卡与原位配置交互；产品入口为 `views/device/Product/Detail/components/ProductAlarmConfigTab.vue`，保留产品作用域和编辑权限。不修改运营端 `ui/`、后端、保存协议、权限、菜单或路由定义，不增加向导、独立表单、弹窗或自动保存。
 - 风格方案：沿用用户指定的 `/Users/hukaiyu/.cc-switch/skills/jetlinks-web-style/SKILL.md` 的“对象详情工作区”分区卡片。顶部保留属性搜索、已配置/未配置数量及右侧添加入口，内容是已配置属性卡，详情承载为设备 Tab，编辑原位，动作就近放在右上角，紧凑密度、无新增侧栏。宽度达到 1100px 时每行两张、同组等宽等高，空间不足一列；内容撑高且不裁切。不借鉴向导、全字段弹窗、卡片墙或额外统计区。
 - 组件复用：继续组合 Ant List/Tag/InputNumber/Select 与 `PropertyRuleFields.vue`、`PropertyRuleActions.vue`，共用平台 `--panel-background/padding/radius/gap` 契约；已核对的 `SectionCard`/`EntityCard` 不增加额外壳层。来源始终位于标题旁，卡片头无额外编辑态分隔线；规则内部阶段标题及分区线在保存/编辑时保持一致。只读和产品继承规则仍显示配置控件，并沿用禁用与“设备单独配置”入口。
 
@@ -199,6 +268,14 @@
 - 自动验证：Node 22.18.0 下 `node modules/device-manager-ui/scripts/test-alarm-workspace.mjs` 151/151 通过，新增覆盖可见分块初始化、多卡独立草稿、筛选/折叠后保留、保存后继续配置、刷新隔离、统一离开确认、共享资源、写入互斥、迟到响应、权限/继承/空覆盖与设备切换加载隔离。Panel/Fields/Actions 的 SFC 脚本、模板与样式编译通过；`pnpm --config.verify-deps-before-run=false build:modules device-manager-ui` 通过（6m4s，保留既有资源路径/循环分块/chunk 体积警告）。随后增加加载隔离条件并由回归覆盖，复用构建证据。完整 `pnpm exec vue-tsc --noEmit --pretty false -p modules/device-manager-ui/tsconfig.json` 仍是既有 1834 条诊断，本次修改的生产文件无诊断；既有测试文件仍缺 Node 类型。模块无独立 lint 脚本，`git diff --check` 通过。修改的 Vue 文件均少于 300 行。
 - 浏览器验证边界：此前版本已验证 9200 的两列等大布局、添加/移除/撤销、1000×800 一列与内部无溢出。当前统一配置结构这一轮的 Chrome 扩展连接反复超时/Debugger unattached，未完成实际页面实测，不将旧截图作为本次效果证据。待连接恢复后，需核验已保存规则直接显示控件、编辑/撤销/保存后样式稳定、刷新后一致、筛选/折叠草稿保留和只读控件禁用；可从设备详情的“规则配置”Tab 进入。保存与恢复由真实 Vue hook + 模拟传输覆盖，本轮未写入真实设备规则、未实测消息发送。390×844 下既有全站侧栏不收起仍可能挤压详情区，外壳适配不在本次范围。
 - 实现自查：复用现有字段与保存模型，设备卡片通过 feature 内 hook 管理生命周期；未新增公共模型或后端协议。
+
+## 属性规则启停与清空
+
+运行时设备详情的属性规则通过 `enabled` 开关控制是否执行，未设置按启用处理。停用只修改启停字段，保留各规则项和参数，卡片仍展示并标记“不应用规则”；重新开启沿用保留的配置。开关沿用手动保存、撤销和离开保护。开关复用 Ant Tooltip，鼠标悬停或键盘聚焦时说明控制范围、停用保留配置、可重新开启及保存后生效。提示组件的脚本/模板编译、中英文 JSON 解析及差异检查通过；本次仅补充提示，复用既有构建和业务回归证据。“该设备不应用规则”原操作改名“清空规则”，继续清除全部规则项并保存空设备覆盖；“恢复产品规则”仍删除设备覆盖。仅修改 `runtime-ui/modules/device-manager-ui` 与公共预处理组件，不复制到运营端 `ui/`，不新增菜单、路由或权限。
+
+实施入口：`views/device/components/PropertyRules/codec.ts`、`usePropertyRuleEditor.ts`、`PropertyRuleActions.vue`、`usePropertyRules.ts` 及 `views/device/alarm/types.ts`。验证保存请求与回读、刷新后停用卡片可见、重新启用参数保留、撤销、只读权限及清空/恢复语义；后端契约见 `modules/jetlinks-components/things-component/README.md` 的“属性规则启停”。验证：Node 22.18.0 下 `node modules/device-manager-ui/scripts/test-alarm-workspace.mjs` 共 246 项，244 项通过，新增启停/回读/刷新/撤销/权限回归通过；另两项 `alarmButtonMenuPermissions.test.mjs` 失败，原因是既有菜单实际包含 `view`，而测试只预期 add/update/delete/handle，测试、baseMenu 和初始化过滤函数均未在本次修改。`pnpm --config.verify-deps-before-run=false build:modules device-manager-ui` 通过（5m4s，保留既有资源、CSS 和 chunk 警告）。完整 `pnpm --config.verify-deps-before-run=false exec vue-tsc --noEmit --pretty false -p modules/device-manager-ui/tsconfig.json` 有 1731 条工作区诊断，本次修改的生产文件无诊断；模块无独立 lint 脚本，`git diff --check` 通过。
+
+9200 实际设备详情已核验开关关闭时标记“不应用规则”并保留过滤值 11，重新开启后值不变，更多菜单同时提供“清空规则”和“恢复产品规则”，撤销可清除本次临时草稿。浏览器未点击保存，未修改真实设备配置；保存传输由 Vue hook 回归与后端 PostgreSQL 持久化测试分别覆盖，配套部署后的 HTTP 保存和真实设备消息仍待联调。
 
 ## 通知已选名称按可用宽度展示
 
@@ -473,6 +550,10 @@
 - 目录已有 components、hooks、API/types 的职责边界，继续归入这些目录，不新增跨模块深引用。
 
 ## 接口与权限
+
+- 通知模板状态读取：`views/device/alarm/api.ts/queryNotifyTemplates` 调用 `GET /notify/channel/{providerId}/_query-with-templates`，需要同时具备 `notify-channel:query` 和 `template:query`，保存权限不能替代查询权限。
+- 菜单修复范围：`baseMenu.json` 中 owner 为 `iot`、`app` 的两处 `iot-user/device/alarm` 菜单均补齐上述查询权限，保留原有 `notify-channel:save`；不修改后端接口或资产数据权限。已有环境需要同步菜单、更新对应角色/应用授权并刷新登录态，不能只部署前端静态文件。
+- 验证：运行时菜单 JSON 解析、两入口权限契约及范围检查、`git diff --check` 通过；在 `runtime-ui/modules/device-manager-ui` 使用 Node 22.18.0 执行 `node scripts/test-alarm-workspace.mjs`，237/237 通过。本次仅修改菜单 JSON 与说明，未执行完整 lint/typecheck/build。本地后端菜单同步及角色/应用授权刷新尚未执行，需重新登录后核对 `/authorize/me` 的两项查询权限并重试模板读取接口；静态检查与回归通过不代表在线权限已生效。
 - POST /message/preprocessor/device-alarm/_query：规则搜索，保留产品/设备/属性字段。
 - POST /alarm/record/device/_query：固定 alarmConfigSource=device-property-preprocessor，可选 alarmConfigId，服务端分页。
 - POST /alarm/record/device/_aggregation：仅当前页规则ID、warning状态，按alarmConfigId分组COUNT。

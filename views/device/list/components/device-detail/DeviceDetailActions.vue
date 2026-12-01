@@ -1,54 +1,53 @@
 <template>
   <DefineToggleAction v-slot="{ close }">
     <a-popconfirm
-      v-if="permissions.action"
       :title="$t(disabled ? 'IotDeviceList.confirm.enableOne' : 'IotDeviceList.confirm.disableOne', { name })"
-      :disabled="!!busyAction"
+      :disabled="!permissions.action || !!busyAction"
       :ok-button-props="{ loading: busyAction === 'toggle' }"
       @confirm="emit('toggle'); close?.()"
     >
-      <a-button :type="compact ? 'text' : 'default'" :disabled="!!busyAction" :loading="busyAction === 'toggle'">
+      <j-permission-button :hasPermission="permissions.action" :type="compact ? 'text' : 'default'" :disabled="!!busyAction" :loading="busyAction === 'toggle'">
         <template #icon><AIcon :type="disabled ? 'CheckCircleOutlined' : 'StopOutlined'" aria-hidden="true" /></template>
         {{ $t(disabled ? 'IotDeviceDetail.detail.enable' : 'IotDeviceDetail.detail.disable') }}
-      </a-button>
+      </j-permission-button>
     </a-popconfirm>
   </DefineToggleAction>
   <DefineDeleteAction v-slot="{ close }">
     <a-popconfirm
-      v-if="permissions.delete"
       :title="$t('IotDeviceList.confirm.deleteOne', { name })"
-      :disabled="!disabled || !!busyAction"
+      :disabled="!permissions.delete || !disabled || !!busyAction"
       :ok-button-props="{ loading: busyAction === 'delete' }"
       @confirm="emit('delete'); close?.()"
     >
-      <a-button :type="compact ? 'text' : 'default'" danger :disabled="!disabled || !!busyAction" :loading="busyAction === 'delete'">
+      <j-permission-button :hasPermission="permissions.delete" :type="compact ? 'text' : 'default'" danger :disabled="!disabled || !!busyAction" :loading="busyAction === 'delete'">
         <template #icon><AIcon type="DeleteOutlined" aria-hidden="true" /></template>
         {{ $t('IotDeviceDetail.detail.delete') }}
-      </a-button>
+      </j-permission-button>
     </a-popconfirm>
   </DefineDeleteAction>
   <DefineEditAction>
-    <a-button v-if="permissions.update && editMode !== 'hidden'" :type="compact ? 'text' : 'default'" :disabled="!!busyAction" :loading="busyAction === 'edit'" @click="emit('edit')">
+    <j-permission-button :hasPermission="permissions.update" v-if="editMode !== 'hidden'" :type="compact ? 'text' : 'default'" :disabled="!!busyAction" :loading="busyAction === 'edit'" @click="emit('edit')">
       <template #icon><AIcon :type="editMode === 'settings' ? 'SettingOutlined' : 'EditOutlined'" aria-hidden="true" /></template>
       {{ $t(editMode === 'settings' ? 'IotDeviceDetail.header.accessSettings' : 'IotDeviceDetail.detail.edit') }}
-    </a-button>
+    </j-permission-button>
   </DefineEditAction>
-  <div class="device-detail-actions">
+  <DetailActionPopupBoundary><div class="device-detail-actions">
     <TableActions v-if="compact">
       <template #trigger="{ open }"><a-button type="text" class="device-detail-actions__trigger" :title="$t('IotDeviceDetail.header.manageDevice')" :aria-label="$t('IotDeviceDetail.header.manageDevice')" :aria-expanded="open" :disabled="!!busyAction"><AIcon class="device-detail-actions__icon" type="ControlOutlined" aria-hidden="true" /><span class="device-detail-actions__label">{{ $t('IotDeviceDetail.header.manage') }}</span><AIcon class="device-detail-actions__overflow" type="EllipsisOutlined" aria-hidden="true" /></a-button></template>
       <TableActionsItem v-if="$slots.more"><slot name="more" /></TableActionsItem>
-      <TableActionsItem v-if="permissions.update && editMode !== 'hidden'"><EditAction /></TableActionsItem>
-      <TableActionsItem v-if="permissions.action" :separated="!!$slots.more || (permissions.update && editMode !== 'hidden')" :close-on-click="false" v-slot="{ close }"><ToggleAction :close="close" /></TableActionsItem>
-      <TableActionsItem v-if="permissions.delete" separated :close-on-click="false" v-slot="{ close }"><DeleteAction :close="close" /></TableActionsItem>
+      <TableActionsItem v-if="editMode !== 'hidden'"><EditAction /></TableActionsItem>
+      <TableActionsItem :separated="!!$slots.more || (permissions.update && editMode !== 'hidden')" :close-on-click="false" v-slot="{ close }"><ToggleAction :close="close" /></TableActionsItem>
+      <TableActionsItem separated :close-on-click="false" v-slot="{ close }"><DeleteAction :close="close" /></TableActionsItem>
     </TableActions>
     <template v-else><EditAction /><ToggleAction /><DeleteAction /><slot name="more" /></template>
-  </div>
+  </div></DetailActionPopupBoundary>
 </template>
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import { createReusableTemplate } from '@vueuse/core'
 import TableActions, { TableActionsItem } from '@jetlinks-web-core/components/TableActions'
+import DetailActionPopupBoundary from '../../../components/DetailActionPopupBoundary.vue'
 
 // 设备与网关共用展示和确认交互；权限计算、请求及刷新由各自宿主负责。
 defineProps<{

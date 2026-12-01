@@ -54,6 +54,7 @@ async function productHarness() {
   const ui = dialogs(), guard = await guardModule(ui)
   let stored = { provider: 'jsr223', configuration: { script: 'codec.onUpstream(function(ctx){ctx.sendMessage({temperature:25});});', lang: 'javascript' } }
   const api = { productCode: async () => ({ status: 200, result: structuredClone(stored) }),
+    getTransparentCodecSupports: async () => ({ status: 200, result: [{ id: 'jsr223' }] }),
     saveProductCode: async (_id, value) => { stored = JSON.parse(JSON.stringify(value)); return { status: 200 } },
     testCode: async () => ({ status: 200, result: { success: true, outputs: [{ temperature: 25 }] } }),
   }
@@ -99,39 +100,24 @@ test('a debug response arriving after reload cannot restore the old result', asy
   scope.stop()
 })
 
-test('product reload drops unsaved changes without prompting and clears debug results', async () => {
+test('product parsing supports optional debug, save and reload without a leave guard', async () => {
   const { state: s, scope, ui } = await productHarness()
   const original = s.editorValue.value
-  assert.equal(s.isDirty.value, false)
   s.editorValue.value += '\n// user edit'
   s.topic.value = '/report'; s.simulation.value = 'raw'
   s.debug(); await tick()
-  assert.ok(s.resultTime.value)
-  await s.reload()
+  assert.equal(s.result.value, '{"temperature":25}')
+  await s.getProductCode()
   assert.equal(ui.opened.length, 0)
   assert.equal(s.editorValue.value, original)
-  assert.equal(s.isDirty.value, false)
-  assert.equal(s.resultTime.value, '')
+  assert.equal(s.isDirty, undefined)
+  assert.equal(s.result.value, '{"temperature":25}')
   assert.equal(s.simulation.value, 'raw')
   s.editorValue.value += '\n// actual change'
-  assert.equal(await s.save(), true)
-  assert.equal(s.isDirty.value, false)
-  scope.stop()
-})
-
-test('product provider switching tracks dirty state and discards back to the saved provider', async () => {
-  const { state: s, scope, ui } = await productHarness()
-  const original = s.editorValue.value
-  await s.changeProvider('modbus')
-  assert.equal(s.editorLanguage.value, 'json')
-  assert.equal(s.isDirty.value, true)
-  const pending = s.changeProvider('jsr223')
-  assert.equal(ui.opened.length, 1)
-  ui.opened[0].config.onCancel()
-  await pending
-  assert.equal(s.codec.value.provider, 'jsr223')
-  assert.equal(s.editorValue.value, original)
-  assert.equal(s.isDirty.value, false)
+  await s.save()
+  await tick()
+  assert.equal(s.editorValue.value, original + '\n// actual change')
+  assert.equal(ui.opened.length, 0)
   scope.stop()
 })
 
@@ -249,32 +235,60 @@ test('leave confirmation distinguishes closing, discarding and saving, and stays
   scope.stop()
 })
 
-test('product JS and JSON save without prior debugging and preserve provider/configuration', async () => {
-  for (const configuration of [{ script: 'product-script', lang: 'javascript', custom: 1 }, { mapping: { properties: [] } }]) {
-    const ui = dialogs(), guard = await guardModule(ui), requests = []
-    const api = { productCode: async () => ({ status: 200, result: { provider: configuration.script ? 'jsr223' : 'modbus', configuration } }),
-      saveProductCode: async (...args) => { requests.push(args); return { status: 200 } } }
+test('product edits, saves and debugs with the actual provider and configuration', async () => {
+  const cases = [
+    { provider: 'jsr223', configuration: { script: 'saved-script', lang: 'javascript', custom: 1 }, edit: 'edited-script' },
+    { provider: 'custom', configuration: { format: 'csv' }, edit: '{"format":"json"}' },
+    { provider: 'modbus', configuration: { mapping: { properties: [] } }, edit: '{}' },
+    { provider: 'unknown', configuration: { custom: 1 }, edit: '{}' },
+  ]
+  for (const { provider, configuration, edit } of cases) {
+    const requests = [], messages = []
+    let stored = { provider, configuration }
+    const api = { productCode: async () => ({ status: 200, result: structuredClone(stored) }),
+      getTransparentCodecSupports: async () => ({ status: 200, result: [{ id: provider === 'unknown' ? 'modbus' : provider }, { id: 'jsr223' }] }),
+      saveProductCode: async (...args) => { requests.push(['save', ...args]); stored = args[1]; return { status: 200 } },
+      testCode: async (...args) => { requests.push(['debug', ...args]); return { status: 200, result: { success: true } } },
+    }
     const productCodec = await load('views/device/Product/Detail/DataAnalysis/useProductCodec.ts', { 'api/instance': api })
     const { useProductDataAnalysis } = await load('views/device/Product/Detail/DataAnalysis/useProductDataAnalysis.ts', {
-      useCodecLeaveGuard: guard, useProductCodec: productCodec, 'api/instance': api,
-      'store/product': { useProductStore: () => ({ current: { id: 'product' } }) },
-      '@jetlinks-web-core/store': { useAuthStore: () => ({ hasPermission: () => true }) }, 'utils/comm': { onlyMessage() {} },
+      useProductCodec: productCodec, 'api/instance': api,
+      'store/product': { useProductStore: () => ({ current: { id: 'product', transportProtocol: 'MQTT' } }) },
+      '@jetlinks-web-core/store': { useAuthStore: () => ({ hasPermission: () => true }) }, 'utils/comm': { onlyMessage: (...args) => messages.push(args) },
     })
     const scope = vue.effectScope(), s = scope.run(() => useProductDataAnalysis())
-    await s.getProductCode()
-    assert.equal(s.isDirty.value, false)
-    assert.equal(s.saveDisabled.value, false)
-    assert.equal(await s.save(), true)
-    assert.equal(requests.length, 1)
-    assert.equal(requests[0][1].provider, configuration.script ? 'jsr223' : 'modbus')
-    assert.deepEqual(JSON.parse(JSON.stringify(requests[0][1].configuration)), configuration)
-    if (!configuration.script) {
-      s.editorValue.value = 'invalid JSON'
-      assert.equal(await s.save(), false)
-      assert.equal(requests.length, 1)
-      assert.equal(s.isDirty.value, true)
+    try {
+      await s.getProductCode()
+      assert.equal(s.codecProvider.value, provider === 'modbus' ? '' : provider)
+      assert.equal(requests.length, 0)
+      s.topic.value = '/report'; s.simulation.value = 'raw'
+      if (provider === 'custom') {
+        for (const invalid of ['{', '[]', 'null']) {
+          s.editorValue.value = invalid
+          await s.save()
+          s.debug()
+          await tick()
+          assert.equal(requests.length, 0)
+          assert.deepEqual(messages.at(-1), ['InstanceDeviceAccess.codecDebug.jsonInvalid', 'error'])
+        }
+      }
+      s.editorValue.value = edit
+      await s.save()
+      s.debug()
+      await tick()
+      if (provider === 'unknown' || provider === 'modbus') {
+        assert.equal(s.canWriteCodec.value, false)
+        assert.deepEqual(requests, [])
+      } else {
+        const expected = { provider, configuration: provider === 'jsr223' ? { ...configuration, script: edit } : JSON.parse(edit) }
+        assert.deepEqual(JSON.parse(JSON.stringify(requests)), [
+          ['save', 'product', expected],
+          ['debug', { ...expected, headers: { topic: '/report' }, payload: 'raw' }],
+        ])
+      }
+    } finally {
+      scope.stop()
     }
-    scope.stop()
   }
 })
 

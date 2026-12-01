@@ -72,7 +72,7 @@
       </div>
       <a-config-provider v-else :theme="tableTheme">
         <VirtualTable :key="tableRowHeight" ref="table" size="middle" row-key="id" :columns="columns" :data-source="model.rows" :pagination="false" :row-selection="rowSelection" :scroll="{ x: tableWidth, y: bodyHeight }" :virtual="{ itemHeight: tableRowHeight, overscan: 3, threshold: 1 }" :custom-row="() => ({ style: { height: `${tableRowHeight}px` } })" :custom-header-row="() => ({ style: { height: '48px' } })">
-          <template #headerCell="{ column }">{{ column.title }}</template>
+          <template #headerCell="{ column }">{{ column.title }}<DocumentHelp v-if="column.key === 'status'" code="iot-user-device-list" help-key="list.status" /></template>
           <template #emptyText><Empty /></template>
           <template #bodyCell="{ column, record }">
             <Identity v-if="column.key === 'name'" :record="record" />
@@ -99,6 +99,7 @@
   </SplitterPane>
 </template>
 <script setup lang="ts">
+import DocumentHelp from '@jetlinks-web-core/components/DocumentHelp'
 import { computed, h, toRef } from 'vue'
 import { Checkbox } from 'ant-design-vue'
 import type { ThemeConfig } from 'ant-design-vue/es/config-provider/context'

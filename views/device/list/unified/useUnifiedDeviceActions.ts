@@ -20,6 +20,7 @@ export function useUnifiedDeviceActions(
   providerOf: (device: UnifiedDevice) => DeviceListProvider | undefined,
   refresh: () => void,
   activeProvider: Ref<DeviceListProvider | undefined>,
+  canDeviceAction: (action: 'add' | 'update' | 'import' | 'enable' | 'delete') => boolean,
 ) {
   const { t } = useI18n()
   const menu = useMenuStore()
@@ -38,7 +39,9 @@ export function useUnifiedDeviceActions(
   // 固定打开时的新增入口，切换列表分类不会替换正在填写的表单。
   const createEntry = shallowRef<Extract<DeviceCreateEntry, { component: unknown }>>()
   const guideRequest = ref(0)
-  const canCreate = (provider?: DeviceListProvider) => !!provider?.create && (!provider.create.permission || auth.hasPermission(provider.create.permission))
+  const canCreate = (provider?: DeviceListProvider) => !!provider?.create
+    && (provider.id !== 'gateway' || canDeviceAction('add'))
+    && (!provider.create.permission || auth.hasPermission(provider.create.permission))
   // 消费一次性创建动作，刷新页面不重开；未提供新增弹层的分类只保留列表。
   watch([() => route.query.action, () => route.query.onboarding, () => route.query.productId, activeProvider, () => route.query.type], async ([action, onboarding, productId, provider, requestedType]) => {
     if (action !== 'create' && action !== 'import') return
@@ -60,7 +63,7 @@ export function useUnifiedDeviceActions(
 
     // Legacy batch import is deliberately unavailable in SaaS; do not consume its route intent there.
     if (action === 'import') {
-      if (isSaaS) return
+      if (isSaaS || !canDeviceAction('import')) return
       deviceImportProductId.value = typeof productId === 'string' ? productId : undefined
       productOnboardingDeviceImport.value = onboarding === 'product-created'
       deviceImportOpen.value = true
@@ -70,6 +73,7 @@ export function useUnifiedDeviceActions(
 
     // 设备接入（默认全部或明确为 device）：打开设备接入抽屉
     if (targetCategory === 'device' || !provider || provider.id === 'device') {
+      if (!canDeviceAction('add')) return
       editing.value = null
       createDrawerOptions.value = undefined
       initialProductId.value = typeof productId === 'string' ? productId : undefined
@@ -191,25 +195,35 @@ export function useUnifiedDeviceActions(
     Modal.confirm({ title: t('IotDeviceList.confirm.deleteOne', { name: device.name }), okButtonProps: { danger: true }, onOk: () => execute(() => providerOf(device)?.remove?.(device) || deleteDevice_api(device.id)) })
   }
   function batchToggle(action: 'enable' | 'disable') {
+    if (!canDeviceAction('enable')) return
     const ids = selected.value.map(device => device.id)
     if (!ids.length) return
     batchOperation.open({ action, ids, terms: [{ column: 'id', termType: 'in', value: ids }], scopeLabel: t('DeviceBatch.selectedScope', { count: ids.length }) })
   }
   function batchRemove() {
+    if (!canDeviceAction('delete')) return
     const ids = selected.value.map(device => device.id)
     if (!ids.length) return
     batchOperation.open({ action: 'delete', ids, terms: [{ column: 'id', termType: 'in', value: ids }], scopeLabel: t('DeviceBatch.selectedScope', { count: ids.length }) })
   }
   async function assignArea(areaId: string) {
+    if (!canDeviceAction('update')) return
     assignmentError.value = ''
     await execute(async () => {
       await reassignIotDevicesToArea(areaId, selected.value.map(device => ({ id: device.id, name: device.name, productName: device.productName, state: device.status })))
       assignAreaOpen.value = false
     }, clearBatchSelection, assignmentError)
   }
-  async function assignGroup(group: DeviceGroup) { assignmentError.value = ''; await execute(async () => { await bindDeviceGroupDevices_api(group.id, [...selectedIds.value]); assignGroupOpen.value = false }, clearBatchSelection, assignmentError) }
+  async function assignGroup(group: DeviceGroup) {
+    if (!canDeviceAction('update')) return
+    assignmentError.value = ''
+    await execute(async () => {
+      await bindDeviceGroupDevices_api(group.id, [...selectedIds.value])
+      assignGroupOpen.value = false
+    }, clearBatchSelection, assignmentError)
+  }
   function openDeviceImport(productId?: string) {
-    if (isSaaS) return
+    if (isSaaS || !canDeviceAction('import')) return
     deviceImportProductId.value = productId
     productOnboardingDeviceImport.value = false
     deviceImportOpen.value = true

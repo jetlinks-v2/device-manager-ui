@@ -1,39 +1,34 @@
-import { computed, ref, reactive, onMounted, onScopeDispose } from 'vue'
-
+import { computed, ref, reactive, onMounted, watch } from 'vue'
 import { useFullscreen } from '@vueuse/core';
 import { useProductStore } from '../../../../../store/product';
 import {
   getProtocal,
   testCode,
   saveProductCode, queryProductCodeTips,
-  getTransparentCodecSupports,
 } from '../../../../../api/instance';
 import { isBoolean } from 'lodash-es';
 import { onlyMessage } from '@jetlinks-web-core/utils/comm';
 import { useAuthStore } from '@jetlinks-web-core/store';
 import { useI18n } from 'vue-i18n';
-import { useProductCodec } from './useProductCodec';
-import { useCodecLeaveGuard } from '../../../components/useCodecLeaveGuard';
+import { useProductCodec, type ProductCodecSupport } from './useProductCodec';
 
-
-
-
-export function useProductDataAnalysis() {
+/** 产品解析配置的读取、保存与独立调试。 */
+export function useProductDataAnalysis(support?: ProductCodecSupport) {
   const { t: $t } = useI18n();
   const permissionStore = useAuthStore();
   const canUpdate = computed(() => permissionStore.hasPermission('device/Product:update'));
 
   const defaultValue =
       `//注册设备下行数据监听器,当平台下发指令给设备时,回调将被调用,用于构造下发给设备的报文
-        codec.onDownstream(function(ctx){
+      codec.onDownstream(function(ctx){
 
-        });
+      });
 
-        //注册设备上行数据监听器,当设备上行数据时,回调将被调用,用于解析设备上报的数据.
-        codec.onUpstream(function(ctx){
+      //注册设备上行数据监听器,当设备上行数据时,回调将被调用,用于解析设备上报的数据.
+      codec.onUpstream(function(ctx){
 
-        });
-      `;
+      });
+    `;
 
   const el = ref<HTMLElement | null>(null);
   const { toggle } = useFullscreen(el);
@@ -41,75 +36,35 @@ export function useProductDataAnalysis() {
 
   const url = ref<string>('');
   const topic = ref<string>('');
-  const topicList = ref([]);
+  const topicList = ref<Array<{ value: string }>>([]);
   const simulation = ref<string>('');
   const resultValue = ref<any>({});
-  const resultTime = ref('');
-  let debugRequest = 0;
-  onScopeDispose(() => { debugRequest++; });
-  const resultSuccess = computed<boolean | undefined>(() => isBoolean(resultValue.value.success) ? resultValue.value.success : undefined);
-  const loading = ref<boolean>(false);
+  const loading = ref(false);
   const saving = ref(false);
-  const savedEditorValue = ref('');
-  const { codec, editorValue, editorLanguage, codecLoading, codecFailed, getProductCode: loadProductCode, buildProductCode, selectProvider } = useProductCodec(() => productStore.current.id, defaultValue);
-  const snapshot = () => JSON.stringify({ provider: codec.value?.provider || 'jsr223', source: editorValue.value.replace(/\r\n?/g, '\n') });
-  const savedSnapshot = ref(snapshot());
-  const savedCodec = ref<typeof codec.value>();
-  const isDirty = computed(() => canUpdate.value && !codecLoading.value && !codecFailed.value && snapshot() !== savedSnapshot.value);
-  const saveDisabled = computed(() => codecLoading.value || codecFailed.value || saving.value || !editorValue.value.trim());
-  const { confirmLeave } = useCodecLeaveGuard({ dirty: () => isDirty.value, busy: () => saving.value,
-    save, discard: () => { codec.value = savedCodec.value && JSON.parse(JSON.stringify(savedCodec.value)); editorValue.value = savedEditorValue.value; } });
-  const supports = ref<Array<{ id: string; name?: string }>>([{ id: 'jsr223' }, { id: 'modbus' }]);
-  const codecMenuItems = computed(() => {
-    const options = [...supports.value];
-    const current = codec.value?.provider;
-    if (current && !options.some(item => item.id === current)) options.push({ id: current });
-    return options.map(item => ({ value: item.id, label: item.id === 'jsr223' ? $t('IotDeviceDetail.parsing.javascriptLabel') : item.id === 'modbus' ? $t('IotDeviceDetail.parsing.modbusLabel') : item.name || item.id }));
-  });
-  const typeDescription = computed(() => {
-    const provider = codec.value?.provider || 'jsr223';
-    return provider === 'jsr223' ? $t('IotDeviceDetail.parsing.javascriptDesc') : provider === 'modbus' ? $t('IotDeviceDetail.parsing.modbusDesc') : '';
-  });
-
-  async function loadSupports() {
-    try {
-      const res = await getTransparentCodecSupports();
-      if (res.status === 200 && res.result?.length) supports.value = res.result;
-    } catch { /* 保留与设备端一致的基础解析器入口。 */ }
-  }
-
-  async function changeProvider(provider: string) {
-    if (!canUpdate.value || saving.value || codecLoading.value || provider === (codec.value?.provider || 'jsr223')) return;
-    if (!await confirmLeave()) return;
-    selectProvider(provider);
-    clearDebugResult();
-  }
-
-  function clearDebugResult() {
-    debugRequest++;
-    resultValue.value = {};
-    resultTime.value = '';
-    loading.value = false;
-  }
-
-  async function getProductCode() {
-    clearDebugResult();
-    await loadProductCode();
-    savedEditorValue.value = editorValue.value;
-    savedCodec.value = codec.value && JSON.parse(JSON.stringify(codec.value));
-    savedSnapshot.value = snapshot();
-  }
-
-  async function reload() {
-    if (saving.value || codecLoading.value) return;
-    await getProductCode();
-    if (!codecFailed.value) onlyMessage($t('deviceDetailOptimization.reloaded'));
-  }
+  const { editorValue, codecLoading, codecFailed, codecProvider, configuredProvider, codecProviders, isScript, canUseCodec, getProductCode, buildProductCode, selectProvider } = useProductCodec(() => productStore.current.id, defaultValue, support);
+  const canWriteCodec = computed(() => canUpdate.value && canUseCodec.value);
+  const editorLanguage = computed(() => isScript.value ? 'javascript' : 'json');
+  const providerLabel = (provider: string) => {
+    if (provider === 'jsr223') return $t('IotDeviceDetail.parsing.javascriptLabel');
+    return codecProviders.value.find(({ id }) => id === provider)?.name || provider;
+  };
+  const typeDescription = computed(() => isScript.value ? $t('IotDeviceDetail.parsing.javascriptDesc') : '');
   const typescriptTip = reactive({
     typescript: ''
   })
 
-  const isDisabled = computed(() => codecLoading.value || codecFailed.value || !simulation.value || !editorValue.value);
+  const resStyle = computed(() =>
+      isBoolean(resultValue.value.success)
+          ? {
+                'margin-top': '10px',
+                'border-color': resultValue.value.success ? 'green' : 'red',
+            }
+          : {
+                'margin-top': '10px',
+            },
+  );
+
+  const isDisabled = computed(() => !canUseCodec.value || loading.value || saving.value || !simulation.value || !editorValue.value.trim());
 
   const result = computed(() =>
       resultValue.value.success
@@ -118,7 +73,8 @@ export function useProductDataAnalysis() {
   );
 
   const editorInit = (editor: any, monaco: any) => {
-    editor.updateOptions({ readOnly: !canUpdate.value });
+    editor.updateOptions({ readOnly: !canWriteCodec.value });
+    if (!isScript.value) return;
     monaco.languages.typescript.javascriptDefaults.setDiagnosticsOptions({
       noSemanticValidation: true,
       noSyntaxValidation: false,
@@ -142,78 +98,61 @@ export function useProductDataAnalysis() {
     });
   }
 
-  //获取topic
-  const getTopic = async () => {
-      const res: any = await getProtocal(
-          productStore.current.messageProtocol,
-          productStore.current.transportProtocol,
-      );
-      if (res.status === 200) {
-          const item = res.result.routes?.map((items: any) => ({
-              value: items.topic,
-          }));
-          topicList.value = item;
+  const getTopic = async (id: string) => {
+    try {
+      const res = await getProtocal(productStore.current.messageProtocol, productStore.current.transportProtocol);
+      if (productStore.current.id === id && res.status === 200) {
+        topicList.value = res.result?.routes?.map(({ topic }: { topic: string }) => ({ value: topic })) ?? [];
       }
+    } catch {
+      // 获取不到协议路由时，仍可手动输入 Topic。
+    }
   };
 
-  const queryCodeTips = () => {
-    queryProductCodeTips(productStore.current.id).then((res: any) => {
-      if (res.success) {
-        typescriptTip.typescript = res.result
-      }
-    })
-  }
-
-
-  //调试
-  const test = async (dataTest: any) => {
-      const request = ++debugRequest;
+  const test = async (dataTest: Record<string, unknown>) => {
+      const id = productStore.current.id;
       loading.value = true;
       try {
           const res = await testCode(dataTest);
-          if (request !== debugRequest) return;
           if (res.status !== 200) throw new Error('Decode request failed');
-          resultValue.value = res?.result;
+          if (productStore.current.id === id) resultValue.value = res.result;
       } catch {
-          if (request === debugRequest) resultValue.value = { success: false, reason: $t('deviceDetailOptimization.debugRequestFailed') };
-      } finally {
-          if (request === debugRequest) {
-              resultTime.value = new Date().toLocaleTimeString();
-              loading.value = false;
+          if (productStore.current.id === id) {
+            resultValue.value = { success: false, reason: $t('deviceDetailOptimization.debugRequestFailed') };
           }
+      } finally {
+          loading.value = false;
       }
   };
 
   //保存产品解析规则
-  async function save(): Promise<boolean> {
-      if (!canUpdate.value || saveDisabled.value) return false;
+  const save = async () => {
+      if (!canWriteCodec.value || saving.value || loading.value || !editorValue.value.trim()) return;
       const item = readCodecInput();
-      if (!item) return false;
-      const submittedValue = editorValue.value;
+      if (!item) return;
+      const id = productStore.current.id;
       saving.value = true;
       try {
-          const res = await saveProductCode(productStore.current.id, { ...item });
-          if (res.status !== 200) return false;
-          savedEditorValue.value = submittedValue;
-          savedCodec.value = JSON.parse(JSON.stringify(item));
-          savedSnapshot.value = JSON.stringify({ provider: item.provider || 'jsr223', source: submittedValue.replace(/\r\n?/g, '\n') });
+        const res = await saveProductCode(id, item);
+        if (res.status === 200 && productStore.current.id === id) {
           onlyMessage($t('DataAnalysis.index.571961-9'));
-          return true;
-      } catch {
-          return false;
+          await getProductCode();
+        }
       } finally {
-          saving.value = false;
+        saving.value = false;
       }
-  }
+  };
 
-  /** 调试和保存共用原解析器的配置，避免 JSON 类型被误写为 JavaScript。 */
+  /** 调试与保存均提交已选且受支持的解析器，JSON 无效时不发送请求。 */
   const readCodecInput = () => {
-      if (codecLoading.value || codecFailed.value) return undefined;
-      try { return buildProductCode(); }
-      catch { onlyMessage($t('InstanceDeviceAccess.codecDebug.jsonInvalid'), 'error'); return undefined; }
+      try {
+          return buildProductCode();
+      } catch {
+          onlyMessage($t('InstanceDeviceAccess.codecDebug.jsonInvalid'), 'error');
+      }
   };
   const debug = () => {
-      if (!canUpdate.value) return;
+      if (!canWriteCodec.value || isDisabled.value) return;
       const isMqtt = productStore.current.transportProtocol === 'MQTT';
       const address = isMqtt ? topic.value : url.value;
       if (!address) {
@@ -222,18 +161,31 @@ export function useProductDataAnalysis() {
       }
       const definition = readCodecInput();
       if (!definition) return;
-      void test({ ...definition, headers: { [isMqtt ? 'topic' : 'url']: address }, payload: simulation.value }).catch(() => {});
+      void test({ ...definition, headers: { [isMqtt ? 'topic' : 'url']: address }, payload: simulation.value });
   };
 
   onMounted(() => {
-    if(productStore.current.id){
-      getProductCode();
-      getTopic();
-      queryCodeTips()
-      void loadSupports();
-    }
+    watch(() => productStore.current.id, (id) => {
+      void getProductCode();
+      topicList.value = [];
+      resultValue.value = {};
+      if (id) void getTopic(id);
+    }, { immediate: true });
+    watch([() => productStore.current.id, isScript, canUseCodec], async ([id, script, supported], _, onCleanup) => {
+      typescriptTip.typescript = '';
+      if (!id || !script || !supported) return;
+      let active = true;
+      onCleanup(() => { active = false; });
+      try {
+        const res = await queryProductCodeTips(id);
+        if (active && res.success) typescriptTip.typescript = res.result;
+      } catch {
+        // 类型提示不影响解析配置的读取与编辑。
+      }
+    }, { immediate: true });
   });
 
-  return { canUpdate, productStore, codec, editorValue, editorLanguage, codecLoading, codecFailed, getProductCode, reload, codecMenuItems, typeDescription, changeProvider, toggle, el, typescriptTip, editorInit, topicList, topic, url, simulation, resultSuccess, resultTime, result, loading, isDisabled, isDirty, saving, saveDisabled, debug, save }
-
+  return { canUpdate, canWriteCodec, canUseCodec, productStore, editorValue, editorLanguage,
+    codecLoading, codecFailed, codecProvider, configuredProvider, codecProviders, isScript, providerLabel, typeDescription, selectProvider,
+    getProductCode, toggle, el, typescriptTip, editorInit, topicList, topic, url, simulation, result, resStyle, loading, saving, isDisabled, debug, save }
 }

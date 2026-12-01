@@ -26,6 +26,9 @@
 
 设备 JavaScript 解析默认继承产品配置并只读，点击编辑后可保存独立配置；还原需确认，并恢复产品配置。保存不要求先调试。未执行调试时不显示结果，重新加载恢复服务端配置、清空结果并保留模拟输入。未保存提示仅拦截应用内导航，不拦截浏览器刷新和主动重新加载；解析编辑器关闭自动格式化以避免首次加载或失焦造成误判。报文模拟为独立页签，仍按支持的传输方式控制入口。
 
+
+可视详情只为当前视口补充运行态和分类 Provider 字段，保留有界并发并在滚动停稳后读取。可见范围变化、重载或卸载时沿 `AbortSignal` 取消旧查询，被取消的回执不覆盖新范围或显示为当前错误。Provider 的 `enrich` 可选接收该信号，并将其传递给实际请求。
+
 ## 统一详情摘要
 
 边缘节点详情通过组件注册资源 `DeviceDetailTagsHost` 复用标签展示与单项编辑。宿主传入当前设备 ID、已加载的原始详情及更新权限；保存成功回传设备 ID 和新详情，宿主仅更新匹配设备的摘要。初始化不重复查询，清除使用实例标签记录 ID，产品定义保留供再次填写；无更新权限时只展示。
@@ -162,6 +165,14 @@
 - 在 `runtime-ui` 执行 `pnpm -F jetlinks-web-core build -- --module-name device-manager-ui`，最终生产构建通过（11,157 个模块，1 分 55 秒）；保留既有资源路径、输出配置、循环分块与大包告警。
 
 验证限制：完整 `pnpm exec vue-tsc -p modules/device-manager-ui/tsconfig.json --noEmit` 被未改动的 `views/link/Certificate/type.d.ts:2` TS1005 语法错误阻断；另对上述 18 个 SFC 及其依赖运行定向 typecheck，本次文件无诊断，依赖链仍有既有类型与声明错误，不能据此宣称完整 typecheck 通过。工作区和模块未配置 lint 脚本。实际设备详情页的接口受 403 限制，本次浏览器对照使用模拟 API，尚未完成真实后端和设备联调。
+
+### 调试标签栏宽度
+
+设备详情共用的 `views/device/Instance/Detail/Parsing/modbus/layout.less` 为两个调试标签预留 1px 的测量余量，避免 Ant Design Vue 使用取整后的容器宽度与标签的小数像素坐标比较时误判溢出。
+
+原页面在 1394×900 视口复现「更多」按钮反复显隐，标签栏高度在 30px 与 52px 之间跳变。本地使用实际调试组件与模拟设备状态，在 1394×900 和 1024×768 视口完成 66 项布局与切换检查，覆盖中英日文、相邻宽度、分隔条拖动和窄屏堆叠。鼠标点击和键盘回车均可切换面板。
+
+模块根运行 `node --test tests/modbusMappingRules.test.mjs`，13 项通过。Scoped Less 编译、`git diff --check` 及设备管理模块生产构建通过，构建仍有资源路径、输出配置、循环分块、CSS 注释和分块体积告警。运行时工作区未配置独立 lint 脚本，`pnpm exec vue-tsc --noEmit --pretty false -p modules/device-manager-ui/tsconfig.json` 仍报告 `jetlinks-web-core/src/api/account/center.ts` 等位置的类型诊断。实际设备详情页待部署后复验。
 
 
 ## 按部署方式配置设备搜索项（已实施）
