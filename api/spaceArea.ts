@@ -198,13 +198,15 @@ export const queryProjectSpaceAreaSettings_api = async (projectId: string): Prom
 export const queryDeviceSpaceAreaBindings_api = async (
   deviceIds: string[],
   _projectId = '',
+  signal?: AbortSignal,
 ): Promise<DeviceSpaceAreaBinding[]> => {
   const ids = normalizeIds(deviceIds)
   if (!ids.length) return []
   if (await existsDeviceSpaceAreaSupport_api() !== true) return []
+  signal?.throwIfAborted()
 
   const response = await request
-    .post('/space/bind/_query', { assetType: 'device', assetIds: ids }, { hiddenError: true }) as ApiResponse<SpaceDataBindInfoResponse[]>
+    .post('/space/bind/_query', { assetType: 'device', assetIds: ids }, { hiddenError: true, signal }) as ApiResponse<SpaceDataBindInfoResponse[]>
 
   return unwrapList(response)
     .map((item) => ({

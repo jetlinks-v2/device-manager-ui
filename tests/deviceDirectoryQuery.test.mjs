@@ -5,7 +5,7 @@ import ts from 'typescript'
 
 const source = readFileSync(new URL('../api/device.ts', import.meta.url), 'utf8')
 const parsed = ts.createSourceFile('device.ts', source, ts.ScriptTarget.Latest, true)
-const names = ['buildQueryBody', 'buildDeviceListQueryBody', 'queryDevicePage_api']
+const names = ['buildQueryBody', 'buildDeviceListQueryBody', 'buildScopedDeviceQueryBody', 'queryDevicePage_api']
 const selected = parsed.statements.filter(statement => ts.isVariableStatement(statement)
   && statement.declarationList.declarations.some(declaration => names.includes(declaration.name.getText(parsed))))
 const code = ts.transpileModule(selected.map(statement => statement.getFullText(parsed)).join('\n'), {
@@ -21,13 +21,13 @@ test('directory pagination preserves semantic filters, scope, totals and selecte
     return { result: { data: [{ id: 'allowed', latestValues: values }], total: 501, pageIndex: 2, pageSize: 50 } }
   } }
   const exports = {}
-  new Function('exports', 'request', 'prepareDeviceQueryTerm', 'withIotDeviceListDefaultTerms', 'toDevice', 'enrichDeviceAreaGroups', code)(
-    exports, request, term => term, terms => terms, item => ({ ...item }), async rows => rows,
+  new Function('exports', 'request', 'prepareDeviceQueryTerm', 'withIotDeviceListDefaultTerms', 'toDevice', 'enrichDeviceAreaGroups', 'scopeDeviceQueryTerms', code)(
+    exports, request, term => term, terms => terms, item => ({ ...item }), async rows => rows, (terms, base) => [{ terms: base }, { terms }],
   )
   const input = { terms, pageIndex: 2, pageSize: 50, sorts: [{ name: 'id', order: 'asc' }] }
   const result = await exports.queryDevicePage_api(input, scope)
   assert.equal(calls[0][0], '/device/instance/_directory')
-  assert.deepEqual(calls[0][1].terms, [...scope, ...terms])
+  assert.deepEqual(calls[0][1].terms, [{ terms: scope }, { terms }])
   assert.deepEqual(calls[0][1].sorts, input.sorts)
   assert.equal(result.total, 501)
   assert.equal(result.pageIndex, 2)

@@ -5,7 +5,7 @@ import { getToken } from '@jetlinks-web/utils'
 import { useMenuStore } from '@jetlinks-web-core/store'
 import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
 import { isPrivateDeployment } from '@jetlinks-web-core/utils/deployment'
-import { countDevice_api, type DeviceLibraryProductFilterOption, type DeviceQueryTerm } from '../../../../api/device'
+import { aggregateDevices_api, countDevice_api, type DeviceLibraryProductFilterOption, type DeviceQueryTerm } from '../../../../api/device'
 import { queryDeviceLibraryProductFilterOptions_api } from '../../../../api/device-library'
 import { buildIotDeviceDetailPath, getIotDeviceListMenuCode, isIotDeviceListEntry, resolveIotProjectId } from '../hooks/useIotDeviceRouting'
 import type { DeviceListProvider, UnifiedDevice } from '../../../../deviceListProvider'
@@ -87,6 +87,8 @@ export function useUnifiedDeviceList() {
   const batchMode = ref(false)
   let countVersion = 0
   let statusCountVersion = 0
+  let countController: AbortController | undefined
+  let statusController: AbortController | undefined
 
   // 搜索以已提交路由条件为准，固定所属范围和输入草稿不影响空态操作。
   const submittedSearchTerms = computed(() => getDeviceListSearchTerms(route.query.q, scope.sidebarProps.value.areas))
@@ -108,6 +110,8 @@ export function useUnifiedDeviceList() {
   const providerOf = (device: UnifiedDevice) => providers.value.find(provider => provider.id === device.category)
 
   const rowState = useUnifiedDeviceRows({ rows, prepare: scope.ensureReady,
+    total: computed(() => statusCountsLoading.value || statusCounts.value.all === undefined ? undefined
+      : statusCounts.value[status.value]),
     context: () => ({ type: activeType.value, provider: activeProvider.value, terms: filterTerms.value, baseTerms: baseTerms.value }),
     classify, onRows: rememberProductLabels, errorMessage: () => t('UnifiedDeviceList.loadFailed'),
   })
@@ -132,18 +136,20 @@ export function useUnifiedDeviceList() {
     retainedList = { identity: cacheIdentity(), snapshot: rowState.snapshot(), readingIndex: readingIndex.value, readingOffset: readingOffset.value }
   }
   async function loadCounts() {
+    countController?.abort()
+    const controller = countController = new AbortController()
+    const version = ++countVersion
     if (isIotEntry.value) {
       counts.value = {}
       countsLoading.value = false
       return
     }
-    const version = ++countVersion
     countsLoading.value = true
     try {
       const values = await Promise.all([
-        ...providers.value.filter(provider => provider.id !== 'device').map(async provider => [provider.id, await countDevice_api({}, provider.terms())] as const),
+        ...providers.value.filter(provider => provider.id !== 'device').map(async provider => [provider.id, await countDevice_api({}, provider.terms(), controller.signal)] as const),
         // “全部”统计覆盖所有设备，不能继承边缘节点或视频设备的接入方式限定。
-        countDevice_api({}).then(value => ['all', value] as const),
+        countDevice_api({}, undefined, controller.signal).then(value => ['all', value] as const),
       ])
       if (version === countVersion) counts.value = Object.fromEntries(values)
     } catch { if (version === countVersion) counts.value = {} }
@@ -151,19 +157,23 @@ export function useUnifiedDeviceList() {
   }
   // 快捷状态的数量统计整个筛选范围，不受当前页和已点击的状态按钮限制。
   async function loadStatusCounts() {
+    statusController?.abort()
+    const controller = statusController = new AbortController()
     const version = ++statusCountVersion
     statusCountsLoading.value = true
     statusCounts.value = {}
     try {
       await scope.ensureReady()
-      if (version !== statusCountVersion) return
+      if (version !== statusCountVersion || controller.signal.aborted) return
       const terms = scopeSearchTerms.value
       const fixedTerms = baseTerms.value
-      const values = await Promise.all(['online', 'offline', 'disabled'].map(async value => [
-        value,
-        await countDevice_api({ terms: [...terms, { column: 'state', termType: 'eq', value: value === 'disabled' ? 'notActive' : value }] }, fixedTerms),
-      ] as const))
-      if (version === statusCountVersion) statusCounts.value = Object.fromEntries(values)
+      const values = await aggregateDevices_api({ filter: { terms }, groupBy: [{ column: 'state' }],
+        columns: [{ column: 'id', alias: 'total', aggregation: 'COUNT' }] }, fixedTerms, controller.signal)
+      const grouped = new Map(values.map(row => [String(row.state), Number(row.total)]))
+      if (version === statusCountVersion) statusCounts.value = {
+        all: values.reduce((sum, row) => sum + Number(row.total), 0),
+        online: grouped.get('online') ?? 0, offline: grouped.get('offline') ?? 0, disabled: grouped.get('notActive') ?? 0,
+      }
     } catch { if (version === statusCountVersion) statusCounts.value = {} }
     finally { if (version === statusCountVersion) statusCountsLoading.value = false }
   }
@@ -230,6 +240,6 @@ export function useUnifiedDeviceList() {
     void loadStatusCounts()
   }, { immediate: true })
   watch([isIotEntry, providers], loadCounts, { immediate: true })
-  onBeforeUnmount(() => { countVersion++; statusCountVersion++ })
+  onBeforeUnmount(() => { countVersion++; statusCountVersion++; countController?.abort(); statusController?.abort() })
   return { ...rowState, countsLoading, statusCountsLoading, providers, isIotEntry, tabs, activeType, activeProvider, scope, baseTerms, filterTerms, filterFields, commonFilterFields, searchTerms, hasSearch, status, rows, counts, statusCounts, selectedIds, batchMode, providerOf, changeType, search, changeStatus, refresh, clearBatchSelection, readingIndex, readingOffset, rememberList }
 }

@@ -49,13 +49,13 @@ export function createLatestCatalogField(t: Translate): ConditionFilterField {
   return { dataIndex: 'latestCatalog', title: t('LatestValue.title'), search: {
     type: 'string',
     loadSuggestions: async (keyword, { signal }) => {
-      const page = await objectCatalogApi.query({ pageIndex: 0, pageSize: 20, terms: [
+      const entries = await objectCatalogApi.candidates({ pageIndex: 0, pageSize: 20, terms: [
         { column: 'queryProvider', termType: 'eq', value: 'things-latest' },
         { column: 'keyword', termType: 'eq', value: keyword },
       ] }, signal)
       const candidates: ConditionFieldSuggestion[] = []
       const groups = new Set<string>()
-      for (const entry of page.data.filter(scalar)) {
+      for (const entry of entries.filter(scalar)) {
         const add = (column: string) => {
           const field = latestCatalogSchema(column, entry, t)
           const name = entry.i18nName || entry.name || t('LatestValue.unavailable')

@@ -12,7 +12,7 @@ import type { IotDevice, IotDeviceConnectionStatus } from '@device-manager-ui/vi
 import { withIotDeviceListDefaultTerms } from './deviceListDefaultTerms'
 import { queryDeviceBoundGroups_api } from './deviceGroup'
 import { queryDeviceSpaceAreaBindings_api } from './spaceArea'
-import { prepareDeviceQueryTerm } from './deviceQueryTerms'
+import { prepareDeviceQueryTerm, scopeDeviceQueryTerms } from './deviceQueryTerms'
 import type {
   ApiResponse,
   CreateDeviceApiInput,
@@ -261,6 +261,7 @@ const buildQueryBody = (params: DeviceQueryParams = {}) => ({
     includeBind: false,
     includeFirmwareInfos: false,
     includeParent: true,
+    ...params.context,
   },
 })
 
@@ -268,6 +269,10 @@ const buildDeviceListQueryBody = (params: DeviceQueryParams = {}) => ({
   ...buildQueryBody(params),
   terms: withIotDeviceListDefaultTerms((params.terms ?? []).map(prepareDeviceQueryTerm)),
 })
+
+const buildScopedDeviceQueryBody = (params: DeviceQueryParams = {}, baseTerms?: DeviceQueryTerm[]) => baseTerms
+  ? buildQueryBody({ ...params, terms: scopeDeviceQueryTerms(params.terms ?? [], baseTerms) })
+  : buildDeviceListQueryBody(params)
 
 const buildNoPagingBody = (terms: DeviceQueryTerm[] = []) => ({
   paging: false,
@@ -310,6 +315,7 @@ export const toDevice = (item: DeviceDetailResponse): IotDevice => {
 
   return {
     id: String(item.id || ''),
+    directoryCursor: item.directoryCursor,
     latestValues: item.latestValues,
     projectId: extension.projectId || '',
     name: item.name || item.id || '--',
@@ -370,16 +376,18 @@ export const toDevice = (item: DeviceDetailResponse): IotDevice => {
 const enrichDeviceAreaGroups = async (
   devices: IotDevice[],
   groupBaseTerms?: DeviceQueryTerm[],
+  signal?: AbortSignal,
 ): Promise<IotDevice[]> => {
   const ids = devices.map((item) => item.id).filter(Boolean)
   if (!ids.length) return devices
 
   const projectId = devices.find((item) => item.projectId)?.projectId || ''
   const [areaBindings, groupBindings] = await Promise.all([
-    queryDeviceSpaceAreaBindings_api(ids, projectId).catch(() => []),
+    queryDeviceSpaceAreaBindings_api(ids, projectId, signal).catch(() => []),
     // 分组运行态补查必须沿用当前分类的范围；否则默认设备过滤会把网关、视频设备排除。
-    queryDeviceBoundGroups_api(ids, groupBaseTerms).catch(() => ({})),
+    queryDeviceBoundGroups_api(ids, groupBaseTerms, signal).catch(() => ({})),
   ])
+  signal?.throwIfAborted()
   const areasByDeviceId = areaBindings.reduce<Record<string, typeof areaBindings>>((acc, item) => {
     acc[item.deviceId] = [...(acc[item.deviceId] ?? []), item]
     return acc
@@ -696,13 +704,14 @@ const flattenTree = (nodes: TreeNodeResponse[] = [], parentId?: string): IotDevi
   })
 
 // 统一资产列表显式传入类型条件；原设备列表仍使用原有默认范围。
-export const queryDevicePage_api = async (params: DeviceQueryParams = {}, baseTerms?: DeviceQueryTerm[]): Promise<DevicePageResult> => {
-  const body = baseTerms ? buildQueryBody({ ...params, terms: [...baseTerms, ...(params.terms ?? [])] }) : buildDeviceListQueryBody(params)
-  const response = await request.post('/device/instance/_directory', body) as ApiResponse<PagerResult<DeviceDetailResponse>>
+export const queryDevicePage_api = async (params: DeviceQueryParams = {}, baseTerms?: DeviceQueryTerm[], signal?: AbortSignal): Promise<DevicePageResult> => {
+  const body = buildScopedDeviceQueryBody(params, baseTerms)
+  const response = await request.post('/device/instance/_directory', body, { signal }) as ApiResponse<PagerResult<DeviceDetailResponse>>
+  signal?.throwIfAborted()
   const result = response.result || {}
   const pageIndex = Number(result.pageIndex ?? params.pageIndex ?? 0)
   const pageSize = Number(result.pageSize ?? params.pageSize ?? 10)
-  const data = await enrichDeviceAreaGroups((result.data ?? []).map(toDevice), baseTerms)
+  const data = await enrichDeviceAreaGroups((result.data ?? []).map(toDevice), baseTerms, signal)
 
   return {
     data,
@@ -710,6 +719,14 @@ export const queryDevicePage_api = async (params: DeviceQueryParams = {}, baseTe
     pageIndex,
     pageSize,
   }
+}
+
+/** 有界批次只用于连续浏览，精确总量由独立聚合提供。 */
+export const queryDeviceRows_api = async (params: DeviceQueryParams = {}, baseTerms?: DeviceQueryTerm[], signal?: AbortSignal) => {
+  const body = buildScopedDeviceQueryBody(params, baseTerms)
+  const response = await request.post('/device/instance/_directory/_query', { ...body, context: params.context }, { signal }) as ApiResponse<DeviceDetailResponse[]>
+  signal?.throwIfAborted()
+  return enrichDeviceAreaGroups((response.result ?? []).map(toDevice), baseTerms, signal)
 }
 
 export const queryDeviceCountByProductId_api = async (productId: string): Promise<number> => {
@@ -728,13 +745,25 @@ export const queryDeviceCountByProductId_api = async (productId: string): Promis
 }
 
 // 显式设备范围替换普通设备列表的默认限定，供网关等独立资产列表复用统计。
-export const countDevice_api = async (params: DeviceQueryParams = {}, baseTerms?: DeviceQueryTerm[]): Promise<number> => {
-  const body = baseTerms
-    ? buildQueryBody({ ...params, terms: [...baseTerms, ...(params.terms ?? [])], pageSize: 0 })
-    : buildDeviceListQueryBody({ ...params, pageSize: 0 })
-  const response = await request.post('/device-instance/_count', body) as ApiResponse<number> | number
+export const countDevice_api = async (params: DeviceQueryParams = {}, baseTerms?: DeviceQueryTerm[], signal?: AbortSignal): Promise<number> => {
+  const body = buildScopedDeviceQueryBody({ ...params, pageSize: 0 }, baseTerms)
+  const response = await request.post('/device-instance/_count', body, { signal }) as ApiResponse<number> | number
   const result = unwrapResult<number>(response)
   return Number(result ?? 0)
+}
+
+export interface DeviceAggregationQuery {
+  filter?: DeviceQueryParams
+  columns: Array<{ column: string; alias?: string; aggregation: 'COUNT' | 'DISTINCT_COUNT' | 'MIN' | 'MAX' | 'SUM' | 'AVG' }>
+  groupBy?: Array<{ column: string; alias?: string }>
+  having?: DeviceQueryParams
+  limit?: number
+}
+
+export const aggregateDevices_api = async (query: DeviceAggregationQuery, baseTerms?: DeviceQueryTerm[], signal?: AbortSignal): Promise<Array<Record<string, unknown>>> => {
+  const filter = buildScopedDeviceQueryBody(query.filter ?? {}, baseTerms)
+  const response = await request.post('/device/instance/_aggregation', { ...query, filter }, { signal }) as ApiResponse<Array<Record<string, unknown>>>
+  return unwrapResult<Array<Record<string, unknown>>>(response)
 }
 
 export const getDeviceDetail_api = async (deviceId: string): Promise<IotDevice | null> => {

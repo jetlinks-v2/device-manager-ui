@@ -26,7 +26,7 @@ const messages = JSON.parse(readFileSync(resolve(root, 'locales/lang/zh.json'), 
 const t = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, String(value)), messages[key] || key)
 
 test('keyword discovery returns one comparable group and both explicit sources without requiring a product', async () => {
-  api.respond({ status: 200, result: { total: 2, data: [entry('A', 'a'), entry('B', 'b')] } })
+  api.respond({ status: 200, result: [entry('A', 'a'), entry('B', 'b')] })
   const field = api.createLatestCatalogField(t)
   const signal = new AbortController().signal
   const candidates = await field.search.loadSuggestions('温度', { signal, terms: [], field })
@@ -37,7 +37,7 @@ test('keyword discovery returns one comparable group and both explicit sources w
   assert.equal(candidates[1].description, '产品A · 设备属性'); assert.equal(candidates[2].description, '产品B · 设备属性')
   assert.equal(candidates[1].field.icon, 'DashboardOutlined')
   const [url, query, options] = api.requests.at(-1)
-  assert.equal(url, '/relation/objects/catalog/_query'); assert.equal(query.pageSize, 20)
+  assert.equal(url, '/relation/objects/catalog/_query/no-paging'); assert.equal(query.pageSize, 20)
   assert.equal(options.signal, signal)
   assert.equal(query.terms.find(term => term.column === 'keyword').value, '温度')
   const terms = [{ column: candidates[0].field.dataIndex, termType: 'gt', value: 40 }, { column: candidates[1].field.dataIndex, termType: 'missing', type: 'or' }]

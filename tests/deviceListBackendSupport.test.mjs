@@ -12,7 +12,7 @@ function load(url, mocks = {}) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText
   const exports = {}
-  new Function('require', 'exports', code)(id => id in mocks ? mocks[id] : id.startsWith('./') ? load(new URL(id + '.ts', url), mocks) : require(id), exports)
+  new Function('require', 'exports', code)(id => id in mocks ? mocks[id] : id.startsWith('.') ? load(new URL(id + '.ts', url), mocks) : require(id), exports)
   return exports
 }
 const { useSupportedDeviceListProviders } = load(new URL('../views/device/list/hooks/useSupportedDeviceListProviders.ts', import.meta.url))
@@ -86,7 +86,8 @@ test('unified list hides unsupported gateway, avoids its counts and falls back f
       } },
       '../../../../api/device': {
         countDevice_api: async (_, terms = []) => { counts.push(terms); return 0 },
-        queryDevicePage_api: async () => ({ data: [], total: 0 }),
+        queryDeviceRows_api: async () => [],
+        aggregateDevices_api: async () => [],
       },
       '../../../../api/device-library': { queryDeviceLibraryProductFilterOptions_api: async () => [] },
       '../../../../api/deviceGroup': { queryRuntimeDevices_api: async () => ({ data: [] }) },
@@ -100,7 +101,7 @@ test('unified list hides unsupported gateway, avoids its counts and falls back f
         sidebarProps: vue.ref({ areas: [], groups: [] }), ensureReady: async () => {},
       }) },
       '@jetlinks-web-core/components/ConditionFilter': { decodeConditionFilterQuery: () => [], encodeConditionFilterQuery: () => '' },
-      '../../../../deviceListFilter': { getDeviceListFilterFields: () => [], getDeviceListSearchTerms: () => [] },
+      '../../../../deviceListFilter': { getDeviceListCommonFilterFields: () => [], getDeviceListFilterFields: () => [], getDeviceListSearchTerms: () => [] },
       '../hooks/useSupportedDeviceListProviders': { useSupportedDeviceListProviders },
       vue: { ...vue, onBeforeUnmount: () => {} },
     })
@@ -121,25 +122,25 @@ test('detail return restores the reading anchor while capability probes are stil
   let requests = 0
   const gateway = provider('gateway', async () => true)
   const route = vue.reactive({ path: '/resources/devices/list', query: { type: 'all' } })
-  const data = Array.from({ length: 50 }, (_, id) => ({ id: String(id), name: String(id), productId: 'p', productName: 'Product' }))
+  const data = Array.from({ length: 51 }, (_, id) => ({ id: String(id), name: String(id), directoryCursor: `cursor-${id}`, productId: 'p', productName: 'Product' }))
   const { useUnifiedDeviceList } = load(new URL('../views/device/list/unified/useUnifiedDeviceList.ts', import.meta.url), {
     'vue-router': { useRoute: () => route, useRouter: () => ({ replace() {} }) },
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
     '@jetlinks-web-core/store': { useMenuStore: () => ({ hasMenu: () => true }) },
     '@jetlinks-web-core/utils/deployment': { isPrivateDeployment: () => true },
     '@jetlinks-web-core/utils/module-registry': { moduleRegistry: { getAllModuleIds: () => ['edge'], getResource: () => ({ gateway }) } },
-    '../../../../api/device': { countDevice_api: async () => 100, queryDevicePage_api: async () => ++requests === 1 ? { data, total: 100 } : pending.promise },
+    '../../../../api/device': { countDevice_api: async () => 100, aggregateDevices_api: async () => [{ state: 'online', total: 100 }], queryDeviceRows_api: async () => ++requests === 1 ? data : pending.promise },
     '../../../../api/device-library': { queryDeviceLibraryProductFilterOptions_api: async () => [] },
     '../../../../api/deviceGroup': { queryRuntimeDevices_api: async () => ({ data: [] }) },
     '../hooks/useIotDeviceRouting': { isIotDeviceListEntry: () => false, resolveIotProjectId: () => '', getIotDeviceListMenuCode: () => 'devices', buildIotDeviceDetailPath: () => '/' },
     '../../../../deviceScope': { useDeviceScope: () => ({ terms: vue.ref([]), scopeType: vue.ref('area'), scopeId: vue.ref(''), sidebarProps: vue.ref({ areas: [], groups: [] }), ensureReady: async () => {} }) },
     '@jetlinks-web-core/components/ConditionFilter': { decodeConditionFilterQuery: () => [], encodeConditionFilterQuery: () => '' },
-    '../../../../deviceListFilter': { getDeviceListFilterFields: () => [], getDeviceListSearchTerms: () => [] },
+    '../../../../deviceListFilter': { getDeviceListCommonFilterFields: () => [], getDeviceListFilterFields: () => [], getDeviceListSearchTerms: () => [] },
     '../hooks/useSupportedDeviceListProviders': { useSupportedDeviceListProviders: source => { const value = vue.shallowRef([source.value[0]]); providerStates.push({ value, source }); return value } },
     vue: { ...vue, onBeforeUnmount() {} },
   })
   const mount = () => { const session = vue.effectScope(); sessions.push(session); return session.run(useUnifiedDeviceList) }
-  t.after(() => { sessions.forEach(session => session.stop()); pending.resolve({ data, total: 100 }) })
+  t.after(() => { sessions.forEach(session => session.stop()); pending.resolve(data) })
   const first = mount(); await settle()
   providerStates[0].value.value = providerStates[0].source.value; await settle()
   first.readingIndex.value = 7; first.readingOffset.value = 0.375; first.rememberList(); sessions[0].stop()

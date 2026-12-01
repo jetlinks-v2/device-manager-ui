@@ -306,15 +306,16 @@ const toDeviceGroupSummary = (item: DeviceGroupSummaryResponse = {}): DeviceGrou
   }
 }
 
-export const queryDeviceGroupDetailList_api = async (): Promise<DeviceGroup[]> => {
+export const queryDeviceGroupDetailList_api = async (signal?: AbortSignal): Promise<DeviceGroup[]> => {
   const query = {
     paging: false,
     sorts: [{ name: 'sortIndex', order: 'asc' }],
   }
   const [detailResponse, treeResponse] = await Promise.all([
-    request.post('/device/group/_query/_detail', query) as Promise<ApiResponse<PagerResult<DeviceGroupResponse>>>,
-    request.post('/device/group/_query', query).catch(() => undefined) as Promise<ApiResponse<PagerResult<DeviceGroupResponse>> | undefined>,
+    request.post('/device/group/_query/_detail', query, { signal }) as Promise<ApiResponse<PagerResult<DeviceGroupResponse>>>,
+    request.post('/device/group/_query', query, { signal }).catch(() => undefined) as Promise<ApiResponse<PagerResult<DeviceGroupResponse>> | undefined>,
   ])
+  signal?.throwIfAborted()
   const result = unwrapResult<PagerResult<DeviceGroupResponse>>(detailResponse) ?? {}
   const treeResult = unwrapResult<PagerResult<DeviceGroupResponse>>(treeResponse) ?? {}
   const parentIdByGroupId = new Map((treeResult.data ?? []).map((item) => [String(item.id || ''), item.parentId ? String(item.parentId) : undefined]))
@@ -344,6 +345,7 @@ export const queryDeviceBoundGroup_api = async (deviceId: string): Promise<Devic
 export const queryDeviceBoundGroups_api = async (
   deviceIds: string[],
   baseTerms?: DeviceGroupQueryTerm[],
+  signal?: AbortSignal,
 ): Promise<Record<string, DeviceGroup[]>> => {
   const ids = [...new Set(deviceIds.filter(Boolean))]
   if (!ids.length) return {}
@@ -353,7 +355,7 @@ export const queryDeviceBoundGroups_api = async (
     const response = await request.post('/device/group/_query/_detail', {
       paging: false,
       sorts: [{ name: 'sortIndex', order: 'asc' }],
-    }) as ApiResponse<PagerResult<DeviceGroupResponse>>
+    }, { signal }) as ApiResponse<PagerResult<DeviceGroupResponse>>
     const result = unwrapResult<PagerResult<DeviceGroupResponse>>(response) ?? {}
     const requestedIds = new Set(ids)
     const groupByDeviceId: Record<string, DeviceGroup[]> = {}
@@ -369,27 +371,28 @@ export const queryDeviceBoundGroups_api = async (
     return groupByDeviceId
   }
 
-  const groups = await queryDeviceGroupDetailList_api()
+  const groups = await queryDeviceGroupDetailList_api(signal)
   const groupByDeviceId: Record<string, DeviceGroup[]> = {}
 
   await Promise.all(groups.map(async (group) => {
     try {
+      signal?.throwIfAborted()
       const response = await request.post(
         '/device/group/device/_runtime-query',
         // 指定资产范围时不叠加普通设备默认排除条件，否则网关无法回显所属分组。
         baseTerms ? buildQueryBody({
           pageIndex: 0,
           pageSize: ids.length,
-          terms: [
-            ...baseTerms,
+          terms: scopeDeviceQueryTerms([
             { column: 'id', termType: 'dev-group', value: group.id },
             { column: 'id', termType: 'in', value: ids },
-          ],
+          ], baseTerms),
         }) : buildGroupDeviceQueryBody(group.id, {
           pageIndex: 0,
           pageSize: ids.length,
           terms: [{ column: 'id', termType: 'in', value: ids }],
         }),
+        { signal },
       ) as ApiResponse<PagerResult<RuntimeDeviceResponse>>
       const result = unwrapResult<PagerResult<RuntimeDeviceResponse>>(response) ?? {}
       for (const row of result.data ?? []) {
@@ -405,6 +408,7 @@ export const queryDeviceBoundGroups_api = async (
     }
   }))
 
+  signal?.throwIfAborted()
   return groupByDeviceId
 }
 
@@ -496,7 +500,7 @@ export const batchDeviceNodeSummary_api = async (
       id: item.id,
       // 宿主指定范围时不叠加普通设备的排除条件，默认调用仍保持原有口径。
       query: baseTerms
-        ? buildQueryBody({ ...item.query, terms: [...baseTerms, ...(item.query.terms ?? [])], pageSize: 0 })
+        ? buildQueryBody({ ...item.query, terms: scopeDeviceQueryTerms(item.query.terms ?? [], baseTerms), pageSize: 0 })
         : buildRuntimeQueryBody({ ...item.query, pageSize: 0 }),
     })),
   ) as ApiResponse<DeviceGroupNodeSummary[]> | DeviceGroupNodeSummary[]
@@ -515,7 +519,7 @@ export const queryRuntimeDevices_api = async (
     '/device/group/device/_runtime-query',
     // 与列表、范围统计一致，宿主指定范围时替换普通设备的默认限定。
     baseTerms
-      ? buildQueryBody({ ...params, terms: [...baseTerms, ...(params.terms ?? [])] })
+      ? buildQueryBody({ ...params, terms: scopeDeviceQueryTerms(params.terms ?? [], baseTerms) })
       : buildRuntimeQueryBody(params),
     { signal },
   ) as ApiResponse<PagerResult<RuntimeDeviceResponse>>
@@ -639,3 +643,4 @@ const queryYesterdayOnlineRate = async (
   const value = result.find((item) => item.group === 'device-group-online-rate')?.data?.value
   return toFiniteDeviceTrendMeasurement(value) ?? null
 }
+import { scopeDeviceQueryTerms } from './deviceQueryTerms'
