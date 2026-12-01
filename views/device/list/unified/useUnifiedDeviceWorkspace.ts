@@ -154,6 +154,7 @@ const scopeTitle = computed(() => {
   return (scope.scopeType.value === 'area' ? sidebarProps.value.areas : sidebarProps.value.groups).find(item => item.id === id)?.name || id
 })
 function updateVisibleIds(ids: string[]) {
+  list.updateVisible(ids)
   if (ids.join('|') !== visibleIds.value.join('|')) visibleIds.value = ids
 }
 function updateReadingIndex(index: number, offset = 0) { list.readingIndex.value = index; list.readingOffset.value = offset }

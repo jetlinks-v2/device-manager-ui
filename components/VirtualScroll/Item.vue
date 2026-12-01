@@ -5,23 +5,22 @@
 </template>
 
 <script setup>
+import { onMounted, onUnmounted, ref } from 'vue';
 const emit = defineEmits(['onSizeChange']);
 
 const domRef = ref(null);
-const resizeObserver = null;
+let resizeObserver;
 
 onMounted(() => {
   emit("onSizeChange", domRef.value);
-  const resizeObserver = new ResizeObserver(() => {
+  resizeObserver = new ResizeObserver(() => {
     emit("onSizeChange", domRef.value);
   });
   resizeObserver.observe(domRef.value);
 })
 
 onUnmounted(() => {
-  if (resizeObserver) {
-    resizeObserver?.unobserve(domRef.value);
-  }
+  resizeObserver?.disconnect();
 })
 </script>
 
