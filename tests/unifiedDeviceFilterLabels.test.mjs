@@ -8,7 +8,7 @@ import * as vue from 'vue'
 import { compileScript, parse } from 'vue/compiler-sfc'
 
 const root = resolve(import.meta.dirname, '..')
-const core = resolve(root, '../../jetlinks-web-core/src').replaceAll('\\', '/')
+const core = (process.env.JETLINKS_WEB_CORE_SRC || resolve(root, '../../jetlinks-web-core/src')).replaceAll('\\', '/')
 const require = createRequire(import.meta.url)
 const vueGlobals = Object.fromEntries(Object.entries(vue).filter(([key]) => key !== 'default' && /^[A-Za-z_$][\w$]*$/.test(key)))
 
@@ -19,6 +19,8 @@ async function loadList(environment) {
     bundle: true, write: false, platform: 'node', format: 'esm',
     define: { 'import.meta.env.VITE_APP_ENVIRONMENT': JSON.stringify(environment) },
     plugins: [{ name: 'list-boundaries', setup(plugin) {
+      plugin.onResolve({ filter: /latestCatalogField$/ }, () => ({ path: resolve(root, 'views/device/list/hooks/latestCatalogField.ts') }))
+      plugin.onResolve({ filter: /^@jetlinks-web-core\/api\/relation-objects$/ }, () => ({ path: resolve(core, 'api/relation-objects.ts') }))
       plugin.onResolve({ filter: /^vue$/ }, () => ({ path: import.meta.resolve('vue'), external: true }))
       plugin.onResolve({ filter: /^@jetlinks-web-core\/components\/ConditionFilter$/ }, () => ({ path: 'condition-filter', namespace: 'list-test' }))
       plugin.onResolve({ filter: /^@jetlinks-web-core\/components\/AssetOwnershipCondition$/ }, () => ({ path: resolve(core, 'components/AssetOwnershipCondition/field.ts') }))
@@ -118,7 +120,6 @@ async function mountList(environment) {
   let list
   const app = renderer.createApp({setup:()=>{
     list=api.useUnifiedDeviceList()
-    vue.watch(list.tableParams, () => { void list.tableRequest({pageIndex:0,pageSize:12}) }, {deep:true,immediate:true})
     return ()=>vue.h(Filter,{fields:list.filterFields.value,modelValue:list.searchTerms.value})
   }})
   app.mount({children:[]})

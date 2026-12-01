@@ -21,6 +21,7 @@ import type { ProjectArea } from './modules/defaults/types'
 import { getI18nText } from './utils/i18n'
 import { deviceStateList } from './views/device/data'
 import TagSearch from './views/device/Instance/components/TagSearch.vue'
+import { createLatestCatalogField } from './views/device/list/hooks/latestCatalogField'
 
 type SearchOption = { label: string; value: string; children?: SearchOption[] }
 type SearchOptionSource = { id: string; name: string; children?: SearchOptionSource[]; [key: string]: unknown }
@@ -168,7 +169,7 @@ export function getDeviceListFilterFields(
         },
       })
     }
-    return fields
+    return [...fields, createLatestCatalogField(key => i18n.global.t(key))]
   }
 
   const productOptions = [...new Map(
@@ -225,6 +226,7 @@ export function getDeviceListFilterFields(
       },
     },
     ...commonFields,
+    createLatestCatalogField(key => i18n.global.t(key)),
   ]
 }
 

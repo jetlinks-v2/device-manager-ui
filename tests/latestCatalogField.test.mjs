@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { build } from 'esbuild'
+import { resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
+
+const root = resolve(import.meta.dirname, '..')
+const core = process.env.JETLINKS_WEB_CORE_SRC || resolve(root, '../../jetlinks-web-core/src')
+const result = await build({ stdin: { resolveDir: root, contents: `export * from './views/device/list/hooks/latestCatalogField'; export * from '${core}/components/ConditionFilter/utils'; export * from 'catalog-fixture'` },
+  bundle: true, write: false, format: 'esm', platform: 'node', plugins: [{ name: 'catalog-boundaries', setup(plugin) {
+    plugin.onResolve({ filter: /^@jetlinks-web-core\/api\/relation-objects$/ }, () => ({ path: resolve(core, 'api/relation-objects.ts') }))
+    plugin.onResolve({ filter: /^(catalog-fixture|@jetlinks-web\/core|@jetlinks-web\/utils|@jetlinks-web-core\/locales)$/ }, () => ({ path: 'fixture', namespace: 'catalog' }))
+    plugin.onLoad({ filter: /.*/, namespace: 'catalog' }, () => ({ contents: `
+      export const requests=[]; export let response;
+      export const respond=value=>response=value;
+      export const request={post:async(...args)=>{requests.push(args);return response}};
+      export const randomString=()=>Math.random().toString();
+      export default {global:{t:key=>key}};` }))
+  } }] })
+const api = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`)
+globalThis.window = { btoa, atob }
+const entry = (owner, id) => ({ id: id.repeat(64), ownerId: owner, ownerType: 'product', ownerKey: id.repeat(32),
+  providerId: 'product-properties', memberType: 'property', memberKey: 'property/temp', name: '温度', semanticKey: 'c'.repeat(64),
+  metadata: { valueType: { type: 'double', unit: '℃' } }, queryProvider: 'things-latest', queryBinding: { origin: `产品${owner}` } })
+const messages = JSON.parse(readFileSync(resolve(root, 'locales/lang/zh.json'), 'utf8'))
+const t = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, String(value)), messages[key] || key)
+
+test('keyword discovery returns one comparable group and both explicit sources without requiring a product', async () => {
+  api.respond({ status: 200, result: { total: 2, data: [entry('A', 'a'), entry('B', 'b')] } })
+  const field = api.createLatestCatalogField(t)
+  const signal = new AbortController().signal
+  const candidates = await field.search.loadSuggestions('温度', { signal, terms: [], field })
+  assert.equal(candidates.length, 3)
+  assert.equal(candidates[0].field.dataIndex, 'semantic.group.' + 'c'.repeat(64))
+  assert.equal(candidates[0].title, '温度（不限产品） · ℃')
+  assert.equal(candidates[0].field.example, '例如：温度 > 40 ℃')
+  assert.equal(candidates[1].description, '产品A · 设备属性'); assert.equal(candidates[2].description, '产品B · 设备属性')
+  assert.equal(candidates[1].field.icon, 'DashboardOutlined')
+  const [url, query, options] = api.requests.at(-1)
+  assert.equal(url, '/relation/objects/catalog/_query'); assert.equal(query.pageSize, 20)
+  assert.equal(options.signal, signal)
+  assert.equal(query.terms.find(term => term.column === 'keyword').value, '温度')
+  const terms = [{ column: candidates[0].field.dataIndex, termType: 'gt', value: 40 }, { column: candidates[1].field.dataIndex, termType: 'missing', type: 'or' }]
+  const encoded = api.encodeConditionFilterQuery(terms, candidates.map(item => item.field))
+  const restored = api.decodeConditionFilterQuery(encoded, [])
+  assert.equal(restored.length, 2)
+  const queryTerms = api.buildQueryFilter(restored, []).terms
+  assert.equal(queryTerms[0].value, 40); assert.equal(queryTerms[1].termType, 'missing'); assert.equal(queryTerms[1].type, 'or')
+})
+
+test('batch restore uses stable references, language labels and boolean bottom values', async () => {
+  const value = entry('A', 'a'); value.metadata.valueType = { type: 'boolean' }; value.i18nName = 'Ready'
+  const column = 'semantic.' + value.id
+  api.respond({ status: 200, result: [{ reference: { column }, declaration: value }] })
+  const fields = await api.createLatestCatalogField(t).search.resolveFields([column], { signal: new AbortController().signal })
+  assert.equal(fields[0].title, 'Ready（产品A）')
+  assert.equal(fields[0].search.options[1].value, false)
+  const terms = [{ column, termType: 'eq', value: false }]
+  assert.equal(api.buildQueryFilter(api.decodeConditionFilterQuery(api.encodeConditionFilterQuery(terms, fields), []), []).terms[0].value, false)
+  api.respond({ status: 500, message: 'unavailable' })
+  await assert.rejects(() => api.createLatestCatalogField(t).search.resolveFields([column], { signal: new AbortController().signal }))
+})

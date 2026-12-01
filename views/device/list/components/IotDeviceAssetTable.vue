@@ -56,7 +56,7 @@
       </template>
       <template #latestValues="record">
         <a-flex vertical :gap="4">
-          <span v-for="value in record.latestValues || []" :key="`${value.namespace}/${value.targetType}/${value.targetId}/${value.source.metadataId}${value.source.fieldPath}`">
+          <span v-for="value in record.latestValues || []" :key="`${value.column}/${value.entryId}/${value.namespace}/${value.targetType}/${value.targetId}/${value.source.metadataId}${value.source.fieldPath}`">
             {{ value.name }}: {{ value.value == null ? '—' : String(value.value) }}{{ value.unit || '' }}
             <a-tag v-if="value.state === 'invalid'" color="warning">{{ $t('LatestValue.invalid') }}</a-tag>
           </span>
