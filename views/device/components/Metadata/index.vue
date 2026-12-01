@@ -16,79 +16,24 @@
         <!-- </div> -->
         <a-tabs
             class="metadataNav"
+            :tab-bar-style="{margin:'0 0 8px'}"
             :activeKey="tabActiveKey"
             destroyInactiveTabPane
             type="card"
             @change="tabsChange"
         >
-            <template #rightExtra>
-                <a-space>
-                    <j-permission-button
-                        v-if="showReset"
-                        key="reload"
-                        :hasPermission="updatePermission"
-                        :popConfirm="{
-                            title: $t('Metadata.index.838029-0'),
-                            onConfirm: resetMetadata,
-                        }"
-                        :tooltip="{ title: $t('Metadata.index.838029-1') }"
-                    >
-                        {{ $t('Metadata.index.838029-2') }}
-                    </j-permission-button>
-                    <j-permission-button
-                        :hasPermission="updatePermission"
-                        @click="visible = true"
-                        key="import"
-                        v-if="type === 'product'"
-                        >{{ $t('Metadata.index.838029-3') }}</j-permission-button
-                    >
-                    <j-permission-button
-                        :hasPermission="updatePermission"
-                        @click="cat = true"
-                        key="tsl"
-                        >{{ $t('Metadata.index.838029-4') }}</j-permission-button
-                    >
-                </a-space>
-            </template>
-            <a-tab-pane :tab="$t('Metadata.index.838029-6')" key="properties">
-                <BaseMetadata
-                    :target="type"
-                    type="properties"
-                    :permission="updatePermission"
-                />
-            </a-tab-pane>
-            <a-tab-pane :tab="$t('Metadata.index.838029-7')" key="functions">
-                <BaseMetadata
-                    :target="type"
-                    type="functions"
-                    :permission="updatePermission"
-                />
-            </a-tab-pane>
-            <a-tab-pane :tab="$t('Metadata.index.838029-8')" key="events">
-                <BaseMetadata
-                    :target="type"
-                    type="events"
-                    :permission="updatePermission"
-                />
-            </a-tab-pane>
-            <a-tab-pane :tab="$t('Metadata.index.838029-9')" key="tags">
-                <BaseMetadata
-                    :target="type"
-                    type="tags"
-                    :permission="updatePermission"
-                />
+            <a-tab-pane v-for="section in sections" :key="section.key" :tab="$t(section.labelKey)">
+                <BaseMetadata :target="type" :type="section.key" :permission="updatePermission" :readonly="readonly">
+                    <template v-if="type==='product' && !readonly" #import-options>
+                        <a-menu-item :disabled="!updatePermission" @click="visible=true"><AIcon type="ImportOutlined" />{{ $t('ThingModelEditor.importModel') }}</a-menu-item>
+                    </template>
+                    <template v-if="!readonly" #more-options>
+                        <a-menu-item :disabled="!updatePermission" @click="cat=true"><AIcon type="CodeOutlined" />{{ $t('Metadata.index.838029-4') }}</a-menu-item>
+                        <a-menu-item v-if="showReset" :disabled="!updatePermission" @click="confirmResetMetadata"><AIcon type="ReloadOutlined" />{{ $t('Metadata.index.838029-2') }}</a-menu-item>
+                    </template>
+                </BaseMetadata>
             </a-tab-pane>
         </a-tabs>
-        <teleport v-if="content" :to="content">
-          <div
-            class="center-extra-content"
-            :style="{ width: centerExtraWidth }"
-          >
-            <j-ellipsis class="desc">
-                {{ $t('Metadata.index.838029-5') }}
-            </j-ellipsis>
-          </div>
-        </teleport>
         <Import
             v-if="visible"
             v-model:visible="visible"
@@ -100,7 +45,7 @@
 </template>
 <script setup lang="ts">
 import { deleteMetadata } from '../../../../api/instance.js';
-import { message } from 'ant-design-vue';
+import { message, Modal } from 'ant-design-vue';
 import { useInstanceStore } from '../../../../store/instance';
 import Import from './Import/index.vue';
 import Cat from './Cat/index.vue';
@@ -110,7 +55,6 @@ import { EventEmitter } from '@jetlinks-web/utils';
 import { useAuthStore } from '@jetlinks-web-core/store';
 import { isEqual } from 'lodash-es';
 import { useI18n } from 'vue-i18n';
-import { useElementSize } from '@vueuse/core';
 
 defineOptions({ name: 'Metadata' })
 
@@ -128,6 +72,12 @@ interface Props {
     updatePermission?: string | string[] | boolean;
 }
 const props = defineProps<Props>();
+const sections = [
+    { key: 'properties', labelKey: 'Metadata.index.838029-6' },
+    { key: 'functions', labelKey: 'Metadata.index.838029-7' },
+    { key: 'events', labelKey: 'Metadata.index.838029-8' },
+    { key: 'tags', labelKey: 'Metadata.index.838029-9' },
+];
 
 const permission = computed(() =>
     props.type === 'device' ? 'device/Instance' : 'device/Product',
@@ -138,13 +88,11 @@ const updatePermission = computed(() => {
     const code = props.updatePermission ?? `${permission.value}:update`;
     return typeof code === 'boolean' ? code : authStore.hasPermission(code);
 });
+const readonly = computed(() => !updatePermission.value);
 const visible = ref(false);
 const cat = ref(false);
 const tabActiveKey = ref('properties');
 const metadataRef = ref()
-const content = ref()
-const centerExtraWidth = ref();
-const { width } = useElementSize(metadataRef);
 
 provide('_metadataType', props.type);
 
@@ -177,26 +125,18 @@ const resetMetadata = () => {
     return response
 };
 
+const confirmResetMetadata = () => Modal.confirm({
+    title: $t('Metadata.index.838029-0'),
+    content: $t('Metadata.index.838029-1'),
+    getContainer: () => metadataRef.value?.ownerDocument.fullscreenElement || document.body,
+    onOk: resetMetadata,
+});
+
 const tabsChange = (e: string) => {
     EventEmitter.emit('MetadataTabs', () => {
         tabActiveKey.value = e;
     });
 };
-
-watch(
-  width,
-  () => {
-    if (metadataRef.value) {
-      centerExtraWidth.value =
-        metadataRef.value.querySelector('.ant-tabs-nav-wrap').clientWidth -
-        metadataRef.value.querySelector('.ant-tabs-nav-list').clientWidth -
-        10 +
-        'px';
-      content.value = metadataRef.value.querySelector('.ant-tabs-nav-wrap');
-    }
-  },
-  { immediate: true },
-);
 
 </script>
 <style scoped lang="less">

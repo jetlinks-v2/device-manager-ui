@@ -30,7 +30,7 @@
 
 <script setup>
 import DocumentHelp from '@jetlinks-web-core/components/DocumentHelp'
-import { inject } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { selectProps } from 'ant-design-vue/lib/select';
 import defaultOptions from './data';
 import { getMetadataTypeIcon } from '../../presentation';
@@ -86,6 +86,7 @@ const change = (key) => {
   if (key === 'object') newValueType.properties ??= []
   if (key === 'array') newValueType.elementType ??= {}
   if (key === 'enum') newValueType.elements ??= []
+  if (['float','double'].includes(key) && !drafts.has(key)) newValueType.scale ??= 2
   emit('update:value', newValueType)
   emit('valueChange', newValueType)
 }

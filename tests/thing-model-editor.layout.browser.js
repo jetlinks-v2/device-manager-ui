@@ -34,9 +34,9 @@ async (page) => {
   await page.getByLabel('容器宽度',{exact:true}).selectOption('100%');await page.setViewportSize({width:390,height:560})
   await page.locator('.model-row').last().getByRole('button',{name:'配置',exact:true}).click();await page.locator('.inline-edit-surface__layer.is-active.is-ready').waitFor();await settle()
   const shortPanel=page.locator('.inline-edit-surface__layer.is-active')
-  await shortPanel.locator('.model-panel-footer button').scrollIntoViewIfNeeded()
+  await shortPanel.locator('.model-panel-footer').getByRole('button',{name:'收起',exact:true}).scrollIntoViewIfNeeded()
   const shortBox=await shortPanel.boundingBox()
-  const footerBox=await shortPanel.locator('.model-panel-footer button').boundingBox()
+  const footerBox=await shortPanel.locator('.model-panel-footer').getByRole('button',{name:'收起',exact:true}).boundingBox()
   if(footerBox.y<0||footerBox.y+footerBox.height>561)failures.push('short viewport: editor footer cannot be reached by scrolling')
   await close()
   for(const kind of ['properties','functions','events','tags']){

@@ -9562,5 +9562,14 @@
   "ThingModelEditor.functionOutput": "返回值",
   "ThingModelEditor.functionNoInputs": "无需输入参数",
   "ThingModelEditor.functionNoOutput": "尚未定义返回值",
-  "ThingModelEditor.eventNoFields": "尚未定义上报字段"
+  "ThingModelEditor.eventNoFields": "尚未定义上报字段",
+  "ThingModelEditor.addShort": "添加",
+  "ThingModelEditor.import": "导入",
+  "ThingModelEditor.modelActions": "更多物模型操作",
+  "ThingModelEditor.shortcuts": "快捷键",
+  "ThingModelEditor.importProperties": "导入属性表格",
+  "ThingModelEditor.importModel": "导入/复制整个物模型",
+  "ThingModelEditor.sourceUnset": "来源未设置",
+  "ThingModelEditor.ruleSettings": "计算规则",
+  "ThingModelEditor.extraSettings": "扩展配置"
 }

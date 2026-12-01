@@ -9392,5 +9392,14 @@
   "ThingModelEditor.functionOutput": "戻り値",
   "ThingModelEditor.functionNoInputs": "引数は不要です",
   "ThingModelEditor.functionNoOutput": "戻り値は未定義です",
-  "ThingModelEditor.eventNoFields": "報告項目は未定義です"
+  "ThingModelEditor.eventNoFields": "報告項目は未定義です",
+  "ThingModelEditor.addShort": "追加",
+  "ThingModelEditor.import": "インポート",
+  "ThingModelEditor.modelActions": "物モデルのその他の操作",
+  "ThingModelEditor.shortcuts": "キーボードショートカット",
+  "ThingModelEditor.importProperties": "属性表をインポート",
+  "ThingModelEditor.importModel": "物モデル全体をインポート・コピー",
+  "ThingModelEditor.sourceUnset": "データソース未設定",
+  "ThingModelEditor.ruleSettings": "計算ルール",
+  "ThingModelEditor.extraSettings": "拡張設定"
 }

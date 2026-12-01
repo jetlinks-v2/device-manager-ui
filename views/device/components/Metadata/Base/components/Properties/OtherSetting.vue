@@ -10,7 +10,7 @@
       @click='modalVisible = true'
     >
       <AIcon type='EditOutlined' />
-      {{ $t('Properties.OtherSetting.237457-18') }}
+      <slot>{{ $t('Properties.OtherSetting.237457-18') }}</slot>
     </j-permission-button>
   <a-modal v-if="!disabled" v-model:open="modalVisible" :width="760" :mask-closable="false"
     :title="$t('deviceDetailOptimization.configureProperty', { name: name || id })"
@@ -36,6 +36,7 @@
               </a-tooltip>
             </template>
             <a-table
+              :scroll="{x:'max-content'}"
               :columns='columns'
               :data-source='item.properties'
               :pagination='false'
@@ -75,7 +76,7 @@
                     ></div>
                   </a-tooltip>
                   <div
-                    style='position: relative'
+                    style='position: relative; min-width: 180px'
                     :class="{
                                             'edit-table-form-has-error':
                                                 _disabled(record.property),

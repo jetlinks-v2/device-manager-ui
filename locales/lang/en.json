@@ -9561,5 +9561,14 @@
   "ThingModelEditor.functionOutput": "Returns",
   "ThingModelEditor.functionNoInputs": "No parameters required",
   "ThingModelEditor.functionNoOutput": "Return value not defined",
-  "ThingModelEditor.eventNoFields": "Reported fields not defined"
+  "ThingModelEditor.eventNoFields": "Reported fields not defined",
+  "ThingModelEditor.addShort": "Add",
+  "ThingModelEditor.import": "Import",
+  "ThingModelEditor.modelActions": "More model actions",
+  "ThingModelEditor.shortcuts": "Keyboard shortcuts",
+  "ThingModelEditor.importProperties": "Import property spreadsheet",
+  "ThingModelEditor.importModel": "Import / copy the whole model",
+  "ThingModelEditor.sourceUnset": "Source not set",
+  "ThingModelEditor.ruleSettings": "Calculation rule",
+  "ThingModelEditor.extraSettings": "Additional settings"
 }

@@ -1,7 +1,7 @@
 import { createApp, h, ref, computed, provide, nextTick } from 'vue';
 import { createI18n } from 'vue-i18n';
 import { createPinia } from 'pinia';
-import Antd, { Button } from 'ant-design-vue';
+import Antd, { Button, MenuItem } from 'ant-design-vue';
 import Jetlinks from '@jetlinks-web/components';
 import Editor from '../components/ThingModelEditor';
 import { useColumns } from '../views/device/components/Metadata/Base/columns';
@@ -66,7 +66,8 @@ const App = { setup() {
                 h('label', [h('input', { type: 'checkbox', 'aria-label': '单位字典已加载', checked: !!unitOptions.value.length, onChange: e => unitOptions.value = e.target.checked ? units : [] }), '单位字典已加载']),
             ]), h('output', { class: 'preview-summary' }, message.value), h('output',{class:'preview-performance','aria-label':'性能测量'},JSON.stringify(measurements.value)),
             h('div', { class: 'preview-container', style: { width: width.value } }, [h(Editor, { key: context.value.scope, ref: editor, onSave: save, dataSource: data.value, columns: columns.value, context: context.value, 'onUpdate:dataSource': (value) => { data.value = value; if(inputStarted) {void measure('editMs',inputStarted);inputStarted=0;} } }, {
-                    toolbar: () => context.value.readonly ? undefined : h(Button, { onClick: save, 'aria-label': '保存', 'aria-keyshortcuts':'Control+s Meta+s', title:'保存（Ctrl/⌘+S）' }, () => '保存'),
+                    ...(!context.value.readonly ? {'import-options':()=>h(MenuItem,{key:'model',onClick:()=>message.value='导入入口验证，未调用业务 API'},()=>i18n.global.t('ThingModelEditor.importModel'))} : {}),
+                    'primary-action': () => context.value.readonly ? undefined : h(Button, { type:'primary',onClick: save, 'aria-label': '保存', 'aria-keyshortcuts':'Control+s Meta+s', title:'保存（Ctrl/⌘+S）' }, () => '保存'),
                 })]),
         ]);
     } };

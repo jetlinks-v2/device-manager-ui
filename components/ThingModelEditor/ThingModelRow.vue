@@ -20,8 +20,7 @@
               </div>
             </div>
             <div class="model-actions">
-              <a-dropdown v-if="!context.readonly && (state.editable || context.canAdd)" trigger="click"><a-button type="text" :aria-label="t('ThingModelEditor.more')"><template #icon><AIcon type="MoreOutlined" /></template></a-button><template #overlay><a-menu><a-menu-item v-if="context.canAdd" @click="emit('copy')">{{ t('ThingModelEditor.copy') }}</a-menu-item><a-menu-item v-if="state.editable" danger @click="emit('remove')">{{ t('ThingModelEditor.remove') }}</a-menu-item></a-menu></template></a-dropdown>
-              <a-tooltip :title="t(state.active?'ThingModelEditor.collapse':state.editable?'ThingModelEditor.configure':'ThingModelEditor.details')"><a-button ref="configure" class="model-configure" type="text" :aria-label="t(state.active?'ThingModelEditor.collapse':state.editable?'ThingModelEditor.configure':'ThingModelEditor.details')" :aria-expanded="state.active" :aria-controls="surface?.element?.id" @click="state.active?emit('close'):emit('open','name')"><template #icon><AIcon :type="state.active?'UpOutlined':state.editable?'SettingOutlined':'EyeOutlined'" /></template></a-button></a-tooltip>
+              <a-tooltip :title="t(state.active?'ThingModelEditor.collapse':state.editable?'ThingModelEditor.configure':'ThingModelEditor.details')"><a-button ref="configure" class="model-configure" type="text" :aria-label="t(state.active?'ThingModelEditor.collapse':state.editable?'ThingModelEditor.configure':'ThingModelEditor.details')" :aria-expanded="state.active" :aria-controls="surface?.element?.id" @click="state.active?emit('close'):emit('open','details')"><template #icon><AIcon :type="state.active?'UpOutlined':state.editable?'SettingOutlined':'EyeOutlined'" /></template></a-button></a-tooltip>
             </div>
           </header>
           <div v-if="context.kind==='properties' || context.kind==='tags'" class="model-facts">
@@ -49,7 +48,7 @@
           <p v-if="state.error" class="model-error" role="alert">{{ state.error }}</p>
         </div>
       </template>
-      <div v-if="state.visited" class="model-panel"><slot /><footer class="model-panel-footer"><span v-if="state.editable && state.dirty">{{ t('ThingModelEditor.unsaved') }}</span><slot name="actions" /><a-button @click="emit('close')">{{ t('ThingModelEditor.collapse') }}</a-button></footer></div>
+      <div v-if="state.visited" class="model-panel"><slot /><footer class="model-panel-footer"><span v-if="state.editable && state.dirty">{{ t('ThingModelEditor.unsaved') }}</span><a-dropdown v-if="!context.readonly && (state.editable || context.canAdd)" :trigger="['click']"><a-button type="text" :aria-label="t('ThingModelEditor.more')"><template #icon><AIcon type="MoreOutlined" /></template></a-button><template #overlay><a-menu><a-menu-item v-if="context.canAdd" @click="emit('copy')">{{ t('ThingModelEditor.copy') }}</a-menu-item><a-menu-item v-if="state.editable" danger @click="emit('remove')">{{ t('ThingModelEditor.remove') }}</a-menu-item></a-menu></template></a-dropdown><slot name="actions" /><a-button type="text" @click="emit('close')">{{ t('ThingModelEditor.collapse') }}</a-button></footer></div>
     </InlineEditSurface>
   </article>
 </template>
@@ -108,7 +107,8 @@ useEditorDismiss({
 </script>
 <style scoped>
 .model-item {position:relative;min-width:0;border:1px solid var(--line,#e8e8e8);border-radius:var(--r-2,6px);background:var(--jet-theme-bg-container,#fff)}
-.model-item.is-active {position:absolute;inset:0 0 auto;max-height:calc(100vh - 32px);overflow:auto;overscroll-behavior:contain;border-color:var(--jet-theme-primary,#1677ff);box-shadow:var(--shadow-2,0 4px 16px rgb(0 0 0 / 12%))}
+.model-item.is-active {position:absolute;inset:0 0 auto;max-height:calc(100vh - 32px);overflow:auto;overscroll-behavior:contain;border-color:var(--line-strong,#bfbfbf);box-shadow:var(--shadow-2,0 4px 16px rgb(0 0 0 / 12%))}
+.model-item:hover:not(.is-active) {border-color:var(--line-strong,#bfbfbf)}
 .model-item.has-error {border-color:var(--jet-theme-error-color,#ff4d4f)}
 .model-row {min-width:0;padding:12px}
 .model-heading {display:flex;align-items:flex-start;gap:8px;min-width:0}
@@ -130,8 +130,9 @@ useEditorDismiss({
 .model-actions {display:flex;align-items:center;gap:2px;flex:none}
 .model-actions :deep(.ant-btn) {width:32px;height:32px;flex:none;padding:0}
 .model-configure[aria-expanded="true"] {color:var(--jet-theme-primary,#1677ff);background:var(--accent-soft,#e6f4ff)}
-.model-facts {display:flex;flex-wrap:wrap;gap:8px 12px;min-width:0;margin-top:8px}
-.model-type,.model-access {flex:1 1 170px;min-width:0}
+.model-facts {display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 16px;min-width:0;margin-top:8px}
+.model-type {flex:1 1 220px;min-width:0;max-width:360px}
+.model-access {flex:1 1 120px;min-width:0;max-width:220px}
 .model-function-flow {display:grid;grid-template-columns:64px minmax(0,1fr);align-items:start;gap:4px 12px;min-width:0;margin-top:8px}
 .model-fact-caption {display:block;font-size:12px;line-height:32px;color:var(--ink-3,#8c8c8c)}
 .model-function-arguments {display:flex;flex-wrap:wrap;align-items:center;gap:0 4px;min-height:32px;min-width:0;padding-inline:12px;font-size:13px}
@@ -153,5 +154,8 @@ useEditorDismiss({
 .model-panel {container:thing-model / inline-size;background:inherit;color:var(--ink,#262626);border-top:1px solid var(--line,#e8e8e8)}
 .model-panel-footer {display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid var(--line,#e8e8e8);color:var(--ink-3,#8c8c8c);font-size:12px}
 .model-panel-footer > span {margin-inline-end:auto}
+.model-panel-footer :deep(.ant-btn) {height:32px}
+.model-panel-footer :deep(.ant-btn-icon-only) {width:32px;padding:0}
 .model-error {color:var(--jet-theme-error-color,#ff4d4f);font-size:12px;margin:8px 0 0}
+@container thing-model (max-width:400px) {.model-kind-icon {display:none}}
 </style>

@@ -1,17 +1,12 @@
 <template>
-  <ConfigProvider component-size="middle">
+  <ConfigProvider component-size="middle" :get-popup-container="popupContainer">
   <section ref="root" class="thing-model-editor" :class="{'is-readonly':!sortable,'is-tag':context.kind==='tags','is-dragging-items':dragging==='item','is-dragging-groups':dragging==='group'}" :data-kind="context.kind" @keydown="onKeydown">
-    <div class="model-toolbar">
-      <div class="model-search">
-        <a-input v-model:value="search" allow-clear :placeholder="t('ThingModelEditor.searchPlaceholder')" :aria-label="t('ThingModelEditor.searchPlaceholder')"><template #prefix><AIcon type="SearchOutlined" /></template></a-input>
-        <span class="model-count" role="status">{{ filtering?t('ThingModelEditor.searchCount',{count:matchedRows.size,total:rows.length}):t('ThingModelEditor.count',{count:rows.length}) }}</span>
-      </div>
-      <slot name="toolbar" :is-fullscreen="isFullscreen" :toggle-fullscreen="toggle" />
-      <a-button v-if="context.canAdd && !context.readonly" @click="add()"><template #icon><AIcon type="PlusOutlined" /></template>{{ t(`ThingModelEditor.add.${context.kind}`) }}</a-button>
-      <a-button v-if="context.kind==='properties' && context.canAdd && !context.readonly" @click="addGroup(t('ThingModelEditor.newGroup'))">{{ t('ThingModelEditor.addGroup') }}</a-button>
-      <a-tooltip :title="t('ThingModelEditor.keyboardHelp')"><a-button type="text" :aria-label="t('ThingModelEditor.keyboardHelp')"><template #icon><AIcon type="QuestionCircleOutlined" /></template></a-button></a-tooltip>
-      <a-button :aria-label="t('ThingModelEditor.fullscreen')" @click="toggle"><template #icon><AIcon :type="isFullscreen?'FullscreenExitOutlined':'FullscreenOutlined'" /></template></a-button>
-    </div>
+    <ThingModelToolbar :context="context" :state="{search,count:matchedRows.size,total:rows.length,filtering,fullscreen:isFullscreen,empty:!rows.length&&!groups.length,dirty:editor.dirty.value}" @search="search=$event" @add="add()" @add-group="addGroup(t('ThingModelEditor.newGroup'))" @fullscreen="toggle">
+      <template v-if="$slots.toolbar" #toolbar="slotProps"><slot name="toolbar" v-bind="slotProps" /></template>
+      <template v-if="$slots['primary-action']" #primary-action><slot name="primary-action" /></template>
+      <template v-if="$slots['import-options']" #import-options><slot name="import-options" /></template>
+      <template v-if="$slots['more-options']" #more-options><slot name="more-options" /></template>
+    </ThingModelToolbar>
     <a-alert v-if="incoming" type="warning" show-icon :message="t('ThingModelEditor.externalChange')"><template #action><a-button size="small" @click="discard">{{ t('ThingModelEditor.reload') }}</a-button></template></a-alert>
     <div v-if="!rows.length && !groups.length" class="model-empty">
       <AIcon :type="emptyIcon" /><h3>{{ t(`ThingModelEditor.empty.${context.kind}.title`) }}</h3>
@@ -35,7 +30,7 @@
             <div v-for="item in group.items" :key="keyFor(item)" v-row-viewport="keyFor(item)" v-show="!filtering || matchedRows.has(item)" v-memo="[item,indexFor(item),context,shouldMount(item),active===keyFor(item),active===keyFor(item) && editRequest,active===keyFor(item) && editor.dirty.value,visited.has(keyFor(item)),canEdit(item),isExisting(item),sortable,filtering,matchedRows.has(item),rowErrors.get(indexFor(item))]" class="model-row-shell" :class="{'is-locked':!canEdit(item),'is-editing':active===keyFor(item)}" :data-model-key="keyFor(item)" @focusin="focusRow(item)">
             <ThingModelRow v-if="shouldMount(item)" :state="rowState(item)" :context="context" @open="open(item,$event)" @close="close" @star="star(item)" @copy="copy(item)" @remove="confirmRemove(item)" @move="!filtering && moveByKeyboard(item,$event)">
               <template #type><slot name="type" :record="item" :index="indexFor(item)" :editable="canEdit(item)" :editing="editing(item)" :open="()=>open(item,'type')"><ModelItemControls field="type" :record="item" :index="indexFor(item)" :context="context" :editable="canEdit(item)" :editing="editing(item)" @open="open(item,'type')" /></slot></template>
-              <template #source><slot name="source" :record="item" :index="indexFor(item)" :editable="canEdit(item)" :editing="editing(item)" :open="()=>open(item,'source')"><div class="model-source-control"><ModelItemControls field="source" :record="item" :index="indexFor(item)" :context="context" :editable="canEdit(item)" :editing="editing(item)" @open="open(item,'source')" /><slot v-if="editing(item).active" name="source-settings" :record="item" /></div></slot></template>
+              <template #source><slot name="source" :record="item" :index="indexFor(item)" :editable="canEdit(item)" :editing="editing(item)" :open="()=>open(item,'source')"><div class="model-source-control"><ModelItemControls field="source" :record="item" :index="indexFor(item)" :context="context" :editable="canEdit(item)" :editing="editing(item)" @open="open(item,'source')" /></div></slot></template>
               <template #actions><slot name="actions" :record="item" /></template>
               <slot :record="item" :index="indexFor(item)" :editable="canEdit(item)" :editing="editing(item)" :register="(validate:()=>Promise<unknown>)=>register(keyFor(item),validate)"><ModelItemFields :record="item" :index="indexFor(item)" :context="context" :editable="canEdit(item)" :editing="editing(item)" :register="(validate:()=>Promise<unknown>)=>register(keyFor(item),validate)"><template #source-settings><slot name="source-settings" :record="item" /></template></ModelItemFields></slot>
             </ThingModelRow>
@@ -58,6 +53,7 @@ import { Modal, ConfigProvider } from 'ant-design-vue'
 import { VueDraggable } from 'vue-draggable-plus'
 import { I18nTextEditable } from '@jetlinks-web-core/components/I18n'
 import ThingModelRow from './ThingModelRow.vue'
+import ThingModelToolbar from './ThingModelToolbar.vue'
 import ModelItemControls from './ModelItemControls.vue'
 import ModelItemFields from './ModelItemFields.vue'
 import { useThingModelEditor } from './useThingModelEditor'
@@ -111,6 +107,10 @@ const {
   accept,
   discard,
 } = editor
+function popupContainer(trigger?: HTMLElement) {
+  const document = trigger?.ownerDocument || root.value?.ownerDocument
+  return (document?.fullscreenElement || document?.body || window.document.body) as HTMLElement
+}
 const indexByRow = computed(() => new Map(rows.value.map((item, index) => [item, index])))
 const indexFor = (item: ThingModelItem) => indexByRow.value.get(item)!
 const rowErrors = computed(() => {
@@ -203,17 +203,13 @@ defineExpose({ validate, accept, discard, replace: editor.replace, dirty: editor
 <style scoped>
 .thing-model-editor {--model-details-inset:12px;container:thing-model / inline-size;min-width:0;background:var(--jet-theme-bg-container,#fff)}
 .thing-model-editor:fullscreen { padding:24px; overflow:auto; }
-.model-toolbar :deep(.ant-btn),.model-group-header :deep(.ant-btn) {height:32px;flex-shrink:0}
-.model-group-header :deep(.ant-btn-icon-only),.model-toolbar > :deep(.ant-btn-icon-only) {width:32px;padding:0}
-.model-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:0 0 12px; }
-.model-search {display:flex;align-items:center;gap:12px;min-width:0;margin-inline-end:auto}
-.model-search > :first-child {width:260px;max-width:100%}
-.model-count {color:var(--ink-2,#595959);white-space:nowrap;font-size:13px}
+.model-group-header :deep(.ant-btn) {height:32px;flex-shrink:0}
+.model-group-header :deep(.ant-btn-icon-only) {width:32px;padding:0}
 .model-list {min-width:0}
 .model-no-results {padding:32px 16px;text-align:center;color:var(--ink-3,#8c8c8c)}
 .model-group { min-width:0; }
 .model-group + .model-group {margin-top:12px}
-.model-group-header { display:flex; align-items:center; gap:8px; min-height:40px; padding:4px 12px; background:var(--jet-theme-bg-layout,#fafafa); border:1px solid var(--line,#e8e8e8);border-radius:var(--r-2,6px); }
+.model-group-header { display:flex; align-items:center; gap:8px; min-height:32px; padding:0 4px; background:var(--jet-theme-bg-layout,#fafafa);border-radius:var(--r-1,3px); }
 .model-group-name {font-weight:600}
 .model-group-count { margin-inline-end:auto; color:var(--ink-2,#595959); font-size:12px; white-space:nowrap; }
 .group-drag { flex:none; width:32px; height:32px; padding:0; border:0; background:none; color:var(--ink-3,#8c8c8c); cursor:grab; touch-action:none; }
@@ -224,20 +220,19 @@ defineExpose({ validate, accept, discard, replace: editor.replace, dirty: editor
   .model-group-header .group-secondary:not(:disabled) {opacity:0}
   .model-group-header:hover .group-secondary,.model-group-header:focus-within .group-secondary {opacity:1}
 }
-.model-rows {display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:12px;min-height:8px;padding-block:12px}
+.model-rows {display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:8px;min-height:8px}
+.model-group-header + div > .model-rows {padding-top:8px}
 @container thing-model (min-width:840px) {.model-rows {grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container thing-model (min-width:1280px) {.model-rows {grid-template-columns:repeat(3,minmax(0,1fr))}}
 .model-row-shell {position:relative;min-width:0}
 .model-row-shell.is-editing {height:var(--model-row-height,136px);z-index:10}
 .model-row-shell:empty {height:var(--model-row-height,136px);border:1px solid var(--line,#e8e8e8);border-radius:var(--r-2,6px)}
-.model-drag-chosen {outline:1px solid var(--jet-theme-primary,#1677ff);outline-offset:2px;border-radius:var(--r-2,6px)}
 .model-drag-ghost {outline:2px dashed var(--jet-theme-primary,#1677ff);outline-offset:-2px;border-radius:var(--r-2,6px);background:var(--accent-soft,#e6f4ff)}
-.model-drag-ghost > :deep(.model-item) {opacity:.22}
+.model-drag-ghost > :deep(.model-item) {visibility:hidden}
 .model-drag-moving {cursor:grabbing;box-shadow:var(--shadow-2,0 4px 16px rgb(0 0 0 / 12%))}
-.is-dragging-items .model-rows {outline:1px dashed var(--line-strong,#bfbfbf);outline-offset:-1px;border-radius:var(--r-2,6px)}
-.is-dragging-items .model-rows:has(.model-drag-ghost) {outline-color:var(--jet-theme-primary,#1677ff);background:var(--accent-soft,#e6f4ff)}
+.is-dragging-items .model-group:has(.model-drag-ghost) > .model-group-header {background:var(--accent-soft,#e6f4ff)}
 .model-rows.is-empty {align-items:center;min-height:36px;padding-block:0}
-.is-dragging-items .model-rows.is-empty {min-height:132px}
+.is-dragging-items .model-rows.is-empty {min-height:132px;background:var(--jet-theme-bg-layout,#fafafa);border-radius:var(--r-2,6px)}
 .model-rows:has(.model-drag-ghost) > .model-drop {display:none}
 .model-group-ghost {outline:2px dashed var(--jet-theme-primary,#1677ff);outline-offset:2px;border-radius:var(--r-2,6px)}
 .model-group-ghost > * {opacity:.22}
@@ -251,7 +246,7 @@ defineExpose({ validate, accept, discard, replace: editor.replace, dirty: editor
 .model-empty p { line-height:1.8; }
 .model-empty-note { color:var(--ink-3,#8c8c8c); }
 
-@container thing-model (max-width:640px) {.model-group-header {gap:4px}.model-group-header > :deep(.i18n-text-editable) {min-width:0}.group-add > span:last-child {display:none}.model-search {flex-basis:100%}.model-search > :first-child {flex:1;width:auto}}
+@container thing-model (max-width:640px) {.model-group-header {gap:4px}.model-group-header > :deep(.i18n-text-editable) {min-width:0}.group-add > span:last-child {display:none}}
 
 
 </style>

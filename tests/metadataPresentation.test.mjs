@@ -6,6 +6,37 @@ import { createComponentLoader, createComponentRenderer, walk, flush, passthroug
 const path = value => new URL(value, import.meta.url).pathname
 const presentation = createComponentLoader()(path('../components/Metadata/presentation.ts'))
 
+test('model toolbar preserves host actions and removes irrelevant controls in empty and readonly states', async t => {
+  const load=createComponentLoader({'vue-i18n':{useI18n:()=>({t:key=>key})},'ant-design-vue':{Modal:{info(){}}}})
+  const Toolbar=load(path('../components/ThingModelEditor/ThingModelToolbar.vue')).default
+  const context=vue.reactive({kind:'properties',readonly:false,canAdd:true})
+  const state=vue.reactive({search:'',count:1,total:3,filtering:false,fullscreen:false,empty:false,dirty:false})
+  const actions=[],view=createComponentRenderer()
+  const app=view.renderer.createApp({render:()=>vue.h(Toolbar,{context,state,onAdd:()=>actions.push('add'),onAddGroup:()=>actions.push('group')},{
+    'primary-action':()=>vue.h('save-action'),
+    'import-options':()=>vue.h('import-option'),
+    'more-options':()=>vue.h('host-option'),
+  })})
+  const Dropdown=vue.defineComponent({setup:(_, {slots})=>()=>vue.h('dropdown',[slots.default?.(),slots.overlay?.()])})
+  app.component('a-dropdown',Dropdown)
+  for(const [name,tag] of Object.entries({AIcon:'icon','a-button':'button','a-input':'input','a-menu':'menu','a-menu-item':'item'}))app.component(name,passthrough(tag))
+  app.mount(view.root);t.after(()=>app.unmount())
+  assert.equal(walk(view.root,node=>node.type==='save-action').length,1)
+  assert.equal(walk(view.root,node=>node.type==='import-option').length,1)
+  assert.equal(walk(view.root,node=>node.type==='host-option').length,1)
+  walk(view.root,node=>node.type==='button'&&node.props['aria-label']==='ThingModelEditor.add.properties')[0].props.onClick()
+  const group=walk(view.root,node=>node.type==='item'&&node.children.some(child=>child.text==='ThingModelEditor.addGroup'))[0]
+  assert.ok(group);group.props.onClick();assert.deepEqual(actions,['add','group'])
+  state.empty=true;await flush()
+  assert.equal(walk(view.root,node=>node.type==='input'||node.type==='save-action').length,0,'empty guidance should not repeat search or a save action')
+  state.dirty=true;await flush();assert.equal(walk(view.root,node=>node.type==='save-action').length,1,'deleting the final definition must still be savable')
+  state.empty=false;context.readonly=true;await flush()
+  assert.equal(walk(view.root,node=>node.type==='import-option').length,0)
+  assert.equal(walk(view.root,node=>node.type==='save-action').length,0)
+  assert.equal(walk(view.root,node=>node.type==='button'&&node.props['aria-label']==='ThingModelEditor.add.properties').length,0)
+  state.empty=true;await flush();assert.equal(walk(view.root,node=>node.type==='dropdown').length,0,'readonly empty state needs no action toolbar')
+})
+
 test('model cards distinguish function inputs/returns and event payloads, limit previews and handle missing definitions', async t => {
   const shell=passthrough('span')
   const load=createComponentLoader({
@@ -27,7 +58,7 @@ test('model cards distinguish function inputs/returns and event payloads, limit 
   assert.match(text(),/functionInputs/);assert.match(text(),/functionOutput/);assert.match(text(),/boolean/)
   assert.match(text(),/Field 2/);assert.doesNotMatch(text(),/Field 3/);assert.match(text(),/\+2/)
   const configure=walk(view.root,node=>node.type==='button'&&node.props['aria-label']==='ThingModelEditor.configure')[0]
-  configure.props.onClick();assert.deepEqual(opened,['name'])
+  configure.props.onClick();assert.deepEqual(opened,['details'],'opening configuration should leave the name in its reading state')
   state.item.inputs=[];delete state.item.output;await flush()
   assert.match(text(),/functionNoInputs/);assert.match(text(),/functionNoOutput/)
   state.item.inputs={legacy:true};await flush();assert.match(text(),/functionNoInputs/)
@@ -35,6 +66,70 @@ test('model cards distinguish function inputs/returns and event payloads, limit 
   assert.ok(walk(view.root,node=>String(node.props.class).includes('level-warn')).length)
   assert.match(text(),/Field 2/);assert.doesNotMatch(text(),/functionInputs|Field 3/)
   state.item.valueType.properties=[];await flush();assert.match(text(),/eventNoFields/)
+})
+
+test('host source configuration stays in the property configuration section and is removed for other kinds', async t => {
+  const shell=passthrough('parameters')
+  const load=createComponentLoader({
+    'vue-i18n':{useI18n:()=>({t:key=>key})},
+    './TypeParameters.vue':{default:shell,__esModule:true},
+    './ModelDefinition.vue':{default:shell,__esModule:true},
+    '../Metadata/components/Object/Item.vue':{default:shell,__esModule:true},
+    './useReadonlyMetadata':{useReadonlyMetadata:()=>({readonlyValue:()=>''})},
+  })
+  const Fields=load(path('../components/ThingModelEditor/ModelItemFields.vue')).default
+  const context=vue.reactive({kind:'properties'}),record=vue.reactive({id:'rule',valueType:{type:'double'},expands:{source:'rule',type:['report']}})
+  const view=createComponentRenderer(),app=view.renderer.createApp({render:()=>vue.h(Fields,{context,record,index:0,editable:true,editing:{active:true,focus:'details',request:1},register:()=>()=>{}},{'source-settings':()=>vue.h('rule-configuration')})})
+  for(const [name,tag] of Object.entries({AIcon:'icon','a-tooltip':'tooltip','a-checkbox-group':'modes'}))app.component(name,passthrough(tag))
+  app.mount(view.root);t.after(()=>app.unmount())
+  const extension=walk(view.root,node=>node.type==='rule-configuration')[0]
+  assert.ok(extension);assert.equal(extension.parent.type,'section')
+  context.kind='functions';record.inputs=[];await flush()
+  assert.equal(walk(view.root,node=>node.type==='rule-configuration').length,0)
+})
+
+test('model type and source icons belong to their values and an unset source is not a help button', async t => {
+  const shell=passthrough('field')
+  const load=createComponentLoader({
+    'vue-i18n':{useI18n:()=>({t:key=>key})},
+    '../Metadata':{...presentation,EditTableFormItem:shell,TypeSelect:shell,BooleanSelect:shell},
+    './model':{modelTypeSummary:()=>[]},
+    '../../views/device/data':{EventLevel:[]},
+    './useReadonlyMetadata':{useReadonlyMetadata:()=>({readonlyValue:(record,field)=>field==='valueType'?record.valueType.type:record.expands.source})},
+  })
+  const Control=load(path('../components/ThingModelEditor/ModelItemControls.vue')).default
+  const field=vue.ref('type'),record=vue.reactive({id:'a',name:'A',valueType:{type:'double'},expands:{}}),view=createComponentRenderer()
+  const app=view.renderer.createApp({render:()=>vue.h(Control,{field:field.value,record,index:0,context:{kind:'properties'},editable:true,editing:{active:false,focus:'details',request:0}})})
+  app.component('AIcon',passthrough('icon'));app.mount(view.root);t.after(()=>app.unmount())
+  const icon=walk(view.root,node=>node.type==='icon')[0]
+  assert.equal(icon.props.type,'NumberOutlined');assert.match(icon.parent.props.class,/model-cell-value/)
+  assert.equal(walk(view.root,node=>node.type==='button').length,0)
+  field.value='source';await flush()
+  assert.equal(walk(view.root,node=>node.type==='icon').length,0)
+  assert.ok(walk(view.root,node=>node.text==='ThingModelEditor.sourceUnset').length)
+  record.expands.source='device';await flush()
+  assert.equal(walk(view.root,node=>node.type==='icon')[0].props.type,'ApiOutlined')
+})
+
+test('new floating point types use two decimal places and restoring a type preserves explicit zero and legacy unset precision', async t => {
+  const Select=vue.defineComponent({props:['value','options'],emits:['change'],setup:(props,{emit})=>()=>vue.h('type-picker',{value:props.value,onPick:value=>emit('change',value)})})
+  const load=createComponentLoader({
+    '@jetlinks-web-core/components/DocumentHelp':{default:passthrough('help'),__esModule:true},
+    'ant-design-vue/lib/select':{selectProps:()=>({})},
+    './data':{default:[{value:'double',label:'Double'},{value:'float',label:'Float'}],__esModule:true},
+    '../../presentation':presentation,
+    '../../context':{useTableWrapper:()=>vue.ref(null)},
+    '../utils':{BooleanValueMap:()=>({})},
+  })
+  const Type=load(path('../components/Metadata/components/Type/index.vue')).default
+  const value=vue.ref({type:undefined}),drafts=new Map(),view=createComponentRenderer()
+  const app=view.renderer.createApp({render:()=>vue.h(Type,{value:value.value,drafts,'onUpdate:value':next=>value.value=next})})
+  app.component('a-select',Select);app.config.globalProperties.$t=key=>key;app.mount(view.root);t.after(()=>app.unmount())
+  const choose=async type=>{walk(view.root,node=>node.type==='type-picker')[0].props.onPick(type);await flush()}
+  await choose('double');assert.equal(value.value.scale,2)
+  value.value.scale=0;await choose('float');assert.equal(value.value.scale,2)
+  await choose('double');assert.equal(value.value.scale,0)
+  delete value.value.scale;await choose('float');await choose('double');assert.equal(value.value.scale,undefined)
 })
 
 test('metadata icons keep existing type meanings and safely represent unknown definitions and sources', () => {

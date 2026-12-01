@@ -13,6 +13,7 @@
         <h4>{{ t('ThingModelEditor.readwrite') }}<a-tooltip :title="t('ThingModelEditor.help.modes')"><button type="button" class="model-help-button" :aria-label="t('ThingModelEditor.help.modes')"><AIcon type="InfoCircleOutlined" /></button></a-tooltip></h4>
         <a-checkbox-group v-if="editable" v-model:value="record.expands.type" class="model-mode-options" :options="modeOptions" />
         <span v-else>{{ readonlyValue(record,'expands') }} · {{ record.expands.type?.map((mode:string)=>modeOptions.find(option=>option.value===mode)?.label||mode).join(' / ') }}</span>
+        <slot name="source-settings" />
       </template>
       <template v-else-if="context.kind==='functions'">
         <h4>{{ t('Base.columns.448718-28') }}</h4>
