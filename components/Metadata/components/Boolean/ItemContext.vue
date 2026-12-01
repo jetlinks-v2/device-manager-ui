@@ -2,20 +2,20 @@
   <div class="boolean-items">
     <div class="boolean-item boolean-true">
       <div class="boolean-true-text">
-        <a-input v-model:value="formData.trueText" @change="valueChange"/>
+        <a-input v-model:value="formData.trueText" :bordered="!inline" :class="{'inline-edit-surface':inline}" @change="valueChange"/>
       </div>
       <span>-</span>
       <div class="boolean-true-value">
-        <a-input v-model:value="formData.trueValue" @change="valueChange"/>
+        <a-input v-model:value="formData.trueValue" :bordered="!inline" :class="{'inline-edit-surface':inline}" @change="valueChange"/>
       </div>
     </div>
     <div class="boolean-item boolean-false">
       <div class="boolean-false-text">
-        <a-input v-model:value="formData.falseText" @change="valueChange"/>
+        <a-input v-model:value="formData.falseText" :bordered="!inline" :class="{'inline-edit-surface':inline}" @change="valueChange"/>
       </div>
       <span>-</span>
       <div class="boolean-false-value">
-        <a-input v-model:value="formData.falseValue" @change="valueChange"/>
+        <a-input v-model:value="formData.falseValue" :bordered="!inline" :class="{'inline-edit-surface':inline}" @change="valueChange"/>
       </div>
     </div>
   </div>
@@ -33,6 +33,7 @@ const emits = defineEmits([
 ])
 
 const props = defineProps({
+  inline: { type: Boolean, default: false },
   value: {
     type: Object,
     default: {}

@@ -57,12 +57,59 @@ test('inheritance and separate insert/update permissions are enforced',()=>{
   assert.equal(model.canEditModelItem(row('a'),{...context,canAdd:false}),true)
   assert.equal(model.canEditModelItem(row('c'),{...context,readonly:true}),false)
 })
+test('identifier edits retain original update permissions and use the complete-model duplicate validation',async t=>{
+  const fixture=mountEditor([row('a'),row('b')],{canAdd:false});t.after(fixture.dispose);await flush()
+  const item=fixture.editor.rows.value[0]
+  item.id='renamed';await flush()
+  assert.equal(fixture.editor.canEdit(item),true,'renaming an existing definition still uses update permission')
+  fixture.editor.accept()
+  fixture.props.context.immutableIds=['renamed','b'];await flush()
+  assert.equal(fixture.editor.canEdit(item),true)
+  item.id='b';await flush()
+  const columns=compile('../views/device/components/Metadata/Base/columns.tsx',{
+    '../../../../../api/instance':{},'lodash-es':lodash,'@jetlinks-web-core/utils/comm':{onlyMessage(){}},
+    '@jetlinks-web-core/locales':{global:{t:key=>key,locale:vue.ref('zh')}},
+  },{ref:vue.ref,watch:vue.watch,computed:vue.computed,provide:vue.provide,inject:vue.inject})
+  const scope=vue.effectScope();t.after(()=>scope.stop())
+  fixture.props.columns=scope.run(()=>columns.useColumns(vue.toRef(fixture.props,'dataSource'),'properties','product',vue.ref({}),vue.ref({}))).columns.value
+  assert.equal(await fixture.editor.validate(),false)
+  item.id='renamed';await flush();assert.ok(await fixture.editor.validate())
+  fixture.props.context.readonly=true;assert.equal(fixture.editor.canEdit(item),false)
+})
+let cloneCalls=0
 const editorModule=compile('../components/ThingModelEditor/useThingModelEditor.ts',{
   vue,'@vueuse/core':{useElementSize:()=>({width:vue.ref(1200)}),useFullscreen:()=>({isFullscreen:vue.ref(false),toggle(){}})},
-  'lodash-es':lodash,'async-validator':Schema.default||Schema,'../Metadata/utils':utils,
+  'lodash-es':{...lodash,cloneDeep:value=>{cloneCalls++;return lodash.cloneDeep(value)}},'async-validator':Schema.default||Schema,'../Metadata/utils':utils,
   '../Metadata/context':{useFormContext:()=>{}},'../Metadata/consts':{},
   '../Metadata/defaults':defaults,'./model':model,
   './types':{MODEL_TYPE_DRAFTS:Symbol('test-type-drafts')},
+})
+test('large model editing reuses unchanged row snapshots and keeps host mutations away from the save baseline',async t=>{
+  const items=Array.from({length:10000},(_,index)=>row(`point_${index}`,`group_${Math.floor(index/1000)}`))
+  const start=performance.now(),fixture=mountEditor(items,{immutableIds:items.map(item=>item.id)})
+  t.after(fixture.dispose);await flush()
+  const initialized=performance.now(),editor=fixture.editor
+  assert.equal(editor.rows.value.length,10000)
+  assert.equal(editor.dirty.value,false)
+  const last=editor.rows.value.at(-1)
+  const clonesBefore=cloneCalls
+  last.name='Edited last point';await flush()
+  const edited=performance.now()
+  assert.equal(editor.dirty.value,true)
+  assert.equal(cloneCalls-clonesBefore,2,'only the changed row snapshot and isolated host draft are cloned')
+  assert.equal(fixture.events.length,1,'one input turn publishes one complete draft')
+  assert.equal(fixture.events[0].length,10000)
+  const saved=await editor.validate()
+  assert.equal(saved.length,10000)
+  assert.equal(saved.at(-1).name,'Edited last point')
+  editor.accept(fixture.events[0]);assert.equal(editor.dirty.value,false)
+  saved.at(-1).name='Host changed the saved payload'
+  fixture.events[0][0].name='Host changed its draft'
+  assert.equal(editor.dirty.value,false,'save baseline is isolated from host-owned arrays')
+  assert.equal(editor.rows.value[0].name,'point_0')
+  last.name='A later draft';await flush();editor.accept(fixture.events[0])
+  assert.equal(editor.dirty.value,true,'an older response cannot accept later input')
+  t.diagnostic(JSON.stringify({rows:10000,initializeMs:Math.round(initialized-start),editMs:Math.round(edited-initialized)}))
 })
 function mountEditor(items,customContext={}){
   const props=vue.reactive({dataSource:items,context:{...context,...customContext},columns:[{dataIndex:'id',title:'Identifier',form:{required:true,rules:[{pattern:/^\w+$/}]}},{dataIndex:'name',form:{rules:[{required:true,message:'Name is required'}]}}]})
@@ -71,6 +118,34 @@ function mountEditor(items,customContext={}){
   app.mount(view.root)
   return {props,events,get editor(){return editor},dispose:()=>app.unmount()}
 }
+test('large row viewport shares observers, retains measured placeholders and disconnects on disposal',async t=>{
+  const observers=[]
+  class Observer {
+    constructor(callback){this.callback=callback;this.targets=new Set();observers.push(this)}
+    observe(element){this.targets.add(element)}
+    unobserve(element){this.targets.delete(element)}
+    disconnect(){this.targets.clear();this.disconnected=true}
+  }
+  const enabled=vue.ref(true),scope=vue.ref('one')
+  const module=compile('../components/ThingModelEditor/useModelRowViewport.ts',{vue})
+  let viewport
+  const view=createComponentRenderer(),app=view.renderer.createApp({setup(){viewport=module.useModelRowViewport(enabled,()=>scope.value);return()=>vue.h('div')}})
+  app.mount(view.root)
+  t.after(()=>app.unmount())
+  const element=()=>({dataset:{},ownerDocument:{defaultView:{IntersectionObserver:Observer,ResizeObserver:Observer}},firstElementChild:{},getClientRects:()=>[{}],getBoundingClientRect:()=>({height:72}),style:{values:new Map(),setProperty(key,value){this.values.set(key,value)},removeProperty(key){this.values.delete(key)}}})
+  const first=element(),second=element(),directive=viewport.rowViewport
+  directive.mounted(first,{value:'a'});directive.mounted(second,{value:'b'})
+  assert.equal(observers.length,2,'one intersection and one resize observer per editor')
+  assert.equal(viewport.isVisible('a'),false)
+  observers[0].callback([{target:first,isIntersecting:true}]);assert.equal(viewport.isVisible('a'),true)
+  observers[1].callback([{target:first}]);assert.equal(first.style.values.get('--model-row-height'),'72px')
+  first.getClientRects=()=>[];observers[1].callback([{target:first}]);assert.equal(first.style.values.get('--model-row-height'),'72px')
+  observers[0].callback([{target:first,isIntersecting:false}]);assert.equal(viewport.isVisible('a'),false)
+  enabled.value=false;assert.equal(viewport.isVisible('a'),true)
+  viewport.resetHeights();assert.equal(first.style.values.size,0)
+  directive.beforeUnmount(second,{value:'b'});assert.equal(observers[0].targets.size,1)
+  app.unmount();assert.ok(observers.every(observer=>observer.disconnected))
+})
 test('drafts survive switching, failed validation and parent acknowledgements; scope changes isolate them',async t=>{
   const fixture=mountEditor([row('a'),row('b')]);t.after(fixture.dispose);await flush()
   const editor=fixture.editor,item=editor.rows.value[0]

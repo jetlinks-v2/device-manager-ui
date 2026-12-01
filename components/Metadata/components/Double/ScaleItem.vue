@@ -5,6 +5,8 @@
   >
     <a-input-number
       v-model:value="scale"
+      :bordered="!inline"
+      :class="{'inline-edit-surface':inline}"
       style="width: 100%"
       :precision="0"
       :min="0"
@@ -22,6 +24,7 @@ defineOptions({ name: 'MetadataScaleItem' })
 const emit = defineEmits(['update:value']);
 
 const props = defineProps({
+  inline: { type: Boolean, default: false },
   value: {
     type: Number,
     default: 0,

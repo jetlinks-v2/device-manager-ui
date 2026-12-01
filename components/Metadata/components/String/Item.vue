@@ -2,6 +2,8 @@
   <a-form-item :label="$t('String.Item.921514-0')" :name="name">
     <a-input-number
       v-model:value="myValue"
+      :bordered="!inline"
+      :class="{'inline-edit-surface':inline}"
       style="width: 100%"
       :placeholder="$t('String.Item.921514-1')"
       :precision="0"
@@ -18,6 +20,7 @@ defineOptions({ name: 'MetadataStringItem' })
 
 
 const props = defineProps({
+  inline: { type: Boolean, default: false },
   value: {
     type: Number,
     default: 0

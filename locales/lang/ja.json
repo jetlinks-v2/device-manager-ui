@@ -9370,5 +9370,17 @@
   "pluginRuntime.unsupportedNodes": "対象外または観測未対応のノード {count} 件",
   "pluginRuntime.version": "実際のバージョン",
   "pluginRuntime.viewMetrics": "指標を表示",
-  "pluginRuntime.waitingMetrics": "指標を取得中、またはインスタンスに指標が登録されていません"
+  "pluginRuntime.waitingMetrics": "指標を取得中、またはインスタンスに指標が登録されていません",
+  "ThingModelEditor.help.inputs": "機能呼出時に送る引数です（例：設定温度）。引数がない場合は空にできます。",
+  "ThingModelEditor.help.outputs": "イベントとともに送信する項目です（例：故障コード、原因）。",
+  "ThingModelEditor.help.async": "非同期は結果を後から受信、同期は呼出時に受信します。プロトコルの実装に合わせてください。",
+  "ThingModelEditor.help.level": "イベント自体の重要度です。プラットフォームのアラームルールは自動作成・実行されません。",
+  "ThingModelEditor.help.identifier": "英数字とアンダースコアのみ、64 文字まで。プロトコル、ルール、履歴検索が参照するため、変更後は関連設定を確認してください。",
+  "ThingModelEditor.help.unit": "表示用の単位です。既存の単位を選ぶか入力できます。受信値の単位変換は行いません。",
+  "ThingModelEditor.help.scale": "小数点以下の桁数です。2 は小数 2 桁、0 は整数表示になります。",
+  "ThingModelEditor.help.maxLength": "文字列の最大文字数です。実際の送信データに合わせて設定してください。",
+  "ThingModelEditor.help.date": "日時の解析と表示形式です（例：yyyy-MM-dd HH:mm:ss）。デバイスの送信形式に合わせてください。",
+  "ThingModelEditor.help.modes": "読取は値をデバイスに要求、書込は新しい値を送信、報告はデバイスから受信します。対応する操作だけを選択してください。",
+  "ThingModelEditor.help.source": "デバイスは受信値、手動は画面入力、ルールは設定済みルールによる計算値です。",
+  "ThingModelEditor.help.type": "値の形式、検証、設定項目を決めます。プロトコルのデータ型に合わせてください。"
 }

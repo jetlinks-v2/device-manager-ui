@@ -1,4 +1,4 @@
-import { computed, nextTick, provide, ref, shallowRef, toRaw, watch, type Ref } from 'vue'
+import { computed, nextTick, provide, ref, shallowRef, toRaw, watch, type ComputedRef } from 'vue'
 import { useElementSize, useFullscreen } from '@vueuse/core'
 import { cloneDeep, isEqual } from 'lodash-es'
 import Schema from 'async-validator'
@@ -59,29 +59,46 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
     sequence = 0,
     resetting = false,
     scope = ''
+  const existingItems = ref(new WeakSet<object>())
   const keyFor = (item: ThingModelItem) => {
     const raw = toRaw(item)
     if (!keys.has(raw)) keys.set(raw, `${scope}-metadata-${++sequence}`)
     return keys.get(raw)!
   }
   const rows = computed(() => flattenModelGroups(groups.value))
-  const clean = () => rows.value.map((item) => handlePureRecord(cloneDeep(item)))
+  let snapshots = new WeakMap<object, ComputedRef<ThingModelItem>>()
+  const snapshot = computed(() => rows.value.map(item => {
+    const key = toRaw(item)
+    let cached = snapshots.get(key)
+    if (!cached) {
+      cached = computed(() => handlePureRecord(cloneDeep(item)) as ThingModelItem)
+      snapshots.set(key, cached)
+    }
+    return cached.value
+  }))
+  // Outgoing drafts are mutable in hosts; keep cached snapshots private.
+  const clean = () => cloneDeep(snapshot.value)
   const normalized = (value: ThingModelItem[]) =>
     flattenModelGroups(collectModelGroups(cloneDeep(value), props.context)).map((item) =>
       handlePureRecord({ ...item, expands: item.expands || {} })
     )
-  const dirty = computed(() => !isEqual(clean(), baseline.value))
-  const canEdit = (item: ThingModelItem) => canEditModelItem(item, props.context)
+  const dirty = computed(() => !isEqual(snapshot.value, baseline.value))
+  const immutableIds = computed(() => new Set(props.context.immutableIds))
+  const isExisting = (item: ThingModelItem) => existingItems.value.has(toRaw(item))
+  const canEdit = (item: ThingModelItem) => canEditModelItem(item, props.context, isExisting(item))
   const grouped = computed(() => props.context.kind === 'properties' && groups.value.some((group) => !group.implicit))
   const sortable = computed(() => rows.value.some(canEdit))
 
   function reset(value: ThingModelItem[]) {
     resetting = true
     keys = new WeakMap()
+    snapshots = new WeakMap()
+    existingItems.value = new WeakSet()
     typeDrafts=new WeakMap()
     validators.clear()
     sequence = 0
     const items = cloneDeep(value).map((item) => ({ ...item, expands: item.expands || {} }))
+    for (const item of items) if (immutableIds.value.has(item.id || '')) existingItems.value.add(item)
     groups.value = collectModelGroups(items, props.context)
     if (
       props.context.kind === 'properties' &&
@@ -90,7 +107,7 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
       !groups.value.some((group) => group.implicit)
     )
       groups.value.push({ id: '', name: '', messages: {}, implicit: true, inherited: false, items: [] })
-    baseline.value = clean()
+    baseline.value = snapshot.value
     active.value = ''
     visited.value = new Set()
     expanded.value = groups.value.map((group) => group.id)
@@ -101,15 +118,18 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
     })
   }
   watch(
-    () => [`${props.context.target}:${props.context.scope}:${props.context.kind}`, props.dataSource] as const,
+    () => [`${props.context.target}:${props.context.scope}:${props.context.kind}`,
+      acknowledgements.has(toRaw(props.dataSource)) && scope === `${props.context.target}:${props.context.scope}:${props.context.kind}`
+        ? undefined : props.dataSource] as const,
     ([nextScope, value]) => {
+      if (!value) return
       if (nextScope !== scope) {
         scope = nextScope
         reset(value)
         return
       }
       if (acknowledgements.has(toRaw(value))) return
-      if (isEqual(normalized(value), clean())) {
+      if (isEqual(normalized(value), snapshot.value)) {
         return
       }
       if (dirty.value) {
@@ -121,7 +141,7 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
     { immediate: true, deep: true }
   )
   watch(
-    rows,
+    snapshot,
     () => {
       if (resetting) return
       const value = clean()
@@ -129,7 +149,7 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
       emit.update(value)
       emit.change()
     },
-    { deep: true }
+    {}
   )
   watch(
     () => props.context.readonly,
@@ -318,7 +338,10 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
     return serializeModelItems(rows.value)
   }
   function accept(value?: ThingModelItem[]) {
-    baseline.value = value ? normalized(value) : clean()
+    baseline.value = value ? normalized(value).map((item, index) =>
+      isEqual(item, snapshot.value[index]) ? snapshot.value[index] : item) : snapshot.value
+    const savedIds = new Set(baseline.value.map(item => item.id))
+    for (const item of rows.value) if (savedIds.has(item.id)) existingItems.value.add(toRaw(item))
     incoming.value = undefined
   }
   function publish() {
@@ -386,6 +409,7 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
     toggle,
     keyFor,
     canEdit,
+    isExisting,
     open,
     close,
     add,

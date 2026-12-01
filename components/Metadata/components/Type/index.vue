@@ -16,9 +16,12 @@
       @dropdownVisibleChange="emit('dropdownVisibleChange',$event)"
     >
       <template #option="{ label, value: typeId }">
-        {{ label }}
+        <span class="metadata-type-option">
+        <AIcon :type="getMetadataTypeIcon(String(typeId ?? ''))" aria-hidden="true" />
+        <span>{{ label }}</span>
         <span v-if="['product', 'device'].includes(metadataTarget)" @mousedown.prevent.stop>
           <DocumentHelp code="device/Product" :help-key="`metadata.types.${typeId}`" />
+        </span>
         </span>
       </template>
     </a-select>
@@ -30,6 +33,7 @@ import DocumentHelp from '@jetlinks-web-core/components/DocumentHelp'
 import { inject } from 'vue'
 import { selectProps } from 'ant-design-vue/lib/select';
 import defaultOptions from './data';
+import { getMetadataTypeIcon } from '../../presentation';
 import {useTableWrapper} from "../../context";
 import { BooleanValueMap } from "../utils";
 import {omit, cloneDeep} from "lodash-es";
@@ -96,5 +100,6 @@ watch(
 </script>
 
 <style scoped>
-
+.metadata-type-option {display:flex;align-items:center;gap:8px;min-width:0}
+.metadata-type-option > :nth-child(2) {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>

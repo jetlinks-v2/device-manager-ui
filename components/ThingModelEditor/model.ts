@@ -2,9 +2,9 @@ import { cloneDeep } from 'lodash-es'
 import { handlePureRecord } from '../Metadata/utils'
 import type { ThingModelContext, ThingModelGroup, ThingModelItem } from './types'
 
-export function canEditModelItem(item: ThingModelItem, context: ThingModelContext): boolean {
+export function canEditModelItem(item: ThingModelItem, context: ThingModelContext, existing = !!item.id && context.immutableIds.includes(item.id)): boolean {
   if (context.readonly || (context.target === 'device' && item.expands?.isProduct)) return false
-  return item.id && context.immutableIds.includes(item.id) ? context.canEditExisting : context.canAdd
+  return existing ? context.canEditExisting : context.canAdd
 }
 
 export function collectModelGroups(

@@ -9,6 +9,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ThingModelProperty } from '../../alarm/types'
 import { findTypeItem } from '../../../../components/Metadata/components/Type/data'
+import { getMetadataTypeIcon } from '../../../../components/Metadata/presentation'
 import { formatPropertyUnit } from '../../alarm/utils'
 const props = defineProps<{ property: ThingModelProperty }>()
 const { t: $t } = useI18n()
@@ -20,10 +21,7 @@ const shortLabel = computed(() => {
   return $t(`PropertyRules.metadata.type.${supported ? type.value : 'unknown'}`)
 })
 const unit = computed(() => formatPropertyUnit(props.property.valueType))
-const icon = computed(() => ({ int: 'NumberOutlined', long: 'NumberOutlined', double: 'NumberOutlined', float: 'NumberOutlined',
-  string: 'FontSizeOutlined', boolean: 'CheckCircleOutlined', enum: 'UnorderedListOutlined', date: 'CalendarOutlined',
-  file: 'FileOutlined', array: 'BarsOutlined', object: 'ProfileOutlined', geoPoint: 'EnvironmentOutlined', password: 'LockOutlined',
-}[type.value] ?? 'QuestionCircleOutlined'))
+const icon = computed(() => getMetadataTypeIcon(type.value))
 const details = computed(() => {
   const value = props.property.valueType ?? {}
   if (['int', 'long', 'double', 'float'].includes(type.value)) return [formatPropertyUnit(value),

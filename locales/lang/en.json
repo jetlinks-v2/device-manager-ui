@@ -9539,5 +9539,17 @@
   "pluginRuntime.unsupportedNodes": "{count} inapplicable nodes or nodes without observation support",
   "pluginRuntime.version": "Actual version",
   "pluginRuntime.viewMetrics": "View metrics",
-  "pluginRuntime.waitingMetrics": "Waiting for metrics, or this instance has no registered metrics"
+  "pluginRuntime.waitingMetrics": "Waiting for metrics, or this instance has no registered metrics",
+  "ThingModelEditor.help.inputs": "Parameters sent when calling this function, such as a target temperature. Leave empty if none are needed.",
+  "ThingModelEditor.help.outputs": "Fields sent with this event, such as an error code and reason.",
+  "ThingModelEditor.help.async": "Async returns the execution result later. Sync returns it in the same call. Match the protocol implementation.",
+  "ThingModelEditor.help.level": "Severity of this event. It does not create or trigger a platform alarm rule automatically.",
+  "ThingModelEditor.help.identifier": "Use letters, digits and underscores, up to 64 characters. Protocols, rules and historical queries reference this ID; check those references after changing it.",
+  "ThingModelEditor.help.unit": "Used for display. Select a unit or enter a custom one. This does not convert reported values.",
+  "ThingModelEditor.help.scale": "Number of decimal places. Use 2 for two decimal places, or 0 for whole numbers.",
+  "ThingModelEditor.help.maxLength": "Maximum allowed number of characters. Match the actual payload length.",
+  "ThingModelEditor.help.date": "Date parsing and display format, such as yyyy-MM-dd HH:mm:ss. Match the device payload.",
+  "ThingModelEditor.help.modes": "Read requests a value from the device. Write sends a new value. Report accepts values sent by the device. Select only supported operations.",
+  "ThingModelEditor.help.source": "Device receives device reports. Manual is entered on the platform. Rule is calculated by a configured rule.",
+  "ThingModelEditor.help.type": "Determines the value format, validation and available parameters. Match the protocol payload."
 }

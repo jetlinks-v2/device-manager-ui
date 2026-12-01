@@ -12,6 +12,8 @@
   >
     <j-auto-complete
       v-model:value="date"
+      :bordered="!inline"
+      :class="{'inline-edit-surface':inline}"
       :options="options"
       :placeholder="$t('Date.Item.884272-1')"
       :dropdownStyle="{ zIndex: 1072 }"
@@ -28,6 +30,7 @@ import { useTableWrapper } from "../../context";
 defineOptions({ name: 'MetadataDateItem' })
 
 const props = defineProps({
+  inline: { type: Boolean, default: false },
   value: {
     type: String,
     default: undefined,

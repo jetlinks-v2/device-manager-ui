@@ -9540,5 +9540,17 @@
   "pluginRuntime.unsupportedNodes": "{count} 个不适用或暂不支持观测的节点",
   "pluginRuntime.version": "实际版本",
   "pluginRuntime.viewMetrics": "查看指标",
-  "pluginRuntime.waitingMetrics": "正在读取指标或实例暂未注册指标"
+  "pluginRuntime.waitingMetrics": "正在读取指标或实例暂未注册指标",
+  "ThingModelEditor.help.inputs": "调用功能时需要发送的参数，例如设置温度时的目标值；没有参数时可留空。",
+  "ThingModelEditor.help.outputs": "定义事件发生时随事件上报的字段，例如故障码和故障原因。",
+  "ThingModelEditor.help.async": "异步表示设备稍后回复执行结果；同步表示本次调用直接返回结果。应与协议实现一致。",
+  "ThingModelEditor.help.level": "事件自身的严重程度；不会自动创建或触发平台告警规则。",
+  "ThingModelEditor.help.identifier": "仅支持字母、数字和下划线，最多 64 个字符。协议、规则和历史查询按此标识关联，修改后需检查相关引用。",
+  "ThingModelEditor.help.unit": "用于数值显示，可选已有单位或输入自定义单位；这里不会换算设备上报值。",
+  "ThingModelEditor.help.scale": "数值的小数位数。例如 2 表示保留两位小数，0 表示不保留小数。",
+  "ThingModelEditor.help.maxLength": "限制字符串允许的最大字符数，请按实际报文长度配置。",
+  "ThingModelEditor.help.date": "日期的解析与显示格式，例如 yyyy-MM-dd HH:mm:ss；应与设备上报格式一致。",
+  "ThingModelEditor.help.modes": "读取：平台向设备取值；写入：平台下发新值；上报：设备主动发送。只选择协议实际支持的方式。",
+  "ThingModelEditor.help.source": "设备：由设备上报；手动：在平台填写；规则：由已配置的规则计算。",
+  "ThingModelEditor.help.type": "决定设备值的格式、校验规则和可配置参数。应与协议报文的数据类型保持一致。"
 }

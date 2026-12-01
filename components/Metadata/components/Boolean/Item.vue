@@ -8,6 +8,7 @@
   >
     <Content
       v-model:value="myValue"
+      :inline="inline"
       @change="change"
     />
   </a-form-item>
@@ -27,6 +28,7 @@ const emits = defineEmits([
 ])
 
 const props = defineProps({
+  inline: { type: Boolean, default: false },
   value: {
     type: Object,
     default: () => ({}),
