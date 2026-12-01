@@ -16,6 +16,15 @@ function compile(path,dependencies,globals={}) {
 const utils=compile('../components/Metadata/utils.ts',{'lodash-es':lodash})
 const model=compile('../components/ThingModelEditor/model.ts',{'lodash-es':lodash,'../Metadata/utils':utils})
 const defaults=compile('../components/Metadata/defaults.ts',{})
+
+test('resizing metadata columns does not overwrite the reusable column definitions',()=>{
+  const columns=[Object.freeze({dataIndex:'id'}),Object.freeze({dataIndex:'name'}),Object.freeze({dataIndex:'type',width:240})]
+  const narrow=utils.handleColumnsWidth(columns,600)
+  const wide=utils.handleColumnsWidth(columns,1000)
+  assert.deepEqual(narrow.map(column=>column.width),[180,180,240])
+  assert.deepEqual(wide.map(column=>column.width),[380,380,240])
+  assert.deepEqual(columns,[{dataIndex:'id'},{dataIndex:'name'},{dataIndex:'type',width:240}])
+})
 const context={target:'product',kind:'properties',scope:'product:one:properties',readonly:false,canAdd:true,canEditExisting:true,immutableIds:['a','b']}
 const row=(id,group)=>({id,name:id,valueType:{type:'double',scale:0},expands:{source:'device',type:['report'],...(group?{groupId:group,groupName:group}:{}),custom:{zero:0,flag:false}}})
 

@@ -61,7 +61,7 @@ export const handlePureRecord = (record: Record<string, any>) => {
 
 export const handleColumnsWidth = (columns: any[], warpWidth: number): any[] => {
 
-    let newColumns = [...columns]
+    let newColumns = columns.map(column => ({ ...column }))
     let noWidthLen = 0 // 没有width属性的长度
     let hasWidthCount = 0 // 有width属性的合计
     let average = 0 // 每个column宽度

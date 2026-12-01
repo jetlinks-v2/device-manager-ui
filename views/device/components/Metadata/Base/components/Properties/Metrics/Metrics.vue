@@ -1,5 +1,6 @@
 <template>
-  <div>
+  <div class="metadata-metrics-editor">
+    <div :style="{minWidth:`${tableMinWidth}px`}">
     <EditTable
         ref="tableRef"
         :dataSource="dataSource"
@@ -44,7 +45,8 @@
         </a-button>
       </template>
     </EditTable>
-    <a-button v-if="!readonly" style="width: 100%;margin-top: 16px;" @click="addItem" >
+    </div>
+    <a-button v-if="!readonly" type="text" style="width: 100%;margin-top: 8px;height:32px" @click="addItem" >
       <template #icon><AIcon type="PlusOutlined" /></template>
       {{ $t('Metrics.Metrics.112798-0') }}
     </a-button>
@@ -176,6 +178,7 @@ const newColumns = computed(() => {
   }
   return visibleColumns
 })
+const tableMinWidth = computed(() => newColumns.value.reduce((width: number, column: {width?: number}) => width + (column.width || 180), 66))
 
 const addItem = () => {
   dataSource.value.push({
@@ -209,5 +212,5 @@ defineExpose({ getData })
 </script>
 
 <style scoped>
-
+.metadata-metrics-editor {min-width:0;overflow-x:auto}
 </style>

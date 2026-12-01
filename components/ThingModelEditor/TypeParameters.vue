@@ -11,7 +11,7 @@
     <EnumItem v-else-if="value.type==='enum'" ref="nested" v-model:value="value.elements" />
     <div v-else-if="value.type==='object'" class="model-complex"><ObjectItem ref="nested" v-model:value="value.properties" :type="kind" :level="level" /></div>
     <template v-else-if="value.type==='array'">
-      <a-form-item :label="t('Array.index.399995-0')" required><TypeSelect v-model:value="value.elementType" class="inline-edit-surface" :bordered="false" :filter="level>=3?['object','array']:[]" /></a-form-item>
+      <a-form-item :label="t('Array.index.399995-0')" required><TypeSelect v-model:value="value.elementType" inline :filter="level>=3?['object','array']:[]" /></a-form-item>
       <TypeParameters v-if="value.elementType?.type && level<=3" ref="nested" :value="value.elementType" :kind="kind" :level="level+1" />
     </template>
     <p v-else class="model-type-placeholder">{{ t('ThingModelEditor.selectType') }}</p>

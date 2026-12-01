@@ -32,10 +32,11 @@
               <span class="model-fact-caption">{{ t('ThingModelEditor.functionInputs') }}</span>
               <div class="model-function-arguments"><span v-for="(field,index) in previewFields" :key="index" :title="i18nText(field.name,field.expands?.i18nMessages?.name,locale) || field.id">{{ index?' · ':'' }}{{ i18nText(field.name,field.expands?.i18nMessages?.name,locale) || field.id }}</span><span v-if="fields.length>3" class="model-function-secondary">+{{ fields.length-3 }}</span><small v-if="!fields.length">{{ t('ThingModelEditor.functionNoInputs') }}</small></div>
               <span class="model-fact-caption">{{ t('ThingModelEditor.functionOutput') }}</span>
-              <TypeSelect v-if="state.active && state.editable" v-model:value="state.item.output" class="inline-edit-surface" :bordered="false" />
+              <TypeSelect v-if="state.active && state.editable" v-model:value="state.item.output" inline class="model-function-type" :aria-label="t('ThingModelEditor.functionOutput')" />
               <div v-else class="model-function-output" :title="readonlyValue(state.item,'output')">{{ state.item.output?.type?getMetadataTypeLabel(state.item.output.type,t):t('ThingModelEditor.functionNoOutput') }}</div>
+              <span class="model-fact-caption">{{ t('ThingModelEditor.responseMode') }}</span>
+              <div class="model-function-mode"><slot name="source" /></div>
             </div>
-            <div class="model-function-mode"><slot name="source" /></div>
           </template>
           <template v-else-if="context.kind==='events'">
             <div class="model-event-heading"><div class="model-event-level" :class="`level-${state.item.expands.level || 'unset'}`"><slot name="source" /></div><div class="model-event-count"><slot name="type" /></div></div>
@@ -48,7 +49,7 @@
           <p v-if="state.error" class="model-error" role="alert">{{ state.error }}</p>
         </div>
       </template>
-      <div v-if="state.visited" class="model-panel"><slot /><footer class="model-panel-footer"><span v-if="state.editable && state.dirty">{{ t('ThingModelEditor.unsaved') }}</span><a-dropdown v-if="!context.readonly && (state.editable || context.canAdd)" :trigger="['click']"><a-button type="text" :aria-label="t('ThingModelEditor.more')"><template #icon><AIcon type="MoreOutlined" /></template></a-button><template #overlay><a-menu><a-menu-item v-if="context.canAdd" @click="emit('copy')">{{ t('ThingModelEditor.copy') }}</a-menu-item><a-menu-item v-if="state.editable" danger @click="emit('remove')">{{ t('ThingModelEditor.remove') }}</a-menu-item></a-menu></template></a-dropdown><slot name="actions" /><a-button type="text" @click="emit('close')">{{ t('ThingModelEditor.collapse') }}</a-button></footer></div>
+      <div v-if="state.visited" class="model-panel"><slot /><slot name="extension-settings" /><footer class="model-panel-footer"><span v-if="state.editable && state.dirty">{{ t('ThingModelEditor.unsaved') }}</span><a-dropdown v-if="!context.readonly && (state.editable || context.canAdd)" :trigger="['click']"><a-button type="text" :aria-label="t('ThingModelEditor.more')"><template #icon><AIcon type="MoreOutlined" /></template></a-button><template #overlay><a-menu><a-menu-item v-if="context.canAdd" @click="emit('copy')">{{ t('ThingModelEditor.copy') }}</a-menu-item><a-menu-item v-if="state.editable" danger @click="emit('remove')">{{ t('ThingModelEditor.remove') }}</a-menu-item></a-menu></template></a-dropdown><slot name="actions" /><a-button type="text" @click="emit('close')">{{ t('ThingModelEditor.collapse') }}</a-button></footer></div>
     </InlineEditSurface>
   </article>
 </template>
@@ -106,44 +107,46 @@ useEditorDismiss({
 })
 </script>
 <style scoped>
-.model-item {position:relative;min-width:0;border:1px solid var(--line,#e8e8e8);border-radius:var(--r-2,6px);background:var(--jet-theme-bg-container,#fff)}
+.model-item {position:relative;min-width:0;font-size:var(--fs-14,14px);line-height:22px;border:1px solid var(--line,#e8e8e8);border-radius:var(--r-2,6px);background:var(--jet-theme-bg-container,#fff)}
 .model-item.is-active {position:absolute;inset:0 0 auto;max-height:calc(100vh - 32px);overflow:auto;overscroll-behavior:contain;border-color:var(--line-strong,#bfbfbf);box-shadow:var(--shadow-2,0 4px 16px rgb(0 0 0 / 12%))}
 .model-item:hover:not(.is-active) {border-color:var(--line-strong,#bfbfbf)}
 .model-item.has-error {border-color:var(--jet-theme-error-color,#ff4d4f)}
 .model-row {min-width:0;padding:12px}
 .model-heading {display:flex;align-items:flex-start;gap:8px;min-width:0}
 .model-identity {flex:1;min-width:0}
-.model-kind-icon {display:flex;align-items:center;justify-content:center;flex:none;width:24px;height:32px;font-size:18px;color:var(--ink-2,#595959)}
+.model-kind-icon {display:flex;align-items:center;justify-content:center;flex:none;width:24px;height:32px;font-size:16px;color:var(--ink-2,#595959)}
 .model-kind-functions .model-kind-icon {color:var(--jet-theme-primary,#1677ff)}
 .model-name {display:flex;align-items:center;gap:4px;min-height:32px;font-weight:500}
 .model-name > :not(.model-star) {flex:1;min-width:0}
 .model-name-text {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.model-id {display:flex;align-items:center;gap:6px;min-height:24px;color:var(--ink-3,#8c8c8c);font-size:12px}
+.model-id {display:flex;align-items:center;gap:6px;min-height:24px;color:var(--ink-2,#595959);font-size:var(--fs-12,12px)}
 .model-id > :not(.model-field-info):not(.ant-tag) {flex:1;min-width:0}
-.model-id code {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.model-id code {font-size:inherit;line-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .model-field-info {flex:none;width:20px;height:24px;padding:0;border:0;background:none;color:var(--ink-3,#8c8c8c);cursor:help}
 .model-id :deep(.ant-tag) {margin:0;font-size:11px;line-height:18px}
-.model-star,.model-drag {flex:none;width:24px;height:32px;padding:0;border:0;background:none;color:var(--ink-3,#8c8c8c);cursor:pointer}
+.model-star,.model-drag {flex:none;width:24px;height:32px;padding:0;border:0;background:none;font-size:14px;color:var(--ink-3,#8c8c8c);cursor:pointer}
 .model-star.is-starred {color:#d89614}
 .model-drag {cursor:grab;touch-action:none}
 .model-drag:disabled {visibility:hidden}
 .model-actions {display:flex;align-items:center;gap:2px;flex:none}
 .model-actions :deep(.ant-btn) {width:32px;height:32px;flex:none;padding:0}
+.model-actions :deep(.anticon),.model-panel-footer :deep(.ant-btn .anticon) {font-size:16px}
 .model-configure[aria-expanded="true"] {color:var(--jet-theme-primary,#1677ff);background:var(--accent-soft,#e6f4ff)}
 .model-facts {display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 16px;min-width:0;margin-top:8px}
 .model-type {flex:1 1 220px;min-width:0;max-width:360px}
 .model-access {flex:1 1 120px;min-width:0;max-width:220px}
 .model-function-flow {display:grid;grid-template-columns:64px minmax(0,1fr);align-items:start;gap:4px 12px;min-width:0;margin-top:8px}
-.model-fact-caption {display:block;font-size:12px;line-height:32px;color:var(--ink-3,#8c8c8c)}
-.model-function-arguments {display:flex;flex-wrap:wrap;align-items:center;gap:0 4px;min-height:32px;min-width:0;padding-inline:12px;font-size:13px}
+.model-fact-caption {display:block;font-size:var(--fs-12,12px);line-height:32px;color:var(--ink-2,#595959)}
+.model-function-arguments {display:flex;flex-wrap:wrap;align-items:center;gap:0 4px;min-height:32px;min-width:0;padding-inline:12px;font-size:inherit}
 .model-function-arguments > span {max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .model-function-arguments small,.model-function-secondary {color:var(--ink-3,#8c8c8c);font-size:12px}
 .model-function-output {min-height:32px;padding-inline:12px;line-height:32px;overflow-wrap:anywhere}
-.model-function-mode {width:min(100%,240px);margin-top:8px}
+.model-function-type {padding-inline:6px}
+.model-function-mode {min-width:0}
 .model-event-heading {display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px;margin-top:8px}
 .model-event-level {flex:0 1 180px;min-width:0;border-inline-start:2px solid var(--line,#e8e8e8);padding-inline-start:8px}
 .model-event-level.level-warn {border-color:var(--jet-theme-warning,#faad14)}
-.model-event-level.level-error,.model-event-level.level-fatal {border-color:var(--jet-theme-error-color,#ff4d4f)}
+.model-event-level.level-urgent,.model-event-level.level-error,.model-event-level.level-fatal {border-color:var(--jet-theme-error-color,#ff4d4f)}
 .model-event-count {flex:1 1 140px;min-width:0}
 .model-field-preview {display:flex;flex-wrap:wrap;gap:4px 8px;min-width:0}
 .model-field-preview > span {max-width:100%;padding:1px 6px;border-radius:var(--r-1,3px);background:var(--jet-theme-bg-layout,#fafafa);color:var(--ink-2,#595959);font-size:12px;line-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

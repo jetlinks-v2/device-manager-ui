@@ -10,6 +10,7 @@ import {
 import { useRequest } from '@jetlinks-web/hooks'
 import {useProductStore} from "../../../../../../../store/product";
 import {useInstanceStore} from "../../../../../../../store/instance";
+import { useI18n } from 'vue-i18n';
 export const useThreshold = (props: Record<string, any>) => {
 
     const productStore = useProductStore();
@@ -154,6 +155,7 @@ export const useThreshold = (props: Record<string, any>) => {
 
 
 export const useMetrics = (props: any) => {
+    const { t } = useI18n();
     const deviceStore = useInstanceStore();
     const metrics = ref([])
 
@@ -166,7 +168,7 @@ export const useMetrics = (props: any) => {
                 const resp = await queryMetric(deviceStore.current.id, props.record.id)
                 if(resp.success){
                     metrics.value = resp.result || []
-                }
+                } else throw new Error(resp.message || t('ThingModelEditor.settingsLoadFailed'))
             }
             // 如果是新增的数据该怎么办
             const arr = props.record?.expands?.metrics || []
@@ -183,9 +185,7 @@ export const useMetrics = (props: any) => {
               props.record.id || '',
               arr,
             )
-            if(resp.success){
-
-            }
+            if(!resp.success) throw new Error(resp.message || t('ThingModelEditor.settingsApplyFailed'))
         }
 
     }

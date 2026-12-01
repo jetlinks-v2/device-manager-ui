@@ -19,7 +19,7 @@
       <section v-for="group in groups" v-show="!filtering || group.items.some(item=>matchedRows.has(item))" :key="group.id" class="model-group" :class="{'is-inherited-group':group.inherited}">
         <header v-if="grouped" class="model-group-header">
           <a-button type="text" :aria-expanded="expanded.includes(group.id)" @click="toggleGroup(group.id)"><template #icon><AIcon :type="expanded.includes(group.id)?'DownOutlined':'RightOutlined'" /></template></a-button>
-          <I18nTextEditable v-if="!group.implicit" :value="group.name" :i18n-messages="group.messages" field="groupName" :text-style="{fontWeight:600}" :label="t('ThingModelEditor.groupName')" :i18n-max-length="64" :disabled="context.readonly || group.inherited || !(group.items.length?group.items.every(canEdit):context.canAdd)" @change="renameGroup(group,$event.value,$event.i18nMessages)" />
+          <I18nTextEditable v-if="!group.implicit" :value="group.name" :i18n-messages="group.messages" field="groupName" :text-style="{fontWeight:500,fontSize:'14px'}" :label="t('ThingModelEditor.groupName')" :i18n-max-length="64" :disabled="context.readonly || group.inherited || !(group.items.length?group.items.every(canEdit):context.canAdd)" @change="renameGroup(group,$event.value,$event.i18nMessages)" />
           <span v-else class="model-group-name">{{ t('ThingModelEditor.ungrouped') }}</span><span class="model-group-count">{{ t('ThingModelEditor.count',{count:group.items.length}) }}</span>
           <button v-if="sortable" class="group-drag group-secondary" :disabled="group.inherited || filtering" :aria-label="t('ThingModelEditor.dragGroup')" @keydown="!filtering && moveGroupByKeyboard(group,$event)"><AIcon type="HolderOutlined" /></button>
           <a-button v-if="context.canAdd && !context.readonly" class="group-add group-action" type="text" :aria-label="t(`ThingModelEditor.add.${context.kind}`)" @click="add(group.id)"><template #icon><AIcon type="PlusOutlined" /></template><span>{{ t(`ThingModelEditor.add.${context.kind}`) }}</span></a-button>
@@ -32,6 +32,7 @@
               <template #type><slot name="type" :record="item" :index="indexFor(item)" :editable="canEdit(item)" :editing="editing(item)" :open="()=>open(item,'type')"><ModelItemControls field="type" :record="item" :index="indexFor(item)" :context="context" :editable="canEdit(item)" :editing="editing(item)" @open="open(item,'type')" /></slot></template>
               <template #source><slot name="source" :record="item" :index="indexFor(item)" :editable="canEdit(item)" :editing="editing(item)" :open="()=>open(item,'source')"><div class="model-source-control"><ModelItemControls field="source" :record="item" :index="indexFor(item)" :context="context" :editable="canEdit(item)" :editing="editing(item)" @open="open(item,'source')" /></div></slot></template>
               <template #actions><slot name="actions" :record="item" /></template>
+              <template #extension-settings><slot name="extension-settings" :record="item" /></template>
               <slot :record="item" :index="indexFor(item)" :editable="canEdit(item)" :editing="editing(item)" :register="(validate:()=>Promise<unknown>)=>register(keyFor(item),validate)"><ModelItemFields :record="item" :index="indexFor(item)" :context="context" :editable="canEdit(item)" :editing="editing(item)" :register="(validate:()=>Promise<unknown>)=>register(keyFor(item),validate)"><template #source-settings><slot name="source-settings" :record="item" /></template></ModelItemFields></slot>
             </ThingModelRow>
             </div>
@@ -209,8 +210,8 @@ defineExpose({ validate, accept, discard, replace: editor.replace, dirty: editor
 .model-no-results {padding:32px 16px;text-align:center;color:var(--ink-3,#8c8c8c)}
 .model-group { min-width:0; }
 .model-group + .model-group {margin-top:12px}
-.model-group-header { display:flex; align-items:center; gap:8px; min-height:32px; padding:0 4px; background:var(--jet-theme-bg-layout,#fafafa);border-radius:var(--r-1,3px); }
-.model-group-name {font-weight:600}
+.model-group-header { display:flex; align-items:center; gap:8px; min-height:32px; padding:0; border-bottom:1px solid var(--line,#e8e8e8);font-size:14px; }
+.model-group-name {font-weight:500}
 .model-group-count { margin-inline-end:auto; color:var(--ink-2,#595959); font-size:12px; white-space:nowrap; }
 .group-drag { flex:none; width:32px; height:32px; padding:0; border:0; background:none; color:var(--ink-3,#8c8c8c); cursor:grab; touch-action:none; }
 .group-action {flex:none}

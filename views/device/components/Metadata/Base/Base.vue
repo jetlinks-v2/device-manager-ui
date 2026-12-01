@@ -14,8 +14,8 @@
         <j-permission-button v-if="!context.readonly" type="primary" :has-permission="permission" :loading="loading" :disabled="!authorized" aria-keyshortcuts="Control+s Meta+s" :title="$t('ThingModelEditor.saveShortcut')" @click="save()">{{ $t('Base.Base.640395-6') }}</j-permission-button>
       </template>
       <template #source-settings="{record}"><div v-if="!context.readonly && type==='properties' && record.expands.source==='rule'" class="model-rule-settings"><span>{{ $t('ThingModelEditor.ruleSettings') }}</span><Source v-model:value="record.expands" :is-product="!!record.expands.isProduct" :target="context.target" :record="record" inline hide-select :disabled="!!record.expands.isProduct" /></div></template>
-      <template #actions="{record}">
-        <OtherSetting v-model:value="record.expands" :type="['functions','events'].includes(type)?'object':record.valueType?.type" :id="record.id" :name="record.name" :metadata-type="type" :is-product="record.expands?.isProduct" :target="target" :record="record" :readonly="context.readonly" :key-property-readonly="record.expands?.isProduct && target==='device'" :disabled="!context.readonly && (!authorized || record.expands?.isProduct && !['int','long','float','double'].includes(record.valueType?.type))">{{ $t('ThingModelEditor.extraSettings') }}</OtherSetting>
+      <template #extension-settings="{record}">
+        <OtherSetting inline v-model:value="record.expands" :type="['functions','events'].includes(type)?'object':record.valueType?.type" :id="record.id" :name="record.name" :metadata-type="type" :is-product="record.expands?.isProduct" :target="target" :record="record" :readonly="context.readonly" :key-property-readonly="record.expands?.isProduct && target==='device'" :disabled="!context.readonly && (!authorized || record.expands?.isProduct && !['int','long','float','double'].includes(record.valueType?.type))">{{ $t('ThingModelEditor.extraSettings') }}</OtherSetting>
       </template>
     </ThingModelEditor>
   </div>

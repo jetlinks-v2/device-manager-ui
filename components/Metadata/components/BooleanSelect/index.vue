@@ -1,6 +1,8 @@
 <template>
-  <a-select
-    v-bind="omit(props,['allowUnset','trueLabel','falseLabel','trueValue','falseValue'])"
+  <Editable v-if="inline" ref="select" :value="myValue" type="select" :component-props="{...attrs,...omit(props,['value','inline','allowUnset','trueLabel','falseLabel','trueValue','falseValue']),options,defaultOpen:true}" @change="pick" />
+  <a-select v-else
+    ref="select"
+    v-bind="omit(props,['inline','allowUnset','trueLabel','falseLabel','trueValue','falseValue'])"
     v-model:value="myValue"
     style="width: 100%;"
     :options="options"
@@ -12,15 +14,17 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, ref, watch, useAttrs } from 'vue';
 import {useTableWrapper} from "../../context";
 import {isBoolean,omit} from "lodash-es";
 import { selectProps } from 'ant-design-vue/lib/select'
 import i18n from "@jetlinks-web-core/locales";
+import Editable from '@jetlinks-web-core/components/Editable/index.vue'
 
 defineOptions({ name: 'BooleanSelect' })
 
 const props = defineProps({
+  inline: {type:Boolean,default:false},
   ...selectProps(),
   value: {
     type: [Boolean, Number, String],
@@ -49,6 +53,10 @@ const emit = defineEmits(['update:value', 'change'])
 const tableWrapperRef = useTableWrapper()
 
 const myValue = ref()
+const select = ref()
+const attrs = useAttrs()
+defineExpose({focus:()=>props.inline?select.value?.edit():select.value?.focus()})
+const pick = value => {myValue.value=value;change(value)}
 
 const options = computed(() => {
 

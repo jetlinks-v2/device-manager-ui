@@ -16,10 +16,12 @@ interface MetadataSettingGroup { properties: MetadataSetting[] }
 /** Owns legacy metadata settings; property rules save independently through the shared editor. */
 export function usePropertyOtherSettings(props: Readonly<Record<string, any>>, emit: (event: 'update:value' | 'save', value?: Record<string, any>) => void) {
   const { t: $t } = useI18n()
-  const type = inject('_metadataType')
+  const type = inject('_metadataType', props.target)
 
   const productStore = useProductStore()
   const deviceStore = useInstanceStore()
+  const identity = computed(() => `${props.target}:${type === 'product' ? productStore.current?.id : deviceStore.current?.id}:${props.id}:${props.type}:${props.metadataType}`)
+  let loadVersion = 0
   const tableWrapperRef = useTableWrapper()
 
   const { metrics, metricsQuery, metricsUpdate } = useMetrics(props)
@@ -29,6 +31,7 @@ export function usePropertyOtherSettings(props: Readonly<Record<string, any>>, e
   const myValue = ref(props.value)
   const visible = ref(false)
   const modalVisible = ref(false)
+  const loading = ref(false), saving = ref(false), error = ref('')
 
   const config = ref<any>([])
   const configValue = ref(props.value || {})
@@ -40,9 +43,7 @@ export function usePropertyOtherSettings(props: Readonly<Record<string, any>>, e
     tags: 'tag'
   }
 
-  const showContent = computed(() => props.isProduct
-    ? showKeyProperty.value
-    : (showKeyProperty.value || showMetrics.value || config.value.length > 0) && props.id)
+  const showContent = computed(() => props.id && (showMetrics.value || config.value.length > 0 || !props.inline && showKeyProperty.value))
 
   const showMetrics = computed(() => {
     return [
@@ -66,29 +67,11 @@ export function usePropertyOtherSettings(props: Readonly<Record<string, any>>, e
     { label: $t('Properties.OtherSetting.237457-23'), value: 'true' }
   ])
 
-  const columns = ref([
-    {
-      title: $t('Properties.OtherSetting.237457-24'),
-      dataIndex: 'name',
-      width: 150,
-      ellipsis: true
-    },
-    {
-      title: $t('Properties.OtherSetting.237457-25'),
-      dataIndex: 'type',
-      width: 150
-    },
-    {
-      title: $t('Properties.OtherSetting.237457-26'),
-      dataIndex: 'value'
-    }
-  ])
-
   const popContainer = (e: HTMLElement) => {
     return e
   }
 
-  const getConfig = async () => {
+  const getConfig = async (version: number) => {
     const id =
       type === 'product' ? productStore.current?.id : deviceStore.current.id
 
@@ -119,22 +102,15 @@ export function usePropertyOtherSettings(props: Readonly<Record<string, any>>, e
         type === 'product'
           ? await getMetadataConfig(params)
           : await getMetadataDeviceConfig(params)
+      if (version !== loadVersion) return
       if (resp.success) {
-        config.value = resp.result
-        if (resp.result.length && !configValue.value) {
-          resp.result.forEach((a: MetadataSettingGroup) => {
-            if (a.properties) {
-              a.properties.forEach((b: MetadataSetting) => {
-                configValue.value[b.property] = undefined
-              })
-            }
-          })
-        }
-      }
+        config.value = resp.result || []
+      } else throw new Error(resp.message || $t('ThingModelEditor.settingsLoadFailed'))
     }
+    if (version !== loadVersion) return
     if (config.value.length > 0) {
       activeKey.value = ['store_0']
-    } else if (showKeyProperty.value) {
+    } else if (showKeyProperty.value && !props.inline) {
       activeKey.value = ['overview']
     } else if (showMetrics.value) {
       activeKey.value = ['metrics']
@@ -142,17 +118,22 @@ export function usePropertyOtherSettings(props: Readonly<Record<string, any>>, e
     visible.value = true
   }
 
-  const confirm = () => {
+  const confirm = async () => {
     // 查看标准产品配置时不提交物模型，也不更新设备指标。
-    if (props.readonly) return Promise.resolve(false)
-    return new Promise(async (resolve, reject) => {
+    if (props.readonly || saving.value || loading.value || !visible.value) return false
+    saving.value = true
+    error.value = ''
+    const saveIdentity = identity.value
       try {
         let metrics: any
         metrics = await metricsRef.value?.getData()
+        if (props.readonly || saveIdentity !== identity.value) return false
 
-        const expands = {
-          ...(configValue.value || {})
+        const expands: Record<string, any> = {}
+        for (const group of config.value) for (const field of group.properties || []) {
+          if (!_disabled(field.property)) expands[field.property] = configValue.value[field.property]
         }
+        if (!props.inline && showKeyProperty.value && !props.keyPropertyReadonly) expands.isKeyMetric = configValue.value.isKeyMetric
 
         if (metrics) {
           expands.metrics = metrics
@@ -163,17 +144,36 @@ export function usePropertyOtherSettings(props: Readonly<Record<string, any>>, e
         }
 
         expands.otherEdit = true
+        if (props.readonly || saveIdentity !== identity.value) return false
         emit('update:value', {
           ...props.value,
           ...expands
         })
         emit('save')
         modalVisible.value = false
-        resolve(true)
+        return true
       } catch (err) {
-        reject(false)
+        error.value = err instanceof Error ? err.message : $t('ThingModelEditor.settingsApplyFailed')
+        throw err
+      } finally {
+        saving.value = false
       }
-    })
+  }
+
+  const apply = async () => { try { return await confirm() } catch { return false } }
+  const load = async () => {
+    const version = ++loadVersion
+    loading.value = true
+    error.value = ''
+    visible.value = false
+    config.value = []
+    try {
+      await Promise.all([getConfig(version), showMetrics.value ? metricsQuery() : Promise.resolve()])
+    } catch (cause) {
+      if (version !== loadVersion) return
+      visible.value = false
+      error.value = cause instanceof Error ? cause.message : $t('ThingModelEditor.settingsLoadFailed')
+    } finally { if (version === loadVersion) loading.value = false }
   }
 
   //获取下拉选择
@@ -221,20 +221,17 @@ export function usePropertyOtherSettings(props: Readonly<Record<string, any>>, e
   }
 
   watch(
-    () => modalVisible.value,
-    async () => {
-      if (modalVisible.value) {
+    () => [modalVisible.value, identity.value],
+    async ([open]) => {
+      if (open) {
         configValue.value = omit(cloneDeep(props.value), [
           'source',
           'type',
           'metrics',
           'required'
         ])
-        getConfig()
-        if (showMetrics.value) {
-          metricsQuery()
-        }
-      }
+        await load()
+      } else { loadVersion++; loading.value = false }
     },
     { immediate: true }
   )
@@ -253,6 +250,6 @@ export function usePropertyOtherSettings(props: Readonly<Record<string, any>>, e
     },
     { immediate: true }
   )
-  return { modalContainer, modalVisible, confirm, cancel, showContent, activeKey, visible, config, columns, _disabled, popContainer,
+  return { modalContainer, modalVisible, confirm, apply, cancel, load, loading, saving, error, showContent, activeKey, visible, config, _disabled, popContainer,
     conflictData, configValue, tableWrapperRef, getOptions, settingValue, showMetrics, metricsRef, booleanOptions, metrics, showKeyProperty }
 }

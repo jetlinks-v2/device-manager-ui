@@ -162,6 +162,7 @@ const myColumns = computed(() => {
     },
   ];
 });
+const tableMinWidth = computed(() => myColumns.value.reduce((width, column) => width + (column.width || 180), 66));
 
 const deleteItem = (index) => {
   dataSource.value.splice(index, 1);
@@ -206,7 +207,8 @@ defineExpose({
 </script>
 
 <template>
-  <div>
+  <div class="metadata-object-editor">
+    <div :style="{ minWidth: `${tableMinWidth}px` }">
     <EditTable
       ref="tableRef"
       :validateRowKey="true"
@@ -319,6 +321,7 @@ defineExpose({
         </a-button>
       </template>
     </EditTable>
+    </div>
     <a-button style="width: 100%; margin-top: 4px" @click="addItem">
       <template #icon><AIcon type="PlusOutlined" /></template>
       {{ $t('Object.index.371533-2') }}
@@ -327,5 +330,5 @@ defineExpose({
 </template>
 
 <style scoped lang="less">
-
+.metadata-object-editor {min-width:0;overflow-x:auto}
 </style>

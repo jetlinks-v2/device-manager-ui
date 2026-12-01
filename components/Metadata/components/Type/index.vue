@@ -1,8 +1,13 @@
 <template>
   <div :class="{'select-no-value': !value}">
+    <Editable v-if="inline" ref="select" :value="myValue" type="select" style="width:100%" :component-props="{...attrs,...omit(props,['value','onDropdownVisibleChange','drafts','inline','filter']),options,allowClear:true,defaultOpen:true,placeholder:$t('Type.index.270840-0')}" @change="change">
+      <template #default>{{ options.find(option=>option.value===myValue)?.label || $t('Type.index.270840-0') }}</template>
+      <template #option="{label,value:typeId}"><span class="metadata-type-option"><SelectOption :label="label" :icon="getMetadataTypeIcon(String(typeId ?? ''))" /><span v-if="['product','device'].includes(metadataTarget)" @mousedown.prevent.stop><DocumentHelp code="device/Product" :help-key="`metadata.types.${typeId}`" /></span></span></template>
+    </Editable>
     <a-select
+      v-else
       ref="select"
-      v-bind="omit(props, ['value','onDropdownVisibleChange','drafts'])"
+      v-bind="omit(props, ['value','onDropdownVisibleChange','drafts','inline'])"
       allow-clear
       :value="myValue"
       style="width: 100%"
@@ -30,7 +35,9 @@
 
 <script setup>
 import DocumentHelp from '@jetlinks-web-core/components/DocumentHelp'
-import { computed, inject, ref, watch } from 'vue'
+import Editable from '@jetlinks-web-core/components/Editable/index.vue'
+import SelectOption from '@jetlinks-web-core/components/SelectOption/index.vue'
+import { computed, inject, ref, watch, useAttrs } from 'vue'
 import { selectProps } from 'ant-design-vue/lib/select';
 import defaultOptions from './data';
 import { getMetadataTypeIcon } from '../../presentation';
@@ -41,6 +48,7 @@ import {omit, cloneDeep} from "lodash-es";
 defineOptions({ name: 'MetadataType' })
 
 const props = defineProps({
+  inline: {type:Boolean,default:false},
   ...selectProps(),
   drafts:{type:Map,default:()=>new Map()},
   filter: {
@@ -57,7 +65,8 @@ const props = defineProps({
 
 const emit = defineEmits(['update:value', 'valueChange', 'dropdownVisibleChange']);
 const select=ref()
-defineExpose({focus:()=>select.value?.focus()})
+const attrs=useAttrs()
+defineExpose({focus:()=>props.inline?select.value?.edit():select.value?.focus()})
 
 const metadataTarget = inject('_metadataType', undefined)
 const myValue = ref(props.value.type)

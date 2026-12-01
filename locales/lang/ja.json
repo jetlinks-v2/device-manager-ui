@@ -9401,5 +9401,16 @@
   "ThingModelEditor.importModel": "物モデル全体をインポート・コピー",
   "ThingModelEditor.sourceUnset": "データソース未設定",
   "ThingModelEditor.ruleSettings": "計算ルール",
-  "ThingModelEditor.extraSettings": "拡張設定"
+  "ThingModelEditor.extraSettings": "拡張設定",
+  "ThingModelEditor.responseMode": "応答方式",
+  "ThingModelEditor.applySettings": "設定を適用",
+  "ThingModelEditor.chooseSetting": "{name}を選択",
+  "ThingModelEditor.noExtraSettings": "この型に拡張設定はありません",
+  "ThingModelEditor.extraRequiresType": "識別子とデータ型を設定すると拡張設定を編集できます",
+  "ThingModelEditor.settingsLoadFailed": "拡張設定を読み込めませんでした",
+  "ThingModelEditor.settingsApplyFailed": "設定を適用できませんでした。確認して再試行してください。",
+  "ThingModelEditor.retry": "再試行",
+  "ThingModelEditor.responseHint.async": "デバイスが後から実行結果を返します",
+  "ThingModelEditor.responseHint.sync": "今回の呼び出しで結果を返します",
+  "ThingModelEditor.responseHint.unset": "プロトコルの応答方式に合わせて設定"
 }

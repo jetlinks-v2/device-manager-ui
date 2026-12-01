@@ -5,6 +5,18 @@ import { createComponentLoader, createComponentRenderer, walk, flush, passthroug
 
 const path = value => new URL(value, import.meta.url).pathname
 const presentation = createComponentLoader()(path('../components/Metadata/presentation.ts'))
+const inlinePicker=vue.defineComponent({props:['value','componentProps'],emits:['change'],setup:(props,{emit})=>()=>vue.h('inline-picker',{value:props.value,options:props.componentProps?.options,onPick:value=>emit('change',value)})})
+function loadModelControl() {
+  const shell=passthrough('field')
+  return createComponentLoader({
+    'vue-i18n':{useI18n:()=>({t:key=>key})},
+    '@jetlinks-web-core/components/Editable/index.vue':{default:inlinePicker,__esModule:true},
+    '../Metadata':{...presentation,EditTableFormItem:shell,TypeSelect:shell,BooleanSelect:vue.defineComponent({props:{value:null,allowUnset:Boolean},setup:props=>()=>vue.h('response-picker',{value:props.value,allowUnset:props.allowUnset})})},
+    './model':{modelTypeSummary:()=>[]},
+    '../../views/device/data':{EventLevel:[]},
+    './useReadonlyMetadata':{useReadonlyMetadata:()=>({readonlyValue:(record,field)=>field==='valueType'?record.valueType.type:record.expands.source})},
+  })(path('../components/ThingModelEditor/ModelItemControls.vue')).default
+}
 
 test('model toolbar preserves host actions and removes irrelevant controls in empty and readonly states', async t => {
   const load=createComponentLoader({'vue-i18n':{useI18n:()=>({t:key=>key})},'ant-design-vue':{Modal:{info(){}}}})
@@ -89,15 +101,7 @@ test('host source configuration stays in the property configuration section and 
 })
 
 test('model type and source icons belong to their values and an unset source is not a help button', async t => {
-  const shell=passthrough('field')
-  const load=createComponentLoader({
-    'vue-i18n':{useI18n:()=>({t:key=>key})},
-    '../Metadata':{...presentation,EditTableFormItem:shell,TypeSelect:shell,BooleanSelect:shell},
-    './model':{modelTypeSummary:()=>[]},
-    '../../views/device/data':{EventLevel:[]},
-    './useReadonlyMetadata':{useReadonlyMetadata:()=>({readonlyValue:(record,field)=>field==='valueType'?record.valueType.type:record.expands.source})},
-  })
-  const Control=load(path('../components/ThingModelEditor/ModelItemControls.vue')).default
+  const Control=loadModelControl()
   const field=vue.ref('type'),record=vue.reactive({id:'a',name:'A',valueType:{type:'double'},expands:{}}),view=createComponentRenderer()
   const app=view.renderer.createApp({render:()=>vue.h(Control,{field:field.value,record,index:0,context:{kind:'properties'},editable:true,editing:{active:false,focus:'details',request:0}})})
   app.component('AIcon',passthrough('icon'));app.mount(view.root);t.after(()=>app.unmount())
@@ -111,10 +115,41 @@ test('model type and source icons belong to their values and an unset source is 
   assert.equal(walk(view.root,node=>node.type==='icon')[0].props.type,'ApiOutlined')
 })
 
+test('response modes explain their effect on hover without extra text or guessing missing values', async t => {
+  const Control=loadModelControl(),view=createComponentRenderer()
+  const record=vue.reactive({id:'call',name:'Call',async:true,expands:{}}),editing=vue.reactive({active:false,focus:'details',request:0})
+  const app=view.renderer.createApp({render:()=>vue.h(Control,{field:'source',record,index:0,context:{kind:'functions'},editable:true,editing})})
+  app.component('AIcon',passthrough('icon'));app.component('a-tooltip',passthrough('tooltip'));app.mount(view.root);t.after(()=>app.unmount())
+  const text=()=>walk(view.root,()=>true).map(node=>node.text).join(' ')
+  for(const [value,icon,label,hint] of [[true,'ClockCircleOutlined','responseAsync','async'],[false,'SwapOutlined','responseSync','sync'],...[undefined,null,0,'false'].map(value=>[value,undefined,'responseUnset','unset'])]) {
+    record.async=value;await flush()
+    assert.equal(walk(view.root,node=>node.type==='icon')[0]?.props.type,icon)
+    assert.match(text(),new RegExp(`ThingModelEditor.${label}`))
+    assert.ok(walk(view.root,node=>node.type==='tooltip'&&node.props.title===`ThingModelEditor.responseHint.${hint}`).length,'response explanation must be available on hover')
+    assert.deepEqual(walk(view.root,node=>node.type==='tooltip')[0].props.trigger,['hover','focus'])
+    assert.equal(walk(view.root,node=>node.type==='p').length,0,'hints must not add another row')
+    assert.equal(record.async,value,'reading the mode must not manufacture a boolean')
+  }
+  record.async=false;editing.active=true;await flush()
+  const picker=walk(view.root,node=>node.type==='response-picker')[0]
+  assert.equal(picker.props.value,false);assert.equal(picker.props.allowUnset,true)
+})
+
+test('property sources use the shared inline choice and preserve the source access defaults',async t=>{
+  const Control=loadModelControl(),view=createComponentRenderer(),record=vue.reactive({id:'a',name:'A',expands:{source:'device',type:['report']}})
+  const app=view.renderer.createApp({render:()=>vue.h(Control,{field:'source',record,index:0,context:{kind:'properties'},editable:true,editing:{active:true,focus:'details',request:0}})})
+  app.component('AIcon',passthrough('icon'));app.component('a-tooltip',passthrough('tooltip'));app.mount(view.root);t.after(()=>app.unmount())
+  const picker=walk(view.root,node=>node.type==='inline-picker')[0]
+  assert.equal(picker.props.value,'device');assert.equal(picker.props.options[0].icon,'ApiOutlined')
+  picker.props.onPick('manual');await flush();assert.equal(record.expands.source,'manual');assert.deepEqual(record.expands.type,['write'])
+})
+
 test('new floating point types use two decimal places and restoring a type preserves explicit zero and legacy unset precision', async t => {
   const Select=vue.defineComponent({props:['value','options'],emits:['change'],setup:(props,{emit})=>()=>vue.h('type-picker',{value:props.value,onPick:value=>emit('change',value)})})
   const load=createComponentLoader({
     '@jetlinks-web-core/components/DocumentHelp':{default:passthrough('help'),__esModule:true},
+    '@jetlinks-web-core/components/Editable/index.vue':{default:inlinePicker,__esModule:true},
+    '@jetlinks-web-core/components/SelectOption/index.vue':{default:passthrough('option'),__esModule:true},
     'ant-design-vue/lib/select':{selectProps:()=>({})},
     './data':{default:[{value:'double',label:'Double'},{value:'float',label:'Float'}],__esModule:true},
     '../../presentation':presentation,
@@ -122,14 +157,15 @@ test('new floating point types use two decimal places and restoring a type prese
     '../utils':{BooleanValueMap:()=>({})},
   })
   const Type=load(path('../components/Metadata/components/Type/index.vue')).default
-  const value=vue.ref({type:undefined}),drafts=new Map(),view=createComponentRenderer()
-  const app=view.renderer.createApp({render:()=>vue.h(Type,{value:value.value,drafts,'onUpdate:value':next=>value.value=next})})
+  const value=vue.ref({type:undefined}),inline=vue.ref(false),drafts=new Map(),view=createComponentRenderer()
+  const app=view.renderer.createApp({render:()=>vue.h(Type,{value:value.value,inline:inline.value,drafts,'onUpdate:value':next=>value.value=next})})
   app.component('a-select',Select);app.config.globalProperties.$t=key=>key;app.mount(view.root);t.after(()=>app.unmount())
-  const choose=async type=>{walk(view.root,node=>node.type==='type-picker')[0].props.onPick(type);await flush()}
+  const choose=async type=>{walk(view.root,node=>node.type===(inline.value?'inline-picker':'type-picker'))[0].props.onPick(type);await flush()}
   await choose('double');assert.equal(value.value.scale,2)
   value.value.scale=0;await choose('float');assert.equal(value.value.scale,2)
   await choose('double');assert.equal(value.value.scale,0)
   delete value.value.scale;await choose('float');await choose('double');assert.equal(value.value.scale,undefined)
+  inline.value=true;await flush();await choose('float');await choose('double');assert.equal(value.value.scale,undefined)
 })
 
 test('metadata icons keep existing type meanings and safely represent unknown definitions and sources', () => {
@@ -154,11 +190,12 @@ test('boolean selectors can explicitly show an unset response mode while preserv
   const load=createComponentLoader({
     'ant-design-vue/lib/select':{selectProps:()=>({})},
     '@jetlinks-web-core/locales':{global:{t:key=>key}},
+    '@jetlinks-web-core/components/Editable/index.vue':{default:inlinePicker,__esModule:true},
     '../../context':{useTableWrapper:()=>undefined},
   })
   const BooleanSelect=load(path('../components/Metadata/components/BooleanSelect/index.vue')).default
-  const value=vue.ref(),allowUnset=vue.ref(true),trueValue=vue.ref(true),falseValue=vue.ref(false),view=createComponentRenderer(),updates=[]
-  const app=view.renderer.createApp({render:()=>vue.h(BooleanSelect,{value:value.value,allowUnset:allowUnset.value,trueValue:trueValue.value,falseValue:falseValue.value,'onUpdate:value':next=>{value.value=next;updates.push(next)}})})
+  const value=vue.ref(),inline=vue.ref(false),allowUnset=vue.ref(true),trueValue=vue.ref(true),falseValue=vue.ref(false),view=createComponentRenderer(),updates=[]
+  const app=view.renderer.createApp({render:()=>vue.h(BooleanSelect,{value:value.value,inline:inline.value,allowUnset:allowUnset.value,trueValue:trueValue.value,falseValue:falseValue.value,'onUpdate:value':next=>{value.value=next;updates.push(next)}})})
   app.component('a-select',Select);app.mount(view.root);t.after(()=>app.unmount())
   const picker=()=>walk(view.root,node=>node.type==='boolean-picker')[0]
   assert.equal(picker().props.value,undefined);assert.deepEqual(updates,[])
@@ -167,6 +204,8 @@ test('boolean selectors can explicitly show an unset response mode while preserv
   value.value='';allowUnset.value=false;await flush();assert.equal(picker().props.value,'true')
   value.value=0;allowUnset.value=true;await flush();assert.equal(picker().props.value,undefined,'unknown values must not masquerade as a configured boolean')
   trueValue.value=1;falseValue.value=0;await flush();assert.equal(picker().props.value,0,'configured zero must remain a real choice')
+  inline.value=true;await flush();const choice=walk(view.root,node=>node.type==='inline-picker')[0];assert.equal(choice.props.value,0)
+  choice.props.onPick(1);await flush();assert.equal(value.value,1)
 })
 
 test('inline units preserve zero, custom values and clearing without mutating picker values or changing legacy controls', async t => {
