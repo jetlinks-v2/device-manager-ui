@@ -1,8 +1,26 @@
 # Device Manager UI
 
+`assetRelationBindings.ts` 通过 core 既有模块中心注册设备直接字段的组织归属绑定适配器，精确匹配资产、维度、来源和 owner 查询角色；组织选择器仍由身份模块提供，写入调用原统一资产接口。不从关系名称推断可写，不将通用授权表的共享绑定显示为归属，不依赖本体实现。默认请求角色由适配器维护，后端继续执行原授权、owner 禁令和数据约束。
+
 对象展示由 `objectPresentations.ts` 经 core 注册：设备卡片保留状态，告警等贡献由对应模块合并；不再重复显示图关系已表达的所属产品。产品保留状态、设备类型和有权限的设备数量；这些摘要本身不构成补充详情，业务页仍通过声明的导航入口访问。
 
+属性关注配置复用 core 的对象能力 API，读取 `device-data` 实例模型及设备来源的 `productId` 属性，
+不再依赖设备专用 `property-metadata` 接口。选择范围以当前实例实际声明的可读字段为准，保留最多 8 个属性
+及原 `productIds` 参数；切换设备会取消旧请求，模型或产品身份不可读时不提交新的配置。
+`tests/objectPropertyFocus.test.mjs` 的 7 项回归、定向类型检查和设备模块构建通过；覆盖原请求上下文、
+产品范围、晚到响应和读取失败，运行中的服务尚未进行本轮页面复验。
+
 设备管理前端模块，提供设备、产品与物联告警等页面。菜单定义由 `baseMenu.ts` 加载 `baseMenu.json`。
+
+## 属性规则与归属编辑
+
+产品与设备共用 `views/device/components/PropertyRules` 的规则编辑器。字体、控件尺寸和内部间距沿共享编辑组件；设备详情仅调整外层卡片与排列，不覆盖输入、选择、告警条件及按钮的内部样式。继承、草稿及显式保存仍由原规则服务处理。
+
+`components/IotDeviceScopeCell.vue` 在列表与详情共用原位归属编辑。阅读入口使用 core 的浅底悬停与编辑图标，图标及保存反馈共用固定位置；输入保留原语义图标、字体、可见宽度和文字起点，已有名称在候选加载期间继续显示。候选面板等原位表面就绪后直接显示，不使用透明缩放动画。候选区顶部搜索、中间树与底部确认各自固定，只有树内容滚动，弹层受视口边界约束。“清空分组”位于面板底部，不挤占名称。分组独立勾选，不级联改变父子节点；空间沿单选确认立即保存，分组沿明确保存提交，取消不写入。
+
+归属编辑回归入口为 `tests/deviceScopeCell.test.mjs`、`tests/deviceScopeCellPresentation.test.mjs`，规则编辑沿 `scripts/test-alarm-workspace.mjs` 验证。维护时集中核对类型、构建及真实页面的中英文、窄容器、键盘、保存失败与取消。
+
+候选面板通过 `dropdownMatchSelectWidth` 的数值宽度保持可读尺寸，并保留 TreeSelect 原生虚拟滚动；不能使用 `false` 解耦入口宽度，因为它同时关闭虚拟滚动，使每次展开全量挂载目录。视口边界继续由 `dropdownStyle` 限制。
 
 ## 业务指标
 
@@ -20,6 +38,8 @@
 
 ## 设备树与接入列表
 
+列表运行与接入信息沿用两行密度：状态旁显示在线/离线时长，完整上下线时间置于提示；产品下方优先显示子设备所属网关，其他设备显示接入方式与通信协议。列按结果区的实际宽度预算依次拆出空间/分组、接入来源、厂商/型号。运行信息通过现有 `/device/group/device/_runtime-query` 按已加载设备 ID 有界补齐，关闭告警查询；与通道补齐分别持有骨架、失败重试和查询代际，不阻塞主体列表。该接口的 `lastReportTime` 可能来自会话最近通信，界面仅称“最近活动”，不解释为业务上报；缺少时间显示“未记录活动时间”。表格和卡片共用字段模板、公共时长格式及单一时钟，不逐台请求详情。卡片使用轻边框区分记录，顶部身份与状态、中部产品与接入、底部并排归属分别对齐；极窄结果区为状态保留独立行，虚拟行高与实际分区同步，避免内容越界。卡片外沿与结果工作区相接，横向留白沿用表头的 `--space-4`，勾选框与选择栏同轴，正文与范围标题同轴，不叠加卡片横向外边距。
+
 `views/device/list/components/IotDeviceScopeSidebar.vue` 使用 core 的 `AutoTree` 自动适配侧栏高度并启用虚拟滚动，保留原有树属性、插槽和选择事件。该入口依赖 [core PR #224](https://github.com/jetlinks-v2/jetlinks-web-core/pull/224)；异步页面首次挂载的滚轮绑定还依赖运行时工作区的 `patches/ant-design-vue@4.2.6.patch`，发布时需同步交付。
 
 设备接入网关列表由 `views/link/AccessConfig/index.vue` 渲染。协议和连接信息列使用列表接口返回的协议名称、通道名称和地址。没有连接信息时，按网关的通道类型和 `NetworkTypeMapping` 判断，数采和固定地址等无需网络组件的接入方式显示「无需配置」，需要网络组件的接入方式显示「暂无连接信息」。网关类型和默认说明优先使用当前语言的接入方式目录，目录缺少数采网关时使用模块的中、英、日文文案。说明优先展示网关自身的文案，长文本沿用 `j-ellipsis`。
@@ -36,6 +56,8 @@
 
 该辅助函数与此前通过 Network / GB28181 浏览器失焦验证的实现一致，本次仅改为模块内落点并重新执行上述定向检查；未重新进行浏览器验收、全量类型检查及生产构建。需要完整验证时，在 `runtime-ui/` 执行 `pnpm exec vue-tsc --noEmit --pretty false -p modules/device-manager-ui/tsconfig.json`，在 `runtime-ui/jetlinks-web-core/` 执行 `pnpm exec vite build --outDir /private/tmp/jetlinks-device-blur-build -- --module-name device-manager-ui`；既有全量类型诊断仍需单独处理。
 
+设备详情标签在 `views/device/list/components/device-detail/tags/tagEditor.ts` 合并产品字段定义与设备保存值，保留实例记录 ID 供清除操作使用。枚举与布尔值按字段定义回显，缺值保持未设置，真实的 `0` 和 `false` 不按空值处理。
+
 ## 网络组件本地端口
 
 `views/link/Type/Detail/index.vue` 的共享端口选项同时监听网络类型和 `configRef` 资源数据，详情、支持类型与资源请求可以并行回填，消除资源先返回时类型尚未就绪造成的偶发空列表。沿用 TCP／UDP 映射、集群端口交集及独立配置的主机端口规则，选项重算保留已配置端口。
@@ -43,3 +65,9 @@
 验证：使用实际页面脚本与 Vue 响应式运行时控制响应顺序，资源先返回、详情先返回、类型切换与资源刷新、空资源、独立配置和新增页类型回填共 6 项检查通过，并在 `origin/2.20` 基线复现资源先返回时端口选项为空。三个修改组件的 Vue 脚本、TypeScript 语法、模板编译及差异空白检查通过。既有浏览器人工验证记录覆盖 `view=false` 与 `view=true` 两个入口的真实端口选项和已有端口回显。根项目与本模块未配置独立 lint 脚本。
 
 全量验证：在 `runtime-ui/jetlinks-web-core/` 执行 `pnpm exec vite build --outDir /tmp/jetlinks-network-port-build -- --module-name device-manager-ui`，模块构建通过（11,620 个模块，56.50 秒），仍有资源路径、CSS 注释与大 chunk 警告。在 `runtime-ui/` 执行 `pnpm exec vue-tsc --noEmit --pretty false -p modules/device-manager-ui/tsconfig.json`，当前与 `origin/2.20` 基线均有 1,825 条诊断；映射改动行号后，诊断位置、错误码和末级原因无新增或减少。描述列新增 `ellipsis` 使一条既有 TS2322 的类型展开文本变化，末级原因仍为操作列 `dataIndex` 可为 `undefined`。全量类型检查仍未通过。
+
+## 插件安装与运行观测
+
+`views/link/plugin/Save.vue` 新建时用标准单选组件选择驱动来源，上传或保存期间禁止切换；切换来源会清除旧包的版本、文件及来源配置，保留名称、说明和其他配置。编辑时仅展示已保存的来源；市场驱动通过独立的能力市场升级入口更新插件包。
+
+`views/link/plugin/` 使用公共卡片和 `VirtualScroll`，按 `createTime / id` 游标分段读取插件驱动配置。卡片顶部为用户设置的名称，辅助行标注驱动类型；中间显示包内定义的驱动名称和说明，名称单行、说明最多两行，全文可悬停查看。包内信息随原摘要流的 `driverName / driverDescription` 获取，仅选择同一当前修订、仍有效的已加载节点，加载时使用局部骨架，包内名称或说明缺失时直接省略对应内容，不逐卡补查详情，也不使用用户录入的说明冒充包内信息。只对可见驱动共享采样；底栏在首份采样返回前按驱动展示骨架屏，后台刷新保留已有状态，读取失败结束加载并显示未知。整个底栏状态区域（含图标、文字与节点数）hover / focus 展示生效节点、运行插件预览及当前问题，点击和键盘也可进入；浮层打开时按需读取实例、关闭即取消，不使用详情抽屉。更多操作菜单沿用紧凑权限按钮，保留原确认与禁用语义；菜单与状态浮层互斥显示。驱动是否可用按当前修订的真实宿主生效结果判断，不适用节点不计为故障；节点重试和已有日志入口仍由实际 owner 控制权限。完整接口、宿主与部署边界见 workspace 的 `modules/jetlinks-components/plugin-component/docs/plugin-runtime-management.md`。

@@ -184,16 +184,19 @@ test('mapping entry hides for ordinary devices and readonly users retain status 
   }
 })
 
-test('current device header places the shared mapping entry after ID and passes current permissions and refresh callback', async () => {
+test('current device header places the mapping icon beside ID and keeps it out of the action menu', async () => {
   const html = await render(headerFile, { device: { ...target('new'), name: 'New' }, deviceNameText: 'New', deviceTypeText: 'Device',
     deviceSnText: 'new', deviceStatus: undefined, thingModelTags: [], canDeviceAction: () => true,
     canOpenProductDetail: false, parentDeviceId: '', isDeviceDisabled: false, actionBusyId: '',
   }, {
-    DetailHeader: { setup: (_, { slots }) => () => vue.h('header', slots.meta?.()) },
-    DeviceIdMapping: { props: ['device', 'canUpdate'], setup: props => () => vue.h('button', { 'data-mapping-device': props.device.id, 'data-can-update': String(props.canUpdate) }, 'Map ID') },
+    DetailHeader: { setup: (_, { slots }) => () => vue.h('header', [slots.identifier?.(), slots.meta?.({ expanded: false }), slots.actions?.()]) },
+    DetailIdentifier: { props: ['value'], setup: (props,{slots}) => () => vue.h('span', [vue.h('button', { 'data-copy-id': props.value }, 'Copy ID'), slots.after?.()]) },
+    DeviceDetailActions: { setup: (_, { slots }) => () => slots.more?.() },
+    DeviceIdMapping: { props: { device:Object, canUpdate:Boolean, iconOnly:Boolean }, setup: props => () => vue.h('button', { 'data-mapping-device': props.device.id, 'data-can-update': String(props.canUpdate), 'data-icon-only': String(props.iconOnly) }, 'Map ID') },
   })
   assert.match(html, /data-mapping-device="new"/)
-  assert.ok(html.indexOf('CopyOutlined') < html.indexOf('data-mapping-device'))
+  assert.ok(html.indexOf('data-copy-id') < html.indexOf('data-mapping-device'))
+  assert.match(html, /data-icon-only="true"/)
   assert.match(read(headerFile), /@saved="onDetailContentChanged"/)
 })
 
@@ -203,6 +206,16 @@ test('changed mapping components compile using their real imported prop types', 
     const descriptor = parse(read(file), { filename }).descriptor
     assert.ok(compileScript(descriptor, { id: file }).content)
     assert.deepEqual(compileTemplate({ source: descriptor.template.content, filename, id: file }).errors, [])
+  }
+})
+
+test('mapping dialog keeps both string IDs visible and disables confirmation until a device is selected', async () => {
+  const Modal = { props: ['okButtonProps'], setup: (props, { slots }) => () => vue.h('section', [slots.default?.(), vue.h('button', { disabled: props.okButtonProps.disabled }, 'Confirm')]) }
+  for (const selected of [undefined, 'external-device-123']) {
+    const html = await render(modalFile, { internalId: '2096860670194954240', checkKey: selected, loading: false }, { 'a-modal': Modal })
+    assert.match(html, /2096860670194954240/)
+    assert.equal(html.includes('external-device-123'), !!selected)
+    assert.equal(html.includes('disabled'), !selected)
   }
 })
 

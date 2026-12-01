@@ -3,6 +3,10 @@
     :open="open"
     :title="$t('IotDeviceList.assignGroup.title', { count: selectedDeviceCount })"
     :confirm-loading="saving"
+    :mask-closable="false"
+    :closable="!saving"
+    :keyboard="!saving"
+    :cancel-button-props="{ disabled: saving }"
     :ok-button-props="{ disabled: !selectedGroupId }"
     :ok-text="$t('IotDeviceList.assignGroup.confirm')"
     :cancel-text="$t('IotDeviceList.action.cancel')"
@@ -13,6 +17,7 @@
     @cancel="$emit('update:open', false)"
   >
     <div class="assign-group-modal">
+      <p class="assign-group-modal__hint">{{ $t(saving ? 'DeviceBatch.assigningHint' : 'DeviceBatch.assignGroupHint') }}</p>
       <a-tree-select
         v-model:value="selectedGroupId"
         :tree-data="groupTreeData"
@@ -99,4 +104,5 @@ function handleOk() {
   color: var(--jet-theme-error);
   font-size: var(--fs-meta);
 }
+.assign-group-modal__hint { margin: 0; color: var(--jet-theme-text-secondary); font-size: var(--fs-meta); }
 </style>
