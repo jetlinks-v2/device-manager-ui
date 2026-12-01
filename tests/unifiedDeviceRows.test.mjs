@@ -13,19 +13,56 @@ const flush = async () => { for (let i = 0; i < 4; i++) { await new Promise(reso
 const device = id => ({ id: String(id), name: String(id), productId: 'p', connectionStatus: 'online' })
 const page = (start, length = 50, total = 120) => ({ data: Array.from({ length }, (_, i) => device(start + i)), total })
 
+test('a changed visible window aborts the old transport before admitting the new one', async t => {
+  const requests = []
+  let running = 0, maximum = 0
+  const list = setup(t, async () => page(0), undefined, (params, _terms, signal) => {
+    const id = params.terms[0].value[0]
+    requests.push({ id, signal }); running++; maximum = Math.max(maximum, running)
+    if (id !== '0') { running--; return { data: [] } }
+    return new Promise((_resolve, reject) => signal.addEventListener('abort', () => {
+      running--; reject(signal.reason)
+    }, { once: true }))
+  })
+  await list.reloadDirectory(); list.updateVisible(['0']); await flush()
+  assert.equal(requests.length, 1)
+  list.updateVisible(['1']); await flush()
+  assert.equal(requests[0].signal.aborted, true)
+  assert.deepEqual(requests.map(request => request.id), ['0', '1'])
+  assert.equal(maximum, 1)
+  assert.equal(list.details.value['1'], 'ready')
+  assert.notEqual(list.runtime.value['0']?.state, 'error')
+})
+
+test('visible cancellation reaches provider enrichment and unmount releases its current request', async t => {
+  const requests = []
+  const list = setup(t, async () => page(0), (_rows, signal) => {
+    requests.push(signal)
+    return new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))
+  })
+  await list.reloadDirectory(); list.updateVisible(['0']); await flush()
+  list.updateVisible(['1']); await flush()
+  assert.equal(requests.length, 2)
+  assert.equal(requests[0].aborted, true)
+  list.scope.stop(); await flush()
+  assert.equal(requests[1].aborted, true)
+})
+
+
 function setup(t, query, enrich = async () => [], activity = async params => ({ data: params.terms[0].value.map(id => ({ ...device(id), connectTime: 1000, lastReportTime: 2000 })) })) {
   const calls = [], runtimeCalls = [], activityCalls = [], exports = {}, scope = vue.effectScope(), rows = vue.ref([])
-  const provider = { id: 'device', enrich: async data => { runtimeCalls.push(data); return enrich(data) } }
+  const provider = { id: 'device', enrich: async (data, signal) => { runtimeCalls.push(data); return enrich(data, signal) } }
   const context = { value: { type: 'device', provider, terms: [], baseTerms: [] } }
-  new Function('require', 'exports', code)(id => ({
+  new Function('require', 'exports', 'setTimeout', 'clearTimeout', code)(id => ({
     '../../../../api/device': { queryDevicePage_api: async (...args) => { calls.push(args); return query(...args) } },
     '../../../../api/deviceGroup': { queryRuntimeDevices_api: async (...args) => { activityCalls.push(args); return activity(...args) } },
-  })[id] || require(id), exports)
+  })[id] || require(id), exports, callback => { const timer = { active: true }; queueMicrotask(() => timer.active && callback()); return timer }, timer => { if (timer) timer.active = false })
   const list = scope.run(() => exports.useUnifiedDeviceRows({ rows, prepare: async () => {}, context: () => context.value,
     classify: () => context.value.type === 'all' ? 'device' : context.value.type, onRows() {}, errorMessage: () => 'failed',
   }))
   t.after(() => scope.stop())
-  return { ...list, rows, calls, runtimeCalls, activityCalls, context, scope }
+  const reload = async (...args) => { await list.reload(...args); list.updateVisible(rows.value.map(row => row.id)); await flush() }
+  return { ...list, reload, reloadDirectory: list.reload, rows, calls, runtimeCalls, activityCalls, context, scope }
 }
 
 test('first batch appears before optional provider enrichment', async t => {
