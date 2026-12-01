@@ -15,6 +15,7 @@ import { getIotDeviceListMenuCode, resolveIotProjectId } from '../hooks/useIotDe
 import type { DeviceGroup } from '../../../../api/deviceGroup'
 import { useUnifiedDeviceList } from './useUnifiedDeviceList'
 import { useDeviceListChannelSupport } from './useDeviceListChannelSupport'
+import { isSaaS } from '@jetlinks-web-core/utils/consts'
 import { useUnifiedDeviceActions } from './useUnifiedDeviceActions'
 import { useUnifiedDeviceBatchNavigation } from './useUnifiedDeviceBatchNavigation'
 import { useHomeAgentFeatureEntry } from '@jetlinks-web-core/layout/components/AiChat/useHomeAgentFeatureEntry'
@@ -32,22 +33,15 @@ const guideProjectId = computed(() => resolveIotProjectId(route, ''))
 const deviceMenuCode = computed(() => getIotDeviceListMenuCode(route))
 const menu = useMenuStore()
 const authStore = useAuthStore()
-/**
- * The resource-center root and its device child both host this view, so deployments may return either menu code.
- * The server declares “enable” separately; old menus used the combined “action” button.
- */
-function canDeviceBatchAction(action: 'delete' | 'enable' | 'export' | 'import') {
+// 兼容历史菜单编码，但菜单访问不能代替操作按钮授权。
+function canDeviceBatchAction(action: 'add' | 'update' | 'delete' | 'enable' | 'export' | 'import' | 'syncStatus') {
   const menuCodes = new Set([deviceMenuCode.value, 'iot-user-device-list', 'iot-user/device/list', 'device/Instance'])
-  const actionCodes = action === 'enable' ? ['enable', 'action'] : [action]
-
-  const hasButtonPermission = actionCodes.some((actionCode) =>
-    [...menuCodes].some((menuCode) => authStore.hasPermission(`${menuCode}:${actionCode}`)),
+  const actionCodes = action === 'enable' ? ['enable', 'action'] : [action === 'syncStatus' ? 'action' : action]
+  return actionCodes.some(actionCode =>
+    [...menuCodes].some(menuCode => authStore.hasPermission(`${menuCode}:${actionCode}`)),
   )
-  if (hasButtonPermission) return true
-
-  // 已部署的资源中心菜单可能还没有导入、导出和启用这三个按钮节点；列表菜单本身仍是该组批量操作的授权边界。
-  return menu.hasMenu(deviceMenuCode.value)
 }
+const canConfigureGatewayPlugins = computed(() => authStore.hasPermission('iot-user-device-list:update'))
 const list = useUnifiedDeviceList()
 const { providers, isIotEntry, tabs, activeType, activeProvider, scope, baseTerms, filterTerms, filterFields, commonFilterFields, searchTerms, hasSearch, status, rows, total, loading, error, counts, statusCounts, selectedIds, batchMode, providerOf, changeType, search, changeStatus, refresh, clearBatchSelection } = list
 const channelSupported = useDeviceListChannelSupport(activeProvider)
@@ -59,8 +53,8 @@ const gatewayMetricTargets = computed(() => activeType.value === 'gateway'
 const gatewayMetrics = useGatewayMetrics?.(gatewayMetricTargets)
 const { sidebarProps, spaceAreaSupported, loading: scopeLoading, loadError: scopeLoadError, handleScopeChange } = scope
 const scopePanel = ref<InstanceType<typeof ResponsiveSplitter>>()
-const { projectId, editing, editOpen, initialProductId, productOnboardingDeviceCreation, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, allowed, openDetail, edit, toggle, remove, canDelete, batchToggle, batchRemove, batchOperation, assignmentError, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, openDeviceImport, enableOnboardedDeviceAndOpenAccess } = useUnifiedDeviceActions(rows, selectedIds, clearBatchSelection, providerOf, refresh, activeProvider)
-const { openBatchPage } = useUnifiedDeviceBatchNavigation({ selected, searchTerms, filterFields, syncGatewayStatus })
+const { projectId, editing, editOpen, initialProductId, productOnboardingDeviceCreation, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, allowed, openDetail, edit, toggle, remove, canDelete, batchToggle, batchRemove, batchOperation, assignmentError, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, openDeviceImport, enableOnboardedDeviceAndOpenAccess } = useUnifiedDeviceActions(rows, selectedIds, clearBatchSelection, providerOf, refresh, activeProvider, canDeviceBatchAction)
+const { openBatchPage, canConfigureGatewayAlgorithms } = useUnifiedDeviceBatchNavigation({ activeType, selected, searchTerms, filterFields, syncGatewayStatus })
 const configurationRequest = ref(0)
 
 // 私有化网关由产品抽屉直接创建；完成后单独通知待办引导，不能复用 SaaS 的扫码请求。
@@ -93,9 +87,11 @@ const syncVisible = computed(() => !!batchOperation.model.value)
 const deviceExportOpen = ref(false)
 const bulkQuery = computed(() => ({ terms: [...baseTerms.value, ...filterTerms.value] }))
 function syncGatewayStatus() {
+  if (!canDeviceBatchAction('syncStatus') || syncVisible.value) return
   batchOperation.open({ action: 'sync', terms: [...baseTerms.value, ...filterTerms.value], scopeLabel: t('DeviceBatch.queryScope', { scope: scopeTitle.value }) })
 }
 function activateAllDevices() {
+  if (!canDeviceBatchAction('enable') || syncVisible.value) return
   batchOperation.open({ action: 'enable', terms: [...baseTerms.value, ...filterTerms.value], scopeLabel: t('DeviceBatch.queryScope', { scope: scopeTitle.value }) })
 }
 function handleBatchChanged() {
@@ -104,10 +100,12 @@ function handleBatchChanged() {
 }
 function handleBatchMenuClick({ key }: { key: string | number }) {
   if (key === 'export') {
+    if (!canDeviceBatchAction('export')) return
     deviceExportOpen.value = true
     return
   }
   if (key === 'import') {
+    if (isSaaS || !canDeviceBatchAction('import')) return
     openDeviceImport()
     return
   }
@@ -115,6 +113,7 @@ function handleBatchMenuClick({ key }: { key: string | number }) {
     activateAllDevices()
     return
   }
+  if (key === 'plugins' && (activeType.value !== 'gateway' || !canConfigureGatewayPlugins.value)) return
   openBatchPage({ key })
 }
 function handleDeviceImportSaved() {
@@ -128,6 +127,7 @@ const { deleteGroup, groupDialogError, groupDialogMode, groupDialogOpen, groupEd
 
 // Use the actual button's availability; opening guidance must never overwrite another form.
 function openCreateDrawer() {
+  if (!canDeviceBatchAction('add')) return false
   if (busy.value || createEntry.value || detailDevice.value || assignAreaOpen.value || assignGroupOpen.value || groupDialogOpen.value || syncVisible.value) return false
   if (editOpen.value) return !editing.value
   if (activeType.value !== 'all' && !isIotEntry.value) return false
@@ -188,5 +188,5 @@ const resultsModel = computed(() => ({
     areas: buildAreaTreeData(sidebarProps.value.areas), groups: buildDeviceGroupTreeData(sidebarProps.value.groups), save: saveDeviceScope },
 }))
 
-return { t, guideProjectId, deviceMenuCode, menu, list, providers, isIotEntry, tabs, activeType, activeProvider, scope, filterFields, commonFilterFields, searchTerms, hasSearch, status, rows, total, loading, error, selectedIds, batchMode, providerOf, changeType, search, changeStatus, refresh, gatewayMonitorCell, gatewayMetrics, sidebarProps, spaceAreaSupported, scopeLoading, scopeLoadError, handleScopeChange, scopePanel, projectId, editing, editOpen, initialProductId, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, openDetail, edit, toggle, remove, canDelete, batchToggle, batchRemove, batchOperation, assignmentError, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, configurationRequest, deviceExportOpen, bulkQuery, groupDialogError, groupDialogMode, groupDialogOpen, groupEditing, groupSaving, groupMoving, moveGroup, openCreateChildGroup, openCreateGroup, openEditGroup, saveGroup, statusTones, statusOptions, canDeviceBatchAction, handleDeviceCreated, handleBatchChanged, handleBatchMenuClick, handleDeviceImportSaved, openCreateDrawer, confirmDeleteGroup, scopeTitle, resultsModel, updateVisibleIds, updateReadingIndex, selectDevices, openDeviceDetail }
+return { t, guideProjectId, deviceMenuCode, menu, list, providers, isIotEntry, tabs, activeType, activeProvider, scope, filterFields, commonFilterFields, searchTerms, hasSearch, status, rows, total, loading, error, selectedIds, batchMode, providerOf, changeType, search, changeStatus, refresh, gatewayMonitorCell, gatewayMetrics, sidebarProps, spaceAreaSupported, scopeLoading, scopeLoadError, handleScopeChange, scopePanel, projectId, editing, editOpen, initialProductId, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, openDetail, edit, toggle, remove, canDelete, batchToggle, batchRemove, batchOperation, assignmentError, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, configurationRequest, deviceExportOpen, bulkQuery, groupDialogError, groupDialogMode, groupDialogOpen, groupEditing, groupSaving, groupMoving, moveGroup, openCreateChildGroup, openCreateGroup, openEditGroup, saveGroup, statusTones, statusOptions, canDeviceBatchAction, canConfigureGatewayPlugins, canConfigureGatewayAlgorithms, handleDeviceCreated, handleBatchChanged, handleBatchMenuClick, handleDeviceImportSaved, openCreateDrawer, confirmDeleteGroup, scopeTitle, resultsModel, updateVisibleIds, updateReadingIndex, selectDevices, openDeviceDetail }
 }

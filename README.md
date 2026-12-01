@@ -36,6 +36,31 @@
 
 物联告警菜单的数据权限由 `baseMenu.json` 声明，`iot` 和 `app` 两个入口的 `assetTypes` 均需包含 `user`，以支持通知对象的用户资产授权。更新定义后需同步已保存的菜单，并在角色或应用授权中配置用户资产范围；设备的“自己创建的”权限不会自动限制用户列表。验收时使用受限账号核对 `/user/detail/_query` 返回的通知对象范围，JSON 配置检查不能替代部署后的权限验证。
 
+## 物联告警按钮权限
+
+`baseMenu.json` 为 `iot-user/device/alarm` 的 `iot`、`app` 两个入口定义以下按钮；菜单本身仅保留查询权限，日志和处理记录沿用查询授权。
+
+| 按钮 | ID | 接口资源授权 |
+| --- | --- | --- |
+| 新增 | `add` | `device-product:save`、`device-instance:save` |
+| 编辑 | `update` | `device-product:save`、`device-instance:save` |
+| 删除 | `delete` | `device-product:save`、`device-instance:save` |
+| 处理告警 | `handle` | `alarm-record:save` |
+
+`views/device/alarm/hooks/useDeviceAlarmPermissions.ts` 复用 auth store，以 `iot-user/device/alarm:<按钮 ID>` 校验操作授权，不以菜单可见性或设备编辑权限代替。`useDeviceAlarmPage.ts` 保护编辑器入口及保存、删除提交，`useDeviceAlarmHandling.ts` 保护处理弹窗和提交；异步读取规则后会再次检查写权限。`views/device/list/components/device-detail/IotDeviceAlarmWorkspace.vue` 的处理按钮使用相同授权。页面布局及后端接口保持原有行为。
+
+删除告警规则是修改属性预处理配置，因此沿用产品/设备 `save` 权限，不授予产品/设备 `delete` 权限。本次区分的是前端按钮授权；新增、编辑、删除仍共享后端现有的保存动作。已有菜单需同步定义并重新配置角色或应用按钮权限，否则前端不会放行未授权操作。
+
+运行时初始化入口是 `runtime-ui/jetlinks-web-core/src/views/init-home/Menu/index.vue`：它通过 `src/utils/modules.ts` 加载同一工作区的 `modules/*/baseMenu.ts`，再按后端支持的资源过滤并提交菜单。运营端 `ui/` 的同名模块不会参与这条初始化链路。使用更新后的运行时前端刷新或部署，再重新初始化菜单并配置按钮授权。
+
+验证：在本模块使用 Node.js 22.18.0 执行 `node scripts/test-alarm-workspace.mjs`，244 项检查通过，包括两个入口的按钮定义、运行时初始化页面的真实权限过滤、四项独立授权、只读访问及授权撤销后的提交拦截。Git 差异空白检查通过。在 `runtime-ui/jetlinks-web-core/` 使用 Node.js 22.18.0 执行 `node --max_old_space_size=8192 --max-semi-space-size=64 ../node_modules/vite/bin/vite.js build --outDir /tmp/jetlinks-runtime-alarm-permissions-build -- --module-name device-manager-ui`，构建通过（13,208 个模块），输出仍有资源路径、Rollup 输出配置、循环依赖与大 chunk 警告；构建生成的本模块 `dist/baseMenu.json` 已核对，两个物联告警入口均包含 4 项按钮。未进行浏览器初始化或受限账号验收。本工作区没有独立 lint 和样式检查脚本，本次不改样式。全量类型检查未执行；待执行命令（在 `runtime-ui/`）：`pnpm exec vue-tsc --noEmit --pretty false -p modules/device-manager-ui/tsconfig.json`。
+
+## 升级任务详情按钮权限
+
+`/infrastructure/upgrade` 的任务详情由 `views/device/Firmware/Task/Detail/index.vue` 渲染。列表中的暂停、开始、重试和删除升级记录统一使用 `device/Firmware:update`，与现有批量操作、删除任务按钮一致；不依赖升级记录中未提供的 `hasEditPermission`、`hasDeletePermission` 字段。沿用当前任务状态限制与删除确认，不调整菜单定义、接口或其他前端入口。
+
+验证：四种操作的权限绑定检查、Vue 脚本／模板编译及差异空白检查通过。在 `runtime-ui/jetlinks-web-core/` 执行 `pnpm exec vite build --outDir /tmp/firmware-task-detail-permissions-build -- --module-name device-manager-ui` 通过（54.72 秒），仍有资源路径与大分块等告警。在 `runtime-ui/` 执行 `pnpm exec vue-tsc --noEmit --pretty false -p modules/device-manager-ui/tsconfig.json` 报告 1,731 条诊断，未通过，修改组件无诊断；修复类型问题后需重跑。工作区及模块无独立 lint 脚本。尚未以真实受限角色验证页面，需通过 `pnpm dev` 在升级任务详情中核对只读账号的行按钮禁用，以及具有编辑权限账号的操作与删除确认。
+
 ## 设备树与接入列表
 
 列表运行与接入信息沿用两行密度：状态旁显示在线/离线时长，完整上下线时间置于提示；产品下方优先显示子设备所属网关，其他设备显示接入方式与通信协议。列按结果区的实际宽度预算依次拆出空间/分组、接入来源、厂商/型号。运行信息通过现有 `/device/group/device/_runtime-query` 按已加载设备 ID 有界补齐，关闭告警查询；与通道补齐分别持有骨架、失败重试和查询代际，不阻塞主体列表。该接口的 `lastReportTime` 可能来自会话最近通信，界面仅称“最近活动”，不解释为业务上报；缺少时间显示“未记录活动时间”。表格和卡片共用字段模板、公共时长格式及单一时钟，不逐台请求详情。卡片使用轻边框区分记录，顶部身份与状态、中部产品与接入、底部并排归属分别对齐；极窄结果区为状态保留独立行，虚拟行高与实际分区同步，避免内容越界。卡片外沿与结果工作区相接，横向留白沿用表头的 `--space-4`，勾选框与选择栏同轴，正文与范围标题同轴，不叠加卡片横向外边距。

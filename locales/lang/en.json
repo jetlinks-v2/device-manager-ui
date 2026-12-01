@@ -461,7 +461,7 @@
   "PropertyRules.keepSummary": "Keep about {percent}%",
   "PropertyRules.samplingImpact": "Sampling affects downstream subscriptions, other rules and storage. Peaks and a point in every time period are not guaranteed.",
   "PropertyRules.zeroWarning": "0% drops this property from identifiable messages. Values without an ID or valid timestamp still pass through.",
-  "PropertyRules.clearDevice": "Apply no rules to this device",
+  "PropertyRules.clearDevice": "Clear rules",
   "PropertyRules.allProperties": "All properties",
   "PropertyRules.configured": "Configured",
   "PropertyRules.more": "More",
@@ -481,9 +481,9 @@
   "PropertyRules.notificationDimensions": "Organization recipients",
   "PropertyRules.clearDraftHint": "After saving, no rules apply to this property and raw values pass through.",
   "PropertyRules.clearProductHint": "Turn off all processing. Save to remove this property's product rules.",
-  "PropertyRules.clearDeviceHint": "Turn off all processing. Save to stop applying product rules to this property on this device.",
+  "PropertyRules.clearDeviceHint": "Clear all rule items. Save to apply no rules to this property on this device without restoring product rules.",
   "PropertyRules.clearProduct": "Remove all rules",
-  "PropertyRules.clearHint": "Turn off all rules in this draft; save to apply. This does not restore product inheritance on a device.",
+  "PropertyRules.clearHint": "Clear all rule items in this draft. Save to apply. Product rules will not be restored for this device.",
   "PropertyRules.save": "Save property rules",
   "PropertyRules.saved": "Property rules saved",
   "PropertyRules.saveFailed": "Save failed. Your changes are retained; please retry.",
@@ -9567,5 +9567,10 @@
   "pluginRuntime.unsupportedNodes": "{count} inapplicable nodes or nodes without observation support",
   "pluginRuntime.version": "Actual version",
   "pluginRuntime.viewMetrics": "View metrics",
-  "pluginRuntime.waitingMetrics": "Waiting for metrics, or this instance has no registered metrics"
+  "pluginRuntime.waitingMetrics": "Waiting for metrics, or this instance has no registered metrics",
+  "PropertyRules.enabledHint": "Control whether this device applies this property’s rules. Turning it off keeps the configuration for re-enabling. Save to apply changes.",
+  "PropertyRules.enabledFor": "Apply rules for {name}",
+  "PropertyRules.disabled": "Off",
+  "Product.codec.noSupportedProvider": "No product parser is available in this environment",
+  "Product.codec.providerUnavailable": "The configured parser {provider} is unavailable in this environment. Its configuration is read-only."
 }

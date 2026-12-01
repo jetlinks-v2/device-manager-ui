@@ -9398,5 +9398,7 @@
   "pluginRuntime.unsupportedNodes": "対象外または観測未対応のノード {count} 件",
   "pluginRuntime.version": "実際のバージョン",
   "pluginRuntime.viewMetrics": "指標を表示",
-  "pluginRuntime.waitingMetrics": "指標を取得中、またはインスタンスに指標が登録されていません"
+  "pluginRuntime.waitingMetrics": "指標を取得中、またはインスタンスに指標が登録されていません",
+  "Product.codec.noSupportedProvider": "この環境で製品に利用できるパーサーはありません",
+  "Product.codec.providerUnavailable": "設定済みのパーサー {provider} はこの環境で利用できません。設定は閲覧のみ可能です。"
 }
