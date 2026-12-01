@@ -26,8 +26,8 @@
   "ThingModelEditor.remove": "削除",
   "ThingModelEditor.newItem": "名称未設定の項目",
   "ThingModelEditor.removeConfirm": "「{name}」を削除しますか？",
-  "ThingModelEditor.drag": "ドラッグで並べ替え、左右キーでグループを変更",
-  "ThingModelEditor.dragGroup": "グループをドラッグで並べ替え",
+  "ThingModelEditor.drag": "ドラッグで並べ替え。上下キーで順序、左右キーでグループを変更",
+  "ThingModelEditor.dragGroup": "グループをドラッグで並べ替え。上下キーでも変更可能",
   "ThingModelEditor.star": "デバイス概要に優先表示",
   "ThingModelEditor.unstar": "優先表示を解除",
   "ThingModelEditor.idPending": "識別子を入力してください",
@@ -9382,5 +9382,15 @@
   "ThingModelEditor.help.date": "日時の解析と表示形式です（例：yyyy-MM-dd HH:mm:ss）。デバイスの送信形式に合わせてください。",
   "ThingModelEditor.help.modes": "読取は値をデバイスに要求、書込は新しい値を送信、報告はデバイスから受信します。対応する操作だけを選択してください。",
   "ThingModelEditor.help.source": "デバイスは受信値、手動は画面入力、ルールは設定済みルールによる計算値です。",
-  "ThingModelEditor.help.type": "値の形式、検証、設定項目を決めます。プロトコルのデータ型に合わせてください。"
+  "ThingModelEditor.help.type": "値の形式、検証、設定項目を決めます。プロトコルのデータ型に合わせてください。",
+  "ThingModelEditor.responseSync": "同期応答",
+  "ThingModelEditor.responseAsync": "非同期応答",
+  "ThingModelEditor.responseUnset": "応答方式が未設定",
+  "ThingModelEditor.keyboardHelp": "Tab / Shift+Tab で移動、Enter / Space で設定を開きます。Enter で単行項目を確定、Esc で項目・メニュー・カードを閉じます。Ctrl/Cmd+S で全体を保存。ドラッグハンドル上の上下キーで並べ替え、左右キーでグループを変更します。",
+  "ThingModelEditor.saveShortcut": "保存（Ctrl/Cmd+S）",
+  "ThingModelEditor.functionInputs": "引数",
+  "ThingModelEditor.functionOutput": "戻り値",
+  "ThingModelEditor.functionNoInputs": "引数は不要です",
+  "ThingModelEditor.functionNoOutput": "戻り値は未定義です",
+  "ThingModelEditor.eventNoFields": "報告項目は未定義です"
 }

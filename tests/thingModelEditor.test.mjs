@@ -111,10 +111,10 @@ test('large model editing reuses unchanged row snapshots and keeps host mutation
   assert.equal(editor.dirty.value,true,'an older response cannot accept later input')
   t.diagnostic(JSON.stringify({rows:10000,initializeMs:Math.round(initialized-start),editMs:Math.round(edited-initialized)}))
 })
-function mountEditor(items,customContext={}){
+function mountEditor(items,customContext={},onSave){
   const props=vue.reactive({dataSource:items,context:{...context,...customContext},columns:[{dataIndex:'id',title:'Identifier',form:{required:true,rules:[{pattern:/^\w+$/}]}},{dataIndex:'name',form:{rules:[{required:true,message:'Name is required'}]}}]})
   const events=[];let editor
-  const view=createComponentRenderer(),app=view.renderer.createApp({setup(){editor=editorModule.useThingModelEditor(props,{update:value=>{props.dataSource=value;events.push(value)},change(){}});return()=>vue.h('div')}})
+  const view=createComponentRenderer(),app=view.renderer.createApp({setup(){editor=editorModule.useThingModelEditor(props,{update:value=>{props.dataSource=value;events.push(value)},change(){},save:onSave});return()=>vue.h('div')}})
   app.mount(view.root)
   return {props,events,get editor(){return editor},dispose:()=>app.unmount()}
 }
@@ -139,12 +139,40 @@ test('large row viewport shares observers, retains measured placeholders and dis
   assert.equal(viewport.isVisible('a'),false)
   observers[0].callback([{target:first,isIntersecting:true}]);assert.equal(viewport.isVisible('a'),true)
   observers[1].callback([{target:first}]);assert.equal(first.style.values.get('--model-row-height'),'72px')
+  first.firstElementChild.classList={contains:()=>true};first.getBoundingClientRect=()=>({height:500})
+  observers[1].callback([{target:first}]);assert.equal(first.style.values.get('--model-row-height'),'72px','an expanded card must preserve its reading footprint')
+  delete first.firstElementChild.classList
   first.getClientRects=()=>[];observers[1].callback([{target:first}]);assert.equal(first.style.values.get('--model-row-height'),'72px')
   observers[0].callback([{target:first,isIntersecting:false}]);assert.equal(viewport.isVisible('a'),false)
   enabled.value=false;assert.equal(viewport.isVisible('a'),true)
   viewport.resetHeights();assert.equal(first.style.values.size,0)
   directive.beforeUnmount(second,{value:'b'});assert.equal(observers[0].targets.size,1)
   app.unmount();assert.ok(observers.every(observer=>observer.disconnected))
+})
+test('save shortcuts flush the active field, support Ctrl/Cmd, ignore composition/repeat and reject stale scopes',async t=>{
+  const saved=[],fixture=mountEditor([row('a')],{},()=>saved.push(fixture.editor.rows.value[0].name));t.after(fixture.dispose);await flush()
+  const item=fixture.editor.rows.value[0],input={blur(){void vue.nextTick(()=>{item.name='Accepted field draft'})}}
+  fixture.editor.root.value=vue.markRaw({ownerDocument:{activeElement:input},contains:element=>element===input})
+  const key=overrides=>({key:'s',ctrlKey:true,metaKey:false,altKey:false,shiftKey:false,isComposing:false,repeat:false,defaultPrevented:false,preventDefault(){this.prevented=true},stopPropagation(){this.stopped=true},...overrides})
+  const control=key();await fixture.editor.onKeydown(control)
+  assert.equal(control.prevented,true);assert.deepEqual(saved,['Accepted field draft'])
+  await fixture.editor.onKeydown(key({ctrlKey:false,metaKey:true}));assert.equal(saved.length,2)
+  for(const value of [key({repeat:true}),key({isComposing:true}),key({ctrlKey:false}),key({shiftKey:true}),key({defaultPrevented:true})])await fixture.editor.onKeydown(value)
+  assert.equal(saved.length,2)
+  const stale=fixture.editor.onKeydown(key());fixture.props.context.scope='another';await stale;assert.equal(saved.length,2)
+  fixture.props.context.readonly=true;const readonly=key();await fixture.editor.onKeydown(readonly)
+  assert.equal(saved.length,2);assert.equal(readonly.prevented,undefined)
+})
+test('keyboard group ordering preserves members and rejects inherited or readonly groups',async t=>{
+  const fixture=mountEditor([row('a','one'),row('b','two')]);t.after(fixture.dispose);await flush()
+  const editor=fixture.editor,group=editor.groups.value[1]
+  editor.moveGroupByKeyboard(group,{key:'ArrowUp',preventDefault(){}});await flush()
+  assert.equal(editor.groups.value[0],group);assert.deepEqual(editor.rows.value.map(item=>item.id),['b','a'])
+  group.inherited=true;editor.moveGroupByKeyboard(group,{key:'ArrowDown',preventDefault(){throw Error('inherited move')}})
+  assert.equal(editor.groups.value[0],group)
+  group.inherited=false;fixture.props.context.readonly=true
+  editor.moveGroupByKeyboard(group,{key:'ArrowDown',preventDefault(){throw Error('readonly move')}})
+  assert.equal(editor.groups.value[0],group)
 })
 test('drafts survive switching, failed validation and parent acknowledgements; scope changes isolate them',async t=>{
   const fixture=mountEditor([row('a'),row('b')]);t.after(fixture.dispose);await flush()

@@ -26,8 +26,8 @@
   "ThingModelEditor.remove": "删除",
   "ThingModelEditor.newItem": "未命名条目",
   "ThingModelEditor.removeConfirm": "删除“{name}”？",
-  "ThingModelEditor.drag": "拖动排序，左右方向键切换分组",
-  "ThingModelEditor.dragGroup": "拖动分组排序",
+  "ThingModelEditor.drag": "拖动排序；方向键上/下调整顺序，左/右切换分组",
+  "ThingModelEditor.dragGroup": "拖动分组排序；方向键上/下调整分组顺序",
   "ThingModelEditor.star": "在设备概览中优先展示",
   "ThingModelEditor.unstar": "取消优先展示",
   "ThingModelEditor.idPending": "待填写标识",
@@ -9552,5 +9552,15 @@
   "ThingModelEditor.help.date": "日期的解析与显示格式，例如 yyyy-MM-dd HH:mm:ss；应与设备上报格式一致。",
   "ThingModelEditor.help.modes": "读取：平台向设备取值；写入：平台下发新值；上报：设备主动发送。只选择协议实际支持的方式。",
   "ThingModelEditor.help.source": "设备：由设备上报；手动：在平台填写；规则：由已配置的规则计算。",
-  "ThingModelEditor.help.type": "决定设备值的格式、校验规则和可配置参数。应与协议报文的数据类型保持一致。"
+  "ThingModelEditor.help.type": "决定设备值的格式、校验规则和可配置参数。应与协议报文的数据类型保持一致。",
+  "ThingModelEditor.responseSync": "同步返回",
+  "ThingModelEditor.responseAsync": "异步返回",
+  "ThingModelEditor.responseUnset": "未设置返回方式",
+  "ThingModelEditor.keyboardHelp": "Tab / Shift+Tab 移动焦点；Enter / 空格打开配置；Enter 确认单行字段；Esc 退出字段、菜单或卡片；Ctrl/⌘+S 保存整个物模型；在拖动柄上用↑/↓排序、←/→切换分组。",
+  "ThingModelEditor.saveShortcut": "保存（Ctrl/⌘+S）",
+  "ThingModelEditor.functionInputs": "参数",
+  "ThingModelEditor.functionOutput": "返回值",
+  "ThingModelEditor.functionNoInputs": "无需输入参数",
+  "ThingModelEditor.functionNoOutput": "尚未定义返回值",
+  "ThingModelEditor.eventNoFields": "尚未定义上报字段"
 }

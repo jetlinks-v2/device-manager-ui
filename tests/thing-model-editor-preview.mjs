@@ -20,7 +20,7 @@ const App = { setup() {
         const unitOptions = ref(units);
         provide('metadata-unit', unitOptions);
         const kind = ref('properties'), scenario = ref('product'), width = ref('100%'), size = ref(3), message = ref(''), measurements = ref({}), editor = ref(), fail = ref(false);
-        const seed = () => kind.value === 'properties' ? [property('temperature', '环境温度'), { ...property('battery', '电池电量', 'power', 'int'), valueType: { type: 'int', unit: 'percent' } }, { ...property('location', '设备安装位置', 'environment', 'string'), valueType: { type: 'string', expands: { maxLength: 0, custom: 'keep' } } }] : kind.value === 'functions' ? [{ id: 'restart', name: '重启设备', async: false, inputs: [], output: {}, expands: {} }] : kind.value === 'events' ? [{ id: 'fault', name: '设备故障', valueType: { type: 'object', properties: [{ id: 'code', name: '故障码', valueType: { type: 'int' }, expands: {} }] }, expands: { level: 'warn' } }] : [{ id: 'position', name: '安装位置', valueType: { type: 'string', expands: {} }, expands: {} }];
+        const seed = () => kind.value === 'properties' ? [property('temperature', '环境温度'), { ...property('battery', '电池电量', 'power', 'int'), valueType: { type: 'int', unit: 'percent' } }, { ...property('location', '设备安装位置', 'environment', 'string'), valueType: { type: 'string', expands: { maxLength: 0, custom: 'keep' } } }] : kind.value === 'functions' ? [{id:'setTarget',name:'设置目标温度',async:false,inputs:[{id:'target',name:'目标温度',valueType:{type:'double',unit:'celsius',scale:1},expands:{i18nMessages:{name:{en:'Target temperature',ja:'目標温度'}}}}],output:{type:'boolean',trueText:'成功',trueValue:'true',falseText:'失败',falseValue:'false'},expands:{}}, { id: 'restart', name: '重启设备', async: true, inputs: [], output: {}, expands: {i18nMessages:{name:{en:'Restart the collection controller',ja:'収集コントローラを再起動'}}} }] : kind.value === 'events' ? [{ id: 'fault', name: '设备故障', valueType: { type: 'object', properties: [{ id: 'code', name: '故障码', valueType: { type: 'int' }, expands: {} }] }, expands: { level: 'warn' } }] : [{ id: 'position', name: '安装位置', valueType: { type: 'string', expands: {} }, expands: {} }];
         const source = () => size.value === 3 ? seed() : Array.from({length:size.value}, (_, index) => {
           const item = structuredClone(seed()[index % seed().length]);
           item.id = `point_${index}`; item.name = `测点 ${index}`;
@@ -54,7 +54,7 @@ const App = { setup() {
         } if (fail.value) {
             message.value = '模拟保存失败，草稿保留';
             return;
-        } editor.value?.accept(); void measure('saveMs',started); message.value = '组件验证保存成功（未调用业务 API）'; }
+        } editor.value?.accept(); measurements.value={...measurements.value,savedRows:result.length,savedName:result[0]?.name}; void measure('saveMs',started); message.value = '组件验证保存成功（未调用业务 API）'; }
         return () => h('main', {onInputCapture:()=>inputStarted=performance.now()}, [
             h('div', { class: 'preview-tools' }, [
                 h('select', { 'aria-label': '场景', value: scenario.value, onChange: (e) => { scenario.value = e.target.value; load(); } }, ['product', 'ungrouped', 'inherited', 'empty', 'readonly', 'incomplete'].map(value => h('option', { value }, value))),
@@ -65,8 +65,8 @@ const App = { setup() {
                 h('label', [h('input', { type: 'checkbox', 'aria-label': '模拟保存失败', checked: fail.value, onChange: (e) => fail.value = e.target.checked }), '模拟保存失败']),
                 h('label', [h('input', { type: 'checkbox', 'aria-label': '单位字典已加载', checked: !!unitOptions.value.length, onChange: e => unitOptions.value = e.target.checked ? units : [] }), '单位字典已加载']),
             ]), h('output', { class: 'preview-summary' }, message.value), h('output',{class:'preview-performance','aria-label':'性能测量'},JSON.stringify(measurements.value)),
-            h('div', { class: 'preview-container', style: { width: width.value } }, [h(Editor, { key: context.value.scope, ref: editor, dataSource: data.value, columns: columns.value, context: context.value, 'onUpdate:dataSource': (value) => { data.value = value; if(inputStarted) {void measure('editMs',inputStarted);inputStarted=0;} } }, {
-                    toolbar: () => h(Button, { onClick: save, 'aria-label': '保存' }, () => '保存'),
+            h('div', { class: 'preview-container', style: { width: width.value } }, [h(Editor, { key: context.value.scope, ref: editor, onSave: save, dataSource: data.value, columns: columns.value, context: context.value, 'onUpdate:dataSource': (value) => { data.value = value; if(inputStarted) {void measure('editMs',inputStarted);inputStarted=0;} } }, {
+                    toolbar: () => context.value.readonly ? undefined : h(Button, { onClick: save, 'aria-label': '保存', 'aria-keyshortcuts':'Control+s Meta+s', title:'保存（Ctrl/⌘+S）' }, () => '保存'),
                 })]),
         ]);
     } };

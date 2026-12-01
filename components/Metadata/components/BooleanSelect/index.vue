@@ -1,6 +1,6 @@
 <template>
   <a-select
-    v-bind="props"
+    v-bind="omit(props,['allowUnset','trueLabel','falseLabel','trueValue','falseValue'])"
     v-model:value="myValue"
     style="width: 100%;"
     :options="options"
@@ -12,8 +12,9 @@
 </template>
 
 <script setup>
+import { computed, ref, watch } from 'vue';
 import {useTableWrapper} from "../../context";
-import {isBoolean} from "lodash-es";
+import {isBoolean,omit} from "lodash-es";
 import { selectProps } from 'ant-design-vue/lib/select'
 import i18n from "@jetlinks-web-core/locales";
 
@@ -23,7 +24,7 @@ const props = defineProps({
   ...selectProps(),
   value: {
     type: [Boolean, Number, String],
-    default: true
+    default: undefined
   },
   trueLabel: {
     type: String,
@@ -40,7 +41,8 @@ const props = defineProps({
   falseValue: {
     type: [Boolean, Number, String],
     default: false
-  }
+  },
+  allowUnset: { type: Boolean, default: false }
 })
 
 const emit = defineEmits(['update:value', 'change'])
@@ -67,13 +69,14 @@ const options = computed(() => {
 })
 const change = (e) => {
   const item = options.value.find(item => item.value === myValue.value)
-  emit('update:value', item.baseValue)
-  emit('change', item.baseValue)
+  if (!item && !props.allowUnset) return
+  emit('update:value', item?.baseValue)
+  emit('change', item?.baseValue)
 }
 
 watch(() => [props.value, options.value], () => {
   const item = options.value.find(item => item.baseValue === props.value)
-  myValue.value = item ? item.value : options.value[0].value
+  myValue.value = item ? item.value : props.allowUnset ? undefined : options.value[0].value
 
 }, { immediate: true })
 

@@ -26,8 +26,8 @@
   "ThingModelEditor.remove": "Delete",
   "ThingModelEditor.newItem": "Untitled item",
   "ThingModelEditor.removeConfirm": "Delete “{name}”?",
-  "ThingModelEditor.drag": "Drag to reorder; use left/right arrow keys to change group",
-  "ThingModelEditor.dragGroup": "Drag to reorder groups",
+  "ThingModelEditor.drag": "Drag to reorder; Up/Down reorders, Left/Right changes groups",
+  "ThingModelEditor.dragGroup": "Drag groups to reorder; Up/Down changes group order",
   "ThingModelEditor.star": "Prioritize on the device overview",
   "ThingModelEditor.unstar": "Remove overview priority",
   "ThingModelEditor.idPending": "Identifier required",
@@ -9551,5 +9551,15 @@
   "ThingModelEditor.help.date": "Date parsing and display format, such as yyyy-MM-dd HH:mm:ss. Match the device payload.",
   "ThingModelEditor.help.modes": "Read requests a value from the device. Write sends a new value. Report accepts values sent by the device. Select only supported operations.",
   "ThingModelEditor.help.source": "Device receives device reports. Manual is entered on the platform. Rule is calculated by a configured rule.",
-  "ThingModelEditor.help.type": "Determines the value format, validation and available parameters. Match the protocol payload."
+  "ThingModelEditor.help.type": "Determines the value format, validation and available parameters. Match the protocol payload.",
+  "ThingModelEditor.responseSync": "Synchronous response",
+  "ThingModelEditor.responseAsync": "Asynchronous response",
+  "ThingModelEditor.responseUnset": "Response mode not set",
+  "ThingModelEditor.keyboardHelp": "Tab / Shift+Tab moves focus. Enter / Space opens configuration. Enter confirms a single-line field. Esc leaves the field, menu or card. Ctrl/Cmd+S saves the whole model. On a drag handle, Up/Down reorders and Left/Right changes groups.",
+  "ThingModelEditor.saveShortcut": "Save (Ctrl/Cmd+S)",
+  "ThingModelEditor.functionInputs": "Parameters",
+  "ThingModelEditor.functionOutput": "Returns",
+  "ThingModelEditor.functionNoInputs": "No parameters required",
+  "ThingModelEditor.functionNoOutput": "Return value not defined",
+  "ThingModelEditor.eventNoFields": "Reported fields not defined"
 }

@@ -38,6 +38,7 @@ interface EditorSource {
 interface EditorEvents {
   update: (value: ThingModelItem[]) => void
   change: () => void
+  save?: () => void
 }
 
 export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
@@ -260,7 +261,7 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
     groups.value = groups.value.filter((value) => value !== group)
   }
   function moveByKeyboard(item: ThingModelItem, event: KeyboardEvent) {
-    if (!canEdit(item) || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return
+    if (!canEdit(item) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return
     const group = groups.value.find((group) => group.items.includes(item))
     if (!group) return
     event.preventDefault()
@@ -277,6 +278,37 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
       group.items.splice(group.items.indexOf(item), 1)
       next.items.push(item)
       assignModelGroup(item, next)
+    }
+  }
+  function moveGroupByKeyboard(group: ThingModelGroup, event: KeyboardEvent) {
+    if (props.context.readonly || group.inherited || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !(group.items.length ? group.items.every(canEdit) : props.context.canAdd)
+      || !['ArrowUp','ArrowDown'].includes(event.key)) return
+    event.preventDefault()
+    const from = groups.value.indexOf(group), to = from + (event.key === 'ArrowUp' ? -1 : 1)
+    if (from < 0 || to < 0 || to >= groups.value.length) return
+    groups.value.splice(from,1)
+    groups.value.splice(to,0,group)
+  }
+  async function onKeydown(event: KeyboardEvent) {
+    if (!emit.save || props.context.readonly || !(props.context.canAdd || props.context.canEditExisting)
+      || event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey
+      || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') return
+    event.preventDefault()
+    event.stopPropagation()
+    if (event.repeat) return
+    const saveScope = `${props.context.target}:${props.context.scope}:${props.context.kind}`
+    const element = root.value?.ownerDocument.activeElement as HTMLElement | null
+    if (element && root.value?.contains(element)) element.blur?.()
+    // Atomic field editors accept on blur in nextTick, before the host validates the complete draft.
+    await nextTick()
+    if (!props.context.readonly && (props.context.canAdd || props.context.canEditExisting)
+      && saveScope === `${props.context.target}:${props.context.scope}:${props.context.kind}`) {
+      emit.save()
+      const document = root.value?.ownerDocument
+      if (document?.activeElement === document?.body) {
+        const target = element?.isConnected ? element : root.value?.querySelector<HTMLElement>('.model-item.is-active .model-configure')
+        target?.focus({preventScroll:true})
+      }
     }
   }
   function register(key: string, validate: () => Promise<unknown>) {
@@ -421,6 +453,8 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
     renameGroup,
     removeGroup,
     moveByKeyboard,
+    moveGroupByKeyboard,
+    onKeydown,
     register,
     validate,
     accept,

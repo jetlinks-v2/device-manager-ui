@@ -25,7 +25,7 @@ export function useModelRowViewport(enabled: Readonly<Ref<boolean>>, scope: () =
       for (const { target } of entries) {
         const element = target as HTMLElement
         // Hidden groups report zero; retain their previous height and draft.
-        if (!element.firstElementChild || !element.getClientRects().length) continue
+        if (!element.firstElementChild || element.firstElementChild.classList?.contains('is-active') || !element.getClientRects().length) continue
         element.style.setProperty('--model-row-height', `${element.getBoundingClientRect().height}px`)
       }
     })
