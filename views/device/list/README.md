@@ -1,5 +1,7 @@
 # 设备列表范围侧栏
 
+可视详情只为当前视口补充运行态和分类 Provider 字段，保留有界并发并在滚动停稳后读取。可见范围变化、重载或卸载时沿 `AbortSignal` 取消旧查询，被取消的回执不覆盖新范围或显示为当前错误。Provider 的 `enrich` 可选接收该信号，并将其传递给实际请求。
+
 ## 统一详情摘要
 
 当前实现：设备头部复用 core `DetailHeader` 摘要模式与 `DetailMetaItem`，保留对象图片和缺省图标，设备类型移至名称/状态同行；ID、产品、空间、业务分组、最后上报使用统一语义图标。物模型标签保留展开与编辑入口，动作继续由 `DeviceDetailActions` 管理。实现入口为 `components/device-detail/IotDeviceDetailHeader.vue`；已有 `PageChrome flush` / `SlantedTabs`、Provider、权限、复制和跳转行为保持不变。
