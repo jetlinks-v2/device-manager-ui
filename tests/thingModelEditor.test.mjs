@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
 import ts from 'typescript'
 import * as vue from 'vue'
 import * as lodash from 'lodash-es'
 import Schema from 'async-validator'
-import { createComponentRenderer, flush } from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
+const runtimeRoot = process.env.JETLINKS_RUNTIME_UI_ROOT
+const { createComponentRenderer, flush } = await import(runtimeRoot
+  ? pathToFileURL(`${runtimeRoot}/jetlinks-web-core/tests/helpers/componentRuntime.mjs`)
+  : new URL('../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs', import.meta.url))
 
 function compile(path,dependencies,globals={}) {
   const code=ts.transpileModule(readFileSync(new URL(path,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText
@@ -283,11 +287,12 @@ test('the save adapter retains failed drafts and edits made during a request, an
   globalThis.window={addEventListener(){},removeEventListener(){}}
   const metadata=vue.ref([row('a')]),initial={id:'one',metadata:JSON.stringify({properties:[row('a')],expands:{keep:false}})}
   const updates=[],accepted=[],product=vue.reactive({current:initial,setCurrent(value){updates.push(value);this.current=value;metadata.value=JSON.parse(value.metadata).properties}})
-  let request=async()=>({success:false})
+  let request=async()=>({success:false}),authenticated=false,leaveGuard
+  const dialogs=[]
   const module=compile('../views/device/components/Metadata/Base/hooks/useModelEditor.ts',{
-    vue,'vue-router':{onBeforeRouteLeave(){},onBeforeRouteUpdate(){}},'ant-design-vue':{Modal:{}},
+    vue,'vue-router':{onBeforeRouteLeave(guard){leaveGuard=guard},onBeforeRouteUpdate(){}},'ant-design-vue':{Modal:{confirm(config){const dialog={config,closed:false,destroy(){this.closed=true}};dialogs.push(dialog);return dialog}}},
     'vue-i18n':{useI18n:()=>({t:key=>key})},'lodash-es':lodash,
-    '@jetlinks-web/utils':{EventEmitter:{subscribe(){},unSubscribe(){},emit(){}},getToken:()=>false,onlyMessage(){}},
+    '@jetlinks-web/utils':{EventEmitter:{subscribe(){},unSubscribe(){},emit(){}},getToken:()=>authenticated,onlyMessage(){}},
     '@jetlinks-web-core/store':{useAuthStore:()=>({hasPermission:()=>true}),useMenuStore:()=>({})},
     '../../../../../../store/instance':{useInstanceStore:()=>({current:{}})},'../../../../../../store/product':{useProductStore:()=>product},
     '../../../../../../api/instance':{},'../../../../../../api/product':{},
@@ -313,4 +318,14 @@ test('the save adapter retains failed drafts and edits made during a request, an
   assert.equal(accepted[0][0].name,'Draft')
   const stale=adapter.save();await flush();product.current={id:'two',metadata:'{"properties":[]}'};resolveRequest({success:true})
   assert.equal(await stale,false);assert.equal(product.current.id,'two');assert.equal(updates.length,1)
+  authenticated=true
+  let transitions=0
+  leaveGuard({}, {}, ()=>{assert.equal(dialogs.at(-1).closed,true,'close the overlay before accepting the route');transitions++})
+  dialogs[0].config.onCancel(()=>{})
+  assert.equal(dialogs[0].closed,true,'Ant Design supplies a close callback to a one-argument cancel handler')
+  assert.equal(transitions,1)
+  leaveGuard({}, {}, ()=>{transitions++})
+  dialogs[1].config.onCancel({triggerCancel:true})
+  assert.equal(dialogs[1].closed,true)
+  assert.equal(transitions,1,'the close icon keeps the current editor')
 })
