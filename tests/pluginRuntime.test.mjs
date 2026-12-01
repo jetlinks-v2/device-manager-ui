@@ -13,7 +13,7 @@ function load(name, dependencies) {
   return module.exports
 }
 const state = load('runtimeState', () => { throw new Error('Unexpected runtimeState dependency') })
-const pause = () => new Promise(resolve => setTimeout(resolve, 125))
+const pause = () => new Promise(resolve => setTimeout(resolve, 225))
 const row = (serverId, extra = {}) => ({ driverId: 'driver', serverId, serviceId: 'iot-service',
   status: 'ready', state: 'running', available: true, sampledAt: Date.now(), instanceKey: 'instance', ...extra })
 
@@ -121,5 +121,27 @@ test('initial loading is per driver; refresh retains samples and failure ends lo
     assert.equal(runtime.loading.value.size, 0)
     assert.equal(runtime.status.value.driver.state, 'unknown')
     assert.equal(runtime.error.value, 'Disconnected')
+  } finally { close() }
+})
+
+test('rapid demand changes debounce to the final range and hiding cancels a pending request', async t => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  const { runtime, calls, demand, visibility, close } = setup(true, false)
+  try {
+    t.mock.timers.tick(150)
+    demand.value = [{ id: 'middle' }]; await vue.nextTick()
+    t.mock.timers.tick(150)
+    demand.value = [{ id: 'final' }]; await vue.nextTick()
+    t.mock.timers.tick(199)
+    assert.equal(calls.length, 0)
+    assert.deepEqual([...runtime.loading.value], ['final'])
+    t.mock.timers.tick(1)
+    assert.deepEqual(calls.map(call => call.ids), [['final']])
+    demand.value = [{ id: 'hidden' }]; await vue.nextTick()
+    assert.equal(calls[0].cancelled, true)
+    visibility.value = 'hidden'; await vue.nextTick()
+    t.mock.timers.tick(1000)
+    assert.equal(calls.length, 1)
+    assert.equal(runtime.loading.value.size, 0)
   } finally { close() }
 })

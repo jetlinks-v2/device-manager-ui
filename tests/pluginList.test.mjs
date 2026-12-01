@@ -98,3 +98,23 @@ test('responsive card columns preserve loaded records without restarting the rea
     assert.equal(calls.length, 1)
   } finally { close() }
 })
+
+test('runtime demand follows the bounded virtual range and resets with the query', async () => {
+  const { list, calls, width, close } = setup()
+  try {
+    list.refresh()
+    for (let index = 0; index < 32; index++) calls[0].observer.next({ id: String(index), createTime: 1000 - index })
+    calls[0].observer.complete()
+    list.setRange({ start: 2, end: 5 })
+    assert.deepEqual(list.visibleItems.value.map(item => item.id), Array.from({ length: 9 }, (_, index) => String(index + 6)))
+    width.value = 600; await vue.nextTick()
+    assert.deepEqual(list.visibleItems.value.map(item => item.id), ['4', '5', '6', '7', '8', '9'])
+    list.setRange({ start: 15, end: 20 })
+    assert.deepEqual(list.visibleItems.value.map(item => item.id), ['30', '31'])
+    list.refresh({ terms: [{ column: 'name', value: 'new' }] })
+    calls[1].observer.next({ id: 'new', createTime: 2000 })
+    assert.deepEqual(list.visibleItems.value, [])
+    list.setRange({ start: 0, end: 1 })
+    assert.deepEqual(list.visibleItems.value.map(item => item.id), ['new'])
+  } finally { close() }
+})

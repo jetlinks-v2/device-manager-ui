@@ -16,12 +16,15 @@ export function usePluginList() {
   const visibility = useDocumentVisibility()
   const enabled = computed(() => active.value && visibility.value === 'visible')
   const query = shallowRef<PluginListQuery>({})
+  const renderedRange = shallowRef({ start: 0, end: 0 })
   const rows = computed(() => {
     const grouped: Array<{ id: string; plugins: PluginDriverRecord[] }> = []
     for (let offset = 0; offset < items.value.length; offset += columns.value)
       grouped.push({ id: items.value[offset].id, plugins: items.value.slice(offset, offset + columns.value) })
     return grouped
   })
+  const visibleItems = computed(() => rows.value.slice(renderedRange.value.start, renderedRange.value.end).flatMap(row => row.plugins))
+  function setRange(range: { start: number; end: number }) { renderedRange.value = range }
   let reader: Subscription | undefined, cursor: PluginListCursor | undefined, generation = 0
 
   function loadMore() {
@@ -60,6 +63,7 @@ export function usePluginList() {
     more.value = true
     error.value = false
     items.value = []
+    renderedRange.value = { start: 0, end: 0 }
     scroll.value?.scrollTo(0)
     loadMore()
   }
@@ -71,5 +75,5 @@ export function usePluginList() {
   onActivated(() => { active.value = true })
   onDeactivated(() => { active.value = false })
   onScopeDispose(() => { generation++; reader?.unsubscribe() })
-  return { viewport, scroll, columns, rows, rowHeight, items, loading, error, more, enabled, query, refresh, loadMore }
+  return { viewport, scroll, columns, rows, rowHeight, items, visibleItems, setRange, loading, error, more, enabled, query, refresh, loadMore }
 }

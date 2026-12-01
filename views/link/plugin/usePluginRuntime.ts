@@ -7,6 +7,8 @@ import { pluginAvailability, pluginRuntimeError, pluginDriverMetadata } from './
 import { useDiagnosticScope } from '../diagnostics/useDiagnosticScope'
 import { useI18n } from 'vue-i18n'
 
+const runtimeDemandDebounce = 200
+
 /** One stream for the visible demand; cancellation and context changes discard obsolete snapshots. */
 export function usePluginRuntime(drivers: () => PluginDriverRecord[], instances = false, metadata = false,
   targets?: () => PluginRuntimeTargets) {
@@ -39,7 +41,7 @@ export function usePluginRuntime(drivers: () => PluginDriverRecord[], instances 
     loading.value = new Set(ids.filter(id => !rows.value.some(row => row.driverId === id)))
     const seen = new Map<string, Set<string>>()
     const nodeErrors = new Map<string, string>()
-    subscription = timer(100).pipe(switchMap(() => observePluginRuntime(ids, instances, metadata, targets?.()))).subscribe({
+    subscription = timer(runtimeDemandDebounce).pipe(switchMap(() => observePluginRuntime(ids, instances, metadata, targets?.()))).subscribe({
       next(value) {
         if (current !== generation) return
         if (identity !== JSON.stringify([scope.value, getRequestHeaders()])) { stop(); rows.value = []; pending.value = false; loading.value.clear(); return }
