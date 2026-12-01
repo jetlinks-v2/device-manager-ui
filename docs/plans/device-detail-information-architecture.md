@@ -419,9 +419,9 @@
 
 | Owning module | 实现提交 | Pull Request |
 | --- | --- | --- |
-| `jetlinks-web-core`：公共相邻编辑表面与收起策略 | `8bbe375d4eec456760d5670240ace76798e1c60e` | https://github.com/jetlinks-v2/jetlinks-web-core/pull/296 |
-| `modules/device-manager-ui`：独立编辑器、页面适配与缺配置处理 | `46a9f72fa2fc5f00ee25a8c68ae839bbb2ebadae` | https://github.com/jetlinks-v2/device-manager-ui/pull/451 |
+| `jetlinks-web-core`：公共原位编辑表面与收起策略 | `ab406b379e5c031adeeedd67e74ece41e179d410` | https://github.com/jetlinks-v2/jetlinks-web-core/pull/296 |
+| `modules/device-manager-ui`：响应式卡片原位编辑、快捷键与拖动反馈 | `02c7cb74c824b5e52da53062804860096d1f2eea` | https://github.com/jetlinks-v2/device-manager-ui/pull/451 |
 | `modules/data-collector-ui`：沿用公开收起策略 | `23016f714c524e452206f812985484e01b7ce92e` | https://github.com/jetlinks-v2/data-collector-ui/pull/113 |
-| `runtime-ui`：三个依赖指针与拖动依赖锁文件 | `df11704b7098628ba41d5885937bd1c928c06792` | https://github.com/jetlinks-v2/saas-runtime-ui/pull/91 |
+| `runtime-ui`：依赖指针、拖动依赖锁文件及卡片编辑集成 | `89cc30b59afc069f93f88a3a79e964880f7de6fa` | https://github.com/jetlinks-v2/saas-runtime-ui/pull/91 |
 
 运行端锁文件只新增 `vue-draggable-plus@0.6.1`、`@types/sortablejs@1.15.9` 及对应 importer/snapshot，已验证 YAML 可解析且引用一致。后续文档补充提交由同一 PR 承载，集成指针随文档提交更新；上表记录功能实现提交。
