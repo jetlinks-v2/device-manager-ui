@@ -89,7 +89,7 @@ export default {
       label: () => i18n.global.t('Detail.index.957187-22'),
       icon: 'DeploymentUnitOutlined',
       order: 30,
-      matches: device => device.protocol === 'collector-gateway',
+      matches: device => device.protocol === 'collector-gateway' || device.accessProvider === 'agent-device-gateway',
       component: defineAsyncComponent(() => import('./views/device/Instance/Detail/GateWay/index.vue')),
     } satisfies DeviceDetailTabProvider,
   },

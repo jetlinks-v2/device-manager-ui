@@ -9150,6 +9150,7 @@
   "DeviceAlarm.notification.workTarget.role": "タグ",
   "DeviceAlarm.notification.workTargetSearch.org": "部門を検索して選択",
   "DeviceAlarm.notification.workTargetSearch.role": "タグを検索して選択",
+  "GatewayPoints.parentUnavailable": "親ゲートウェイの接続方式を確認できません",
   "DeviceBatch.stopped": "待機を終了しました",
   "DeviceBatch.invalidResult": "処理結果を確認できませんでした。一覧を更新してデバイスの状態をご確認ください。",
   "DeviceBatch.processedOf": "{count} / {total} 台を処理済み",

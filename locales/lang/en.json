@@ -9323,6 +9323,7 @@
   "DeviceAlarm.notification.workTarget.role": "Tags",
   "DeviceAlarm.notification.workTargetSearch.org": "Search and select departments",
   "DeviceAlarm.notification.workTargetSearch.role": "Search and select tags",
+  "GatewayPoints.parentUnavailable": "Unable to determine the parent gateway access type",
   "DeviceBatch.stopped": "Stopped waiting",
   "DeviceBatch.invalidResult": "The result could not be confirmed. Refresh the list to check device states.",
   "DeviceBatch.processedOf": "Processed {count} / {total} devices",

@@ -1064,7 +1064,7 @@ export function useDeviceInstanceDetail(options: Readonly<DeviceInstanceDetailOp
         tab: $t('Detail.index.957187-22')
       })
     }
-    if (instanceStore.current?.protocol === 'collector-gateway' && !keys.includes('GateWay')) {
+    if ((instanceStore.current?.protocol === 'collector-gateway' || instanceStore.current?.accessProvider === 'agent-device-gateway') && !keys.includes('GateWay')) {
       list.value.push({
         key: 'GateWay',
         tab: $t('Detail.index.957187-22')

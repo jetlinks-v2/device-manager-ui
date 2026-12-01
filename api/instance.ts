@@ -536,6 +536,14 @@ export const queryCollectorNoPaging = (data: any) => request.post(`/data-collect
  */
 export const queryPointNoPaging = (data: any) => request.post(`/data-collect/point/_query/no-paging`, data)
 
+export const gatewayCatalog = (gatewayId: string, kind: 'point'|'collector', data: object) =>
+  request.post(`/edge/device/${gatewayId}/_/data-collect/${kind}/_query`, data)
+export const queryGatewayMappings = (gatewayId: string, deviceId: string, query: object) =>
+  request.post(`/things/collector/gateway/${encodeURIComponent(gatewayId)}/${encodeURIComponent(deviceId)}/_query`, query)
+export const unbindGatewayProperty = (gatewayId: string, deviceId: string, propertyId: string) =>
+  request.post(`/things/collector/gateway/${encodeURIComponent(gatewayId)}/${encodeURIComponent(deviceId)}/${encodeURIComponent(propertyId)}/_unbind`)
+export const batchGatewayMappings = (data: object) => request.post('/things/collector/gateway/_batch', data)
+
 /**
  * 查询映射列表
  * @param thingType

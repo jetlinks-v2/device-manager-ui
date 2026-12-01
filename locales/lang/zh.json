@@ -9324,6 +9324,7 @@
   "DeviceAlarm.notification.workTarget.role": "标签",
   "DeviceAlarm.notification.workTargetSearch.org": "搜索并选择部门",
   "DeviceAlarm.notification.workTargetSearch.role": "搜索并选择标签",
+  "GatewayPoints.parentUnavailable": "无法确认父网关的接入方式",
   "DeviceBatch.stopped": "已停止等待",
   "DeviceBatch.invalidResult": "暂时无法确认处理结果，请刷新列表核对设备状态。",
   "DeviceBatch.processedOf": "已处理 {count} / {total} 台",
