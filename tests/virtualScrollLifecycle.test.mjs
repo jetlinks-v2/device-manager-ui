@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 import { parse, compileScript } from 'vue/compiler-sfc'
 import ts from 'typescript'
 import { createComponentRenderer } from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
@@ -9,7 +10,7 @@ import { createComponentRenderer } from '../../../jetlinks-web-core/tests/helper
 const require = createRequire(import.meta.url)
 
 test('legacy virtual rows disconnect their owned resize observers after every unmount', () => {
-  const filename = new URL('../components/VirtualScroll/Item.vue', import.meta.url).pathname
+  const filename = fileURLToPath(new URL('../components/VirtualScroll/Item.vue', import.meta.url))
   const script = compileScript(parse(readFileSync(filename, 'utf8'), { filename }).descriptor, { id: 'virtual-row', inlineTemplate: true })
   const code = ts.transpileModule(script.content, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText
   const observers = [], module = { exports: {} }
