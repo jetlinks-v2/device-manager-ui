@@ -15,6 +15,7 @@ import { getDeviceListCommonFilterFields, getDeviceListFilterFields, getDeviceLi
 import { hasDeviceListStateTerm, splitDeviceListStatus } from '../../../../deviceListStatusFilter'
 import { useSupportedDeviceListProviders } from '../hooks/useSupportedDeviceListProviders'
 import { useUnifiedDeviceRows, type DeviceRowsSnapshot } from './useUnifiedDeviceRows'
+import { scopeDeviceQueryTerms } from '../../../../api/deviceQueryTerms'
 
 let retainedList: { identity: string; snapshot: DeviceRowsSnapshot; readingIndex: number; readingOffset: number } | undefined
 
@@ -50,8 +51,17 @@ export function useUnifiedDeviceList() {
   // 当前分类条件同时传入分页、状态统计与左侧范围统计，保持各处统计口径一致。
   const baseTerms = computed(() => activeType.value === 'all' ? [] : (activeProvider.value?.terms() || []))
   const rows = ref<UnifiedDevice[]>([])
-  // 左侧空间/分组统计须与当前设备类型保持同一筛选口径。
-  const scope = useDeviceScope(baseTerms, refreshKey, rows)
+  const submittedSearchTerms = computed(() => getDeviceListSearchTerms(route.query.q))
+  const stateSelection = computed(() => splitDeviceListStatus(submittedSearchTerms.value))
+  const status = computed(() => String(route.query.status || stateSelection.value.status || 'all'))
+  const queryConditions = computed<DeviceQueryTerm[]>(() => {
+    const terms: DeviceQueryTerm[] = stateSelection.value.terms.length ? [{ terms: stateSelection.value.terms }] : []
+    if (status.value !== 'all') terms.push({ column: 'state', termType: 'eq', value: status.value === 'disabled' ? 'notActive' : status.value })
+    return terms
+  })
+  // 侧栏比较各范围中的匹配数量，不叠加当前选中的空间或分组。
+  const scopeCountTerms = computed(() => scopeDeviceQueryTerms(queryConditions.value, baseTerms.value))
+  const scope = useDeviceScope(scopeCountTerms, refreshKey, rows)
   const products = ref<DeviceLibraryProductFilterOption[]>([])
   const productLabels = ref<Record<string, string>>({})
   const filterProducts = computed<DeviceLibraryProductFilterOption[]>(() => [
@@ -91,9 +101,6 @@ export function useUnifiedDeviceList() {
   let statusController: AbortController | undefined
 
   // 搜索以已提交路由条件为准，固定所属范围和输入草稿不影响空态操作。
-  const submittedSearchTerms = computed(() => getDeviceListSearchTerms(route.query.q, scope.sidebarProps.value.areas))
-  const stateSelection = computed(() => splitDeviceListStatus(submittedSearchTerms.value))
-  const status = computed(() => String(route.query.status || stateSelection.value.status || 'all'))
   const hasSearch = computed(() => submittedSearchTerms.value.length > 0 || status.value !== 'all')
   const scopeSearchTerms = computed<DeviceQueryTerm[]>(() => {
     const terms: DeviceQueryTerm[] = [...scope.terms.value]
@@ -101,11 +108,7 @@ export function useUnifiedDeviceList() {
     if (conditions.length) terms.push({ terms: conditions })
     return terms
   })
-  const filterTerms = computed<DeviceQueryTerm[]>(() => {
-    const terms = [...scopeSearchTerms.value]
-    if (status.value !== 'all') terms.push({ column: 'state', termType: 'eq', value: status.value === 'disabled' ? 'notActive' : status.value })
-    return terms
-  })
+  const filterTerms = computed<DeviceQueryTerm[]>(() => [...scope.terms.value, ...queryConditions.value])
   const classify = (device: UnifiedDevice) => extensions.find(provider => provider.matches(device))?.id || 'device'
   const providerOf = (device: UnifiedDevice) => providers.value.find(provider => provider.id === device.category)
 

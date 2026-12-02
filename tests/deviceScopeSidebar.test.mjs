@@ -1,14 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as vue from 'vue'
-import { cloneDeep } from 'lodash-es'
 import { runtimeModules } from './helpers/runtimeModules.mjs'
 
-globalThis.localStorage = { getItem: () => null }
-const { filterTreeNodes } = runtimeModules({ 'ant-design-vue': { message: {} } }).load('../../node_modules/@jetlinks-web/utils/src/util.ts')
-
 const hooks = 'views/device/list/hooks/'
-const runtime = runtimeModules({ 'lodash-es': { cloneDeep }, '@jetlinks-web/utils': { filterTreeNodes } })
+const runtime = runtimeModules()
 const terms = runtime.load(hooks + 'iotDeviceScopeTerms.ts')
 const { useIotDeviceScopeSidebar } = runtime.load(hooks + 'useIotDeviceScopeSidebar.ts')
 const { IOT_ALL_BOUND_AREAS_SCOPE_ID: allAreas, IOT_ALL_ASSIGNED_GROUPS_SCOPE_ID: allGroups, IOT_UNBOUND_AREA_SCOPE_ID: unbound, IOT_UNASSIGNED_GROUP_SCOPE_ID: unassigned } = terms
@@ -111,4 +107,33 @@ test('root counts use the same distinct-device queries in the existing batch req
     assert.equal(counts.boundAreaDeviceCount.value, 3)
     assert.equal(counts.assignedGroupDeviceCount.value, 2)
   } finally { scope.stop() }
+})
+
+test('new conditions cancel stale count work and unmount releases the current request', async () => {
+  const requests = [], pending = []
+  const loader = runtimeModules({
+    '@device-manager-ui/api/device': { countDevice_api: async () => 8 },
+    '@device-manager-ui/api/deviceGroup': { batchDeviceNodeSummary_api: (items, filters, signal) => {
+      requests.push({ items, filters, signal })
+      return new Promise(resolve => pending.push(resolve))
+    } },
+  })
+  const scope = vue.effectScope(), filters = vue.ref([])
+  const counts = scope.run(() => loader.load(hooks + 'useIotDeviceScopeCounts.ts').useIotDeviceScopeCounts(
+    vue.ref('project'), vue.ref([]), vue.ref([]), vue.ref(0), filters, vue.ref(true),
+  ))
+  try {
+    await vue.nextTick()
+    filters.value = [{ column: 'semantic.temperature', termType: 'gt', value: 40 }]
+    await vue.nextTick()
+    assert.equal(requests.length, 2)
+    assert.equal(requests[0].signal.aborted, true)
+    assert.deepEqual(requests[1].filters, filters.value)
+    pending[1]([{ id: allGroups, deviceCount: 3 }])
+    await new Promise(resolve => setImmediate(resolve))
+    pending[0]([{ id: allGroups, deviceCount: 99 }])
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(counts.assignedGroupDeviceCount.value, 3)
+  } finally { scope.stop(); pending.forEach(resolve => resolve([])) }
+  assert.equal(requests.at(-1).signal.aborted, true)
 })

@@ -48,6 +48,48 @@ test('backend present reveals gateway even without device data and keeps provide
   scope.stop()
 })
 
+test('sidebar counts share submitted conditions and status without inheriting the selected tree node', async t => {
+  const latest = { column: 'semantic.temperature', termType: 'gt', value: 40 }
+  const alternatives = [latest, { column: 'name', termType: 'eq', value: 'special', type: 'or' }]
+  const route = vue.reactive({ path: '/resources/devices/list', query: { type: 'gateway', scopeType: 'area', scopeId: 'park', q: JSON.stringify(alternatives) } })
+  const gateway = { ...provider('gateway'), terms: () => [{ column: 'deviceType', termType: 'eq', value: 'gateway' }] }
+  let countTerms
+  const selectedScope = vue.computed(() => [{ column: 'id', termType: 'space-bind$device', value: route.query.scopeId }])
+  const { useUnifiedDeviceList } = load(new URL('../views/device/list/unified/useUnifiedDeviceList.ts', import.meta.url), {
+    'vue-router': { useRoute: () => route, useRouter: () => ({ replace() {} }) },
+    'vue-i18n': { useI18n: () => ({ t: key => key }) },
+    '@jetlinks-web-core/store': { useMenuStore: () => ({ hasMenu: () => true }) },
+    '@jetlinks-web-core/utils/deployment': { isPrivateDeployment: () => true },
+    '@jetlinks-web-core/utils/module-registry': { moduleRegistry: { getAllModuleIds: () => ['edge'], getResource: () => ({ gateway }) } },
+    '../../../../api/device': { countDevice_api: async () => 0, aggregateDevices_api: async () => [] },
+    '../../../../api/device-library': { queryDeviceLibraryProductFilterOptions_api: async () => [] },
+    '../hooks/useIotDeviceRouting': { isIotDeviceListEntry: () => false, resolveIotProjectId: () => '', getIotDeviceListMenuCode: () => 'devices', buildIotDeviceDetailPath: () => '/' },
+    '../../../../deviceScope': { useDeviceScope: terms => {
+      countTerms = terms
+      return { terms: selectedScope, scopeType: vue.ref('area'), scopeId: vue.ref('park'), sidebarProps: vue.ref({ areas: [], groups: [] }), ensureReady: async () => {} }
+    } },
+    '@jetlinks-web-core/components/ConditionFilter': { decodeConditionFilterQuery: q => JSON.parse(q || '[]'), encodeConditionFilterQuery: JSON.stringify },
+    '../../../../deviceListFilter': { getDeviceListCommonFilterFields: () => [], getDeviceListFilterFields: () => [], getDeviceListSearchTerms: q => JSON.parse(q || '[]') },
+    '../hooks/useSupportedDeviceListProviders': { useSupportedDeviceListProviders: source => source },
+    './useUnifiedDeviceRows': { useUnifiedDeviceRows: () => ({ error: vue.ref(''), reload: async () => {} }) },
+    vue: { ...vue, onBeforeUnmount() {} },
+  })
+  const scope = vue.effectScope()
+  t.after(() => scope.stop())
+  const list = scope.run(useUnifiedDeviceList)
+  await settle()
+  assert.deepEqual(countTerms.value, [{ terms: gateway.terms() }, { terms: [{ terms: alternatives }] }])
+  assert.deepEqual(list.filterTerms.value, [...selectedScope.value, { terms: alternatives }])
+  route.query.scopeId = 'another-park'
+  list.searchTerms.value = [{ column: 'name', value: 'unsubmitted draft' }]
+  assert.equal(JSON.stringify(countTerms.value).includes('park'), false)
+  assert.equal(JSON.stringify(countTerms.value).includes('unsubmitted draft'), false)
+  route.query.status = 'disabled'
+  assert.deepEqual(countTerms.value[1].terms.at(-1), { column: 'state', termType: 'eq', value: 'notActive' })
+  route.query.q = undefined; route.query.status = undefined
+  assert.deepEqual(countTerms.value, [{ terms: gateway.terms() }, { terms: [] }])
+})
+
 test('revoked authorization and disposed pages cannot be restored by old capability requests', async () => {
   const probe = deferred()
   const scope = vue.effectScope()

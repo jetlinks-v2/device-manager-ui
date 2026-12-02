@@ -493,6 +493,7 @@ export const getDeviceSummary_api = async (params: DeviceGroupDeviceQueryParams 
 export const batchDeviceNodeSummary_api = async (
   requests: Array<{ id: string; query: DeviceGroupDeviceQueryParams }>,
   baseTerms?: DeviceGroupQueryTerm[],
+  signal?: AbortSignal,
 ): Promise<DeviceGroupNodeSummary[]> => {
   const response = await request.post(
     '/device/group/device/_summary/_batch',
@@ -503,6 +504,7 @@ export const batchDeviceNodeSummary_api = async (
         ? buildQueryBody({ ...item.query, terms: scopeDeviceQueryTerms(item.query.terms ?? [], baseTerms), pageSize: 0 })
         : buildRuntimeQueryBody({ ...item.query, pageSize: 0 }),
     })),
+    { signal },
   ) as ApiResponse<DeviceGroupNodeSummary[]> | DeviceGroupNodeSummary[]
   const result = unwrapResult<DeviceGroupNodeSummary[]>(response) ?? []
 
