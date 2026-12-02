@@ -107,6 +107,8 @@ export default {
     instancePage: query
   },
   components: {
+    MetadataValueTypeEditor: defineAsyncComponent(() => import('./components/Metadata/ValueTypeEditor.vue')),
+    MetadataObjectParams: defineAsyncComponent(() => import('./components/Metadata/components/Object/index.vue')),
     DeviceDetailName: defineAsyncComponent(() => import('./components/device-detail/DeviceDetailName.vue')),
     DeviceDetailDescription: defineAsyncComponent(() => import('./components/device-detail/DeviceDetailDescription.vue')),
     DeviceDetailIcon: defineAsyncComponent(() => import('./components/device-detail/DeviceDetailIcon.vue')),
