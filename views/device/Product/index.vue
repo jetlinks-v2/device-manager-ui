@@ -13,19 +13,21 @@
             <template #leading
               ><div class="product-page__filters">
                 <h1 class="product-page__title">{{ $t('Product.directory.title') }}<SkeletonText v-if="directoryTotal === undefined && directoryLoading" :width="28" :height="16" /><small v-else-if="directoryTotal !== undefined">{{ directoryTotal }}</small></h1>
-                <div class="product-page__states">
-                  <button
+                <div class="product-page__states" role="group" :aria-label="$t('Product.tour.states.title')">
+                  <a-button
                     v-for="state in [1, 0]"
                     :key="state"
-                    type="button"
+                    type="text"
+                    size="small"
                     :class="{ selected: stateFilter === state }"
                     :aria-pressed="stateFilter === state"
                     @click="stateFilter = stateFilter === state ? undefined : state"
                   >
-                    <i :class="{ enabled: state === 1 }" />{{
-                      $t(state === 1 ? 'Product.directory.enabled' : 'Product.directory.disabled')
-                    }}
-                  </button>
+                    <StatusTag appearance="text" :status="state === 1 ? 'success' : 'disabled'" :text="$t(state === 1 ? 'Product.directory.enabled' : 'Product.directory.disabled')" />
+                    <span v-if="stateCounts[state] !== undefined" class="product-page__state-count">{{ number(stateCounts[state]!) }}</span>
+                    <SkeletonText v-else-if="stateCountsLoading" :width="20" :height="12" />
+                    <a-tooltip v-else :title="$t('Product.directory.countUnavailable')"><AIcon type="ExclamationCircleOutlined" :aria-label="$t('Product.directory.countUnavailable')" /></a-tooltip>
+                  </a-button>
                 </div>
               </div></template
             >
@@ -58,11 +60,7 @@
               </a-dropdown>
               <div class="product-page__utilities">
                 <a-tooltip :title="$t('Product.directory.refresh')"><a-button type="text" size="small" :aria-label="$t('Product.directory.refresh')" @click="refresh"><AIcon type="ReloadOutlined" /></a-button></a-tooltip>
-                <a-radio-group v-model:value="viewMode" data-product-tour="view" size="small" :aria-label="$t('Product.directory.viewMode')">
-                  <a-radio-button value="cards" :aria-label="$t('Product.directory.cardView')"><AIcon type="AppstoreOutlined" /></a-radio-button>
-                  <a-radio-button value="table" :aria-label="$t('Product.directory.tableView')"><AIcon type="TableOutlined" /></a-radio-button>
-                </a-radio-group>
-                <FeatureTour :key="viewMode" :scope="workspace" :steps="tourSteps" />
+                <FeatureTour :scope="workspace" :steps="tourSteps" />
               </div>
             </template>
           </ResponsiveToolbar>
@@ -70,7 +68,6 @@
         <ProductDirectoryResults
           ref="tableRef"
           :params="tableParams"
-          :view="viewMode"
           :get-actions="getActions"
           :can-view-devices="canViewDevices"
           @total="directoryTotal = $event"
@@ -177,8 +174,9 @@ import { isPrivateDeployment } from '@jetlinks-web-core/utils/deployment'
 import ResponsiveToolbar from '@jetlinks-web-core/components/ResponsiveToolbar'
 import FeatureTour from '@jetlinks-web-core/components/FeatureTour/index.vue'
 import SkeletonText from '@jetlinks-web-core/components/SkeletonText/index.vue'
+import StatusTag from '@jetlinks-web-core/components/StatusTag/index.vue'
 import ProductDirectoryResults from './components/ProductDirectoryResults.vue'
-import { useLocalStorage } from '@vueuse/core'
+import { useProductStateCounts } from './hooks/useProductStateCounts'
 import { getI18nText } from '../../../utils/i18n'
 import ResourcePackage from './ResourcePackage/index.vue'
 import { createReusableTemplate } from '@vueuse/core'
@@ -188,7 +186,8 @@ import { useProductTransfer } from './hooks/useProductTransfer'
 import { getDeviceListFilterFields } from '../../../deviceListFilter'
 
 const isProject = isProjectRuntime() && !isPrivateDeployment()
-const { t: $t } = useI18n()
+const { t: $t, locale } = useI18n()
+const number = (value: number) => new Intl.NumberFormat(locale.value).format(value)
 const route = useRoute()
 const router = useRouter()
 const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
@@ -208,7 +207,7 @@ const unclassifiedProductCount = ref(0)
 const productUnclassifiedScopeId = '__product-unclassified__'
 const dimAssetsTermOptions = ['eq']
 
-const viewMode = useLocalStorage<'cards' | 'table'>('product-directory-view', 'cards')
+const { counts: stateCounts, loading: stateCountsLoading, reload: reloadStateCounts } = useProductStateCounts(() => productSearchParams.value)
 const directoryTotal = ref<number>()
 const directoryLoading = ref(true)
 const stateFilter = ref<number>()
@@ -218,7 +217,6 @@ const tourSteps = computed(() => [
   ['search', '.product-page__search'],
   ['create', '[data-product-tour="create"]'],
   ['more', '[data-product-tour="more"]'],
-  ['view', '[data-product-tour="view"]'],
   ['results', '.product-results'],
 ].map(([key, target]) => ({ target, title: $t(`Product.tour.${key}.title`), description: $t(`Product.tour.${key}.description`) })))
 const categoryDrawerOpen = ref(false)
@@ -433,6 +431,7 @@ const jumpDevice = (productId: string) => {
  */
 const refresh = () => {
   tableRef.value?.reload()
+  void reloadStateCounts()
   void refreshCategoryTree()
 }
 
@@ -550,6 +549,7 @@ const confirmDeleteCategory = (category: ProductCategoryTreeNode) => {
 const handleCategoryChanged = async () => {
   await refreshCategoryTree()
   tableRef.value?.reload()
+  void reloadStateCounts()
 }
 
 // 筛选
@@ -876,32 +876,38 @@ onActivated(() => {
 }
 .product-page__filters { gap: var(--space-4); }
 .product-page__utilities { display: inline-flex; align-items: center; gap: var(--space-2); }
-.product-page__states button {
+.product-page__states .ant-btn {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
   padding: 3px 8px;
+  height: 28px;
   border: 1px solid transparent;
   border-radius: var(--r-2);
-  background: var(--surface-soft, var(--bg-trans-4));
+  background: transparent;
   color: var(--ink-2);
   font-size: var(--fs-12);
   white-space: nowrap;
   cursor: pointer;
 }
-.product-page__states button.selected {
+.product-page__states .ant-btn:hover {
+  background: var(--surface-soft, var(--bg-trans-4));
+}
+.product-page__states .ant-btn:focus-visible {
+  outline: 2px solid var(--jet-theme-primary);
+  outline-offset: 2px;
+}
+.product-page__states .ant-btn.selected {
   color: var(--jet-theme-primary);
   background: var(--jet-theme-primary-soft);
-  border-color: var(--jet-theme-primary);
+  border-color: var(--jet-theme-primary-soft);
 }
-.product-page__states i {
-  width: 5px;
-  height: 5px;
-  background: var(--ink-3);
-  border-radius: 50%;
+.product-page__state-count {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
 }
-.product-page__states i.enabled {
-  background: var(--jet-success-color, #06c170);
+.product-page__states .selected .product-page__state-count {
+  color: var(--jet-theme-primary);
 }
 .product-page__search {
   width: 100%;

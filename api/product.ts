@@ -317,7 +317,8 @@ export const exportProductResourcePackage = (productId: string) =>
 /**
  * 获取产品数量
  */
-export const getProductCount = (data: any) => request.post('/device/product/_count', data)
+export const getProductCount = (data: any, config?: Record<string, unknown>) =>
+  request.post<number>('/device/product/_count', data, config)
 
 //查询北向连接列表不分页
 export const queryNorthList = (data:Object) => request.post(`/edge/master/detail/_query/no-paging`,data)
