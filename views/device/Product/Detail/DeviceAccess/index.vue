@@ -1,5 +1,5 @@
 <template>
-  <DefineSectionTitle v-slot="{ title }"><h3 class="product-device-access__section-title">{{ title }}</h3></DefineSectionTitle>
+  <DefineSectionTitle v-slot="{ title, icon }"><h3 class="product-device-access__section-title"><AIcon :type="icon" aria-hidden="true" />{{ title }}</h3></DefineSectionTitle>
   <a-alert v-if="accessError" type="error" :message="$t('GatewayEditor.loadFailed')" show-icon>
     <template #action><a-button size="small" @click="getData">{{ $t('GatewayEditor.retry') }}</a-button></template>
   </a-alert>
@@ -28,7 +28,7 @@
         <a-skeleton v-if="accessLoading" active :paragraph="{ rows: 5 }" />
         <template v-else>
           <section class="product-device-access__section">
-            <header class="product-device-access__section-heading"><SectionTitle :title="$t('Product.access.connection')" /><a-button type="text" size="small" :aria-label="$t('Product.access.explainConnection')" @click="openHelp('connection')"><AIcon type="InfoCircleOutlined" /></a-button></header>
+            <header class="product-device-access__section-heading"><SectionTitle :title="$t('Product.access.connection')" icon="ApiOutlined" /><a-button type="text" size="small" :aria-label="$t('Product.access.explainConnection')" @click="openHelp('connection')"><AIcon type="InfoCircleOutlined" /></a-button></header>
             <template v-if="access.provider === 'composite-device-gateway'">
               <a-collapse v-model:activeKey="activeKey" ghost>
                 <a-collapse-panel v-for="item in access.configuration?.gateways || []" :key="item.id">
@@ -41,35 +41,35 @@
           </section>
           <section class="product-device-access__section">
             <header class="product-device-access__section-heading">
-              <SectionTitle :title="$t('Product.access.parameters')" />
+              <SectionTitle :title="$t('Product.access.parameters')" icon="ControlOutlined" />
               <a-button type="text" size="small" :aria-label="$t('Product.access.explainParameters')" @click="openHelp('parameters')"><AIcon type="InfoCircleOutlined" /></a-button>
-              <a-button v-if="canEdit && hasParameters" type="text" size="small" class="product-device-access__edit" :disabled="editingDisabled" @click="editParameters"><AIcon type="EditOutlined" />{{ $t('Product.access.editParameters') }}</a-button>
+              <a-button v-if="canEdit && hasParameters && !parametersEditing" type="text" size="small" class="product-device-access__edit" :disabled="editingDisabled" @click="editParameters"><AIcon type="EditOutlined" />{{ $t('Product.access.editParameters') }}</a-button>
             </header>
             <a-form v-if="productTypes.length" ref="pluginFormRef" :model="productData" layout="vertical">
               <a-form-item name="id" :label="$t('DeviceAccess.index.594346-9')" :rules="[{ required: true, message: $t('DeviceAccess.index.594346-10') }]">
                 <span v-if="!canEdit">{{ productTypes.find(item => item.value === productData.id)?.label || productData.id || $t('Product.directory.notSet') }}</span>
-                <a-select v-else v-model:value="productData.id" :disabled="editingDisabled" :options="productTypes" @change="productTypeChange" :placeholder="$t('DeviceAccess.index.594346-10')" />
+                <a-select v-else v-model:value="productData.id" :disabled="editingDisabled" :options="productTypes" @focus="beginParameters" @change="productTypeChange" :placeholder="$t('DeviceAccess.index.594346-10')" />
               </a-form-item>
             </a-form>
             <template v-if="access.provider === 'composite-device-gateway'">
               <section v-for="item in access.configuration?.gateways || []" :key="item.id" class="product-device-access__channel">
                 <h4 v-if="hasConfiguration(item.transportDetail?.allConfig)">{{ getI18nText(item, 'name') }}</h4>
-                <ProductAccessFields ref="formRef" :groups="item.transportDetail?.allConfig || []" :model-value="formData.data" @change="updateParameters" :readonly="!canEdit" :disabled="editingDisabled" />
+                <ProductAccessFields ref="formRef" :groups="item.transportDetail?.allConfig || []" :model-value="formData.data" @change="updateParameters" @edit="beginParameters" :readonly="!canEdit" :disabled="editingDisabled" />
               </section>
             </template>
-            <ProductAccessFields v-else ref="formRef" :groups="metadata" :model-value="formData.data" @change="updateParameters" :readonly="!canEdit" :disabled="editingDisabled" />
+            <ProductAccessFields v-else ref="formRef" :groups="metadata" :model-value="formData.data" @change="updateParameters" @edit="beginParameters" :readonly="!canEdit" :disabled="editingDisabled" />
             <p v-if="!hasParameters" class="product-device-access__help product-device-access__no-parameters"><AIcon type="CheckCircleOutlined" aria-hidden="true" />{{ $t('Product.access.noParameters') }}</p>
             <p class="product-device-access__help product-device-access__authentication"><AIcon type="KeyOutlined" aria-hidden="true" />{{ $t('Product.access.authenticationHint') }}
               <a-button v-if="canViewDevices" type="text" size="small" @click="$emit('view-devices')">{{ $t('Product.access.viewDeviceAccess') }}</a-button>
             </p>
-            <footer v-if="canEdit && (hasParameters || parametersDirty)" class="product-device-access__actions">
+            <footer v-if="canEdit && (parametersEditing || parametersDirty)" class="product-device-access__actions">
               <j-permission-button type="primary" size="small" has-permission="device/Product:update" :loading="submitLoading" :disabled="editingDisabled || accessError" @click="submitDevice">{{ $t('Product.access.saveParameters') }}</j-permission-button>
               <a-button type="text" size="small" :disabled="editingDisabled" @click="cancelParameters">{{ $t('Product.directory.cancel') }}</a-button>
               <span class="product-device-access__help">{{ $t('Product.access.parameterSaveHint') }}</span>
             </footer>
           </section>
           <section class="product-device-access__section">
-            <header class="product-device-access__section-heading"><SectionTitle :title="$t('Product.access.storage')" /><a-button type="text" size="small" :aria-label="$t('Product.access.explainStorage')" @click="openHelp('storage')"><AIcon type="InfoCircleOutlined" /></a-button><span class="product-device-access__feedback"><SaveFeedback :state="storage.feedback.value" /></span></header>
+            <header class="product-device-access__section-heading"><SectionTitle :title="$t('Product.access.storage')" icon="DatabaseOutlined" /><a-button type="text" size="small" :aria-label="$t('Product.access.explainStorage')" @click="openHelp('storage')"><AIcon type="InfoCircleOutlined" /></a-button><span class="product-device-access__feedback"><SaveFeedback :state="storage.feedback.value" /></span></header>
             <a-skeleton v-if="storage.loading.value" active :paragraph="{ rows: 1 }" :title="false" />
             <template v-else>
               <a-alert v-if="storage.failed.value" type="error" :message="$t('Product.access.policiesFailed')" show-icon><template #action><a-button size="small" @click="storage.reload">{{ $t('GatewayEditor.retry') }}</a-button></template></a-alert>
@@ -117,9 +117,9 @@ import { useProductAccessOverview } from './hooks/useProductAccessOverview'
 defineOptions({ name: 'AccessConfig' })
 defineEmits<{ (event: 'view-devices'): void }>()
 const hasConfiguration = (groups?: Array<{ properties?: unknown[] }>) => groups?.some(group => group.properties?.length)
-const [DefineSectionTitle, SectionTitle] = createReusableTemplate<{ title: string }>()
+const [DefineSectionTitle, SectionTitle] = createReusableTemplate<{ title: string; icon: string }>()
 const state = useProductDeviceAccess()
-const { productStore, formRef, visible, access, accessId, metadata, dataSource, protocolDocument, storage, activeKey, form, formData, productTypes, productData, pluginFormRef, parametersDirty, cancelParameters, editParameters, updateParameters, metadataVisible, metadataModalCacheData, submitLoading, accessLoading, accessError, getData, showModal, showDevice, checkAccess, productTypeChange, submitDevice, MetaDataModalSubmit, tooltip, checkDisabled } = state
+const { productStore, formRef, visible, access, accessId, metadata, dataSource, protocolDocument, storage, activeKey, form, formData, productTypes, productData, pluginFormRef, parametersDirty, parametersEditing, beginParameters, cancelParameters, editParameters, updateParameters, metadataVisible, metadataModalCacheData, submitLoading, accessLoading, accessError, getData, showModal, showDevice, checkAccess, productTypeChange, submitDevice, MetaDataModalSubmit, tooltip, checkDisabled } = state
 const { body, inlineHelp, drawerHelp, helpId, compact, helpTarget, drawerWidth, panel, help, protocolOpen, isProject, canEdit, editingDisabled, hasParameters, protocolName, messages, connection, openHelp, closeHelp, canViewDevices } = useProductAccessOverview(state)
 defineExpose({ openAccessSelector: () => { if (!isProject) showDevice() } })
 </script>

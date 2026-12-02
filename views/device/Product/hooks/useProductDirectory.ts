@@ -20,7 +20,8 @@ export function useProductDirectory(params: () => Record<string, any>) {
   let page = 0,
     generation = 0,
     active = true,
-    dirty = false
+    dirty = false,
+    resumePage = false
   let controller = new AbortController()
 
   async function enrich(ids: string[], identity: number, signal: AbortSignal) {
@@ -74,8 +75,9 @@ export function useProductDirectory(params: () => Record<string, any>) {
         ...p,
         informationLoading: true,
       }))
-      const seen = new Set(items.value.map((p) => p.id))
-      items.value = [...items.value, ...batch.filter((p) => !seen.has(p.id))]
+      const accepted = page === 0 ? [] : items.value
+      const seen = new Set(accepted.map((p) => p.id))
+      items.value = [...accepted, ...batch.filter((p) => !seen.has(p.id))]
       total.value = response.result?.total
       page++
       more.value =
@@ -98,25 +100,30 @@ export function useProductDirectory(params: () => Record<string, any>) {
     controller.abort()
     controller = new AbortController()
     page = 0
-    items.value = []
-    total.value = undefined
     more.value = true
     error.value = false
     loading.value = false
     dirty = !active
     void loadMore()
   }
-  watch(params, reload, { immediate: true, deep: true })
+  watch(() => JSON.stringify(params()), reload, { immediate: true })
   onDeactivated(() => {
     active = false
-    dirty = loading.value || items.value.some((p) => p.informationLoading)
+    resumePage = loading.value
+    dirty = resumePage || items.value.some((p) => p.informationLoading)
     generation++
     controller.abort()
     loading.value = false
   })
   onActivated(() => {
     active = true
-    if (dirty) reload()
+    if (!dirty) return
+    dirty = false
+    controller = new AbortController()
+    const pending = items.value.filter(p => p.informationLoading).map(p => p.id)
+    if (pending.length) void enrich(pending, generation, controller.signal)
+    if (resumePage || page === 0) void loadMore()
+    resumePage = false
   })
   onScopeDispose(() => {
     generation++

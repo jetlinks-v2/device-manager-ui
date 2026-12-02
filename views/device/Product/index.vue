@@ -12,18 +12,18 @@
           <ResponsiveToolbar :stack-below="0">
             <template #leading
               ><div class="product-page__filters">
-                <h1 class="product-page__title">{{ $t('Product.directory.title') }}<SkeletonText v-if="directoryTotal === undefined && directoryLoading" :width="28" :height="16" /><small v-else-if="directoryTotal !== undefined">{{ directoryTotal }}</small></h1>
                 <div class="product-page__states" role="group" :aria-label="$t('Product.tour.states.title')">
                   <a-button
-                    v-for="state in [1, 0]"
+                    v-for="state in ['all', 1, 0]"
                     :key="state"
                     type="text"
                     size="small"
-                    :class="{ selected: stateFilter === state }"
-                    :aria-pressed="stateFilter === state"
-                    @click="stateFilter = stateFilter === state ? undefined : state"
+                    :class="{ selected: state === 'all' ? stateFilter === undefined : stateFilter === state }"
+                    :aria-pressed="state === 'all' ? stateFilter === undefined : stateFilter === state"
+                    @click="stateFilter = state === 'all' || stateFilter === state ? undefined : Number(state)"
                   >
-                    <StatusTag appearance="text" :status="state === 1 ? 'success' : 'disabled'" :text="$t(state === 1 ? 'Product.directory.enabled' : 'Product.directory.disabled')" />
+                    <span v-if="state === 'all'">{{ $t('Product.directory.allProducts') }}</span>
+                    <StatusTag v-else appearance="text" :status="state === 1 ? 'success' : 'disabled'" :text="$t(state === 1 ? 'Product.directory.enabled' : 'Product.directory.disabled')" />
                     <span v-if="stateCounts[state] !== undefined" class="product-page__state-count">{{ number(stateCounts[state]!) }}</span>
                     <SkeletonText v-else-if="stateCountsLoading" :width="20" :height="12" />
                     <a-tooltip v-else :title="$t('Product.directory.countUnavailable')"><AIcon type="ExclamationCircleOutlined" :aria-label="$t('Product.directory.countUnavailable')" /></a-tooltip>
@@ -65,13 +65,14 @@
             </template>
           </ResponsiveToolbar>
         </div>
+        <KeepAlive :key="JSON.stringify(productSearchParams)" :max="3">
         <ProductDirectoryResults
+          :key="stateFilter ?? 'all'"
           ref="tableRef"
           :params="tableParams"
+          :revision="directoryRevision"
           :get-actions="getActions"
           :can-view-devices="canViewDevices"
-          @total="directoryTotal = $event"
-          @loading="directoryLoading = $event"
           @view="handleView"
           @devices="jumpDevice"
         >
@@ -85,6 +86,7 @@
               ><EmptyCreateButton v-if="!isProject && showEmptyCreate" /></CloudEmpty
           ></template>
         </ProductDirectoryResults>
+        </KeepAlive>
       </section>
     </FullPage>
     <a-drawer
@@ -208,8 +210,7 @@ const productUnclassifiedScopeId = '__product-unclassified__'
 const dimAssetsTermOptions = ['eq']
 
 const { counts: stateCounts, loading: stateCountsLoading, reload: reloadStateCounts } = useProductStateCounts(() => productSearchParams.value)
-const directoryTotal = ref<number>()
-const directoryLoading = ref(true)
+const directoryRevision = ref(0)
 const stateFilter = ref<number>()
 const workspace = ref<HTMLElement>()
 const tourSteps = computed(() => [
@@ -430,7 +431,7 @@ const jumpDevice = (productId: string) => {
  * 刷新数据
  */
 const refresh = () => {
-  tableRef.value?.reload()
+  directoryRevision.value++
   void reloadStateCounts()
   void refreshCategoryTree()
 }
@@ -548,7 +549,7 @@ const confirmDeleteCategory = (category: ProductCategoryTreeNode) => {
 
 const handleCategoryChanged = async () => {
   await refreshCategoryTree()
-  tableRef.value?.reload()
+  directoryRevision.value++
   void reloadStateCounts()
 }
 
@@ -850,19 +851,6 @@ onActivated(() => {
   border-radius: var(--r-3);
   background: var(--bg-solid);
 }
-.product-page__title {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  font-size: var(--fs-14);
-  font-weight: 600;
-}
-.product-page__title small {
-  font-size: var(--fs-12);
-  font-weight: 400;
-  color: var(--ink-3);
-}
 .product-page__toolbar {
   padding: var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--line);
@@ -886,7 +874,7 @@ onActivated(() => {
   border-radius: var(--r-2);
   background: transparent;
   color: var(--ink-2);
-  font-size: var(--fs-12);
+  font-size: var(--fs-13);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -903,6 +891,7 @@ onActivated(() => {
   border-color: var(--jet-theme-primary-soft);
 }
 .product-page__state-count {
+  font-size: var(--fs-12);
   font-variant-numeric: tabular-nums;
   color: var(--ink-3);
 }

@@ -25,6 +25,22 @@ const selection = id => ({ access: gateway(id), metadata: schema(id, 'shared') }
 const stateUtils = load('accessState.ts')
 const i18n = { useI18n: () => ({ t: key => key }) }
 
+test('parameter actions appear only after editing and cancellation restores the reading state', async t => {
+  const f = fixture(t)
+  await settle()
+  assert.equal(f.state.parametersEditing.value, false)
+  let opened = 0, resets = 0
+  f.state.formRef.value = { edit() { opened++ }, reset() { resets++ } }
+  f.state.editParameters()
+  assert.equal(opened, 1)
+  assert.equal(f.state.parametersEditing.value, true)
+  f.state.updateParameters({ B: 'edited' })
+  await f.state.cancelParameters()
+  assert.equal(f.state.parametersEditing.value, false)
+  assert.equal(f.state.formData.data.B, 'old-B')
+  assert.equal(resets, 1)
+})
+
 function fixture(t, options = {}) {
   const calls = []
   const store = vue.reactive({

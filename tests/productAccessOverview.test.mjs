@@ -56,6 +56,21 @@ test('field confirmation emits only its own patch and retains another field draf
   assert.equal(f.props.modelValue.a, 'old-a')
 })
 
+test('parameter groups omit empty sections and reset closes their inline editors', t => {
+  const f = fields(t, [property('version')], { version: 'auto' })
+  f.props.groups.unshift({ name: 'Empty', properties: [] })
+  assert.equal(f.state.groups.value.length, 1)
+  const opened = []
+  f.state.editor.value = [{ editField: key => opened.push(key) }]
+  f.state.edit()
+  assert.deepEqual(opened, ['version'])
+  f.state.change('version', '2019')
+  const revision = f.state.resetRevision.value
+  f.state.reset()
+  assert.equal(f.state.resetRevision.value, revision + 1)
+  assert.equal(f.state.groups.value[0].fields[0].value, 'auto')
+})
+
 test('group validation includes unconfirmed edits and keeps dotted field keys intact', async t => {
   const f = fields(t, [property('channel.value'), property('enabled', 'boolean')], { 'channel.value': 'old', enabled: false, unrelated: 1 })
   f.state.change('channel.value', 'typed')

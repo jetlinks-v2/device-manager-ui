@@ -7,7 +7,8 @@ import type { ConfigMetadata, ConfigProperty } from '../../../typings'
 
 export function useProductAccessFields(props: { groups: ConfigMetadata[]; modelValue: Record<string, unknown>; readonly: boolean }, emit: (event: 'change', value: Record<string, unknown>) => void) {
   const { t } = useI18n()
-  const editor = ref<InstanceType<typeof InlineEditForm>>()
+  const editor = ref<InstanceType<typeof InlineEditForm>[]>([])
+  const resetRevision = ref(0)
   const drafts = ref<Record<string, unknown>>({}), confirmed = ref<Record<string, unknown>>({})
   const errors = ref<Record<string, string>>({})
   let previous: Record<string, unknown> = {}
@@ -24,7 +25,7 @@ export function useProductAccessFields(props: { groups: ConfigMetadata[]; modelV
     return options(item)?.find(option => option.value === value)?.label
       ?? (value == null || value === '' ? t('Product.directory.notSet') : typeof value === 'object' ? JSON.stringify(value) : String(value))
   }
-  const groups = computed<InlineEditGroup[]>(() => props.groups.map((group, index) => ({
+  const groups = computed<InlineEditGroup[]>(() => props.groups.filter(group => group.properties?.length).map((group, index) => ({
     key: String(index), title: group.name, fields: (group.properties || []).map((item): InlineEditFieldDefinition => {
       const kind = item.type.type, choices = options(item)
       const builtin = kind === 'password' ? 'password' : ['string', 'text'].includes(kind) ? 'text'
@@ -62,7 +63,7 @@ export function useProductAccessFields(props: { groups: ConfigMetadata[]; modelV
       return { ok: true }
     } catch (error: any) { return { ok: false, error: error?.errors?.[0]?.message || t('Product.access.validationFailed') } }
   }
-  function reset() { errors.value = {}; drafts.value = cloneDeep(props.modelValue); confirmed.value = cloneDeep(props.modelValue); previous = cloneDeep(props.modelValue) }
+  function reset() { resetRevision.value++; errors.value = {}; drafts.value = cloneDeep(props.modelValue); confirmed.value = cloneDeep(props.modelValue); previous = cloneDeep(props.modelValue) }
   async function validate() {
     const values = cloneDeep(props.modelValue)
     for (const item of properties.value) {
@@ -84,6 +85,6 @@ export function useProductAccessFields(props: { groups: ConfigMetadata[]; modelV
     }
     previous = cloneDeep(value)
   }, { deep: true, immediate: true })
-  function edit() { const first = properties.value[0]; if (first) editor.value?.editField(first.property) }
-  return { editor, groups, messages, property, options, change, submit, validate, reset, edit }
+  function edit() { const first = properties.value[0]; if (first) editor.value.forEach(form => form.editField(first.property)) }
+  return { editor, groups, messages, property, options, change, submit, validate, reset, resetRevision, edit }
 }

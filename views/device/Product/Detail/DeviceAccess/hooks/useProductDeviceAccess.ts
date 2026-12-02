@@ -48,6 +48,7 @@ export function useProductDeviceAccess() {
   const productData = reactive({ id: undefined as string | undefined, metadata: {} as Record<string, any> })
   const parameterBaseline = ref<Record<string, unknown>>({})
   const initialProductType = ref<string>()
+  const parametersEditing = ref(false)
   const parametersDirty = computed(() => !isEqual(formData.data, parameterBaseline.value) || access.value.id !== productStore.current.accessId || productData.id !== initialProductType.value)
   const metadataVisible = ref(false)
   const metadataModalCacheData = ref<AccessSaveData>()
@@ -166,6 +167,7 @@ export function useProductDeviceAccess() {
     visible.value = false
     metadataVisible.value = false
     metadataModalCacheData.value = undefined
+    parametersEditing.value = false
     formData.data = cloneDeep(product.configuration || {})
     parameterBaseline.value = cloneDeep(formData.data)
     initialProductType.value = undefined
@@ -243,6 +245,7 @@ export function useProductDeviceAccess() {
       productStore.setCurrent({ ...productStore.current, ...buildProductAccessPatch(snapshot, target) })
       parameterBaseline.value = cloneDeep(formData.data)
       initialProductType.value = productData.id
+      parametersEditing.value = false
       onlyMessage($t('DeviceAccess.index.594346-30'))
       EventEmitter.emit('ProductAccessConfigured', { id: snapshot.id })
       const isTabBack = await onBack(response)
@@ -256,7 +259,7 @@ export function useProductDeviceAccess() {
   }
 
   /** 保存完成后关闭处理弹窗并显示物模型页签。 */
-  function MetaDataModalSubmit() { metadataVisible.value = false; parameterBaseline.value = cloneDeep(formData.data); initialProductType.value = productData.id; productStore.tabActiveKey = 'Metadata' }
+  function MetaDataModalSubmit() { metadataVisible.value = false; parametersEditing.value = false; parameterBaseline.value = cloneDeep(formData.data); initialProductType.value = productData.id; productStore.tabActiveKey = 'Metadata' }
 
   async function cancelParameters() {
     formData.data = cloneDeep(parameterBaseline.value)
@@ -264,12 +267,15 @@ export function useProductDeviceAccess() {
     await nextTick()
     const forms = Array.isArray(formRef.value) ? formRef.value : [formRef.value]
     forms.filter(Boolean).forEach(item => item.reset?.())
+    parametersEditing.value = false
   }
+  function beginParameters() { if (writable()) parametersEditing.value = true }
   function editParameters() {
+    beginParameters()
     const first = Array.isArray(formRef.value) ? formRef.value[0] : formRef.value
     first?.edit?.()
   }
-  function updateParameters(values: Record<string, unknown>) { Object.assign(formData.data, cloneDeep(values)) }
+  function updateParameters(values: Record<string, unknown>) { beginParameters(); Object.assign(formData.data, cloneDeep(values)) }
 
   const tooltip = computed(() => (productStore.current.count || 0) > 0
     ? $t('DeviceAccess.index.594346-31') : productStore.current.state === 1 ? $t('DeviceAccess.index.594346-32') : '')
@@ -281,7 +287,7 @@ export function useProductDeviceAccess() {
   onScopeDispose(() => { disposed = true; accessLoadVersion += 1 })
   return {
     productStore, permissionStore, formRef, visible, access, accessId, metadata, dataSource, protocolDocument,
-    storage, activeKey, form, formData, productTypes, productData, pluginFormRef, parametersDirty, cancelParameters, editParameters, updateParameters,
+    storage, activeKey, form, formData, productTypes, productData, pluginFormRef, parametersDirty, parametersEditing, beginParameters, cancelParameters, editParameters, updateParameters,
     metadataVisible, metadataModalCacheData, submitLoading, accessLoading, accessError, getData,
     showModal, showDevice, checkAccess, productTypeChange, submitDevice, MetaDataModalSubmit, tooltip, checkDisabled,
   }

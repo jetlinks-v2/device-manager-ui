@@ -134,7 +134,7 @@ test('missing base data ends its skeleton without pretending fields are empty', 
   assert.equal(f.list.items.value[0].deviceCount, 0)
   f.stop()
 })
-test('deactivation cancels pending enrichment and resumes an incomplete batch', async () => {
+test('deactivation resumes pending enrichment without reloading accepted cards', async () => {
   const base = deferred()
   let requests = 0
   const f = fixture({
@@ -151,6 +151,58 @@ test('deactivation cancels pending enrichment and resumes an incomplete batch', 
   assert.equal(f.list.items.value[0].manufacturer, undefined)
   f.lifecycle.activate()
   await flush()
-  assert.equal(requests, 2)
+  assert.equal(requests, 1)
+  f.stop()
+})
+
+test('cached activation and equivalent parameters do not reload completed results', async () => {
+  let requests = 0
+  const f = fixture({
+    queryDetailList: async () => { requests++; return page([{ id: 'p', deviceCount: 3 }]) },
+    queryNoPagingPost: async () => ({ status: 200, result: [{ id: 'p', manufacturer: 'Factory' }] }),
+  })
+  await flush()
+  f.lifecycle.deactivate()
+  f.params.value = { terms: [] }
+  f.lifecycle.activate()
+  await flush()
+  assert.equal(requests, 1)
+  assert.equal(f.list.items.value[0].manufacturer, 'Factory')
+  f.stop()
+})
+
+test('refresh preserves accepted cards until its first page replaces them', async () => {
+  const pending = deferred()
+  let requests = 0
+  const f = fixture({
+    queryDetailList: async () => ++requests === 1 ? page([{ id: 'old', deviceCount: 1 }]) : pending.promise,
+    queryNoPagingPost: async () => ({ status: 200, result: [] }),
+  })
+  await flush()
+  f.list.reload()
+  assert.equal(f.list.loading.value, true)
+  assert.equal(f.list.items.value[0].id, 'old')
+  pending.resolve(page([{ id: 'new', deviceCount: 2 }]))
+  await flush()
+  assert.deepEqual(f.list.items.value.map(p => p.id), ['new'])
+  f.stop()
+})
+
+test('activation resumes an interrupted append at the existing cursor', async () => {
+  const pending = deferred(), indices = []
+  const f = fixture({
+    queryDetailList: async query => { indices.push(query.pageIndex); return indices.length === 1 ? page(records, 25) : indices.length === 2 ? pending.promise : page([{ id: 'last', deviceCount: 0 }], 25) },
+    queryNoPagingPost: async () => ({ status: 200, result: records }),
+  })
+  await flush()
+  void f.list.loadMore()
+  f.lifecycle.deactivate()
+  f.lifecycle.activate()
+  await flush()
+  assert.deepEqual(indices, [0, 1, 1])
+  assert.equal(f.list.items.value.length, 25)
+  pending.resolve(page([{ id: 'stale', deviceCount: 0 }], 25))
+  await flush()
+  assert.equal(f.list.items.value.at(-1).id, 'last')
   f.stop()
 })

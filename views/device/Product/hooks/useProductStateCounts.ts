@@ -3,7 +3,7 @@ import { getProductCount } from '../../../../api/product'
 
 /** 数量沿基础搜索范围统计，不随快捷状态或已加载批次缩小。 */
 export function useProductStateCounts(params: () => Record<string, any>) {
-  const counts = shallowRef<Partial<Record<number, number>>>({})
+  const counts = shallowRef<Partial<Record<string | number, number>>>({})
   const loading = ref(false)
   let generation = 0, active = true, dirty = false
   let controller = new AbortController()
@@ -16,11 +16,11 @@ export function useProductStateCounts(params: () => Record<string, any>) {
     if (!active) return
     loading.value = true
     const query = params(), signal = controller.signal
-    const values = await Promise.all([1, 0].map(async state => {
+    const values = await Promise.all(['all', 1, 0].map(async state => {
       try {
         const response = await getProductCount({
           ...query,
-          terms: [...(query.terms || []), { column: 'state', termType: 'eq', value: state }],
+          terms: state === 'all' ? query.terms : [...(query.terms || []), { column: 'state', termType: 'eq', value: state }],
         }, { signal })
         if (response.status === 200 && typeof response.result === 'number' && Number.isFinite(response.result) && response.result >= 0)
           return [state, response.result] as const
