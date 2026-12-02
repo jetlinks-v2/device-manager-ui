@@ -19,7 +19,7 @@ const result = await build({ stdin: { resolveDir: root, contents: `export * from
   } }] })
 const api = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`)
 globalThis.window = { btoa, atob }
-const entry = (owner, id) => ({ id: id.repeat(64), ownerId: owner, ownerType: 'product', ownerKey: id.repeat(32),
+const entry = (owner, id) => ({ id: id.repeat(64), thingId: owner, thingType: 'product', ownerKey: id.repeat(32),
   providerId: 'product-properties', memberType: 'property', memberKey: 'property/temp', name: '温度', semanticKey: 'c'.repeat(64),
   metadata: { valueType: { type: 'double', unit: '℃' } }, queryProvider: 'things-latest', queryBinding: { origin: `产品${owner}` } })
 const messages = JSON.parse(readFileSync(resolve(root, 'locales/lang/zh.json'), 'utf8'))
@@ -48,6 +48,24 @@ test('keyword discovery returns one comparable group and both explicit sources w
   assert.equal(queryTerms[0].value, 40); assert.equal(queryTerms[1].termType, 'missing'); assert.equal(queryTerms[1].type, 'or')
 })
 
+test('server definitions provide one candidate per reusable output', async () => {
+  const definition = (device, key) => ({ ...entry(device, device), providerId: 'metric-outputs', name: '近1小时离线时长',
+    definitionKey: key.repeat(64), metadata: { valueType: { type: 'long', unit: 's' } }, queryBinding: { source: { kind: 'metric', relation: device === 'a' ? 'self' : 'linked' },
+      origin: device, definition: { name: '设备状态时长' } } })
+  api.respond({ status: 200, result: [definition('a', 'd'), definition('c', 'e')] })
+  const field = api.createLatestCatalogField(t)
+  const candidates = await field.search.loadSuggestions('离线时长', { signal: new AbortController().signal, terms: [], field })
+  assert.equal(candidates.length, 2)
+  assert.deepEqual(candidates.map(item => item.key), ['semantic.definition.' + 'd'.repeat(64), 'semantic.definition.' + 'e'.repeat(64)])
+  assert.equal(candidates[0].title, '近1小时离线时长 · s')
+  assert.equal(candidates[0].description, '设备状态时长 · 指标')
+  assert.equal(candidates[0].field.icon, 'FunctionOutlined')
+  const column = candidates[0].key
+  api.respond({ status: 200, result: [{ reference: { column }, declaration: definition('b', 'd') }] })
+  const restored = await field.search.resolveFields([column], { signal: new AbortController().signal })
+  assert.equal(restored[0].title, candidates[0].title)
+})
+
 test('batch restore uses stable references, language labels and boolean bottom values', async () => {
   const value = entry('A', 'a'); value.metadata.valueType = { type: 'boolean' }; value.i18nName = 'Ready'
   const column = 'semantic.' + value.id
@@ -59,4 +77,22 @@ test('batch restore uses stable references, language labels and boolean bottom v
   assert.equal(api.buildQueryFilter(api.decodeConditionFilterQuery(api.encodeConditionFilterQuery(terms, fields), []), []).terms[0].value, false)
   api.respond({ status: 500, message: 'unavailable' })
   await assert.rejects(() => api.createLatestCatalogField(t).search.resolveFields([column], { signal: new AbortController().signal }))
+})
+
+test('catalog fields use common recommendations and expose numeric and date ranges with translations', () => {
+  for (const type of ['double', 'long', 'date']) {
+    const value = entry('A', 'a'); value.metadata.valueType = { type, unit: type === 'long' ? 's' : undefined }
+    const field = api.latestCatalogSchema('semantic.' + value.id, value, t)
+    assert.equal(field.search.defaultTermType, undefined)
+    assert.ok(field.search.termTypeOptions.includes('btw'))
+    assert.ok(field.search.termTypeOptions.includes('nbtw'))
+    const terms = [{ column: field.dataIndex, termType: 'btw', value: [0, 30] }]
+    assert.deepEqual(api.buildQueryFilter(api.decodeConditionFilterQuery(api.encodeConditionFilterQuery(terms, [field]), []), []).terms[0].value, [0, 30])
+    const saved = [{ column: field.dataIndex, termType: 'eq', value: 0 }]
+    assert.equal(api.decodeConditionFilterQuery(api.encodeConditionFilterQuery(saved, [field]), [field])[0].termType, 'eq')
+    for (const locale of ['zh', 'en', 'ja']) {
+      const text = JSON.parse(readFileSync(resolve(root, `locales/lang/${locale}.json`), 'utf8'))
+      for (const option of field.search.termTypeOptions) assert.ok(text[`LatestValue.operator.${option}`], `${locale}: ${option}`)
+    }
+  }
 })

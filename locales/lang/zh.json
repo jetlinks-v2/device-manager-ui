@@ -1,4 +1,5 @@
 {
+  "LatestValue.definition": "{source} · 指标",
   "LatestValue.title": "最新属性／指标",
   "LatestValue.anyProduct": "{field}（不限产品）",
   "LatestValue.fromProduct": "{field}（{product}）",
@@ -39,6 +40,8 @@
   "LatestValue.operator.gte": "大于等于",
   "LatestValue.operator.lt": "小于",
   "LatestValue.operator.lte": "小于等于",
+  "LatestValue.operator.btw": "范围内",
+  "LatestValue.operator.nbtw": "范围外",
   "LatestValue.operator.in": "属于任一值",
   "LatestValue.operator.nin": "不属于这些值",
   "LatestValue.operator.isnull": "值为空",

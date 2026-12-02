@@ -1,4 +1,5 @@
 {
+  "LatestValue.definition": "{source} · 指標",
   "LatestValue.title": "最新プロパティ／指標",
   "LatestValue.anyProduct": "{field}（製品の指定なし）",
   "LatestValue.fromProduct": "{field}（{product}）",
@@ -39,6 +40,8 @@
   "LatestValue.operator.gte": "以上",
   "LatestValue.operator.lt": "より小さい",
   "LatestValue.operator.lte": "以下",
+  "LatestValue.operator.btw": "範囲内",
+  "LatestValue.operator.nbtw": "範囲外",
   "LatestValue.operator.in": "いずれかに一致",
   "LatestValue.operator.nin": "いずれにも一致しない",
   "LatestValue.operator.isnull": "値が空",

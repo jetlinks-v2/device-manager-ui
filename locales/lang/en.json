@@ -1,4 +1,5 @@
 {
+  "LatestValue.definition": "{source} · Metric",
   "LatestValue.title": "Latest property / metric",
   "LatestValue.anyProduct": "{field} (any product)",
   "LatestValue.fromProduct": "{field} ({product})",
@@ -39,6 +40,8 @@
   "LatestValue.operator.gte": "at least",
   "LatestValue.operator.lt": "less than",
   "LatestValue.operator.lte": "at most",
+  "LatestValue.operator.btw": "between",
+  "LatestValue.operator.nbtw": "not between",
   "LatestValue.operator.in": "in",
   "LatestValue.operator.nin": "not in",
   "LatestValue.operator.isnull": "is null",
