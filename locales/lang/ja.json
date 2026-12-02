@@ -1,4 +1,5 @@
 {
+    "DeviceProcesses.title": "プロセス",
   "DeviceAlarm.notification.selectedCount": "{count} 件選択済み",
   "DeviceAlarm.notification.removeChannel": "{channel}の通知を削除",
   "DeviceAlarm.notification.dimensionRecipients": "保存済みの組織またはロールの通知範囲を保持",
