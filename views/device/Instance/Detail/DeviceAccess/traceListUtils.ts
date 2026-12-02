@@ -2,6 +2,7 @@ import type { TraceEventItem, TraceGroup } from './composables/useDeviceTraceLog
 import { normalizeMessageTypeKey } from './messageTypeLabels'
 import { compareTraceEvents, eventMaxComparableMs } from './traceOperationLabels'
 import { normalizeLogLevel } from './traceLogLevel'
+import { traceObservationStepLabel } from '../../../../../utils/deviceTraceObservation'
 
 export type TraceFlowKind = 'uplink' | 'downlink' | 'unknown'
 
@@ -235,6 +236,7 @@ function deriveFlowKind(
 export function summarizeTraceGroup(
   g: TraceGroup,
   opLabel: (op?: string) => string,
+  translate: (key: string) => string = (key) => key,
 ): TraceListRow {
   const evs = [...g.events].sort(compareTraceEvents)
   const nonLog = evs.filter((e) => e.type !== 'log')
@@ -285,7 +287,8 @@ export function summarizeTraceGroup(
   const flowKind = deriveFlowKind(nonLogSorted, isUpstream)
   const messageTypeRaw = pickMessageTypeFromEvents(evs)
 
-  const chainParts = nonLogSorted.slice(0, 10).map((e) => opLabel(e.operation))
+  const stepLabel = (event: TraceEventItem) => traceObservationStepLabel(event, opLabel, translate)
+  const chainParts = nonLogSorted.slice(0, 10).map(stepLabel)
   const chainCollapsed = collapseRepeatedChainLabels(chainParts)
   let spanChainText = chainCollapsed.join(' → ')
   if (nonLogSorted.length > 10) spanChainText += ' → …'
@@ -302,8 +305,8 @@ export function summarizeTraceGroup(
     payloadPreview: truncateRawPreview(firstLineOnlyForListPreview(rawPayload), 420),
     lastLogPreview: truncateRawPreview(firstLineOnlyForListPreview(lastLog?.detail), 180),
     lastLogLevel: lastLog?.logLevel ? normalizeLogLevel(lastLog.logLevel) : undefined,
-    lastOpLabel: lastNonLog ? opLabel(lastNonLog.operation) : '—',
-    firstOpLabel: firstNonLog ? opLabel(firstNonLog.operation) : '—',
+    lastOpLabel: lastNonLog ? stepLabel(lastNonLog) : '—',
+    firstOpLabel: firstNonLog ? stepLabel(firstNonLog) : '—',
     hasError: evs.some((e) => e.error),
     spanCount: nonLogSorted.length,
     logCount: logs.length,
@@ -314,6 +317,7 @@ export function summarizeTraceGroup(
 export function buildTraceRows(
   groups: TraceGroup[],
   opLabel: (op?: string) => string,
+  translate: (key: string) => string = (key) => key,
 ): TraceListRow[] {
   return groups
     .map((g) => {
@@ -322,7 +326,7 @@ export function buildTraceRows(
       if (cached && cached.version === version) {
         return cached.row
       }
-      const row = summarizeTraceGroup(g, opLabel)
+      const row = summarizeTraceGroup(g, opLabel, translate)
       traceRowCache.set(g, { version, row })
       return row
     })

@@ -326,14 +326,15 @@
                   <template v-if="deviceHintParts(event).primary">
                     <span>{{ deviceHintParts(event).primary }}</span>
                     <small v-if="deviceHintParts(event).suffix">{{ deviceHintParts(event).suffix }}</small>
-                    <small v-if="event.operation" class="trace-event__op">{{ operationLabel(event.operation) }}</small>
+                    <small v-if="event.operation" class="trace-event__op">{{ traceObservationStepLabel(event, operationLabel, $t) }}</small>
                   </template>
                   <template v-else>
-                    {{ operationLabel(event.operation || event.type) }}
+                    {{ traceObservationStepLabel(event, operationLabel, $t) }}
                   </template>
                 </strong>
                 <time>{{ formatEventTime(event) }}{{ formatEventDuration(event) ? ` · ${formatEventDuration(event)}` : '' }}</time>
               </header>
+              <DeviceTraceObservation :observation="event.observation" />
               <p v-if="event.message">{{ event.message }}</p>
               <div v-if="propertyRows(event).length" class="trace-property-block">
                 <div class="trace-property-block__head">
@@ -375,6 +376,8 @@
 import DocumentHelp from '@jetlinks-web-core/components/DocumentHelp'
 import { computed, onMounted, onUnmounted, type PropType, reactive, ref, toRaw, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import DeviceTraceObservation from '../../../../../components/DeviceTraceObservation.vue'
+import { traceObservationStepLabel } from '../../../../../utils/deviceTraceObservation'
 import { message } from 'ant-design-vue'
 
 import JlDrawerShell from '@jetlinks-web-core/components/JlDrawerShell/index.vue'
@@ -905,7 +908,7 @@ function resolveDirection(group: IotTraceGroup): 'uplink' | 'downlink' {
 function resolveTraceTitle(events: IotTraceEventItem[]) {
   const chain = events
     .filter((event) => event.type !== 'log')
-    .map((event) => operationLabel(event.operation || event.type))
+    .map((event) => traceObservationStepLabel(event, operationLabel, $t))
     .filter(Boolean)
     .join(' → ')
   const type = messageTypeLabel(pickMessageType(events))

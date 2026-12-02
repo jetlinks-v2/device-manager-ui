@@ -4,6 +4,11 @@ import test from 'node:test'
 import vm from 'node:vm'
 import { transform } from 'esbuild'
 
+const observationSource = await readFile(new URL('../utils/deviceTraceObservation.ts', import.meta.url), 'utf8')
+const { code: observationCode } = await transform(observationSource, { loader: 'ts', format: 'cjs' })
+const observationModule = { exports: {} }
+vm.runInNewContext(observationCode, { module: observationModule, exports: observationModule.exports })
+
 const sourcePath = new URL(
   '../views/device/list/components/device-detail/useIotDeviceTraceLog.ts',
   import.meta.url,
@@ -26,6 +31,7 @@ const context = {
   },
   cancelAnimationFrame: () => {},
   require: id => {
+    if (id.endsWith('/utils/deviceTraceObservation')) return observationModule.exports
     if (id === 'vue') return { ref: value => ({ value }) }
     if (id === 'rxjs/operators') return { map: mapper => mapper }
     if (id === '@jetlinks-web/core') {

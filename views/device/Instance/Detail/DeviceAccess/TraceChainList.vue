@@ -216,7 +216,7 @@ onBeforeUnmount(() => {
 
 const labelOp = createTraceOperationLabel($t)
 
-const rows = computed(() => buildTraceRows(props.traceGroups, labelOp))
+const rows = computed(() => buildTraceRows(props.traceGroups, labelOp, $t))
 const traceGroupsToken = computed(() =>
   props.traceGroups.map((group) => `${group.key}:${group.version ?? 0}`).join('|'),
 )
