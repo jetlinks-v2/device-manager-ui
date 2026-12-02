@@ -9,7 +9,7 @@ import { getI18nText } from '../../../../../../utils/i18n'
 import type { useProductDeviceAccess } from './useProductDeviceAccess'
 
 export type AccessHelpTopic = 'general' | 'connection' | 'parameters' | 'storage'
-const helpIcons = { connection: 'ApiOutlined', parameters: 'ControlOutlined', deviceParameters: 'HddOutlined', storage: 'DatabaseOutlined', notStored: 'StopOutlined', migration: 'WarningOutlined', authentication: 'KeyOutlined', protocol: 'CodeOutlined' } as const
+const helpIcons = { connection: 'ApiOutlined', parameters: 'ControlOutlined', deviceParameters: 'HddOutlined', storage: 'DatabaseOutlined', notStored: 'StopOutlined', migration: 'WarningOutlined', protocol: 'CodeOutlined' } as const
 type AccessHelpSection = keyof typeof helpIcons
 export function useProductAccessOverview(state: ReturnType<typeof useProductDeviceAccess>) {
   const { t } = useI18n()
@@ -30,7 +30,7 @@ export function useProductAccessOverview(state: ReturnType<typeof useProductDevi
   const messages = computed(() => ({ save: t('Product.directory.save'), cancel: t('Product.directory.cancel'), empty: t('Product.directory.notSet'), saving: t('Product.access.saving'), failed: t('Product.access.saveFailed') }))
   const help = computed(() => ({
     title: t(topic.value === 'general' ? 'Product.access.explanation' : `Product.access.${topic.value}`),
-    sections: ((topic.value === 'general' ? ['connection', 'parameters', 'storage'] : topic.value === 'parameters' ? ['parameters', 'deviceParameters'] : topic.value === 'storage' ? ['storage', 'notStored', 'migration'] : ['connection', 'authentication', 'protocol']) as AccessHelpSection[])
+    sections: ((topic.value === 'general' ? ['connection', 'parameters', 'storage'] : topic.value === 'parameters' ? ['parameters', 'deviceParameters'] : topic.value === 'storage' ? ['storage', 'notStored', 'migration'] : ['connection', 'protocol']) as AccessHelpSection[])
       .map(key => ({ key, icon: helpIcons[key], title: t(`Product.access.help.${key}.title`), text: t(`Product.access.help.${key}.text`) })),
   }))
   function openHelp(next: AccessHelpTopic = 'general') { topic.value = next; panel.setCollapsed(false) }

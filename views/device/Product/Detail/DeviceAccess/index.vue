@@ -38,9 +38,6 @@
               </a-collapse>
             </template>
             <AccessConnectionInfo v-else :connection="connection(access)" :has-document="!!protocolDocument" @document="protocolOpen = true" />
-            <p class="product-device-access__help product-device-access__authentication"><AIcon type="KeyOutlined" />{{ $t('Product.access.authenticationHint') }}
-              <a-button v-if="canViewDevices" type="text" size="small" @click="$emit('view-devices')">{{ $t('Product.access.viewDeviceAccess') }}</a-button>
-            </p>
           </section>
           <section class="product-device-access__section">
             <header class="product-device-access__section-heading">
@@ -62,6 +59,9 @@
             </template>
             <ProductAccessFields v-else ref="formRef" :groups="metadata" :model-value="formData.data" @change="updateParameters" :readonly="!canEdit" :disabled="editingDisabled" />
             <p v-if="!hasParameters" class="product-device-access__help product-device-access__no-parameters"><AIcon type="CheckCircleOutlined" aria-hidden="true" />{{ $t('Product.access.noParameters') }}</p>
+            <p class="product-device-access__help product-device-access__authentication"><AIcon type="KeyOutlined" aria-hidden="true" />{{ $t('Product.access.authenticationHint') }}
+              <a-button v-if="canViewDevices" type="text" size="small" @click="$emit('view-devices')">{{ $t('Product.access.viewDeviceAccess') }}</a-button>
+            </p>
             <footer v-if="canEdit && (hasParameters || parametersDirty)" class="product-device-access__actions">
               <j-permission-button type="primary" size="small" has-permission="device/Product:update" :loading="submitLoading" :disabled="editingDisabled || accessError" @click="submitDevice">{{ $t('Product.access.saveParameters') }}</j-permission-button>
               <a-button type="text" size="small" :disabled="editingDisabled" @click="cancelParameters">{{ $t('Product.directory.cancel') }}</a-button>
