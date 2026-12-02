@@ -8,6 +8,7 @@
           <span class="mm-link-choice"><AIcon type="ApiOutlined" aria-hidden="true" /><Editable :value="modbusLinkType" type="select" :component-props="{ options: linkOptions, allowClear: false, 'aria-label': t('ModbusMapping.ui.linkType') }" @update:value="model.setLinkType" /></span>
         </a-tooltip>
         <a-button type="text" :size="toolbarTarget ? 'middle' : 'small'" @click="addMapping"><AIcon type="PlusOutlined" aria-hidden="true" />{{ t('ModbusMapping.ui.addPoint') }}</a-button>
+        <a-button type="text" :size="toolbarTarget ? 'middle' : 'small'" :disabled="loading || !model.canFillToMapping" @click="model.openFillMappingModal"><AIcon type="ImportOutlined" aria-hidden="true" />{{ t('ModbusMapping.ui.fillMapping') }}</a-button>
       </div></Teleport>
     </header>
     <div class="mm-points-scroll">

@@ -10,7 +10,6 @@
           <a-alert v-if="model.decodeResult && !model.decodeResult.success && !model.decodeFrameAnalysis.isException && model.decodeFrameAnalysis.crcOk !== false" type="error" :message="t('ModbusMapping.ui.decodeFailed')" :description="model.decodeResult.reason" show-icon />
           <div v-if="presentation.state === 'empty' || presentation.state === 'pending'" class="decode-parse-empty">{{ t(presentation.state === 'empty' ? 'ModbusMapping.debug.noValues' : 'ModbusMapping.debug.waiting') }}</div>
           <DecodedPayload v-if="model.decodePduStrip && !model.decodeFrameAnalysis.isException" :model="model" :pdu-strip="model.decodePduStrip" />
-          <a-button v-if="model.canFillToMapping" class="decode-add-points" type="text" size="small" @click="model.openFillMappingModal"><AIcon type="PlusOutlined" aria-hidden="true" />{{ t('ModbusMapping.ui.fillMapping') }}</a-button>
           <details v-if="model.decodeResult?.success" class="decode-json-details">
             <summary>{{ t('ModbusMapping.ui.rawJson') }}</summary>
             <pre class="debug-output">{{ JSON.stringify(model.decodeResult.outputs, null, 2) }}</pre>

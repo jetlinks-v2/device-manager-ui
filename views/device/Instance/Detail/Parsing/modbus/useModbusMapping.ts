@@ -85,6 +85,8 @@ export function useModbusMapping(props: ModbusMappingProps) {
     ...layoutHelpers,
     mappings: mappingConfiguration.mappings,
     loading: mappingConfiguration.loading,
+    canFillToMapping: fillMapping.canFillToMapping,
+    openFillMappingModal: fillMapping.openFillMappingModal,
     modbusLinkType: mappingConfiguration.modbusLinkType,
     setLinkType: (value: unknown) => { mappingConfiguration.modbusLinkType.value = mappingConfiguration.normalizeModbusLinkType(value) }
   })
@@ -100,8 +102,6 @@ export function useModbusMapping(props: ModbusMappingProps) {
     decodeSegmentRangeLabel: visualizationHelpers.decodeSegmentRangeLabel,
     formatDecodePropValue: visualizationHelpers.formatDecodePropValue,
     FC_NAMES: frameHelpers.FC_NAMES,
-    canFillToMapping: fillMapping.canFillToMapping,
-    openFillMappingModal: fillMapping.openFillMappingModal
   })
   const encodeView = reactive({
     encodeInputs: debugState.encodeInputs,
