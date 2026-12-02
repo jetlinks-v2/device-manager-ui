@@ -9710,5 +9710,17 @@
   "ModbusMapping.simulation.refresh": "换一组数据",
   "ModbusMapping.simulation.apply": "填入并解析",
   "ModbusMapping.debug.register": "寄存器 #{index}",
-  "ModbusMapping.debug.rawValue": "原始值"
+  "ModbusMapping.debug.rawValue": "原始值",
+  "Product.tour.states.title": "按状态筛选",
+  "Product.tour.states.description": "点击启用或禁用快速筛选，再次点击可取消。",
+  "Product.tour.search.title": "搜索与条件",
+  "Product.tour.search.description": "直接输入或添加条件，按产品名称、ID、分类等查找产品。",
+  "Product.tour.create.title": "新建产品",
+  "Product.tour.create.description": "创建产品后，继续配置接入方式、物模型和数据处理。",
+  "Product.tour.more.title": "更多管理功能",
+  "Product.tour.more.description": "按权限提供分类管理、产品导入和缓存同步。",
+  "Product.tour.view.title": "切换展示方式",
+  "Product.tour.view.description": "按卡片或列表查看产品，切换时保留筛选条件。",
+  "Product.tour.results.title": "查看产品和关联设备",
+  "Product.tour.results.description": "点击产品名称进入详情；点击设备数量查看该产品下的设备。"
 }

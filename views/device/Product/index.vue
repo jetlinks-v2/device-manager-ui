@@ -1,40 +1,18 @@
 <template>
   <DefineEmptyCreate
-    ><j-permission-button v-if="!isProject" type="primary" hasPermission="device/Product:add" @click="add"
+    ><j-permission-button v-if="!isProject" data-product-tour="create" type="primary" hasPermission="device/Product:add" @click="add"
       ><template #icon><AIcon type="PlusOutlined" /></template
       >{{ $t('Product.index.660348-0') }}</j-permission-button
     ></DefineEmptyCreate
   >
   <j-page-container v-bind="$attrs" class="product-page">
     <FullPage transparentBackground>
-      <section class="product-page__workspace">
-        <header class="product-page__heading">
-          <h1>
-            {{ $t('Product.directory.title')
-            }}<SkeletonText
-              v-if="directoryTotal === undefined && directoryLoading"
-              :width="28"
-              :height="16"
-            /><small v-else-if="directoryTotal !== undefined">{{ directoryTotal }}</small>
-          </h1>
-          <a-space :size="8"
-            ><a-tooltip :title="$t('Product.directory.refresh')"
-              ><a-button type="text" :aria-label="$t('Product.directory.refresh')" @click="refresh"
-                ><AIcon type="ReloadOutlined" /></a-button></a-tooltip
-            ><a-radio-group
-              v-model:value="viewMode"
-              size="small"
-              :aria-label="$t('Product.directory.viewMode')"
-              ><a-radio-button value="cards" :aria-label="$t('Product.directory.cardView')"
-                ><AIcon type="AppstoreOutlined" /></a-radio-button
-              ><a-radio-button value="table" :aria-label="$t('Product.directory.tableView')"
-                ><AIcon type="TableOutlined" /></a-radio-button></a-radio-group
-          ></a-space>
-        </header>
+      <section ref="workspace" class="product-page__workspace">
         <div class="product-page__toolbar">
           <ResponsiveToolbar :stack-below="0">
             <template #leading
               ><div class="product-page__filters">
+                <h1 class="product-page__title">{{ $t('Product.directory.title') }}<SkeletonText v-if="directoryTotal === undefined && directoryLoading" :width="28" :height="16" /><small v-else-if="directoryTotal !== undefined">{{ directoryTotal }}</small></h1>
                 <div class="product-page__states">
                   <button
                     v-for="state in [1, 0]"
@@ -64,7 +42,7 @@
             <template #actions>
               <EmptyCreateButton v-if="!isProject" />
               <a-dropdown :trigger="['click']" placement="bottomRight">
-                <a-button><AIcon type="EllipsisOutlined" />{{ $t('Product.directory.moreActions') }}</a-button>
+                <a-button data-product-tour="more"><AIcon type="EllipsisOutlined" />{{ $t('Product.directory.moreActions') }}</a-button>
                 <template #overlay>
                   <a-menu>
                     <a-menu-item v-for="action in batchActions" :key="action.key">
@@ -78,6 +56,14 @@
                   </a-menu>
                 </template>
               </a-dropdown>
+              <div class="product-page__utilities">
+                <a-tooltip :title="$t('Product.directory.refresh')"><a-button type="text" size="small" :aria-label="$t('Product.directory.refresh')" @click="refresh"><AIcon type="ReloadOutlined" /></a-button></a-tooltip>
+                <a-radio-group v-model:value="viewMode" data-product-tour="view" size="small" :aria-label="$t('Product.directory.viewMode')">
+                  <a-radio-button value="cards" :aria-label="$t('Product.directory.cardView')"><AIcon type="AppstoreOutlined" /></a-radio-button>
+                  <a-radio-button value="table" :aria-label="$t('Product.directory.tableView')"><AIcon type="TableOutlined" /></a-radio-button>
+                </a-radio-group>
+                <FeatureTour :key="viewMode" :scope="workspace" :steps="tourSteps" />
+              </div>
             </template>
           </ResponsiveToolbar>
         </div>
@@ -189,6 +175,7 @@ import DocumentHelp from '@jetlinks-web-core/components/DocumentHelp'
 import { isProjectRuntime } from '@jetlinks-web-core/utils/project-runtime'
 import { isPrivateDeployment } from '@jetlinks-web-core/utils/deployment'
 import ResponsiveToolbar from '@jetlinks-web-core/components/ResponsiveToolbar'
+import FeatureTour from '@jetlinks-web-core/components/FeatureTour/index.vue'
 import SkeletonText from '@jetlinks-web-core/components/SkeletonText/index.vue'
 import ProductDirectoryResults from './components/ProductDirectoryResults.vue'
 import { useLocalStorage } from '@vueuse/core'
@@ -225,6 +212,15 @@ const viewMode = useLocalStorage<'cards' | 'table'>('product-directory-view', 'c
 const directoryTotal = ref<number>()
 const directoryLoading = ref(true)
 const stateFilter = ref<number>()
+const workspace = ref<HTMLElement>()
+const tourSteps = computed(() => [
+  ['states', '.product-page__states'],
+  ['search', '.product-page__search'],
+  ['create', '[data-product-tour="create"]'],
+  ['more', '[data-product-tour="more"]'],
+  ['view', '[data-product-tour="view"]'],
+  ['results', '.product-results'],
+].map(([key, target]) => ({ target, title: $t(`Product.tour.${key}.title`), description: $t(`Product.tour.${key}.description`) })))
 const categoryDrawerOpen = ref(false)
 const categoryFilterOptions = computed(() => {
   const convert = (nodes: ProductCategoryTreeNode[]): any[] =>
@@ -854,23 +850,15 @@ onActivated(() => {
   border-radius: var(--r-3);
   background: var(--bg-solid);
 }
-.product-page__heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--line);
-}
-.product-page__heading h1 {
+.product-page__title {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   margin: 0;
-  font-size: var(--fs-18);
+  font-size: var(--fs-14);
   font-weight: 600;
 }
-.product-page__heading h1 small {
+.product-page__title small {
   font-size: var(--fs-12);
   font-weight: 400;
   color: var(--ink-3);
@@ -886,6 +874,8 @@ onActivated(() => {
   gap: var(--space-2);
   flex-wrap: wrap;
 }
+.product-page__filters { gap: var(--space-4); }
+.product-page__utilities { display: inline-flex; align-items: center; gap: var(--space-2); }
 .product-page__states button {
   display: inline-flex;
   align-items: center;

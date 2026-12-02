@@ -9709,5 +9709,17 @@
   "ModbusMapping.simulation.refresh": "New sample values",
   "ModbusMapping.simulation.apply": "Use and parse",
   "ModbusMapping.debug.register": "Register #{index}",
-  "ModbusMapping.debug.rawValue": "Raw value"
+  "ModbusMapping.debug.rawValue": "Raw value",
+  "Product.tour.states.title": "Filter by status",
+  "Product.tour.states.description": "Select Enabled or Disabled to filter. Select it again to clear the filter.",
+  "Product.tour.search.title": "Search and conditions",
+  "Product.tour.search.description": "Type directly or add conditions to find products by name, ID, category and more.",
+  "Product.tour.create.title": "Create a product",
+  "Product.tour.create.description": "After creating a product, configure its connection, model and data processing.",
+  "Product.tour.more.title": "More management tools",
+  "Product.tour.more.description": "Manage categories, import products and synchronize caches as permitted by your access.",
+  "Product.tour.view.title": "Choose a view",
+  "Product.tour.view.description": "Switch between cards and a table while keeping your filters.",
+  "Product.tour.results.title": "Products and linked devices",
+  "Product.tour.results.description": "Open a product by its name. Select a device count to view devices in that product."
 }

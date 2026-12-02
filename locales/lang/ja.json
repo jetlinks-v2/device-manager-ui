@@ -9537,5 +9537,17 @@
   "ModbusMapping.simulation.refresh": "別のサンプル値",
   "ModbusMapping.simulation.apply": "反映して解析",
   "ModbusMapping.debug.register": "レジスタ #{index}",
-  "ModbusMapping.debug.rawValue": "生値"
+  "ModbusMapping.debug.rawValue": "生値",
+  "Product.tour.states.title": "状態で絞り込む",
+  "Product.tour.states.description": "有効または無効を選択して絞り込みます。再度選択すると解除できます。",
+  "Product.tour.search.title": "検索と条件",
+  "Product.tour.search.description": "製品名、ID、カテゴリなどを直接入力するか、条件を追加して検索します。",
+  "Product.tour.create.title": "製品を作成",
+  "Product.tour.create.description": "作成後に接続方式、物モデル、データ処理を設定します。",
+  "Product.tour.more.title": "その他の管理機能",
+  "Product.tour.more.description": "権限に応じてカテゴリ管理、製品のインポート、キャッシュ同期を利用できます。",
+  "Product.tour.view.title": "表示を切り替える",
+  "Product.tour.view.description": "絞り込み条件を保ったまま、カードと一覧を切り替えます。",
+  "Product.tour.results.title": "製品と関連デバイス",
+  "Product.tour.results.description": "製品名で詳細を開き、デバイス数でその製品のデバイス一覧を表示します。"
 }
