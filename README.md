@@ -43,6 +43,8 @@
 
 设备接入网关列表由 `views/link/AccessConfig/index.vue` 渲染。协议和连接信息列使用列表接口返回的协议名称、通道名称和地址。没有连接信息时，按网关的通道类型和 `NetworkTypeMapping` 判断，数采和固定地址等无需网络组件的接入方式显示「无需配置」，需要网络组件的接入方式显示「暂无连接信息」。网关类型和默认说明优先使用当前语言的接入方式目录，目录缺少数采网关时使用模块的中、英、日文文案。说明优先展示网关自身的文案，长文本沿用 `j-ellipsis`。
 
+SaaS 网关新增/编辑弹窗在确认保存前，复用当前运行时的网关查询接口核对同一 `provider + bizKey`，不区分网关状态；编辑只排除当前网关 ID。实现入口为 `api/link/accessConfig.ts` 中弹窗共用的保存方法。空标识和私有化跳过检查；不改变后端接口或权限，也不作为并发写入的唯一性保证。 在模块目录运行 `node tests/gateway/save-contract.cjs`，7 个标识校验用例通过，原 132 个保存用例与基线一致；测试使用模拟接口，未连接真实 SaaS 环境。工作区无独立 lint 脚本；全量 `vue-tsc` 仍有工作区类型诊断，改动入口无诊断。模块构建需补齐工作区声明的 `@huggingface/transformers` 依赖后再验证。
+
 验证结果：本地 `/infrastructure/access/gateway` 已复核七条记录，数采和固定地址显示「无需配置」，MQTT 与 Agent 显示实际连接信息。中英日文各七个连接信息场景、Vue 编译、样式门禁及模块构建通过。工作区和模块未配置独立 lint 脚本。在 `runtime-ui/` 执行 `pnpm exec vue-tsc --noEmit --pretty false -p modules/device-manager-ui/tsconfig.json` 仍有 1,737 条既有诊断，按文件、错误码和末级原因对比无新增。
 
 ## 表单失焦校验

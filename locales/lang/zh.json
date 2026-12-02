@@ -3909,6 +3909,8 @@
     "AccessConfig.list.noDescription": "暂无说明",
     "AccessConfig.provider.collector-gateway.name": "数采设备接入",
     "AccessConfig.provider.collector-gateway.description": "适用于设备通过数采通道进行数据上下行的场景",
+    "AccessConfig.bizKey.duplicate": "当前运行时已有同类型网关使用此业务标识，请更换后保存",
+    "AccessConfig.bizKey.checkFailed": "唯一业务标识校验失败，请重试",
     "AccessConfig.bizKey.label": "唯一业务标识",
     "AccessConfig.bizKey.placeholder": "请输入唯一业务标识",
     "AccessConfig.bizKey.select": "从设备库绑定",
