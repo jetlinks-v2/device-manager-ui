@@ -31,7 +31,7 @@
           class="product-detail-page__tabs"
           :active-key="activeGroup"
           :options="tabOptions"
-          size="default"
+          size="auto"
           flush
           @change="handleGroupChange(String($event))"
         />
