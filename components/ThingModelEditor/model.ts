@@ -1,6 +1,8 @@
 import { cloneDeep } from 'lodash-es'
 import { handlePureRecord } from '../Metadata/utils'
-import type { ThingModelContext, ThingModelGroup, ThingModelItem } from './types'
+import type { ThingModelContext, ThingModelGroup, ThingModelItem, ThingModelFocus } from './types'
+
+export const isFunctionFragmentFocus=(focus:ThingModelFocus)=>focus==='output'||focus==='add-input'||focus.startsWith('input:')
 
 export function canEditModelItem(item: ThingModelItem, context: ThingModelContext, existing = !!item.id && context.immutableIds.includes(item.id)): boolean {
   if (context.readonly || (context.target === 'device' && item.expands?.isProduct)) return false
@@ -85,17 +87,24 @@ function cleanType(value: Record<string, any>): Record<string, any> {
   return result
 }
 
+export function modelUnitText(unit:unknown,units:ThingModelContext['unitOptions']=[],compact=false):string {
+  if((typeof unit!=='string'&&typeof unit!=='number')||unit==='')return ''
+  const option=units.find(item=>item.value===unit)
+  return (compact?option?.symbol?.trim():undefined)||option?.label||String(unit)
+}
+
 export function modelTypeSummary(
   value: ThingModelItem['valueType'],
   t: (key: string, values: Record<string, string | number>) => string,
-  units: ThingModelContext['unitOptions'] = []
+  units: ThingModelContext['unitOptions'] = [],
+  includeUnit = true
 ): string[] {
   if (!value?.type) return []
   if (value.type === 'object') return [t('ThingModelEditor.objectFields', { count: value.properties?.length || 0 })]
   if (value.type === 'enum') return [t('ThingModelEditor.enumValues', { count: value.elements?.length || 0 })]
   if (value.type === 'array') return value.elementType?.type ? [String(value.elementType.type)] : []
   return [
-    units.find(option => option.value === value.unit)?.label || value.unit,
+    includeUnit ? modelUnitText(value.unit,units) : undefined,
     value.scale === undefined ? undefined : t('ThingModelEditor.scale', { value: value.scale }),
     value.expands?.maxLength === undefined
       ? undefined

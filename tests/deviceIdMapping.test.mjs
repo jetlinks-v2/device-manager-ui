@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { transformSync } from 'esbuild'
 import * as vue from 'vue'
 import { parse, compileScript, compileTemplate } from 'vue/compiler-sfc'
@@ -202,7 +203,7 @@ test('current device header places the mapping icon beside ID and keeps it out o
 
 test('changed mapping components compile using their real imported prop types', () => {
   for (const file of [mappingFile, modalFile, headerFile]) {
-    const filename = new URL(file, root).pathname.replace(/^\/([A-Za-z]:\/)/, '$1')
+    const filename = fileURLToPath(new URL(file, root))
     const descriptor = parse(read(file), { filename }).descriptor
     assert.ok(compileScript(descriptor, { id: file }).content)
     assert.deepEqual(compileTemplate({ source: descriptor.template.content, filename, id: file }).errors, [])

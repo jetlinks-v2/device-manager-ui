@@ -1,6 +1,7 @@
 <template>
   <a-form-item :label="$t('String.Item.921514-0')" :name="name">
-    <a-input-number
+    <Editable v-if="inline" mode="form" v-model:value="myValue" type="number" :component-props="{precision:0,min:0,max:9999,'aria-label':$t('String.Item.921514-0'),placeholder:$t('String.Item.921514-1')}" @change="change" />
+    <a-input-number v-else
       v-model:value="myValue"
       :bordered="!inline"
       :class="{'inline-edit-surface':inline}"
@@ -15,6 +16,7 @@
 </template>
 
 <script setup>
+import Editable from '@jetlinks-web-core/components/Editable/index.vue'
 
 defineOptions({ name: 'MetadataStringItem' })
 

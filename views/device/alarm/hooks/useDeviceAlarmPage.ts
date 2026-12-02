@@ -1,5 +1,6 @@
-import { onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { message } from 'ant-design-vue'
+import { useDeviceAlarmPermissions } from './useDeviceAlarmPermissions'
 import { useDeviceAlarmRuleSearch } from './useDeviceAlarmRuleSearch'
 import { usePropertyUnits } from './usePropertyUnits'
 import {
@@ -9,6 +10,7 @@ import {
   queryDefaultAlarmLevels,
   queryDeviceAlarmPage,
   queryDeviceAlarmNotifyMethods,
+  queryDeviceMetadata,
   queryProductMetadata,
 } from '../api'
 import type {
@@ -32,6 +34,7 @@ import {
   propertyNameOf,
   toDeviceAlarmPageRow,
   validateNotificationMessage,
+  hasFixedNotification, hasPersonnelNotification, hasNotificationRecipients,
 } from '../utils'
 import type { IotAlarmTargetSelectOption, IotAlarmTargetSelectQuery } from '../components/IotAlarmTargetSelect.vue'
 import { parseRule, replaceAlarm } from '../../components/PropertyRules/codec'
@@ -39,6 +42,7 @@ import { defaultCondition, isAlarmProperty, validateAlarmConditions } from '../c
 import { loadRules, saveRule } from '../../components/PropertyRules/service'
 
 export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unknown>) => string) {
+  const permissions = useDeviceAlarmPermissions()
   usePropertyUnits()
   const saving = ref(false)
   const loading = ref(false)
@@ -64,6 +68,8 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
   // The editor stays mounted after close; use this key to refresh product options for every open.
   const productReloadKey = ref(0)
   const editingRow = ref<DeviceAlarmRow | null>(null)
+  // 新增和编辑共用弹窗，提交时按当前会话重新校验各自的按钮授权。
+  const canSave = computed(() => editingRow.value ? permissions.canUpdate.value : permissions.canAdd.value)
   const selectedProductOption = ref<DeviceAlarmTargetOption>()
   const selectedDeviceOption = ref<DeviceAlarmTargetOption>()
 
@@ -75,16 +81,20 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
     targetOptions.value = result.flat()
   }
 
+  let propertyRequestSequence = 0
   async function loadProperties(target?: DeviceAlarmTargetOption, excludeConfigured = false) {
-    const metadata = parseMetadata(target?.metadata).properties.length
-      ? target?.metadata
-      : await queryProductMetadata(target?.productId)
+    const sequence = ++propertyRequestSequence
+    propertyOptions.value = []
+    const metadata = target?.source === 'device'
+      ? await queryDeviceMetadata(String(target.deviceId || target.value))
+      : parseMetadata(target?.metadata).properties.length
+        ? target?.metadata
+        : await queryProductMetadata(target?.productId)
     const properties = parseMetadata(metadata).properties.filter(isAlarmProperty)
-    if (!excludeConfigured || !target) {
-      propertyOptions.value = properties
-      return
-    }
-    const configuredPropertyIds = await queryConfiguredPropertyIds(target)
+    if (sequence !== propertyRequestSequence) return
+    const configuredPropertyIds = excludeConfigured && target ? await queryConfiguredPropertyIds(target) : new Set<string>()
+    // 设备详情和已配置规则都可能迟到，只允许当前选择写回属性列表。
+    if (sequence !== propertyRequestSequence) return
     propertyOptions.value = properties.map((property) => ({
       ...property,
       alarmConfigured: configuredPropertyIds.has(propertyIdOf(property)),
@@ -103,7 +113,7 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
   }
 
   let requestSequence = 0
-  onBeforeUnmount(() => { requestSequence += 1 })
+  onBeforeUnmount(() => { requestSequence += 1; propertyRequestSequence += 1 })
 
   /** 只读请求单页规则，是否替换或追加列表由调用方决定。 */
   async function fetchRulePage(index: number, size: number) {
@@ -187,6 +197,8 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
   }
 
   async function openCreate() {
+    if (!permissions.canAdd.value) return
+    propertyRequestSequence += 1
     editingRow.value = null
     form.value = createEmptyForm()
     await Promise.all([loadAlarmLevels(), loadNotifyResources()])
@@ -198,6 +210,7 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
   }
 
   async function openEdit(row: DeviceAlarmRow) {
+    if (!permissions.canUpdate.value) return
     if (!parseRule(row.raw).editable) { message.warning(t('PropertyRules.readonly')); return }
     editingRow.value = row
     form.value = {
@@ -222,6 +235,7 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
   }
 
   async function onSourceChange(source: DeviceAlarmSource) {
+    propertyRequestSequence += 1
     form.value.source = source
     form.value.targetId = ''
     form.value.productId = ''
@@ -254,7 +268,7 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
   }
 
   async function save() {
-    if (saving.value) return
+    if (saving.value || !canSave.value) return
     const current = form.value
     const error = validateForm(current)
     if (error) {
@@ -271,6 +285,8 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
       const loaded = await loadRules(scope, current.property)
       const raw = loaded.device[0] ?? loaded.product[0]
       if (!parseRule(raw).editable) { message.warning(t('PropertyRules.readonly')); return }
+      // 规则读取期间可能刷新角色授权，写入前以最新权限为准。
+      if (!canSave.value) return
       await saveRule(scope, current.property, replaceAlarm(raw, current))
       message.success(t('DeviceAlarm.message.saveSuccess', { name: current.name }))
       editorOpen.value = false
@@ -320,10 +336,12 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
   }
 
   async function remove(row: DeviceAlarmRow) {
+    if (!permissions.canDelete.value) return
     const scope = { productId: String(row.productId), deviceId: row.source === 'device' ? row.deviceId : undefined }
     const loaded = await loadRules(scope, row.property)
     const raw = loaded.device[0] ?? loaded.product[0]
     if (!parseRule(raw).editable) { message.warning(t('PropertyRules.readonly')); return }
+    if (!permissions.canDelete.value) return
     await saveRule(scope, row.property, replaceAlarm(raw))
     message.success(t('DeviceAlarm.message.deleteSuccess', { name: row.name }))
     await refresh()
@@ -344,8 +362,8 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
     if (!current.property) return t('DeviceAlarm.validation.property')
     const conditionError = validateAlarmConditions(current, propertyOptions.value.find(item => propertyIdOf(item) === current.property))
     if (conditionError) return t(conditionError)
-    const hasChannel = Boolean(current.notification.channelProviders.length || current.notification.notifyChannelIds?.length)
-    const hasRecipient = Boolean(current.notification.userIds.length || current.notification.dimensions?.length)
+    const hasChannel = Boolean(hasPersonnelNotification(current.notification) || hasFixedNotification(current.notification))
+    const hasRecipient = hasNotificationRecipients(current.notification)
     if (current.notification.enabled && !hasChannel) {
       return t('DeviceAlarm.validation.notifyChannel')
     }
@@ -376,6 +394,7 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
   async function onProductChange(option?: IotAlarmTargetSelectOption) {
     const target = option?.data as DeviceAlarmTargetOption | undefined
     if (!target) {
+      propertyRequestSequence += 1
       selectedProductOption.value = undefined
       selectedDeviceOption.value = undefined
       form.value.targetId = ''
@@ -404,6 +423,9 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
   }
 
   async function onDeviceChange(value?: string, option?: IotAlarmTargetSelectOption) {
+    form.value.property = ''
+    form.value.propertyName = ''
+    form.value.propertyUnit = ''
     if (!value || value === '__all__') {
       const target = selectedProductOption.value
       if (!target) return
@@ -442,6 +464,8 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
     propertyOptions,
     selectedProductOption,
     selectedDeviceOption,
+    ...permissions,
+    canSave,
     notifyMethods,
     notifyLoading,
     notifyFailed,

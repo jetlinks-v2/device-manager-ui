@@ -10,7 +10,7 @@
     </template>
     <div class="table-form-error-target" ></div>
   </a-tooltip>
-  <div :id="eventKey" style="position: relative" :class="{'edit-table-form-has-error': errorMap.message }">
+  <div :id="`${fieldPrefix}-${eventKey}`" style="position: relative" :class="{'edit-table-form-has-error': errorMap.message }">
     <slot></slot>
   </div>
 </template>
@@ -18,7 +18,7 @@
 <script setup>
 import {useInjectError, useInjectForm, useTableWrapper} from "./context";
 import {get, isArray } from 'lodash-es'
-import {onBeforeUnmount, computed} from "vue";
+import {onBeforeUnmount, computed, useId} from "vue";
 import { useProvideFormItemContext } from 'ant-design-vue/es/form/FormItemContext'
 import {TABLE_FORM_ITEM_ERROR} from "./consts";
 
@@ -36,6 +36,7 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['change'])
+const fieldPrefix=`metadata-cell-${useId()}`
 
 const tableWrapperRef = useTableWrapper()
 const context = useInjectForm()
@@ -56,7 +57,7 @@ const errorMap = reactive({
 
 const filedId = computed(() => {
   const names = isArray(props.name) ? props.name : [props.name]
-  return names.join('_')
+  return `${fieldPrefix}_${names.join('_')}`
 })
 
 const filedName = computed(() => {

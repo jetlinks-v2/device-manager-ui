@@ -5,7 +5,7 @@ import ts from 'typescript'
 import * as vue from 'vue'
 import * as lodash from 'lodash-es'
 import Schema from 'async-validator'
-import { createComponentRenderer, flush } from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
+import { createComponentLoader, createComponentRenderer, flush } from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
 
 function compile(path,dependencies,globals={}) {
   const code=ts.transpileModule(readFileSync(new URL(path,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText
@@ -16,6 +16,8 @@ function compile(path,dependencies,globals={}) {
 const utils=compile('../components/Metadata/utils.ts',{'lodash-es':lodash})
 const model=compile('../components/ThingModelEditor/model.ts',{'lodash-es':lodash,'../Metadata/utils':utils})
 const defaults=compile('../components/Metadata/defaults.ts',{})
+const metadataConsts=compile('../components/Metadata/consts.ts',{})
+const metadataContext=compile('../components/Metadata/context.ts',{vue,'./consts':metadataConsts},{inject:vue.inject,computed:vue.computed})
 
 test('resizing metadata columns does not overwrite the reusable column definitions',()=>{
   const columns=[Object.freeze({dataIndex:'id'}),Object.freeze({dataIndex:'name'}),Object.freeze({dataIndex:'type',width:240})]
@@ -34,6 +36,16 @@ test('unit summaries use dictionary labels, refresh with late options and preser
   assert.deepEqual(model.modelTypeSummary(value,t,[{value:'percent',label:'百分比 (%)'}]),['百分比 (%)','ThingModelEditor.scale:0'])
   assert.equal(value.unit,'percent','display labels must not replace stored unit IDs')
   assert.equal(model.modelTypeSummary({...value,unit:'custom/s'},t,[{value:'percent',label:'%'}])[0],'custom/s')
+})
+test('compact property units use declared symbols without guessing from labels or changing stored IDs',()=>{
+  const options=[{value:'celsius',label:'温度单位：摄氏度',symbol:'°C'}],value={type:'double',unit:'celsius',scale:0},t=(key,values)=>`${key}:${values.value}`
+  assert.equal(model.modelUnitText('celsius',options,true),'°C')
+  assert.equal(model.modelUnitText('celsius',[],true),'celsius')
+  assert.equal(model.modelUnitText('custom/s',options,true),'custom/s')
+  assert.equal(model.modelUnitText(0,options,true),'0')
+  for(const unit of [undefined,null,''])assert.equal(model.modelUnitText(unit,options,true),'')
+  assert.deepEqual(model.modelTypeSummary(value,t,options,false),['ThingModelEditor.scale:0'])
+  assert.equal(value.unit,'celsius')
 })
 
 test('search matches names, identifiers, groups and translations without changing the complete model',()=>{
@@ -77,6 +89,7 @@ test('identifier edits retain original update permissions and use the complete-m
   item.id='b';await flush()
   const columns=compile('../views/device/components/Metadata/Base/columns.tsx',{
     '../../../../../api/instance':{},'lodash-es':lodash,'@jetlinks-web-core/utils/comm':{onlyMessage(){}},
+    '../../../../../components/Metadata/consts':metadataConsts,'../../../../../components/Metadata/context':metadataContext,
     '@jetlinks-web-core/locales':{global:{t:key=>key,locale:vue.ref('zh')}},
   },{ref:vue.ref,watch:vue.watch,computed:vue.computed,provide:vue.provide,inject:vue.inject})
   const scope=vue.effectScope();t.after(()=>scope.stop())
@@ -87,6 +100,8 @@ test('identifier edits retain original update permissions and use the complete-m
 })
 let cloneCalls=0
 const editorModule=compile('../components/ThingModelEditor/useThingModelEditor.ts',{
+  'vue-i18n':{useI18n:()=>({t:key=>key})},
+  '../Metadata/validation':createComponentLoader()(new URL('../components/Metadata/validation.ts',import.meta.url).pathname),
   vue,'@vueuse/core':{useElementSize:()=>({width:vue.ref(1200)}),useFullscreen:()=>({isFullscreen:vue.ref(false),toggle(){}})},
   'lodash-es':{...lodash,cloneDeep:value=>{cloneCalls++;return lodash.cloneDeep(value)}},'async-validator':Schema.default||Schema,'../Metadata/utils':utils,
   '../Metadata/context':{useFormContext:()=>{}},'../Metadata/consts':{},
@@ -127,7 +142,69 @@ function mountEditor(items,customContext={},onSave){
   app.mount(view.root)
   return {props,events,get editor(){return editor},dispose:()=>app.unmount()}
 }
-test('large row viewport shares observers, retains measured placeholders and disconnects on disposal',async t=>{
+test('creating a group returns its stable editing target and respects add permissions',async t=>{
+  const f=mountEditor([row('a')]);t.after(f.dispose)
+  const created=f.editor.addGroup('New group');await flush()
+  assert.ok(created.id);assert.equal(f.editor.groups.value.find(group=>group.id===created.id).name,'New group')
+  assert.ok(f.editor.expanded.value.includes(created.id))
+  f.props.context.canAdd=false;assert.equal(f.editor.addGroup('Denied'),undefined)
+  assert.equal(f.editor.groups.value.some(group=>group.name==='Denied'),false)
+})
+
+test('mounted control failures cannot erase specific full-model errors for properties, inputs or event fields',async t=>{
+  for(const kind of ['properties','functions','events']){
+    const enumType={type:'enum',elements:[{text:'First',value:0},{text:'Duplicate',value:0}]}
+    const parameter={id:'mode',name:'Mode',valueType:enumType,expands:{}}
+    const item=kind==='functions'?{id:'a',name:'Action',inputs:[parameter],output:{},expands:{}}:kind==='events'?{id:'a',name:'Event',valueType:{type:'object',properties:[parameter]},expands:{}}:{...row('a'),valueType:enumType}
+    const fixture=mountEditor([item],{kind});t.after(fixture.dispose);await flush()
+    fixture.editor.register(fixture.editor.keyFor(fixture.editor.rows.value[0]),async()=>{throw new Error('Mounted field is invalid')})
+    assert.equal(await fixture.editor.validate(),false)
+    assert.equal(fixture.editor.errors.value[kind==='functions'?'0-inputs':'0-valueType'],'Enum.ItemContent.497554-3',`${kind}: the concrete error must survive a second silent issue from the mounted editor`)
+  }
+})
+test('save validates unopened function structures and opens the matching result editor',async t=>{
+  const item={id:'query',name:'Query',inputs:[],output:{type:'object',properties:[{id:'width',name:'Width',valueType:{},expands:{}}]},expands:{}}
+  const fixture=mountEditor([item],{kind:'functions',immutableIds:['query']});t.after(fixture.dispose);await flush()
+  assert.equal(fixture.editor.visited.value.size,0)
+  assert.equal(await fixture.editor.validate(),false)
+  assert.equal(fixture.editor.activeFocus.value,'output')
+  fixture.editor.rows.value[0].output.properties[0].valueType={type:'int'};await flush()
+  assert.ok(await fixture.editor.validate())
+})
+test('invalid data in the current function fragment does not restart its nested editor',async t=>{
+  const item={id:'query',name:'Query',inputs:[],output:{type:'object',properties:[{id:'width',name:'',valueType:{type:'int'},expands:{}}]},expands:{}}
+  const fixture=mountEditor([item],{kind:'functions',immutableIds:['query']});t.after(fixture.dispose);await flush()
+  const {editor}=fixture;editor.open(editor.rows.value[0],'output');await flush()
+  const request=editor.editRequest.value
+  assert.equal(await editor.validate(),false)
+  assert.equal(editor.editRequest.value,request,'save must leave the field owner at its existing inline error')
+  assert.equal(editor.activeFocus.value,'output')
+})
+test('replacing definitions in the same scope cannot reuse another row editor identity',async t=>{
+  const fixture=mountEditor([row('old')]);t.after(fixture.dispose);await flush()
+  const previous=fixture.editor.keyFor(fixture.editor.rows.value[0])
+  fixture.editor.open(fixture.editor.rows.value[0]);await flush()
+  fixture.editor.replace([row('new')]);await flush()
+  assert.notEqual(fixture.editor.keyFor(fixture.editor.rows.value[0]),previous)
+  assert.equal(fixture.editor.visited.value.size,0)
+})
+test('opening the last card reveals its expanded content rather than its reading placeholder',async t=>{
+  const fixture=mountEditor([row('first','one'),row('last','two')]);t.after(fixture.dispose);await flush()
+  const editor=fixture.editor,last=editor.rows.value.at(-1),scrolled=[]
+  const shells=editor.rows.value.map(item=>({
+    dataset:{modelKey:editor.keyFor(item)},
+    querySelector:selector=>{assert.equal(selector,'.model-item');return {scrollIntoView:options=>scrolled.push({id:item.id,options})}},
+    scrollIntoView:()=>assert.fail('the reading placeholder does not include the expanded editor'),
+  }))
+  editor.root.value={querySelectorAll:selector=>{assert.equal(selector,'.model-row-shell');return shells}}
+  editor.expanded.value=[]
+  editor.open(last,'details');await flush()
+  assert.deepEqual(scrolled,[{id:'last',options:{block:'nearest',inline:'nearest'}}])
+  assert.ok(editor.expanded.value.includes('two'))
+  editor.open(last,'details');editor.close();await flush()
+  assert.equal(scrolled.length,1,'closing before the render completes must not move the page')
+})
+test('row viewport limits mounted cards regardless of count, retains placeholders and disconnects on disposal',async t=>{
   const observers=[]
   class Observer {
     constructor(callback){this.callback=callback;this.targets=new Set();observers.push(this)}
@@ -135,10 +212,10 @@ test('large row viewport shares observers, retains measured placeholders and dis
     unobserve(element){this.targets.delete(element)}
     disconnect(){this.targets.clear();this.disconnected=true}
   }
-  const enabled=vue.ref(true),scope=vue.ref('one')
+  const scope=vue.ref('one')
   const module=compile('../components/ThingModelEditor/useModelRowViewport.ts',{vue})
   let viewport
-  const view=createComponentRenderer(),app=view.renderer.createApp({setup(){viewport=module.useModelRowViewport(enabled,()=>scope.value);return()=>vue.h('div')}})
+  const view=createComponentRenderer(),app=view.renderer.createApp({setup(){viewport=module.useModelRowViewport(()=>scope.value);return()=>vue.h('div')}})
   app.mount(view.root)
   t.after(()=>app.unmount())
   const element=()=>({dataset:{},ownerDocument:{defaultView:{IntersectionObserver:Observer,ResizeObserver:Observer}},firstElementChild:{},getClientRects:()=>[{}],getBoundingClientRect:()=>({height:72}),style:{values:new Map(),setProperty(key,value){this.values.set(key,value)},removeProperty(key){this.values.delete(key)}}})
@@ -153,7 +230,14 @@ test('large row viewport shares observers, retains measured placeholders and dis
   delete first.firstElementChild.classList
   first.getClientRects=()=>[];observers[1].callback([{target:first}]);assert.equal(first.style.values.get('--model-row-height'),'72px')
   observers[0].callback([{target:first,isIntersecting:false}]);assert.equal(viewport.isVisible('a'),false)
-  enabled.value=false;assert.equal(viewport.isVisible('a'),true)
+  const additional=Array.from({length:49},()=>element())
+  additional.forEach((element,index)=>directive.mounted(element,{value:`extra${index}`}))
+  assert.equal(observers.length,2,'a 51-card model keeps the same shared observers')
+  assert.ok(additional.every((_,index)=>!viewport.isVisible(`extra${index}`)),'offscreen cards stay deferred below the former 100-row threshold')
+  additional.forEach((element,index)=>directive.beforeUnmount(element,{value:`extra${index}`}))
+  const fallback=element();fallback.ownerDocument.defaultView={}
+  directive.mounted(fallback,{value:'fallback'});assert.equal(viewport.isVisible('fallback'),true,'browsers without intersection observation still render content')
+  directive.beforeUnmount(fallback,{value:'fallback'})
   viewport.resetHeights();assert.equal(first.style.values.size,0)
   directive.beforeUnmount(second,{value:'b'});assert.equal(observers[0].targets.size,1)
   app.unmount();assert.ok(observers.every(observer=>observer.disconnected))
@@ -182,6 +266,14 @@ test('keyboard group ordering preserves members and rejects inherited or readonl
   group.inherited=false;fixture.props.context.readonly=true
   editor.moveGroupByKeyboard(group,{key:'ArrowDown',preventDefault(){throw Error('readonly move')}})
   assert.equal(editor.groups.value[0],group)
+})
+test('save shortcuts accept a field teleported out of the editor root before the host saves',async t=>{
+  const saved=[],fixture=mountEditor([row('a')],{},()=>saved.push(fixture.editor.rows.value[0].name));t.after(fixture.dispose);await flush()
+  let blurred=0
+  const input={blur(){blurred++;void vue.nextTick(()=>{fixture.editor.rows.value[0].name='Popup draft'})}}
+  fixture.editor.root.value=vue.markRaw({ownerDocument:{activeElement:input},contains:()=>false})
+  await fixture.editor.onKeydown({key:'s',ctrlKey:true,preventDefault(){},stopPropagation(){},composedPath:()=>[input]})
+  assert.equal(blurred,1);assert.deepEqual(saved,['Popup draft'])
 })
 test('drafts survive switching, failed validation and parent acknowledgements; scope changes isolate them',async t=>{
   const fixture=mountEditor([row('a'),row('b')]);t.after(fixture.dispose);await flush()
@@ -222,6 +314,7 @@ test('a host that clones draft echoes cannot mark an unsaved model as saved',asy
 test('real identifier rules accept interleaved groups before any edit and still reject duplicate IDs',async t=>{
   const columns=compile('../views/device/components/Metadata/Base/columns.tsx',{
     '../../../../../api/instance':{},'lodash-es':lodash,'@jetlinks-web-core/utils/comm':{onlyMessage(){}},
+    '../../../../../components/Metadata/consts':metadataConsts,'../../../../../components/Metadata/context':metadataContext,
     '@jetlinks-web-core/locales':{global:{t:key=>key,locale:vue.ref('zh')}},
   },{ref:vue.ref,watch:vue.watch,computed:vue.computed,provide:vue.provide,inject:vue.inject})
   const fixture=mountEditor([row('a','one'),row('b','two'),row('c','one')]);t.after(fixture.dispose)

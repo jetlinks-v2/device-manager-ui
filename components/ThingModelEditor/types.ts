@@ -3,7 +3,7 @@ import type { RuleItem } from 'async-validator'
 
 export type ThingModelItem = MetadataItem
 export const MODEL_TYPE_DRAFTS = Symbol('thing-model-type-drafts')
-export type ThingModelFocus = 'name' | 'type' | 'source' | 'details'
+export type ThingModelFocus = 'name' | 'id' | 'type' | 'source' | 'details' | 'output' | 'add-input' | `input:${number}`
 export interface ThingModelEditingState { active: boolean; focus: ThingModelFocus; request: number }
 
 export interface ThingModelContext {
@@ -15,7 +15,7 @@ export interface ThingModelContext {
   canEditExisting: boolean
   immutableIds: string[]
   sourceOptions?: {value:string;label:string}[]
-  unitOptions?: {value:string;label:string}[]
+  unitOptions?: {value:string;label:string;symbol?:string}[]
 }
 
 export interface ThingModelColumn {
@@ -34,6 +34,7 @@ export interface ThingModelGroup {
 }
 
 export interface ThingModelValidationIssue {
+  focus?:ThingModelFocus
   index: number
   field: string
   message: string

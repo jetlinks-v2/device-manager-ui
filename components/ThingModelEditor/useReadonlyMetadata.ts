@@ -1,6 +1,6 @@
 import { useI18n } from 'vue-i18n'
 import { getTypeMap } from '../Metadata/components/Type/data'
-import { EventLevel } from '../../views/device/data'
+import { getEventLevels } from '../../views/device/data'
 import type { MetadataItem, MetadataType } from '../../views/device/Product/typings'
 
 /** 四类物模型共用的阅读摘要，不读取宿主状态或发起请求。 */
@@ -12,14 +12,14 @@ export function useReadonlyMetadata(type: () => MetadataType | undefined) {
     switch (field) {
       case 'valueType':
       case 'output':
-        return (getTypeMap() as Record<string, string>)[value?.type] || value?.type || '-'
+        return getTypeMap(t)[value?.type] || value?.type || t('ThingModelEditor.typeUnset')
       case 'inputs':
-        return value?.map((item: { name?: string; id?: string }) => item.name || item.id).filter(Boolean).join(', ') || '-'
+        return (Array.isArray(value) ? value : []).map((item: { name?: string; id?: string }) => item.name || item.id).filter(Boolean).join(', ') || t('ThingModelEditor.functionNoInputs')
       case 'async':
-        return t(value ? 'DetailModal.FunctionModal.475375-4' : 'DetailModal.FunctionModal.475375-5')
+        return t(value === true ? 'ThingModelEditor.responseAsync' : value === false ? 'ThingModelEditor.responseSync' : 'ThingModelEditor.responseUnset')
       case 'expands':
         if (type() === 'events') {
-          return EventLevel.find(item => item.value === value?.level)?.label || '-'
+          return getEventLevels(t).find(item => item.value === value?.level)?.label || value?.level || t('ThingModelEditor.eventLevelUnset')
         }
         const sources: Record<string, string> = {
           device: t('DetailModal.PropertiesModal.254343-15'),

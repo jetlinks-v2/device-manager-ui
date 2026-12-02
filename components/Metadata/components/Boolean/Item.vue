@@ -17,6 +17,7 @@
 <script setup>
 import Content from './ItemContext.vue'
 import { useI18n } from 'vue-i18n';
+import {booleanMappingError} from '../../validation'
 
 defineOptions({ name: 'MetadataBooleanItem' })
 
@@ -43,19 +44,8 @@ const myValue = ref(props.value)
 
 const rules = [{
   validator(_, v) {
-    const isMax = Object.values(v).some(
-      (item) => String(item ?? '').length > 64,
-    );
-    const isNull = Object.values(v || {}).some((item) => item === undefined || item === null || item === '');
-    if (isMax) {
-      return Promise.reject($t('Boolean.Item.779470-1'));
-    }
-
-    if (isNull) {
-      return Promise.reject($t('Boolean.Item.779470-2'));
-    }
-
-    return Promise.resolve();
+    const error=booleanMappingError(v,$t)
+    return error?Promise.reject(error):Promise.resolve()
   }
 }]
 

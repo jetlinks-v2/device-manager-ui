@@ -133,7 +133,7 @@ export function useModelEditor(props: ModelEditorProps) {
       next?.()
       return
     }
-    Modal.confirm({
+    const dialog = Modal.confirm({
       content: t('Base.Base.640395-18'),
       okText: t('Base.Base.640395-6'),
       cancelText: t('Base.Base.640395-19'),
@@ -142,6 +142,8 @@ export function useModelEditor(props: ModelEditorProps) {
         if (!(await save(next))) return Promise.reject(new Error(t('ThingModelEditor.saveFailed')))
       },
       onCancel: (event?: { triggerCancel?: boolean }) => {
+        // Ant Design passes a close callback to one-argument handlers; close before navigating.
+        dialog.destroy()
         if (!event?.triggerCancel) next?.()
       },
     })

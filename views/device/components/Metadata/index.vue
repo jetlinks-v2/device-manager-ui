@@ -14,16 +14,27 @@
         <!--          </div>-->
         <!--        </a-tooltip> -->
         <!-- </div> -->
-        <a-tabs
+        <DeviceDetailTabs
             class="metadataNav"
-            :tab-bar-style="{margin:'0 0 8px'}"
             :activeKey="tabActiveKey"
+            :variant="navigationVariant"
+            :tab-bar-style="{margin:'0 0 8px'}"
             destroyInactiveTabPane
-            type="card"
+
             @change="tabsChange"
         >
-            <a-tab-pane v-for="section in sections" :key="section.key" :tab="$t(section.labelKey)">
-                <BaseMetadata :target="type" :type="section.key" :permission="updatePermission" :readonly="readonly">
+            <a-tab-pane v-for="section in sections" :key="section.key">
+                <template #tab>
+                    <AIcon :type="section.icon" aria-hidden="true" /><span>{{ $t(section.labelKey) }}</span>
+                    <DocumentHelp code="device/Product" :help-key="`metadata.tabs.${section.key}`" />
+                </template>
+                <BaseMetadata
+                    v-if="section.key === tabActiveKey"
+                    :target="type"
+                    :type="section.key"
+                    :permission="updatePermission"
+                    :readonly="readonly"
+                >
                     <template v-if="type==='product' && !readonly" #import-options>
                         <a-menu-item :disabled="!updatePermission" @click="visible=true"><AIcon type="ImportOutlined" />{{ $t('ThingModelEditor.importModel') }}</a-menu-item>
                     </template>
@@ -33,7 +44,8 @@
                     </template>
                 </BaseMetadata>
             </a-tab-pane>
-        </a-tabs>
+            <slot name="extra-tabs" />
+        </DeviceDetailTabs>
         <Import
             v-if="visible"
             v-model:visible="visible"
@@ -44,6 +56,8 @@
     </div>
 </template>
 <script setup lang="ts">
+import DeviceDetailTabs from '@device-manager-ui/views/device/components/DeviceDetailTabs.vue'
+import DocumentHelp from '@jetlinks-web-core/components/DocumentHelp';
 import { deleteMetadata } from '../../../../api/instance.js';
 import { message, Modal } from 'ant-design-vue';
 import { useInstanceStore } from '../../../../store/instance';
@@ -66,18 +80,22 @@ const authStore = useAuthStore();
 interface Props {
     type: 'product' | 'device';
     independentMetadata?: boolean;
+    /** 受控导航由宿主更新路由，通过既有路由守卫确认后再切换。 */
+    activeKey?: string;
+    navigationVariant?: 'surface' | 'line';
     /**
      * 资源中心详情不沿用旧菜单权限码时传入最终更新权限；未传入则保持旧页面行为。
      */
     updatePermission?: string | string[] | boolean;
 }
 const props = defineProps<Props>();
+const emit = defineEmits<{ (event: 'update:activeKey', key: string): void }>();
 const sections = [
-    { key: 'properties', labelKey: 'Metadata.index.838029-6' },
-    { key: 'functions', labelKey: 'Metadata.index.838029-7' },
-    { key: 'events', labelKey: 'Metadata.index.838029-8' },
-    { key: 'tags', labelKey: 'Metadata.index.838029-9' },
-];
+    { key: 'properties', labelKey: 'Metadata.index.838029-6', icon: 'ProfileOutlined' },
+    { key: 'functions', labelKey: 'Metadata.index.838029-7', icon: 'FunctionOutlined' },
+    { key: 'events', labelKey: 'Metadata.index.838029-8', icon: 'ThunderboltOutlined' },
+    { key: 'tags', labelKey: 'Metadata.index.838029-9', icon: 'TagsOutlined' },
+] as const;
 
 const permission = computed(() =>
     props.type === 'device' ? 'device/Instance' : 'device/Product',
@@ -88,10 +106,12 @@ const updatePermission = computed(() => {
     const code = props.updatePermission ?? `${permission.value}:update`;
     return typeof code === 'boolean' ? code : authStore.hasPermission(code);
 });
+// 产品和设备均按编辑权限开放物模型，环境不再强制只读。
 const readonly = computed(() => !updatePermission.value);
 const visible = ref(false);
 const cat = ref(false);
-const tabActiveKey = ref('properties');
+const localTabKey = ref('properties');
+const tabActiveKey = computed(() => props.activeKey ?? localTabKey.value);
 const metadataRef = ref()
 
 provide('_metadataType', props.type);
@@ -113,7 +133,7 @@ const resetMetadata = () => {
     // 嵌入其他资产详情时路由参数不同，操作对象以当前设备实例为准。
     const id = instanceStore.current.id;
     const response = deleteMetadata(id as string);
-    response.then((resp) => {
+    response.then((resp: { status: number }) => {
         if (resp.status === 200) {
             message.info($t('Metadata.index.838029-10'));
             instanceStore.refresh(id as string).then(() => {
@@ -124,7 +144,6 @@ const resetMetadata = () => {
     });
     return response
 };
-
 const confirmResetMetadata = () => Modal.confirm({
     title: $t('Metadata.index.838029-0'),
     content: $t('Metadata.index.838029-1'),
@@ -133,8 +152,12 @@ const confirmResetMetadata = () => Modal.confirm({
 });
 
 const tabsChange = (e: string) => {
+    if (props.activeKey !== undefined) {
+        emit('update:activeKey', e);
+        return;
+    }
     EventEmitter.emit('MetadataTabs', () => {
-        tabActiveKey.value = e;
+        localTabKey.value = e;
     });
 };
 
@@ -166,8 +189,8 @@ const tabsChange = (e: string) => {
         :deep(.desc) {
             width: 100%;
             min-width: 0;
-            font-size: 13px;
-            color: rgba(0, 0, 0, 0.8);
+            font-size: var(--fs-12);
+            color: var(--jet-theme-text-secondary);
             white-space: normal;
         }
     }

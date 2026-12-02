@@ -509,6 +509,7 @@ export const batchDeviceNodeSummary_api = async (
 export const queryRuntimeDevices_api = async (
   params: DeviceGroupDeviceQueryParams = {},
   baseTerms?: DeviceGroupQueryTerm[],
+  signal?: AbortSignal,
 ): Promise<DeviceGroupDevicePageResult> => {
   const response = await request.post(
     '/device/group/device/_runtime-query',
@@ -516,10 +517,12 @@ export const queryRuntimeDevices_api = async (
     baseTerms
       ? buildQueryBody({ ...params, terms: [...baseTerms, ...(params.terms ?? [])] })
       : buildRuntimeQueryBody(params),
+    { signal },
   ) as ApiResponse<PagerResult<RuntimeDeviceResponse>>
   const result = unwrapResult<PagerResult<RuntimeDeviceResponse>>(response) ?? {}
   const rows = result.data ?? []
-  const alarmInfo = params.withAlarmInfo === false ? {} : await queryRuntimeDeviceAlarmInfo(rows)
+  signal?.throwIfAborted()
+  const alarmInfo = params.withAlarmInfo === false ? {} : await queryRuntimeDeviceAlarmInfo(rows, signal)
 
   return {
     data: rows.map((item) => toRuntimeDevice(item, alarmInfo[String(item.id || '')])),

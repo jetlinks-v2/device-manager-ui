@@ -1,5 +1,5 @@
 <template>
-  <div ref="element" class="plugin-card">
+  <div class="plugin-card">
   <CardSummary class="plugin-card__surface" :data="summary" :background-opacity="100" :interactive="false">
     <template #title><span class="plugin-card__title" :title="`${summary.title}\nID: ${data.id}`"><span class="plugin-card__type-icon" aria-hidden="true"><AIcon :type="getPluginTypeIcon(data.type)" /></span><span class="plugin-card__name">{{ summary.title }}</span></span></template>
     <template #subtitle><span class="plugin-card__subtitle" :title="summary.subtitle">{{ summary.subtitle }}</span></template>
@@ -39,8 +39,7 @@
   </div>
 </template>
 <script setup lang="ts">
-import { computed, onScopeDispose, ref } from 'vue'
-import { useIntersectionObserver } from '@vueuse/core'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CardSummary } from '@jetlinks-web-core/components/CardBox'
 import type { CardSummaryData } from '@jetlinks-web-core/components/CardBox'
@@ -63,16 +62,13 @@ const props = defineProps<{
   inspection?: PluginRuntimeInspection
   canViewLogs: boolean
 }>()
-const emit = defineEmits<{ inspect: [open: boolean]; visibility: [visible: boolean]; refresh: []; retry: [node: PluginRuntimeInfo]; logs: [serverId: string] }>()
+const emit = defineEmits<{ inspect: [open: boolean]; refresh: []; retry: [node: PluginRuntimeInfo]; logs: [serverId: string] }>()
 const { t } = useI18n()
 const menuOpen = ref(false)
 function inspect(open: boolean) {
   if (open) menuOpen.value = false
   emit('inspect', open)
 }
-const element = ref<HTMLElement>()
-useIntersectionObserver(element, ([entry]) => emit('visibility', !!entry?.isIntersecting))
-onScopeDispose(() => emit('visibility', false))
 const packageName = computed(() => props.metadata?.driverName?.trim())
 const packageDescription = computed(() => props.metadata?.driverDescription?.trim())
 const summary = computed<CardSummaryData>(() => ({

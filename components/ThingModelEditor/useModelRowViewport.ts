@@ -1,7 +1,7 @@
-import { onBeforeUnmount, shallowReactive, watch, type Directive, type Ref } from 'vue'
+import { onBeforeUnmount, shallowReactive, watch, type Directive } from 'vue'
 
 /** Keep drag targets in the document, mounting controls only near the viewport. */
-export function useModelRowViewport(enabled: Readonly<Ref<boolean>>, scope: () => string) {
+export function useModelRowViewport(scope: () => string) {
   const visible = shallowReactive(new Set<string>())
   const elements = new Map<string, HTMLElement>()
   let intersection: IntersectionObserver | undefined
@@ -57,5 +57,5 @@ export function useModelRowViewport(enabled: Readonly<Ref<boolean>>, scope: () =
   function resetHeights() {
     for (const element of elements.values()) element.style.removeProperty('--model-row-height')
   }
-  return { rowViewport, resetHeights, isVisible: (key: string) => !enabled.value || visible.has(key) }
+  return { rowViewport, resetHeights, isVisible: (key: string) => visible.has(key) }
 }

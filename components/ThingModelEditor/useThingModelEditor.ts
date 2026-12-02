@@ -2,6 +2,8 @@ import { computed, nextTick, provide, ref, shallowRef, toRaw, watch, type Comput
 import { useElementSize, useFullscreen } from '@vueuse/core'
 import { cloneDeep, isEqual } from 'lodash-es'
 import Schema from 'async-validator'
+import {useI18n} from 'vue-i18n'
+import {validateMetadataFields,validateMetadataType} from '../Metadata/validation'
 import type { ThingModelFocus } from './types'
 import { MODEL_TYPE_DRAFTS } from './types'
 import { collectValidateRules, handlePureRecord } from '../Metadata/utils'
@@ -20,6 +22,7 @@ import {
   canEditModelItem,
   collectModelGroups,
   flattenModelGroups,
+  isFunctionFragmentFocus,
   serializeModelItems,
 } from './model'
 import type {
@@ -42,6 +45,7 @@ interface EditorEvents {
 }
 
 export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
+  const {t}=useI18n()
   const root = ref<HTMLElement>()
   const { width } = useElementSize(root)
   const { isFullscreen, toggle } = useFullscreen(root)
@@ -97,7 +101,6 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
     existingItems.value = new WeakSet()
     typeDrafts=new WeakMap()
     validators.clear()
-    sequence = 0
     const items = cloneDeep(value).map((item) => ({ ...item, expands: item.expands || {} }))
     for (const item of items) if (immutableIds.value.has(item.id || '')) existingItems.value.add(item)
     groups.value = collectModelGroups(items, props.context)
@@ -169,9 +172,10 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
     if (group && !expanded.value.includes(group.id)) expanded.value.push(group.id)
     void nextTick(() => {
       if (active.value !== key) return
-      Array.from(root.value?.querySelectorAll<HTMLElement>('[data-model-key]') || [])
+      if(props.context.kind==='functions' && (isFunctionFragmentFocus(focus)||focus==='source'))return
+      Array.from(root.value?.querySelectorAll<HTMLElement>('.model-row-shell') || [])
         .find((element) => element.dataset.modelKey === key)
-        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+        ?.querySelector<HTMLElement>('.model-item')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     })
   }
   function close() {
@@ -233,15 +237,17 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
   }
   function addGroup(name: string) {
     if (props.context.readonly || !props.context.canAdd || props.context.kind !== 'properties') return
-    groups.value.push({
+    const group: ThingModelGroup = {
       id: `group_${Date.now().toString(36)}_${++sequence}`,
       name,
       messages: {},
       implicit: false,
       inherited: false,
       items: [],
-    })
+    }
+    groups.value.push(group)
     expanded.value = groups.value.map((group) => group.id)
+    return group
   }
   function renameGroup(group: ThingModelGroup, value: string, messages: Record<string, Record<string, string>>) {
     if (
@@ -298,7 +304,7 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
     if (event.repeat) return
     const saveScope = `${props.context.target}:${props.context.scope}:${props.context.kind}`
     const element = root.value?.ownerDocument.activeElement as HTMLElement | null
-    if (element && root.value?.contains(element)) element.blur?.()
+    if (element && (root.value?.contains(element)||(event.composedPath?.()||[]).includes(element))) element.blur?.()
     // Atomic field editors accept on blur in nextTick, before the host validates the complete draft.
     await nextTick()
     if (!props.context.readonly && (props.context.canAdd || props.context.canEditExisting)
@@ -334,9 +340,21 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
       }))
     )
   )
-  const validateItem = (value: Record<string, unknown>, index = 0) => {
+  const validateItem = async (value: Record<string, unknown>, index = 0) => {
     const options = { firstFields: true, index }
-    return new Schema(rules.value).validate(value, options)
+    await new Schema(rules.value).validate(value, options)
+    let field='valueType'
+    try{
+      if(props.context.kind==='functions'){
+        field='inputs';await validateMetadataFields(Array.isArray(value.inputs)?value.inputs:[],t)
+        field='output';if((value.output as Record<string,unknown>)?.type)await validateMetadataType(value.output as Record<string,unknown>,t)
+      }else if((value.valueType as Record<string,unknown>)?.type)await validateMetadataType(value.valueType as Record<string,unknown>,t)
+    }catch(error){
+      const failure=error as {errors?:{message:string}[];message?:string;path?:number[]}
+      const message=failure.errors?.[0]?.message||failure.message||t('ThingModelEditor.invalidParameters')
+      throw Object.assign(new Error(message),{errors:[{field,message}],focus:field==='inputs'?`input:${failure.path?.[0]||0}`:field==='output'?'output':'type'})
+    }
+    return value
   }
   async function validate() {
     errors.value = {}
@@ -355,16 +373,16 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
         try {
           await validateItem(item, index)
         } catch (cause) {
-          const result = cause as { errors?: { field: string; message: string }[] }
-          for (const error of result.errors || []) issues.push({ index, field: error.field, message: error.message })
+          const result = cause as { errors?: { field: string; message: string }[];focus?:ThingModelFocus }
+          for (const error of result.errors || []) issues.push({ index, field: error.field, message: error.message,focus:result.focus })
         }
       })
     )
     if (issues.length) {
-      issues.sort((a, b) => a.index - b.index)
-      for (const issue of issues) errors.value[`${issue.index}-${issue.field}`] = issue.message
+      issues.sort((a, b) => a.index - b.index || Number(!a.message)-Number(!b.message))
+      for (const issue of issues) errors.value[`${issue.index}-${issue.field}`] ||= issue.message
       const first = rows.value[issues[0].index]
-      if (first) open(first)
+      if (first){const focus=issues[0].focus||'name';if(!(props.context.kind==='functions'&&active.value===keyFor(first)&&activeFocus.value===focus&&isFunctionFragmentFocus(focus)))open(first,focus);await nextTick();try{await validators.get(keyFor(first))?.()}catch{/* The field owner reveals the invalid branch after it mounts. */}}
       return false
     }
     return serializeModelItems(rows.value)
