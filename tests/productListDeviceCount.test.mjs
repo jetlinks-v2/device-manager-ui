@@ -8,7 +8,7 @@ const productListRequest = await readFile(new URL('../views/device/Product/servi
 
 test('product list loads device counts through the existing product detail query', () => {
   assert.match(productListSource, /:request="queryProductList"/)
-  assert.match(productListRequest, /await queryDetailList\(params, config\)/)
+  assert.match(productListRequest, /return queryDetailList\(params, config\)/)
   assert.match(productListSource, /dataIndex: "deviceCount"/)
 })
 

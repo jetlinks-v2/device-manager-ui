@@ -4,6 +4,14 @@
 
 物联告警菜单的数据权限由 `baseMenu.json` 声明，`iot` 和 `app` 两个入口的 `assetTypes` 均需包含 `user`，以支持通知对象的用户资产授权。更新定义后需同步已保存的菜单，并在角色或应用授权中配置用户资产范围；设备的“自己创建的”权限不会自动限制用户列表。验收时使用受限账号核对 `/user/detail/_query` 返回的通知对象范围，JSON 配置检查不能替代部署后的权限验证。
 
+## 产品和设备的网关查询权限
+
+产品列表（`device/Product`）和设备列表（`iot-user-device-list`）在 `baseMenu.json` 声明 `deviceGateway` 数据权限，并在菜单级授予 `device-gateway:query`。产品查询接入信息和设备库匹配已有网关使用这些权限，不需要开通「接入组件」管理菜单，也不从这两项声明授予网关编辑、删除或启停权限。
+
+更新运行时菜单定义后，在 SaaS 运营端「区域管理 → 服务配置 → 绑定菜单」中将「设备接入网关」设为「全部数据」，保留产品、设备等其他资产的原有范围，再对已有测试项目执行「同步到订阅」。菜单声明只让该资产类型可配置，不会自动为既有项目授予全部数据。验收时以未开通网关管理菜单的项目身份检查产品接入查询、设备库创建设备及运营端加入项目，并确认项目未获得网关管理权限。
+
+在本模块执行 `node --test tests/deviceMenuPermissionInitialization.test.mjs tests/resourcePackageMenuPermissions.test.mjs tests/deviceListAlarmConfigPermission.test.mjs tests/saasProductInteraction.test.mjs`，37 项通过，包含菜单定义编译和查询权限边界。未运行全量类型检查或生产构建；实际项目授权仍需按上述步骤验收。
+
 ## 物联告警按钮权限
 
 `baseMenu.json` 为 `iot-user/device/alarm` 的 `iot`、`app` 两个入口定义以下按钮；菜单本身仅保留查询权限，日志和处理记录沿用查询授权。
