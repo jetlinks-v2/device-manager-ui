@@ -9704,5 +9704,13 @@
   "Product.access.help.deviceParameters.title": "设备级参数",
   "ModbusMapping.debug.waiting": "报文已识别，匹配点位后显示属性值。",
   "Product.access.scope": "配置用于该产品下设备的接入与数据存储。",
-  "Product.access.help.migration.text": "更换后，如需继续查询原策略中的历史数据，需要按平台要求迁移。"
+  "Product.access.help.migration.text": "更换后，如需继续查询原策略中的历史数据，需要按平台要求迁移。",
+  "ModbusMapping.simulation.title": "生成示例报文",
+  "ModbusMapping.simulation.description": "按寄存器地址生成随机读响应，不会连接设备。",
+  "ModbusMapping.simulation.placeholder": "例如 40001-40003",
+  "ModbusMapping.simulation.empty": "填写地址后自动生成示例，可填入上方进行解析。",
+  "ModbusMapping.simulation.refresh": "换一组数据",
+  "ModbusMapping.simulation.apply": "填入并解析",
+  "ModbusMapping.debug.register": "寄存器 #{index}",
+  "ModbusMapping.debug.rawValue": "原始值"
 }

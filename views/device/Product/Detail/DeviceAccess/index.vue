@@ -1,5 +1,5 @@
 <template>
-  <DefineSectionTitle v-slot="{ title, icon }"><h3 class="product-device-access__section-title"><AIcon :type="icon" aria-hidden="true" />{{ title }}</h3></DefineSectionTitle>
+  <DefineSectionTitle v-slot="{ title }"><h3 class="product-device-access__section-title">{{ title }}</h3></DefineSectionTitle>
   <a-alert v-if="accessError" type="error" :message="$t('GatewayEditor.loadFailed')" show-icon>
     <template #action><a-button size="small" @click="getData">{{ $t('GatewayEditor.retry') }}</a-button></template>
   </a-alert>
@@ -13,7 +13,7 @@
   <div v-else-if="access.id" class="product-device-access">
     <header class="product-device-access__summary">
       <div class="product-device-access__summary-main">
-        <AccessMethodSummary with-icon :summary="{ name: getI18nText(access, 'name'), description: getI18nText(access, 'description') || dataSource.find(item => item?.id === access?.provider)?.description }" />
+        <AccessMethodSummary prominent :summary="{ name: getI18nText(access, 'name'), description: getI18nText(access, 'description') || dataSource.find(item => item?.id === access?.provider)?.description }" />
         <p v-if="tooltip" class="product-device-access__constraint"><AIcon type="LockOutlined" />{{ tooltip }}</p>
       </div>
       <div class="product-device-access__summary-actions">
@@ -28,7 +28,7 @@
         <a-skeleton v-if="accessLoading" active :paragraph="{ rows: 5 }" />
         <template v-else>
           <section class="product-device-access__section">
-            <header class="product-device-access__section-heading"><SectionTitle :title="$t('Product.access.connection')" icon="ApiOutlined" /><a-button type="text" size="small" :aria-label="$t('Product.access.explainConnection')" @click="openHelp('connection')"><AIcon type="InfoCircleOutlined" /></a-button></header>
+            <header class="product-device-access__section-heading"><SectionTitle :title="$t('Product.access.connection')" /><a-button type="text" size="small" :aria-label="$t('Product.access.explainConnection')" @click="openHelp('connection')"><AIcon type="InfoCircleOutlined" /></a-button></header>
             <template v-if="access.provider === 'composite-device-gateway'">
               <a-collapse v-model:activeKey="activeKey" ghost>
                 <a-collapse-panel v-for="item in access.configuration?.gateways || []" :key="item.id">
@@ -44,7 +44,7 @@
           </section>
           <section class="product-device-access__section">
             <header class="product-device-access__section-heading">
-              <SectionTitle :title="$t('Product.access.parameters')" icon="ControlOutlined" />
+              <SectionTitle :title="$t('Product.access.parameters')" />
               <a-button type="text" size="small" :aria-label="$t('Product.access.explainParameters')" @click="openHelp('parameters')"><AIcon type="InfoCircleOutlined" /></a-button>
               <a-button v-if="canEdit && hasParameters" type="text" size="small" class="product-device-access__edit" :disabled="editingDisabled" @click="editParameters"><AIcon type="EditOutlined" />{{ $t('Product.access.editParameters') }}</a-button>
             </header>
@@ -69,7 +69,7 @@
             </footer>
           </section>
           <section class="product-device-access__section">
-            <header class="product-device-access__section-heading"><SectionTitle :title="$t('Product.access.storage')" icon="DatabaseOutlined" /><a-button type="text" size="small" :aria-label="$t('Product.access.explainStorage')" @click="openHelp('storage')"><AIcon type="InfoCircleOutlined" /></a-button><span class="product-device-access__feedback"><SaveFeedback :state="storage.feedback.value" /></span></header>
+            <header class="product-device-access__section-heading"><SectionTitle :title="$t('Product.access.storage')" /><a-button type="text" size="small" :aria-label="$t('Product.access.explainStorage')" @click="openHelp('storage')"><AIcon type="InfoCircleOutlined" /></a-button><span class="product-device-access__feedback"><SaveFeedback :state="storage.feedback.value" /></span></header>
             <a-skeleton v-if="storage.loading.value" active :paragraph="{ rows: 1 }" :title="false" />
             <template v-else>
               <a-alert v-if="storage.failed.value" type="error" :message="$t('Product.access.policiesFailed')" show-icon><template #action><a-button size="small" @click="storage.reload">{{ $t('GatewayEditor.retry') }}</a-button></template></a-alert>
@@ -117,7 +117,7 @@ import { useProductAccessOverview } from './hooks/useProductAccessOverview'
 defineOptions({ name: 'AccessConfig' })
 defineEmits<{ (event: 'view-devices'): void }>()
 const hasConfiguration = (groups?: Array<{ properties?: unknown[] }>) => groups?.some(group => group.properties?.length)
-const [DefineSectionTitle, SectionTitle] = createReusableTemplate<{ title: string; icon: string }>()
+const [DefineSectionTitle, SectionTitle] = createReusableTemplate<{ title: string }>()
 const state = useProductDeviceAccess()
 const { productStore, formRef, visible, access, accessId, metadata, dataSource, protocolDocument, storage, activeKey, form, formData, productTypes, productData, pluginFormRef, parametersDirty, cancelParameters, editParameters, updateParameters, metadataVisible, metadataModalCacheData, submitLoading, accessLoading, accessError, getData, showModal, showDevice, checkAccess, productTypeChange, submitDevice, MetaDataModalSubmit, tooltip, checkDisabled } = state
 const { body, inlineHelp, drawerHelp, helpId, compact, helpTarget, drawerWidth, panel, help, protocolOpen, isProject, canEdit, editingDisabled, hasParameters, protocolName, messages, connection, openHelp, closeHelp, canViewDevices } = useProductAccessOverview(state)

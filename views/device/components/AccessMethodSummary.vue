@@ -1,5 +1,5 @@
 <template>
-  <div class="access-method-summary" :class="{ 'access-method-summary--with-icon': withIcon }">
+  <div class="access-method-summary" :class="{ 'access-method-summary--with-icon': withIcon, 'access-method-summary--prominent': prominent || withIcon }">
     <span v-if="withIcon" class="access-method-summary__icon" aria-hidden="true"><AIcon type="ApiOutlined" /></span>
     <div class="access-method-summary__content">
     <div class="access-method-summary__row">
@@ -33,6 +33,7 @@ interface AccessMethodSummary {
 // 产品和设备共用接入摘要；调用方负责提供已本地化的展示名称。
 const props = defineProps({
   withIcon: Boolean,
+  prominent: Boolean,
   summary: { type: Object as PropType<AccessMethodSummary>, required: true },
 })
 const { t: $t } = useI18n()
@@ -94,5 +95,5 @@ const tags = computed(() => [
 .access-method-summary__content { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .access-method-summary--with-icon { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr); gap: var(--space-3); align-items: start; }
 .access-method-summary__icon { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: var(--r-2); background: var(--jet-theme-primary-soft); color: var(--jet-theme-primary); font-size: var(--fs-20); }
-.access-method-summary--with-icon .access-method-summary__name { font-size: var(--fs-16); font-weight: 600; }
+.access-method-summary--prominent .access-method-summary__name { font-size: var(--fs-16); font-weight: 600; }
 </style>

@@ -9703,5 +9703,13 @@
   "ModbusMapping.ui.addressSlave": "First holding register on unit 2",
   "IotDeviceDetail.scriptCodec.debugHint": "Check parsing with sample input. Debugging does not save the configuration.",
   "Product.access.validationFailed": "Check the parameters.",
-  "Product.directory.manageCategories": "Manage categories"
+  "Product.directory.manageCategories": "Manage categories",
+  "ModbusMapping.simulation.title": "Generate sample payload",
+  "ModbusMapping.simulation.description": "Generate a random read response for a register address. No device connection is made.",
+  "ModbusMapping.simulation.placeholder": "For example, 40001-40003",
+  "ModbusMapping.simulation.empty": "Enter an address to generate a sample, then use it in the parser above.",
+  "ModbusMapping.simulation.refresh": "New sample values",
+  "ModbusMapping.simulation.apply": "Use and parse",
+  "ModbusMapping.debug.register": "Register #{index}",
+  "ModbusMapping.debug.rawValue": "Raw value"
 }

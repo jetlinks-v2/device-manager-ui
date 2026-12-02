@@ -9531,5 +9531,13 @@
   "ModbusMapping.debug.frameDetails": "報文の詳細",
   "ModbusMapping.workspace.applySample": "メッセージに反映",
   "Product.directory.title": "製品管理",
-  "Product.access.defaultPolicy": "プラットフォームの既定値"
+  "Product.access.defaultPolicy": "プラットフォームの既定値",
+  "ModbusMapping.simulation.title": "サンプルメッセージを生成",
+  "ModbusMapping.simulation.description": "レジスタアドレスに応じたランダムな読み取り応答を生成します。デバイスには接続しません。",
+  "ModbusMapping.simulation.placeholder": "例：40001-40003",
+  "ModbusMapping.simulation.empty": "アドレスを入力するとサンプルが生成され、上の欄で解析できます。",
+  "ModbusMapping.simulation.refresh": "別のサンプル値",
+  "ModbusMapping.simulation.apply": "反映して解析",
+  "ModbusMapping.debug.register": "レジスタ #{index}",
+  "ModbusMapping.debug.rawValue": "生値"
 }

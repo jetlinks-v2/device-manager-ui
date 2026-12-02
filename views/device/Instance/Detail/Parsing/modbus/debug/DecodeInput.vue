@@ -9,17 +9,22 @@
       <a-tooltip :title="t('ModbusMapping.ui.coilBaseHint')"><AIcon type="QuestionCircleOutlined" /></a-tooltip>
     </div>
     <details class="decode-simulation">
-      <summary><AIcon type="ThunderboltOutlined" aria-hidden="true" />{{ t('ModbusMapping.ui.simulation') }}</summary>
-      <div class="decode-sim-bar">
-        <a-input v-model:value="decodeSimAddressStr" class="decode-sim-addr-input" allow-clear placeholder="40001 / 3_0-7 / 2:40001" :aria-label="t('ModbusMapping.field.registerAddress')" />
-        <a-button type="text" :aria-label="t('ModbusMapping.ui.regenerate')" @click="refreshDecodeSimFrame"><ReloadOutlined /></a-button>
-        <a-button :disabled="!decodeSimHexFull" @click="applyDecodeSimToPayload"><AIcon type="ImportOutlined" aria-hidden="true" />{{ t('ModbusMapping.workspace.applySample') }}</a-button>
-      </div>
+      <summary><AIcon type="ThunderboltOutlined" aria-hidden="true" />{{ t('ModbusMapping.simulation.title') }}</summary>
+      <div class="decode-sim-content">
+      <p class="decode-sim-help">{{ t('ModbusMapping.simulation.description') }}</p>
+      <label :for="simulationAddressId" class="decode-sim-label">{{ t('ModbusMapping.field.registerAddress') }}</label>
+      <a-input :id="simulationAddressId" v-model:value="decodeSimAddressStr" allow-clear :placeholder="t('ModbusMapping.simulation.placeholder')" :status="decodeSimError ? 'error' : undefined" />
       <div v-if="decodeSimError" class="decode-sim-error" role="alert">{{ decodeSimError }}</div>
-      <template v-else>
-        <code v-if="decodeSimHexFull" class="decode-sim-hex-preview">{{ decodeSimHexFull }}</code>
-        <div v-if="decodeSimMetaLine" class="decode-sim-meta">{{ decodeSimMetaLine }}</div>
-      </template>
+      <div v-else-if="decodeSimHexFull" class="decode-sim-preview">
+        <div class="decode-sim-meta">{{ decodeSimMetaLine }}</div>
+        <code class="decode-sim-hex-preview">{{ decodeSimHexFull }}</code>
+      </div>
+      <p v-else class="decode-sim-help">{{ t('ModbusMapping.simulation.empty') }}</p>
+      <div class="decode-sim-actions">
+        <a-button type="text" size="small" :disabled="!decodeSimHexFull" @click="refreshDecodeSimFrame"><AIcon type="ReloadOutlined" aria-hidden="true" />{{ t('ModbusMapping.simulation.refresh') }}</a-button>
+        <a-button size="small" :disabled="!decodeSimHexFull" @click="applyDecodeSimToPayload"><AIcon type="ImportOutlined" aria-hidden="true" />{{ t('ModbusMapping.simulation.apply') }}</a-button>
+      </div>
+      </div>
     </details>
   </div>
 </template>
@@ -27,7 +32,6 @@
 import { toRefs, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ModbusDecodeView } from '../useModbusMapping'
-import { ReloadOutlined } from '@ant-design/icons-vue'
 const props = defineProps<{ model: Pick<ModbusDecodeView,
   'decodePayload' | 'decodePduCoilBase' | 'decoding' | 'decodeSimAddressStr' | 'decodeSimError'
   | 'refreshDecodeSimFrame' | 'applyDecodeSimToPayload' | 'decodeSimHexFull' | 'decodeSimMetaLine'
@@ -36,6 +40,7 @@ const props = defineProps<{ model: Pick<ModbusDecodeView,
 const { decodePayload, decodePduCoilBase, decoding, decodeSimAddressStr, decodeSimError, refreshDecodeSimFrame,
   applyDecodeSimToPayload, decodeSimHexFull, decodeSimMetaLine, decodeInputNormalized, decodeFrameAnalysis } = toRefs(props.model)
 const payloadId = useId()
+const simulationAddressId = useId()
 const { t } = useI18n()
 </script>
 <style scoped lang="less" src="./DecodeInput.less" />

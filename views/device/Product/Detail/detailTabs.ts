@@ -61,7 +61,7 @@ export function buildProductDetailTabs(product: Partial<ProductItem>, options: {
   hasProductCodecProvider?: boolean
 }): ProductDetailTab[] {
   const tabs: ProductDetailTab[] = [
-    { key: 'Device', labelKey: 'Product.detail.accessConfiguration', icon: detailMetaIcons.access, group: 'Access' },
+    { key: 'Device', labelKey: 'Product.detail.accessConfiguration', icon: 'SettingOutlined', group: 'Access' },
     { key: 'Metadata', labelKey: 'Detail.index.478940-10', icon: 'ApartmentOutlined', group: 'Model' },
   ]
   if (options.showRules !== false) tabs.push({ key: 'AlarmConfig', labelKey: 'PropertyRules.title', icon: 'ControlOutlined', group: 'Processing' })

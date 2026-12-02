@@ -154,6 +154,32 @@ const row = (registerStr, extras = {}) => ({
   ...extras
 })
 
+test('sample payloads remain empty until generated and cannot apply an earlier address while waiting', () => {
+  const { t, address, simulation, configuration, payload, run } = setup()
+  const state = run(() => lib.useDebugState())
+  const sample = run(() => lib.useDecodeSimulation(t, state, address, simulation, configuration, payload))
+  assert.equal(sample.decodeSimHexFull.value, '')
+  assert.equal(sample.decodeSimHexShort.value, '')
+  assert.equal(sample.decodeSimMetaLine.value, '')
+  state.decodeSimAddressStr.value = '40001-40003'
+  sample.regenerateDecodeSimFrame()
+  assert.match(sample.decodeSimHexFull.value, /^01 03 06(?: [\dA-F]{2}){6}$/)
+  sample.applyDecodeSimToPayload()
+  const accepted = state.decodePayload.value
+  assert.equal(accepted, sample.decodeSimHexFull.value)
+  state.decodeSimAddressStr.value = '40010'
+  assert.equal(sample.decodeSimHexFull.value, '')
+  assert.equal(sample.decodeSimMetaLine.value, '')
+  sample.applyDecodeSimToPayload()
+  assert.equal(state.decodePayload.value, accepted, 'pending input must not apply the sample for an earlier address')
+  sample.regenerateDecodeSimFrame()
+  assert.match(sample.decodeSimHexFull.value, /^01 03 02(?: [\dA-F]{2}){2}$/)
+  state.decodeSimAddressStr.value = 'invalid'
+  sample.regenerateDecodeSimFrame()
+  assert.ok(state.decodeSimError.value)
+  assert.equal(sample.decodeSimHexFull.value, '')
+})
+
 test('PLC, six-digit, FC, unit, range, bit and legacy address forms preserve Modbus offsets', () => {
   const { address: a } = setup()
   for (const [text, type, address, count] of [
