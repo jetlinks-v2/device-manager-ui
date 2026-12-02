@@ -50,15 +50,16 @@ test('keyword discovery returns one comparable group and both explicit sources w
 
 test('server definitions provide one candidate per reusable output', async () => {
   const definition = (device, key) => ({ ...entry(device, device), providerId: 'metric-outputs', name: '近1小时离线时长',
-    definitionKey: key.repeat(64), metadata: { valueType: { type: 'long', unit: 's' } }, queryBinding: { source: { kind: 'metric', relation: device === 'a' ? 'self' : 'linked' },
+    id: key.repeat(64), semanticKey: undefined, metadata: { valueType: { type: 'long', unit: 's' } }, queryBinding: { source: { kind: 'metric', templateRevision: key === 'd' ? 1 : 2 },
       origin: device, definition: { name: '设备状态时长' } } })
   api.respond({ status: 200, result: [definition('a', 'd'), definition('c', 'e')] })
   const field = api.createLatestCatalogField(t)
   const candidates = await field.search.loadSuggestions('离线时长', { signal: new AbortController().signal, terms: [], field })
   assert.equal(candidates.length, 2)
-  assert.deepEqual(candidates.map(item => item.key), ['semantic.definition.' + 'd'.repeat(64), 'semantic.definition.' + 'e'.repeat(64)])
+  assert.deepEqual(candidates.map(item => item.key), ['semantic.' + 'd'.repeat(64), 'semantic.' + 'e'.repeat(64)])
   assert.equal(candidates[0].title, '近1小时离线时长 · s')
-  assert.equal(candidates[0].description, '设备状态时长 · 指标')
+  assert.equal(candidates[0].description, '设备状态时长 · 计算版本 1 · 指标')
+  assert.equal(candidates[1].description, '设备状态时长 · 计算版本 2 · 指标')
   assert.equal(candidates[0].field.icon, 'FunctionOutlined')
   const column = candidates[0].key
   api.respond({ status: 200, result: [{ reference: { column }, declaration: definition('b', 'd') }] })

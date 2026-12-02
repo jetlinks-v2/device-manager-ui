@@ -13,27 +13,24 @@ export function latestCatalogSchema(column: string, entry: ObjectCatalogEntry, t
   const selectable = schema.type === 'enum' || schema.type === 'boolean'
   const operations = ['eq', 'not', ...(isNumber || isDate ? ['gt', 'gte', 'lt', 'lte', 'btw', 'nbtw'] : []), 'in', 'nin', 'isnull', 'notnull', 'exists', 'missing']
   const unit = typeof schema.unit === 'string' ? schema.unit : ''
-  const source = entry.queryBinding?.source as { kind?: string; relation?: string; targetType?: string } | undefined
+  const source = entry.queryBinding?.source as { kind?: string; templateRevision?: number } | undefined
   const name = entry.i18nName || entry.name || t('LatestValue.unavailable')
   const origin = entry.queryBinding?.origin || entry.thingId
   const group = column.startsWith('semantic.group.')
-  const definition = column.startsWith('semantic.definition.')
   const definitionName = (entry.queryBinding?.definition as { name?: string } | undefined)?.name || name
-  const relation = source?.relation || 'self'
   const metric = source?.kind === 'metric' || entry.providerId === 'metric-outputs'
-  const kind = relation === 'linked' ? source?.targetType === 'product' ? 'linkedProduct' : 'linkedDevice'
-    : relation === 'parent' ? 'parent' : metric ? 'metric' : 'property'
-  const description = definition ? t('LatestValue.definition', { source: definitionName }) : group
-    ? t(`LatestValue.scope.${kind}`, { field: name })
-    : `${origin} · ${t(`LatestValue.${kind}`)}`
+  const metricOrigin = source?.templateRevision == null ? definitionName
+    : `${definitionName} · ${t('LatestValue.calculationVersion', { version: source.templateRevision })}`
+  const description = metric ? t('LatestValue.definition', { source: metricOrigin }) : group
+    ? t('LatestValue.scope.property', { field: name })
+    : `${origin} · ${t('LatestValue.property')}`
   const example = isNumber ? `${name} > 40${unit ? ` ${unit}` : ''}`
     : schema.type === 'boolean' ? `${name} = ${t('LatestValue.true')}`
       : schema.type === 'enum' && schema.elements?.length ? `${name} = ${schema.elements[0].text || String(schema.elements[0].value)}`
         : isDate ? t('LatestValue.dateExample', { field: name }) : t('LatestValue.textExample', { field: name })
   return {
-    dataIndex: column, title: `${definition ? name : group ? t('LatestValue.anyProduct', { field: name }) : t('LatestValue.fromProduct', { field: name, product: origin })}${unit ? ` · ${unit}` : ''}`,
-    description, icon: definition ? 'FunctionOutlined' : group ? 'AppstoreOutlined' : relation === 'linked' ? 'LinkOutlined'
-      : relation === 'parent' ? 'ApartmentOutlined' : metric ? 'FunctionOutlined' : 'DashboardOutlined',
+    dataIndex: column, title: `${metric ? name : group ? t('LatestValue.anyProduct', { field: name }) : t('LatestValue.fromProduct', { field: name, product: origin })}${unit ? ` · ${unit}` : ''}`,
+    description, icon: metric ? 'FunctionOutlined' : group ? 'AppstoreOutlined' : 'DashboardOutlined',
     example: t('LatestValue.example', { condition: example }),
     search: {
       type: selectable ? 'select' : isNumber ? 'number' : isDate ? 'date' : 'string',
@@ -62,12 +59,8 @@ export function createLatestCatalogField(t: Translate): ConditionFilterField {
           const field = latestCatalogSchema(column, entry, t)
           const name = entry.i18nName || entry.name || t('LatestValue.unavailable')
           const unit = entry.metadata.valueType?.unit
-          candidates.push({ key: column, title: column.startsWith('semantic.group.') || column.startsWith('semantic.definition.') ? field.title : `${name}${unit ? ` · ${unit}` : ''}`,
+          candidates.push({ key: column, title: column.startsWith('semantic.group.') ? field.title : `${name}${unit ? ` · ${unit}` : ''}`,
             description: field.description, field })
-        }
-        if (entry.definitionKey) {
-          add(`semantic.definition.${entry.definitionKey}`)
-          continue
         }
         if (entry.semanticKey && !groups.has(entry.semanticKey)) {
           groups.add(entry.semanticKey); add(`semantic.group.${entry.semanticKey}`)

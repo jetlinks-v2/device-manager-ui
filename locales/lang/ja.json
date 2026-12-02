@@ -1,5 +1,6 @@
 {
   "LatestValue.definition": "{source} · 指標",
+  "LatestValue.calculationVersion": "計算バージョン {version}",
   "LatestValue.title": "最新プロパティ／指標",
   "LatestValue.anyProduct": "{field}（製品の指定なし）",
   "LatestValue.fromProduct": "{field}（{product}）",

@@ -1,5 +1,6 @@
 {
   "LatestValue.definition": "{source} · 指标",
+  "LatestValue.calculationVersion": "计算版本 {version}",
   "LatestValue.title": "最新属性／指标",
   "LatestValue.anyProduct": "{field}（不限产品）",
   "LatestValue.fromProduct": "{field}（{product}）",

@@ -1,5 +1,6 @@
 {
   "LatestValue.definition": "{source} · Metric",
+  "LatestValue.calculationVersion": "Calculation version {version}",
   "LatestValue.title": "Latest property / metric",
   "LatestValue.anyProduct": "{field} (any product)",
   "LatestValue.fromProduct": "{field} ({product})",
