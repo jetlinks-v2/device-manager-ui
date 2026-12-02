@@ -640,13 +640,16 @@
 
 106 项联合自动化通过；最后一批模板和提示调整另有 33 项相关用例复核通过。设备模块构建通过；完整 vue-tsc 当前仍有 1577 项工作区诊断，`ThingModelEditor`、`OtherSetting.vue` 和 `usePropertyOtherSettings.ts` 无诊断；Metadata 工具及旧指标表仍存在既有类型问题。模块无独立 lint 脚本，交付候选执行差异空白检查；中英日编辑器键各 112 项一致。浏览器覆盖中英日、320/1280px 容器的四类编辑器，函数控件宽度修正后六组复查均无横向溢出，参数表仅在内部横滚。实页 900/1400/1920px 窗口分别呈现一/二/三列，扩展字段及卡片均无横向溢出；实际存储字段、未配置提示、公共候选面板和两次 Esc 分层退出已核对。返回方式说明经键盘聚焦可见，未配置值不自动变成同步，说明不额外占行。本轮未重复一万条性能测量；真实业务写入、指标持久化和实机触摸仍未验收。
 
-以下分支均基于对应仓库的 `2.21`，分支名为 `codex/thing-model-editor-prototype-221`，PR 保持草稿；各子仓库分别评审，运行端集成 PR 通过 gitlink 引用这些实现。提交范围不包含工作区其他未推送历史或暂存修改。
+各子仓库以远端 `2.21` 为最终基线分别评审，运行端集成 PR 通过 gitlink 引用实现。公共连续编辑增量 #301 基于公共表面 #296，沿用已有评审分支及状态；物模型和运行端集成仍为草稿。提交范围不包含工作区其他任务的未提交实现、未推送历史或暂存修改。
 
 | Owning module | 实现提交 | Pull Request |
 | --- | --- | --- |
-| `jetlinks-web-core`：公共原位编辑表面与收起策略 | `ab406b379e5c031adeeedd67e74ece41e179d410` | https://github.com/jetlinks-v2/jetlinks-web-core/pull/296 |
-| `modules/device-manager-ui`：卡片要素、公共原位选择及内嵌扩展配置 | `580d1b85c3ff2a596184d1f1a4a276eb9ca74aca` | https://github.com/jetlinks-v2/device-manager-ui/pull/451 |
+| `jetlinks-web-core`：公共原位编辑表面与收起策略 | `30267046be363dd869d35fcb22fa694961849041` | https://github.com/jetlinks-v2/jetlinks-web-core/pull/296 |
+| `jetlinks-web-core`：连续编辑、参数气泡与紧凑输入 | `f0e98fa9879e2bc089f7acaa73437b2fb07ac358` | https://github.com/jetlinks-v2/jetlinks-web-core/pull/301 |
+| `modules/device-manager-ui`：卡片原位编辑、嵌套字段与动态扩展配置 | `ee23df5c7a0a504a4aa5f8407d09d730f07948fa` | https://github.com/jetlinks-v2/device-manager-ui/pull/451 |
 | `modules/data-collector-ui`：沿用公开收起策略 | `23016f714c524e452206f812985484e01b7ce92e` | https://github.com/jetlinks-v2/data-collector-ui/pull/113 |
-| `runtime-ui`：依赖指针、拖动依赖锁文件及卡片编辑集成 | `7bf04e149b38c13bdb2a25146d393b6dce972ed5` | https://github.com/jetlinks-v2/saas-runtime-ui/pull/91 |
+| `runtime-ui`：依赖指针、拖动依赖锁文件及卡片编辑集成 | `7a4e17cec0ec010475c7873aefa2c77e9f81a804` | https://github.com/jetlinks-v2/saas-runtime-ui/pull/91 |
 
 运行端锁文件只新增 `vue-draggable-plus@0.6.1`、`@types/sortablejs@1.15.9` 及对应 importer/snapshot，已验证 YAML 可解析且引用一致。后续文档补充提交由同一 PR 承载，集成指针随文档提交更新；上表记录功能实现提交。
+
+本轮 PR 交付从独立 Git 树导出候选，排除其他未提交产品管理、公共国际化扩展及本地合并历史后，152 项物模型/公共编辑回归和模块构建通过（51 秒）。已将分类挂载校验独立为 `tests/metadataHost.test.mjs`。文档与本节指针回填不改变被测实现；真实业务写入和触摸边界仍按前述未验收范围处理。
