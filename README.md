@@ -1,5 +1,13 @@
 # Device Manager UI
 
+## 地区管理
+
+“资源中心 → 地区管理”由本模块的 `views/resources/Region` 承载，API 封装位于 `api/geo`，菜单候选在 `baseMenu.json`。`index.ts` 保留 `system/Region` 页面注册和 ContentPanel 的贴边分区配置，原 `area-management` 菜单ID、`/resources/regions` 地址及 `system/Region` 按钮权限保持稳定；已有项目无需重新生成菜单或同步角色授权。
+
+地区目录、范围和天气复用 ResponsiveSplitter、SplitterPane、NavigationTree 与 SlantedTabs。名称/说明沿 I18nTextField 和整表保存/取消契约，切换页签保留地图与天气阅读状态。三语资源、状态与回归测试随地区功能归本模块，不依赖认证前端的私有实现。地图工具状态在 `MapTool/useRegionMap.ts`，组件负责呈现。
+
+地区仍按独立的 `area` 查询/保存/删除权限维护；后台实现位于 geo-component，HTTP 路由由 device-manager 声明并由 IoT 承载。未支持天气或没有启用地点时隐藏天气入口；地区只保存共享地点引用，重新读取不触发第三方采集。接入契约见 [地区与天气](../../../modules/jetlinks-components/geo-component/README.md)。
+
 `assetRelationBindings.ts` 通过 core 既有模块中心注册设备直接字段的组织归属绑定适配器，精确匹配资产、维度、来源和 owner 查询角色；组织选择器仍由身份模块提供，写入调用原统一资产接口。不从关系名称推断可写，不将通用授权表的共享绑定显示为归属，不依赖本体实现。默认请求角色由适配器维护，后端继续执行原授权、owner 禁令和数据约束。
 
 对象展示由 `objectPresentations.ts` 经 core 注册：设备卡片保留状态，告警等贡献由对应模块合并；不再重复显示图关系已表达的所属产品。产品保留状态、设备类型和有权限的设备数量；这些摘要本身不构成补充详情，业务页仍通过声明的导航入口访问。
