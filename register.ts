@@ -68,7 +68,7 @@ export default {
   assetRelationBindings: deviceAssetRelationBindings,
   moduleId: 'device-manager-ui',
   catalogFieldHelp: {
-    'product-properties': defineAsyncComponent(() => import('./views/device/list/components/ProductCatalogSourceHelp.vue')),
+    'product': defineAsyncComponent(() => import('./views/device/list/components/ProductCatalogSourceHelp.vue')),
   },
   objectPresentations,
   metricDimensions,

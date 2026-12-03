@@ -30,7 +30,7 @@ const result = await build({ stdin: { resolveDir: root, contents: `
 const module = { exports: {} }
 new Function('require', 'module', 'exports', result.outputFiles[0].text)(createRequire(import.meta.url), module, module.exports)
 const { Help, fixture } = module.exports
-const entry = id => ({ id, name: id, providerId: 'unknown', queryBinding: { origin: id } })
+const entry = id => ({ id, name: id, thingType: 'unknown', objectName: id })
 const render = () => renderToString(createSSRApp(Help, { column: 'semantic.group.mean', entry: fixture.entries[0] }))
 
 test('one source shows its name once without an extra collapsed section', async () => {

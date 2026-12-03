@@ -1,4 +1,7 @@
 {
+  "LatestValue.tag": "デバイスタグ",
+  "LatestValue.scope.tag": "各製品のデバイスを{field}タグで絞り込みます",
+  "LatestValue.help.tag": "このデータはデバイスタグから取得します。このタグを持たないデバイスは条件に一致しません。",
   "LatestValue.help.sources": "この条件は、以下のソースが提供するデータに一致します。",
   "LatestValue.help.property": "このデータはデバイスのプロパティから取得されます。このプロパティを持たないデバイスは、この条件に一致しません。",
   "LatestValue.help.viewProduct": "製品を表示",
@@ -7,7 +10,7 @@
   "LatestValue.help.retry": "再試行",
   "LatestValue.help.empty": "表示できるソースはありません。",
   "LatestValue.definition": "{source} · 指標",
-  "LatestValue.title": "最新プロパティ／指標",
+  "LatestValue.title": "最新プロパティ／タグ／指標",
   "LatestValue.anyProduct": "{field}（製品の指定なし）",
   "LatestValue.fromProduct": "{field}（{product}）",
   "LatestValue.scope.property": "各製品のデバイスを{field}で絞り込み",

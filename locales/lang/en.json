@@ -1,4 +1,7 @@
 {
+  "LatestValue.tag": "Device tag",
+  "LatestValue.scope.tag": "Filter devices by the {field} tag across products",
+  "LatestValue.help.tag": "This data comes from device tags. Devices without this tag will not match this condition.",
   "LatestValue.help.sources": "This condition matches data from the following sources.",
   "LatestValue.help.property": "This data comes from a device property. Devices without this property will not match this condition.",
   "LatestValue.help.viewProduct": "View product",
@@ -7,7 +10,7 @@
   "LatestValue.help.retry": "Retry",
   "LatestValue.help.empty": "No sources are available to view.",
   "LatestValue.definition": "{source} · Metric",
-  "LatestValue.title": "Latest property / metric",
+  "LatestValue.title": "Latest property / tag / metric",
   "LatestValue.anyProduct": "{field} (any product)",
   "LatestValue.fromProduct": "{field} ({product})",
   "LatestValue.scope.property": "Filter devices across products by {field}",

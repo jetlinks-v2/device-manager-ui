@@ -20,7 +20,7 @@ const bundle = await build({ stdin: { resolveDir: root, contents: `
 const module = { exports: {} }
 new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(createRequire(import.meta.url), module, module.exports)
 const { useCatalogFieldSources, useCatalogReferences, catalogHelpMessages } = module.exports
-const declaration = { id: 'definition', thingId: 'product-A', queryProvider: 'things-latest' }
+const declaration = { id: 'definition', thingId: 'product-A', thingType: 'product', sourceKey: 'field-key' }
 const reference = { templateKey: 'template-A', name: '运行时长', outputId: 'minutes' }
 const configuration = (id, revision = 2) => ({ id, templateRevision: revision, ownerType: 'product', ownerId: 'product-A', state: 'enabled' })
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done }); return { promise, resolve } }
@@ -40,7 +40,8 @@ test('explicit fields use their declaration; grouped fields fetch complete direc
   await grouped.loadMore(); assert.equal(grouped.sources.value.length, 21); assert.equal(grouped.hasMore.value, false)
   assert.equal(calls[1].query.pageIndex, 1)
   assert.deepEqual(calls[0].query.terms, [
-    { column: 'queryProvider', termType: 'eq', value: 'things-latest' },
+    { column: 'thingType', termType: 'eq', value: 'product' },
+    { column: 'sourceKey', termType: 'notnull', value: 1 },
     { column: 'semanticKey', termType: 'eq', value: 'group-key' },
   ])
   scope.stop(); assert.equal(calls[0].signal.aborted, true)

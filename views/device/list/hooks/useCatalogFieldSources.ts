@@ -18,7 +18,8 @@ export function useCatalogFieldSources(column: string, entry: ObjectCatalogEntry
     loading.value = true; error.value = false
     try {
       const page = await load({ pageIndex, pageSize, sorts: [{ name: 'id', order: 'asc' }], terms: [
-        { column: 'queryProvider', termType: 'eq', value: entry.queryProvider },
+        { column: 'thingType', termType: 'eq', value: entry.thingType },
+        { column: 'sourceKey', termType: 'notnull', value: 1 },
         { column: 'semanticKey', termType: 'eq', value: column.slice('semantic.group.'.length) },
       ] }, controller.signal)
       if (controller.signal.aborted) return

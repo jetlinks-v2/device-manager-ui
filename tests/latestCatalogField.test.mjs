@@ -22,8 +22,8 @@ const result = await build({ stdin: { resolveDir: root, contents: `export * from
 const api = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`)
 globalThis.window = { btoa, atob }
 const entry = (owner, id) => ({ id: id.repeat(64), thingId: owner, thingType: 'product', ownerKey: id.repeat(32),
-  providerId: 'product-properties', memberType: 'property', memberKey: 'property/temp', name: '温度', semanticKey: 'c'.repeat(64),
-  metadata: { valueType: { type: 'double', unit: '℃' } }, queryProvider: 'things-latest', queryBinding: { origin: `产品${owner}` } })
+  memberId: 'temp', memberType: 'property', memberKey: 'property/temp', name: '温度', semanticKey: 'c'.repeat(64),
+  metadata: { valueType: { type: 'double', unit: '℃' } }, sourceKey: 's'.repeat(64), objectName: `产品${owner}` })
 const messages = JSON.parse(readFileSync(resolve(root, 'locales/lang/zh.json'), 'utf8'))
 const t = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, String(value)), messages[key] || key)
 
@@ -53,25 +53,45 @@ test('keyword discovery returns one comparable group and both explicit sources w
   assert.equal(queryTerms[0].value, 40); assert.equal(queryTerms[1].termType, 'missing'); assert.equal(queryTerms[1].type, 'or')
 })
 
-test('compatible indicator sources share one stable candidate without exposing calculation revisions', async () => {
-  const definition = (device, key) => ({ ...entry(device, device), providerId: 'metric-outputs', name: '近1小时离线时长',
-    id: key.repeat(64), semanticKey: '9'.repeat(64), metadata: { valueType: { type: 'long', unit: 's' } }, queryBinding: { source: { kind: 'metric' },
-      origin: device, definition: { name: '设备状态时长' } } })
+test('indicator fields keep stable references without merging distinct definitions by their labels', async () => {
+  const definition = (device, key) => ({ ...entry(device, device), thingType: 'metric-template', name: '近1小时离线时长',
+    id: key.repeat(64), semanticKey: '9'.repeat(64), metadata: { valueType: { type: 'long', unit: 's' } }, objectName: `设备状态时长 ${device}` })
   api.respond({ status: 200, result: [definition('a', 'd'), definition('c', 'e')] })
   const field = api.createLatestCatalogField(t)
   const candidates = await field.search.loadSuggestions('离线时长', { signal: new AbortController().signal, terms: [], field })
-  assert.equal(candidates.length, 1)
-  assert.equal(candidates[0].key, 'semantic.group.' + '9'.repeat(64))
+  assert.equal(candidates.length, 2)
+  assert.equal(candidates[0].key, 'semantic.' + 'd'.repeat(64))
   assert.equal(candidates[0].title, '近1小时离线时长 · s')
-  assert.equal(candidates[0].description, '设备状态时长 · 指标')
+  assert.equal(candidates[0].description, '设备状态时长 a · 指标')
   assert.equal(candidates[0].field.icon, 'FunctionOutlined')
   const column = candidates[0].key
-  api.respond({ status: 200, result: [{ reference: { column }, declaration: definition('b', 'd') }] })
+  api.respond({ status: 200, result: [{ reference: { column }, declaration: { ...definition('a', 'd'), semanticKey: '8'.repeat(64) } }] })
   const restored = await field.search.resolveFields([column], { signal: new AbortController().signal })
   assert.equal(restored[0].title, candidates[0].title)
   api.respond({ status: 200, result: [definition('a', 'd'), { ...definition('c', 'e'), semanticKey: '8'.repeat(64) }] })
   const distinct = await field.search.loadSuggestions('离线时长', { signal: new AbortController().signal, terms: [], field })
   assert.equal(distinct.length, 2, 'different declared meanings are not merged by their display names')
+  assert.equal(distinct[0].key, candidates[0].key, 'calculation meaning does not change the selected field reference')
+})
+
+test('tag candidates reuse string conditions, route encoding and source help', async () => {
+  const value = { ...entry('A', 'a'), name: '安装区域', memberType: 'tag', memberKey: 'tag/area', semanticKey: undefined,
+    metadata: { valueType: { type: 'string' } } }
+  api.respond({ status: 200, result: [value] })
+  const field = api.createLatestCatalogField(t)
+  const [candidate] = await field.search.loadSuggestions('区域', { signal: new AbortController().signal, terms: [], field })
+  assert.equal(candidate.description, '产品A · 设备标签')
+  assert.equal(candidate.field.icon, 'TagOutlined')
+  assert.equal(candidate.field.search.type, 'string')
+  assert.ok(candidate.field.search.termTypeOptions.includes('in'))
+  assert.ok(candidate.field.search.termTypeOptions.includes('like'))
+  assert.equal(candidate.field.help().props.entry.memberType, 'tag')
+  const terms = [{ column: candidate.key, termType: 'in', value: ['north', 'south'] }]
+  assert.deepEqual(api.buildQueryFilter(api.decodeConditionFilterQuery(api.encodeConditionFilterQuery(terms, [candidate.field]), []), []).terms[0].value, ['north', 'south'])
+  for (const locale of ['zh', 'en', 'ja']) {
+    const messages = JSON.parse(readFileSync(resolve(root, `locales/lang/${locale}.json`), 'utf8'))
+    for (const key of ['tag', 'scope.tag', 'help.tag']) assert.ok(messages[`LatestValue.${key}`])
+  }
 })
 
 test('batch restore uses stable references, language labels and boolean bottom values', async () => {

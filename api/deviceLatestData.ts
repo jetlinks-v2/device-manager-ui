@@ -1,5 +1,5 @@
 export interface LatestSource {
-  kind: 'property' | 'metric'
+  kind: 'property' | 'tag' | 'metric'
   relation: 'self' | 'parent' | 'linked'
   rootType: string
   rootId: string
@@ -7,7 +7,6 @@ export interface LatestSource {
   targetType?: string
   targetId?: string
   templateId?: string
-  scopeVersion?: string
   metadataId: string
   fieldPath: string
 }

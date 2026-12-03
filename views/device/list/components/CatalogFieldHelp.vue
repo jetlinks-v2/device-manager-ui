@@ -27,9 +27,9 @@ onMounted(() => { if (grouped.value) void loadMore() })
 <template>
   <div class="catalog-field-help">
     <component :is="multiple ? 'details' : 'section'" v-for="source in sources" :key="source.id" class="catalog-field-help__source" @toggle="(event: Event) => toggle(source.id, event)">
-      <component :is="multiple ? 'summary' : 'h4'" class="catalog-field-help__title">{{ source.queryBinding?.origin || source.i18nName || source.name }}</component>
+      <component :is="multiple ? 'summary' : 'h4'" class="catalog-field-help__title">{{ source.objectName || source.i18nName || source.name }}</component>
       <template v-if="!multiple || expanded.has(source.id)">
-        <component v-if="presenters[source.providerId]" :is="presenters[source.providerId]" :entry="source" />
+        <component v-if="presenters[source.thingType]" :is="presenters[source.thingType]" :entry="source" />
       </template>
     </component>
     <p v-if="error" role="status" class="catalog-field-help__hint">{{ t('LatestValue.help.failed') }} <a-button type="link" size="small" @click="loadMore">{{ t('LatestValue.help.retry') }}</a-button></p>

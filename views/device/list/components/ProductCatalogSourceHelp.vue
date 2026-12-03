@@ -14,7 +14,7 @@ const productMenu = computed(() => menu.getMenu('device/Product/Detail'))
 
 <template>
   <div>
-    <p class="product-catalog-source__hint">{{ t('LatestValue.help.property') }}</p>
+    <p class="product-catalog-source__hint">{{ t(entry.memberType === 'tag' ? 'LatestValue.help.tag' : 'LatestValue.help.property') }}</p>
     <router-link v-if="productMenu" class="product-catalog-source__link" :to="router.resolveRoute({ name: productMenu.routeName || 'device/Product/Detail', params: { id: entry.thingId } })">{{ t('LatestValue.help.viewProduct') }}</router-link>
   </div>
 </template>
