@@ -24,7 +24,7 @@
             <div v-show="activeTab === 'map' && (selectedArea || regionState.treeMask)" class="region-map-content">
               <Map ref="mapRef" :select-code="selectCode" />
             </div>
-            <AreaWeatherPane v-if="weatherVisited && selectedArea" v-show="activeTab === 'weather'" :key="selectedArea.id + ':' + selectedArea.weatherLocationId" :area-id="selectedArea.id" />
+            <AreaWeatherPane v-if="weatherVisited && selectedArea" v-show="activeTab === 'weather'" :key="selectedArea.id + ':' + selectedArea.weatherConfigKey" :area-id="selectedArea.id" />
           </SplitterPane>
         </template>
       </ResponsiveSplitter>

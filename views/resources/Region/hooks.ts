@@ -1,6 +1,7 @@
 import { getBuiltinRegionTree, initializeBuiltinRegions } from '@device-manager-ui/api/geo/region';
 import { onMounted, onScopeDispose, ref } from 'vue'
 import type { InjectionKey } from 'vue'
+import type { WeatherQuery } from '@device-manager-ui/api/geo/weather'
 
 export interface RegionForm {
     id?: string
@@ -17,6 +18,7 @@ export interface RegionForm {
         sync: boolean
         syncAll: boolean
         weatherLocationId?: string
+        weatherQuery?: WeatherQuery
     }
     sortIndex: number
     geoJson?: Record<string, any>

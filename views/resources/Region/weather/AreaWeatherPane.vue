@@ -8,13 +8,14 @@
     <template v-else>
       <div class="weather-toolbar">
         <div>
-          <strong>{{ report?.location?.name || $t('Region.weather.unbound') }}</strong>
-          <p v-if="report?.location">{{ report.location.longitude }}, {{ report.location.latitude }} · {{ report.location.coverage }}</p>
+          <strong>{{ report?.location ? report.location.name || $t('Region.weather.coordinates') : $t('Region.weather.unbound') }}</strong>
+          <p v-if="report?.location">{{ report.location.longitude }}, {{ report.location.latitude }}<template v-if="report.location.coverage"> · {{ report.location.coverage }}</template></p>
         </div>
         <a-button @click="load">{{ $t('Region.weather.reload') }}</a-button>
       </div>
       <template v-if="report?.location">
         <a-alert type="info" :message="$t('Region.weather.coverageHint')" show-icon />
+        <span v-if="report.queryBounds">{{ $t('Region.weather.gridHint') }}</span>
         <WeatherSnapshotView :title="$t('Region.weather.current')" :snapshot="report.current" :expired="currentExpired" />
         <WeatherSnapshotView :title="$t('Region.weather.forecast')" :snapshot="report.forecast" :expired="forecastExpired" />
       </template>

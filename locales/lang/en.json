@@ -9800,5 +9800,13 @@
   "Region.weather.attribution": "Attribution",
   "Region.weather.noSnapshot": "No snapshot yet; waiting for weather updates",
   "Region.weather.regionsUnavailable": "Could not load regions",
-  "Region.weather.invalidJson": "Enter valid JSON data"
+  "Region.weather.invalidJson": "Enter valid JSON data",
+  "Region.weather.namedLocation": "Location",
+  "Region.weather.coordinates": "Coordinates",
+  "Region.weather.longitude": "Longitude",
+  "Region.weather.latitude": "Latitude",
+  "Region.weather.exact": "Exact position",
+  "Region.weather.coordinateRequired": "Enter both longitude and latitude",
+  "Region.weather.usedCoordinate": "Weather query position",
+  "Region.weather.gridHint": "Uses the configured grid's representative point; nearby positions share results."
 }

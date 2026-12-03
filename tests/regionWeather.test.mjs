@@ -175,12 +175,14 @@ test('weather read failure has a recoverable state and absent binding stays empt
   mounted.unmount()
 })
 
-test('weather capability stays hidden without locations and retains known support through temporary failures', async () => {
+test('weather capability refreshes without a page reload and retains known support through temporary failures', async () => {
   let response = { success: false, status: 404 }
   let error
+  let poll
   const { useWeatherLocations } = load(resolve(root, 'views/resources/Region/weather/useWeatherLocations.ts'), {
     vue,
-    '@device-manager-ui/api/geo/weather': { getWeatherLocations: async () => {
+    '@vueuse/core': { useIntervalFn: callback => { poll = callback } },
+    '@device-manager-ui/api/geo/weather': { getWeatherCapabilities: async () => {
       if (error) throw error
       return response
     } },
@@ -189,16 +191,20 @@ test('weather capability stays hidden without locations and retains known suppor
   await flush()
   assert.equal(mounted.state.available.value, false)
   assert.equal(mounted.state.failed.value, false)
-  response = { success: true, result: [{ id: 'location' }] }
-  await mounted.state.load()
+  response = { success: true, result: { enabled: true, locations: [{ id: 'location' }], coordinateQueryEnabled: false } }
+  poll(); await flush()
   assert.equal(mounted.state.available.value, true)
   error = { response: { status: 503 } }
   await mounted.state.load()
   assert.equal(mounted.state.available.value, true)
   assert.equal(mounted.state.failed.value, true)
   error = undefined
-  response = { success: true, result: [] }
-  await mounted.state.load()
+  response = { success: true, result: { enabled: true, locations: [], coordinateQueryEnabled: true } }
+  poll(); await flush()
+  assert.equal(mounted.state.available.value, true)
+  assert.equal(mounted.state.coordinateQueryEnabled.value, true)
+  response = { success: true, result: { enabled: false, locations: [], coordinateQueryEnabled: false } }
+  poll(); await flush()
   assert.equal(mounted.state.available.value, false)
   mounted.unmount()
 })

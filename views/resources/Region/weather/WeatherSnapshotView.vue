@@ -8,6 +8,7 @@
       <div class="weather-times">
         <span>{{ $t('Region.weather.receivedAt') }} {{ formatTime(snapshot.receivedAt) }}</span>
         <span>{{ $t('Region.weather.publishedAt') }} {{ formatTime(snapshot.publishedAt) }}</span>
+        <span v-if="snapshot.requestedLocation">{{ $t('Region.weather.usedCoordinate') }} {{ snapshot.requestedLocation.longitude }}, {{ snapshot.requestedLocation.latitude }}</span>
       </div>
       <a-table :data-source="snapshot.samples" :columns="columns" :pagination="false" size="small" row-key="validTime" :scroll="{ x: 520 }">
         <template #bodyCell="{ column, record }">

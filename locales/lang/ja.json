@@ -9628,5 +9628,13 @@
   "Region.weather.attribution": "出典",
   "Region.weather.noSnapshot": "スナップショットはありません。天気の更新をお待ちください",
   "Region.weather.regionsUnavailable": "地域の読み込みに失敗しました",
-  "Region.weather.invalidJson": "有効な JSON データを入力してください"
+  "Region.weather.invalidJson": "有効な JSON データを入力してください",
+  "Region.weather.namedLocation": "地点",
+  "Region.weather.coordinates": "緯度・経度",
+  "Region.weather.longitude": "経度",
+  "Region.weather.latitude": "緯度",
+  "Region.weather.exact": "正確な位置",
+  "Region.weather.coordinateRequired": "経度と緯度を入力してください",
+  "Region.weather.usedCoordinate": "天気の照会位置",
+  "Region.weather.gridHint": "設定されたグリッドの代表点を照会し、近隣の位置で結果を共有します。"
 }

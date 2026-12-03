@@ -9801,5 +9801,13 @@
   "Region.weather.attribution": "来源声明",
   "Region.weather.noSnapshot": "暂无快照，等待天气数据更新",
   "Region.weather.regionsUnavailable": "地区数据加载失败",
-  "Region.weather.invalidJson": "请输入有效的 JSON 数据"
+  "Region.weather.invalidJson": "请输入有效的 JSON 数据",
+  "Region.weather.namedLocation": "地点",
+  "Region.weather.coordinates": "经纬度",
+  "Region.weather.longitude": "经度",
+  "Region.weather.latitude": "纬度",
+  "Region.weather.exact": "精确位置",
+  "Region.weather.coordinateRequired": "请填写完整的经度和纬度",
+  "Region.weather.usedCoordinate": "天气采用位置",
+  "Region.weather.gridHint": "按配置网格的代表位置查询，附近位置共享结果。"
 }

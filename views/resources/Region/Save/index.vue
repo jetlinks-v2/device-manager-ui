@@ -148,6 +148,7 @@
         </a-form-item>
         <WeatherLocationField v-if="weatherLocations.available.value"
           v-model:value="modelRef.properties.weatherLocationId" :locations="weatherLocations.locations.value"
+          v-model:query="modelRef.properties.weatherQuery" :coordinate-enabled="weatherLocations.coordinateQueryEnabled.value"
           :loading="weatherLocations.loading.value" :failed="weatherLocations.failed.value" @retry="weatherLocations.load"
         />
       </a-form>
