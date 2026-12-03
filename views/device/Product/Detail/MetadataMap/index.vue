@@ -13,6 +13,7 @@
                         :columns="columns"
                         :data-source="dataSource"
                         :pagination="false"
+                        :scroll="{ x: 'max-content' }"
                         :rowSelection="{
                             selectedRowKeys: selectedKeys,
                             hideSelectAll: true,
@@ -170,7 +171,7 @@ const _delTag = ref<boolean>(false);
 //   return true
 // }
 
-const columns = [
+const columns = computed(() => [
     {
         title: $t('MetadataMap.index.130045-25'),
         dataIndex: 'index',
@@ -186,7 +187,7 @@ const columns = [
         width: 250,
         // sorter: tableFilter
     },
-];
+]);
 
 const _value = ref<any>(undefined);
 
@@ -405,11 +406,14 @@ onUnmounted(() => {
     // position: relative;
     min-height: 100%;
     display: flex;
+    flex-wrap: wrap;
+    min-width: 0;
     gap: 24px;
 
     .left {
         // margin-right: 44px;
-        flex: 1;
+        flex: 1 1 28rem;
+        min-width: 0;
 
         .box {
             height: calc(100vh - 392px);
@@ -426,12 +430,14 @@ onUnmounted(() => {
     .right {
         // position: absolute;
         border: 1px solid rgba(0, 0, 0, 0.08);
-        min-height: 100%;
-        min-width: 410px;
-        width: 33.33333%;
+        min-width: 0;
+        flex: 1 1 22rem;
+        box-sizing: border-box;
         // top: 0;
         // right: 0;
         padding: 16px;
+
+        img { max-width: 100%; height: auto; }
 
         .title {
             margin-bottom: 16px;
