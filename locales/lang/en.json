@@ -9599,5 +9599,8 @@
   "DeviceTraceObservation.action.snapshotSave": "Save snapshot file",
   "DeviceTraceObservation.action.snapshotRelay": "Snapshot relay",
   "DeviceTraceObservation.action.snapshotStream": "Stream snapshot",
-  "DeviceTraceObservation.action.snapshotGetSnap": "Media server snapshot"
+  "DeviceTraceObservation.action.snapshotGetSnap": "Media server snapshot",
+  "DeviceTraceObservation.mediaServerId": "Media server ID",
+  "DeviceTraceObservation.mediaProtocol": "Device access protocol",
+  "DeviceTraceObservation.errorType": "Error type"
 }

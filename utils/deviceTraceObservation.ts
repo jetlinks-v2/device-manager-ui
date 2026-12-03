@@ -1,6 +1,7 @@
 export type TraceObservation = Partial<Record<
   'protocol' | 'operation' | 'boundary' | 'http.status' | 'http.retry' |
-  'sip.status' | 'sip.callId' | 'sip.cseq' | 'channelId' | 'snapshot.requestId',
+  'sip.status' | 'sip.callId' | 'sip.cseq' | 'channelId' | 'snapshot.requestId' |
+  'media.code' | 'media.serverId' | 'media.protocol' | 'error.type',
   string | number | boolean
 >>
 
@@ -10,6 +11,7 @@ type Translate = (key: string) => string
 const attributeKeys = [
   'protocol', 'operation', 'boundary', 'http.status', 'http.retry',
   'sip.status', 'sip.callId', 'sip.cseq', 'channelId', 'snapshot.requestId',
+  'media.code', 'media.serverId', 'media.protocol', 'error.type',
 ] as const
 
 function record(value: unknown): Record<string, unknown> | undefined {
@@ -17,7 +19,7 @@ function record(value: unknown): Record<string, unknown> | undefined {
   return value as Record<string, unknown>
 }
 
-/** 仅保留标准 TraceData 属性中的诊断字段，避免将报文、URL 或凭据混入属性面板。 */
+/** 仅保留标准 TraceData 属性中的通信字段，避免将报文、URL 或凭据混入属性面板。 */
 export function readTraceObservation(detail: unknown, previous?: TraceObservation): TraceObservation | undefined {
   let parsed = detail
   if (typeof detail === 'string') {
@@ -53,11 +55,17 @@ export function traceActionLabel(value: unknown, t: Translate): string {
 /** 响应码表示对端响应事实；401 挑战等不能覆盖后端的成功、失败与取消语义。 */
 function statusLabel(attrs?: TraceObservation): string {
   if (!attrs) return ''
+  const labels: string[] = []
   for (const [key, protocol] of [['sip.status', 'SIP'], ['http.status', 'HTTP']] as const) {
     const code = Number(attrs[key])
-    if (Number.isInteger(code) && code >= 100 && code <= 699) return `${protocol} ${code}`
+    if (Number.isInteger(code) && code >= 100 && code <= 699) labels.push(`${protocol} ${code}`)
   }
-  return ''
+  // ZLM 业务返回码与 HTTP 状态独立，保留 0 和负数，不在前端另行判定调用成败。
+  if (attrs.protocol === 'ZLM' && attrs['media.code'] !== undefined) {
+    const code = Number(attrs['media.code'])
+    if (Number.isInteger(code)) labels.push(`ZLM ${code}`)
+  }
+  return labels.join(' · ')
 }
 
 export function traceObservationStepLabel(event: ObservedEvent, opLabel: (op?: string) => string, t: Translate): string {
@@ -91,6 +99,9 @@ export function traceObservationItems(attrs: TraceObservation | undefined, t: Tr
     add('http.retry', 'retry', t(`DeviceTraceObservation.${retry ? 'yes' : 'no'}`))
   }
   add('channelId', 'channel')
+  add('media.serverId', 'mediaServerId')
+  add('media.protocol', 'mediaProtocol')
+  add('error.type', 'errorType')
   add('snapshot.requestId', 'snapshotRequestId')
   add('sip.callId', 'callId')
   add('sip.cseq', 'cseq')

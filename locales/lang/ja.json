@@ -9427,5 +9427,8 @@
   "DeviceTraceObservation.action.snapshotSave": "画像ファイル保存",
   "DeviceTraceObservation.action.snapshotRelay": "撮影中継",
   "DeviceTraceObservation.action.snapshotStream": "ストリーム撮影",
-  "DeviceTraceObservation.action.snapshotGetSnap": "メディアサーバー撮影"
+  "DeviceTraceObservation.action.snapshotGetSnap": "メディアサーバー撮影",
+  "DeviceTraceObservation.mediaServerId": "メディアサーバー ID",
+  "DeviceTraceObservation.mediaProtocol": "デバイス接続プロトコル",
+  "DeviceTraceObservation.errorType": "エラー種別"
 }

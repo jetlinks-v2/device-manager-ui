@@ -39,6 +39,18 @@ const messages = JSON.parse(readFileSync(resolve(root, 'locales/lang/zh.json'), 
 const t = key => messages[key] || key
 const label = op => ({ upstream: '上行', downstream: '下行' }[op] || op)
 
+test('keeps ZLM business code independent of HTTP status and preserves only safe fields', () => {
+  const attrs = readTraceObservation({ attrs: { protocol: 'ZLM', operation: 'zlm.openRtpServer',
+    'http.status': 200, 'media.code': -1, 'media.serverId': 'zlm-1', 'media.protocol': 'GB28181',
+    'error.type': 'ZLMApiException', secret: 'private', url: 'private-url' } })
+  assert.equal(traceObservationStepLabel({ operation: 'upstream', observation: attrs }, label, t),
+    '上行 · zlm.openRtpServer · HTTP 200 · ZLM -1')
+  assert.equal(traceObservationItems(attrs, t).find(item => item.key === 'media.serverId').value, 'zlm-1')
+  assert.equal(traceObservationItems(attrs, t).find(item => item.key === 'error.type').value, 'ZLMApiException')
+  assert.ok(!JSON.stringify(attrs).includes('private'))
+  assert.match(traceObservationStepLabel({ observation: { protocol: 'ZLM', 'media.code': 0 } }, label, t), /ZLM 0/)
+})
+
 test('keeps only bounded diagnostic attributes and preserves false and zero', () => {
   const attrs = { protocol: 'ONVIF', operation: 'HTTP', 'http.status': 401, 'http.retry': false,
     'sip.cseq': 0, password: 'private-password', url: 'http://private/token', message: 'private-soap',

@@ -9600,5 +9600,8 @@
   "DeviceTraceObservation.action.snapshotSave": "保存截图文件",
   "DeviceTraceObservation.action.snapshotRelay": "截图中继",
   "DeviceTraceObservation.action.snapshotStream": "拉流截图",
-  "DeviceTraceObservation.action.snapshotGetSnap": "媒体服务抓图"
+  "DeviceTraceObservation.action.snapshotGetSnap": "媒体服务抓图",
+  "DeviceTraceObservation.mediaServerId": "流媒体服务 ID",
+  "DeviceTraceObservation.mediaProtocol": "设备接入协议",
+  "DeviceTraceObservation.errorType": "错误类型"
 }
