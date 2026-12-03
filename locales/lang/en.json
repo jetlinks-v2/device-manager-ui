@@ -10007,7 +10007,7 @@
   "Region.weather.invalidJson": "Enter valid JSON data",
   "Region.weather.latitude": "Latitude",
   "Region.weather.unbound": "No weather location linked",
-  "LeftTree.index.191696-0": "Please enter the region name or administrative division code",
+  "LeftTree.index.191696-0": "Search regions or codes",
   "Region.builtin.empty": "Built-in administrative areas have not been loaded",
   "Save.index.968210-14": "Manual Point Drawing",
   "Region.weather.location": "Weather location",

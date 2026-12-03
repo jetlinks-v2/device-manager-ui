@@ -8,6 +8,8 @@ import { usePermission } from '@jetlinks-web/hooks'
 import { i18nText } from '@jetlinks-web-core/components'
 import { Modal, type MenuProps } from 'ant-design-vue'
 
+const INITIAL_EXPAND_DEPTH = 2;
+
 export function useRegionTree(emit: { (event: 'select', code?: string, node?: Record<string, any>): void; (event: 'close'): void; (event: 'loading', value: boolean): void }) {
 
   const { hasPerm } = usePermission(ref('system/Region:update'))
@@ -48,9 +50,12 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
 
   const detailFailed = ref(false), reordering = ref(false);
   let detailGeneration = 0;
+  let selectedReadId: string | undefined;
   onBeforeUnmount(() => { detailGeneration++ });
 
   async function selectRegion(node: Record<string, any>, editing = false) {
+    if (!editing && selectedReadId === node.id) return;
+    selectedReadId = node.id;
     const sequence = ++detailGeneration;
     selectedKeys.value = [node.id];
     detailFailed.value = false;
@@ -66,7 +71,7 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
       }
       emit('select', response.result.code, response.result);
     } catch {
-      if (sequence === detailGeneration) { detailFailed.value = true; emit('select'); }
+      if (sequence === detailGeneration) { selectedReadId = undefined; detailFailed.value = true; emit('select'); }
     } finally { if (sequence === detailGeneration) emit('loading', false); }
   }
   const retrySelection = () => {
@@ -345,41 +350,34 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
   };
 
   const loadRootRegions = async () => {
-    // 只加载根节点数据（level = 1 或 parentId 为空的节点）
-    const resp = await getRegionList({
+    // One bounded-depth query opens province/city levels without a request for every branch.
+    const response = await getRegionList({
       paging: false,
-      sorts: [{name: "sortIndex", order: "asc"}],
-      terms: [{
-        column: 'level',
-        value: 1,
-        termType: "eq",
-      }],
+      sorts: [{ name: 'sortIndex', order: 'asc' }],
+      terms: [{ column: 'level', value: INITIAL_EXPAND_DEPTH + 1, termType: 'lte' }],
     });
-
-    if (!resp.success) throw new Error('Regions unavailable');
-    if (resp.success) {
-      // 处理根节点数据，设置异步加载所需的属性
-      const rootNodes = (resp.result || []).map((item: any) => ({
-        ...item,
-        key: item.id,
-        title: item.name,
-        isLeaf: false, // 默认都不是叶子节点，允许展开查询
-        // children设置为undefined表示未加载,空数组表示已加载但没有子节点
-      }));
-
-      treeData.value = rootNodes;
-
-      // 默认选择第一个数据
-      const dt = treeData.value?.[0];
-      if (dt) {
-        selectedKeys.value = dt?.id ? [dt?.id] : [];
-        await selectRegion(dt);
-      } else {
-        selectedKeys.value = [];
-        detailGeneration++;
-        emit('loading', false);
-        emit('select');
-      }
+    if (!response.success) throw new Error('Regions unavailable');
+    const nodes = (response.result || []).map((item: any) => ({ ...item, key: item.id, title: item.name, isLeaf: false }));
+    const indexed = new Map<string, any>(nodes.map((node: any) => [node.id, node]));
+    for (const node of nodes) {
+      const parent = indexed.get(node.parentId);
+      if (parent) (parent.children ||= []).push(node);
+    }
+    for (const node of nodes) {
+      if (node.level <= INITIAL_EXPAND_DEPTH && !node.children) { node.children = []; node.isLeaf = true; }
+    }
+    treeData.value = nodes.filter((node: any) => node.level === 1);
+    expandedKeys.value = nodes.filter((node: any) => node.level <= INITIAL_EXPAND_DEPTH && node.children?.length).map((node: any) => node.id);
+    selectedReadId = undefined;
+    const first = treeData.value[0];
+    if (first) {
+      // Detail/geometry work must not keep the independently usable directory behind its skeleton.
+      void selectRegion(first);
+    } else {
+      selectedKeys.value = [];
+      detailGeneration++;
+      emit('loading', false);
+      emit('select');
     }
   };
 

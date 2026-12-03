@@ -75,7 +75,7 @@ test('deleting the selected region ancestor restores a surviving selection', asy
     vue,
     '@jetlinks-web-core/components': { i18nText: value => value },
     '@device-manager-ui/api/geo/region': {
-      getRegionList: async () => ({ success: true, result: [{ id: 'parent', children: [child] }, { id: 'other', code: '002' }] }),
+      getRegionList: async () => ({ success: true, result: [{ id: 'parent', level: 1 }, { ...child, level: 2, parentId: 'parent' }, { id: 'other', code: '002', level: 1 }] }),
       getRegionDetail: async id => ({ success: true, result: { id, code: id === 'other' ? '002' : '001' } }),
       delRegion: async () => ({ success: true }),
     },
@@ -126,6 +126,35 @@ function regionDirectoryFixture(api, events = []) {
   })
   return mount(() => useRegionTree((...args) => events.push(args)))
 }
+
+test('directory opens two levels with one basic query and does not wait for detail', async () => {
+  const queries = [], details = []
+  const rows = [
+    { id: 'province', name: 'Province', level: 1 },
+    { id: 'city', parentId: 'province', name: 'City', level: 2 },
+    { id: 'county', parentId: 'city', name: 'County', level: 3 },
+  ]
+  const mounted = regionDirectoryFixture({
+    getRegionList: async query => { queries.push(query); return { success: true, result: rows } },
+    getRegionDetail: id => new Promise(resolve => details.push({ id, resolve })),
+  })
+  await flush()
+  assert.equal(mounted.state.treeLoading.value, false)
+  assert.equal(queries.length, 1)
+  assert.deepEqual(queries[0].terms, [{ column: 'level', value: 3, termType: 'lte' }])
+  assert.deepEqual(mounted.state.expandedKeys.value, ['province', 'city'])
+  assert.equal(mounted.state.treeData.value[0].children[0].children[0].id, 'county')
+  assert.equal(mounted.state.treeData.value[0].children[0].children[0].children, undefined)
+  await mounted.state.areaSelect(['province'], { node: rows[0] })
+  assert.equal(details.length, 1, 'An already pending selection must not issue another request')
+  details[0].resolve({ success: true, result: rows[0] }); await flush()
+  await mounted.state.areaSelect(['province'], { node: rows[0] })
+  assert.equal(details.length, 1, 'Clicking the current row again must not reload the pane')
+  const reloaded = mounted.state.handleSearch(); await reloaded
+  assert.equal(details.length, 2, 'An explicit reload must refresh the detail')
+  mounted.unmount()
+  details[1].resolve({ success: true, result: rows[0] }); await flush()
+})
 
 test('directory detail requests discard old responses and edit the complete entity', async () => {
   const pending = [], events = []

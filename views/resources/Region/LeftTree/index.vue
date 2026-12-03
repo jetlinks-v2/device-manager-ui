@@ -1,8 +1,8 @@
 <template>
   <SplitterPane :padding="0" :scroll="false">
     <template #header>
-      <strong v-if="!compact" class="directory-title">{{ $t('Region.layout.directory') }}</strong>
-      <j-permission-button hasPermission="system/Region:add" @click="onAdd()"><AIcon type="PlusOutlined" />{{ $t('LeftTree.index.191696-1') }}</j-permission-button>
+      <span v-if="!compact" class="directory-title">{{ $t('Region.layout.directory') }}</span>
+      <j-permission-button type="text" hasPermission="system/Region:add" :tooltip="{ title: $t('LeftTree.index.191696-1') }" :aria-label="$t('LeftTree.index.191696-1')" @click="onAdd()"><AIcon type="PlusOutlined" /></j-permission-button>
     </template>
     <template #toolbar>
       <a-input v-model:value="searchValue" allow-clear :aria-label="$t('LeftTree.index.191696-0')" :placeholder="$t('LeftTree.index.191696-0')">
@@ -51,7 +51,7 @@ const { builtin, displayName, searchValue, filteredTreeData, treeExpandedKeys, d
 defineExpose({ openSave, editSelected })
 </script>
 <style scoped>
-.directory-title { flex: 1; }
+.directory-title { flex: 1; font-weight: 600; }
 .directory-state { padding: var(--space-4, 16px); }
 .directory-code { color: var(--ink-2); font-size: var(--fs-12); }
 .region-tree { flex: 1; min-height: 0; min-width: 0; }

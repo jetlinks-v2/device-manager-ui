@@ -6,6 +6,8 @@
 
 地区目录按层懒加载，`api/geo/region.ts#getRegionList` 使用原查询的 `includes` 只取身份、名称翻译、代码、层级及排序等基础列，不随列表传输 GeoJSON 或天气配置。选中及编辑时调用原地区详情接口，丢弃已切换地区的旧响应；详情失败可重试，编辑保留完整配置。目录复用 `AutoTree` 虚拟滚动并保留搜索、权限菜单及拖拽。排序通过原 `PUT /area/{id}` 仅更新变动的 `parentId/sortIndex`，复用平台并发限制；部分失败后重新读取目录。内置目录仅在打开配置时加载并复用本页结果。保存不回写目录中的子节点摘要，启用下级导入时先读取已有子代码，仅新增缺失子区划。
 
+初次以一次基础查询读取前三层，默认展开前两级，区县直接可见；更深层级按需展开。目录加载不等待当前地区的详情或地图，重复点击当前选中地区不重查；编辑、明确刷新和失败重试仍读取新详情。顶部沿平台文本按钮显示带提示和无障碍名称的新增图标，搜索文案覆盖中英日。
+
 “资源中心 → 地区管理”由本模块的 `views/resources/Region` 承载，API 封装位于 `api/geo`，菜单候选在 `baseMenu.json`。`index.ts` 保留 `system/Region` 页面注册和 ContentPanel 的贴边分区配置，原 `area-management` 菜单ID、`/resources/regions` 地址及 `system/Region` 按钮权限保持稳定；已有项目无需重新生成菜单或同步角色授权。
 
 地区目录、范围和天气复用 ResponsiveSplitter、SplitterPane、NavigationTree 与 SlantedTabs。名称/说明沿 I18nTextField 和整表保存/取消契约，切换页签保留地图与天气阅读状态。三语资源、状态与回归测试随地区功能归本模块，不依赖认证前端的私有实现。地图工具状态在 `MapTool/useRegionMap.ts`，组件负责呈现。
