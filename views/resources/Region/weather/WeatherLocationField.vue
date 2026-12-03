@@ -24,7 +24,7 @@
       <template #option="option"><SelectOption :label="option.label" :description="option.description" icon="EnvironmentOutlined" /></template>
     </a-select>
     <p v-if="query && !query.exact" class="weather-location-hint">{{ $t('Region.weather.gridHint') }}</p>
-    <p v-if="!query && !loading && !failed" class="weather-location-hint">{{ $t(nameLookupEnabled ? 'Region.weather.nameFallback' : 'Region.weather.noLocations') }}</p>
+    <p v-if="!query && !loading && !failed && (nameLookupEnabled || !locations.length)" class="weather-location-hint">{{ $t(nameLookupEnabled ? 'Region.weather.nameFallback' : 'Region.weather.noLocations') }}</p>
     </a-form-item-rest>
   </a-form-item>
 </template>
