@@ -14,7 +14,7 @@
 
 “资源中心 → 地区管理”由本模块的 `views/resources/Region` 承载，API 封装位于 `api/geo`，菜单候选在 `baseMenu.json`。`index.ts` 保留 `system/Region` 页面注册和 ContentPanel 的贴边分区配置，原 `area-management` 菜单ID、`/resources/regions` 地址及 `system/Region` 按钮权限保持稳定；已有项目无需重新生成菜单或同步角色授权。
 
-地区目录、范围和天气复用 ResponsiveSplitter、SplitterPane、NavigationTree 与 SlantedTabs。名称/说明沿 I18nTextField 和整表保存/取消契约，切换页签保留地图与天气阅读状态。三语资源、状态与回归测试随地区功能归本模块，不依赖认证前端的私有实现。地图工具状态在 `MapTool/useRegionMap.ts`，组件负责呈现。
+地区目录、范围和天气复用 ResponsiveSplitter、SplitterPane、AutoTree 与 SlantedTabs。名称/说明沿 I18nTextField 和整表保存/取消契约，切换页签保留地图与天气阅读状态。三语资源、状态与回归测试随地区功能归本模块，不依赖认证前端的私有实现。地图读取状态在 `MapTool/useRegionMapView.ts`，编辑状态保留在 `MapTool/useRegionMap.ts`，组件负责呈现。
 
 地区仍按独立的 `area` 查询/保存/删除权限维护；后台实现位于 geo-component，HTTP 路由由 device-manager 声明并由 IoT 承载。天气按节点配置文件开关装配，页面进入时或显式重试经命令门面读取已发现的天气能力，临时执行失败保留已知入口。地区天气优先使用已配置WGS84经纬度或地点，未配置时按地区名称及上级区划解析；明确无匹配时使用最近可定位上级，并标明来源地区，来源异常或显式配置错误不回退。地区只保存地点引用或查询参数，解析结果不写回地区；页面可准备位置及共享天气快照，对象属性/指标只消费缓存。天气作为地区附属只读属性，不注册地点对象或关系。接入契约见 [地区与天气](../../../modules/jetlinks-components/geo-component/README.md)。
 
