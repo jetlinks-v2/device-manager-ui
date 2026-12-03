@@ -175,7 +175,7 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
       if(props.context.kind==='functions' && (isFunctionFragmentFocus(focus)||focus==='source'))return
       Array.from(root.value?.querySelectorAll<HTMLElement>('.model-row-shell') || [])
         .find((element) => element.dataset.modelKey === key)
-        ?.querySelector<HTMLElement>('.model-item')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+        ?.querySelector<HTMLElement>('.model-heading')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     })
   }
   function close() {

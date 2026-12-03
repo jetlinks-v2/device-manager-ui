@@ -137,6 +137,7 @@ const props = defineProps<{
     | 'isNumericCodec'
     | 'layoutShortLabel'
     | 'getLayoutOptions'
+    | 'getLayoutState'
   >
 }>()
 const model = props.model

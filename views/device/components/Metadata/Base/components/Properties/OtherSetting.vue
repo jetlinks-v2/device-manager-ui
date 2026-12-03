@@ -146,7 +146,9 @@
               :type='props.type'
               :value='metrics'
               :readonly='readonly'
-            />
+            >
+              <template v-if="readonly && canEditReferences" #actions><a-tooltip :title="$t('ThingModelEditor.deviceReferencesHelp')"><a-button type="text" size="small" :disabled="loading || !ready" @click="editReferences"><template #icon><AIcon type="EditOutlined" /></template>{{ $t('ThingModelEditor.editDeviceReferences') }}</a-button></a-tooltip></template>
+            </Metrics>
           </section>
           <section class="metadata-setting-section"
             key='overview'
@@ -170,7 +172,7 @@
       </a-spin>
 
     <Teleport :to="actionsTarget || 'body'" :disabled="!actionsTarget">
-      <div v-if="inline && !disabled && !readonly && showContent && (dirty || saving)" class="metadata-settings-footer"><a-button type="text" :disabled="saving" @click="cancel"><template #icon><AIcon type="UndoOutlined" /></template>{{ $t('deviceDetailOptimization.restore') }}</a-button><a-button type="text" class="metadata-apply-action" :loading="saving" :disabled="loading || !ready" :aria-label="$t('ThingModelEditor.applySettings')" @click="apply"><template #icon><AIcon type="CheckOutlined" /></template>{{ $t('ThingModelEditor.applySettings') }}</a-button></div>
+      <div v-if="inline && !disabled && !readonly && showContent && (editingReferences || dirty || saving)" class="metadata-settings-footer"><a-button type="text" :disabled="saving" @click="cancel"><template #icon><AIcon type="UndoOutlined" /></template>{{ $t('deviceDetailOptimization.restore') }}</a-button><a-button type="text" class="metadata-apply-action" :loading="saving" :disabled="loading || !ready || !dirty" :aria-label="$t('ThingModelEditor.applySettings')" @click="apply"><template #icon><AIcon type="CheckOutlined" /></template>{{ $t('ThingModelEditor.applySettings') }}</a-button></div>
     </Teleport>
 
     <template v-if="readonly" #footer><a-button @click="cancel">{{ $t('IotDeviceDetail.common.close') }}</a-button></template>
@@ -212,6 +214,7 @@ const props = defineProps({
     default: false
   },
   readonly: { type: Boolean, default: false },
+  definitionReadonly: { type: Boolean, default: false },
   id: {
     type: String,
     default: undefined
@@ -241,7 +244,7 @@ const props = defineProps({
   }
 })
 
-const { modalContainer, modalVisible, apply, cancel, load, loading, saving, dirty, ready, error, showContent, visible, config, _disabled, popContainer,
+const { readonly, canEditReferences, editingReferences, editReferences, modalContainer, modalVisible, apply, cancel, load, loading, saving, dirty, ready, error, showContent, visible, config, _disabled, popContainer,
   conflictData, configValue, tableWrapperRef, getOptions, settingValue, showMetrics, metricsRef, booleanOptions, metrics, showKeyProperty } = usePropertyOtherSettings(props, emit)
 </script>
 

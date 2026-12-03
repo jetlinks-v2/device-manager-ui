@@ -146,6 +146,40 @@ function mountEditor(items,customContext={},onSave){
   app.mount(view.root)
   return {props,events,get editor(){return editor},dispose:()=>app.unmount()}
 }
+test('viewing inherited definitions locates only their heading and leaves the complete model clean',async t=>{
+  const inherited={...row('location'),valueType:{type:'object',properties:[]},expands:{isProduct:true}}
+  const fixture=mountEditor([inherited],{target:'device'});t.after(fixture.dispose);await flush()
+  const editor=fixture.editor,item=editor.rows.value[0],selectors=[],scrolled=[]
+  const before=structuredClone(fixture.props.dataSource.map(vue.toRaw))
+  editor.root.value={querySelectorAll:()=>[{dataset:{modelKey:editor.keyFor(item)},querySelector:selector=>{selectors.push(selector);return{scrollIntoView:options=>scrolled.push(options)}}}]}
+  editor.open(item,'details');await flush()
+  assert.equal(editor.canEdit(item),false);assert.equal(editor.active.value,editor.keyFor(item))
+  assert.deepEqual(selectors,['.model-heading'],'opening a long definition must not scroll its full body over the toolbar')
+  assert.deepEqual(scrolled,[{block:'nearest',inline:'nearest'}])
+  assert.equal(editor.dirty.value,false);assert.equal(fixture.events.length,0)
+  editor.close();assert.equal(editor.active.value,'')
+  assert.deepEqual(fixture.props.dataSource,before)
+  editor.open(item,'details');editor.close();await flush();assert.equal(selectors.length,1,'a closed request must not move the viewport later')
+})
+test('full-model column validation accepts empty object properties, tags, event payloads and function inputs/returns',async t=>{
+  const columns=compile('../views/device/components/Metadata/Base/columns.tsx',{
+    '../../../../../api/instance':{},'lodash-es':lodash,'@jetlinks-web-core/utils/comm':{onlyMessage(){}},
+    '../../../../../components/Metadata/consts':metadataConsts,'../../../../../components/Metadata/context':metadataContext,
+    '@jetlinks-web-core/locales':{global:{t:key=>key,locale:vue.ref('zh')}},
+  },{ref:vue.ref,watch:vue.watch,computed:vue.computed,provide:vue.provide,inject:vue.inject})
+  for(const kind of ['properties','tags','events','functions']){
+    const item={...row('payload'),valueType:{type:'object',properties:[]}}
+    if(kind==='events')item.expands.level='ordinary'
+    if(kind==='functions')Object.assign(item,{async:false,inputs:[{id:'input',name:'Input',valueType:{type:'object'},expands:{}}],output:{type:'object'}})
+    const fixture=mountEditor([item],{kind});t.after(fixture.dispose)
+    const scope=vue.effectScope();t.after(()=>scope.stop())
+    fixture.props.columns=scope.run(()=>columns.useColumns(vue.toRef(fixture.props,'dataSource'),kind,'product',vue.ref({}),vue.ref({}))).columns.value
+    const saved=await fixture.editor.validate()
+    assert.ok(saved,`${kind}: empty objects must pass the real save columns`)
+    assert.deepEqual(saved[0].valueType,{type:'object',properties:[]})
+    if(kind==='functions')assert.deepEqual(saved[0].output,{type:'object'})
+  }
+})
 test('creating a group returns its stable editing target and respects add permissions',async t=>{
   const f=mountEditor([row('a')]);t.after(f.dispose)
   const created=f.editor.addGroup('New group');await flush()
@@ -192,13 +226,13 @@ test('replacing definitions in the same scope cannot reuse another row editor id
   assert.notEqual(fixture.editor.keyFor(fixture.editor.rows.value[0]),previous)
   assert.equal(fixture.editor.visited.value.size,0)
 })
-test('opening the last card reveals its expanded content rather than its reading placeholder',async t=>{
+test('opening the last card locates its heading and expands its group without scrolling the full definition',async t=>{
   const fixture=mountEditor([row('first','one'),row('last','two')]);t.after(fixture.dispose);await flush()
   const editor=fixture.editor,last=editor.rows.value.at(-1),scrolled=[]
   const shells=editor.rows.value.map(item=>({
     dataset:{modelKey:editor.keyFor(item)},
-    querySelector:selector=>{assert.equal(selector,'.model-item');return {scrollIntoView:options=>scrolled.push({id:item.id,options})}},
-    scrollIntoView:()=>assert.fail('the reading placeholder does not include the expanded editor'),
+    querySelector:selector=>{assert.equal(selector,'.model-heading');return {scrollIntoView:options=>scrolled.push({id:item.id,options})}},
+    scrollIntoView:()=>assert.fail('only the current heading should be brought into view'),
   }))
   editor.root.value={querySelectorAll:selector=>{assert.equal(selector,'.model-row-shell');return shells}}
   editor.expanded.value=[]

@@ -3,7 +3,7 @@
     <p v-if="!value.length" class="metadata-tree-empty">{{ t('Metadata.field.empty') }}</p>
     <div v-for="(record,index) in value" :key="keyFor(record)" class="metadata-tree-node">
       <div class="metadata-tree-row">
-        <button v-if="children(record)" type="button" class="metadata-tree-toggle" :aria-label="t('Metadata.field.toggleNamed',{name:i18nText(record.name,record.expands?.i18nMessages?.name,locale)||record.id})" :aria-expanded="expanded.has(keyFor(record))" @click="toggle(record)"><AIcon :type="expanded.has(keyFor(record))?'DownOutlined':'RightOutlined'" /></button><span v-else class="metadata-tree-toggle" />
+        <button v-if="children(record)?.length" type="button" class="metadata-tree-toggle" :aria-label="t('Metadata.field.toggleNamed',{name:i18nText(record.name,record.expands?.i18nMessages?.name,locale)||record.id})" :aria-expanded="expanded.has(keyFor(record))" @click="toggle(record)"><AIcon :type="expanded.has(keyFor(record))?'DownOutlined':'RightOutlined'" /></button><span v-else class="metadata-tree-toggle" />
         <FieldSummary :record="record" :kind="kind" :readonly="readonly" :inputs="inputs" @edit="(event,focus)=>edit(index,event,focus)" />
         <div v-if="!readonly" class="metadata-tree-actions"><button v-if="children(record)" type="button" class="metadata-tree-add" :aria-label="t('Metadata.field.add')" @click="emit('add',[index])"><AIcon type="PlusOutlined" /></button><span v-else />
           <button type="button" class="metadata-tree-drag" :aria-label="t('Metadata.field.drag')" @keydown="move(index,$event)"><AIcon type="HolderOutlined" /></button><span />
@@ -45,7 +45,8 @@ onBeforeUnmount(()=>{const entry=navigation?.current.value;if(entry?.inline&&ent
 .metadata-tree-inline :deep(.metadata-field.is-inline-editor) {padding-top:6px}
 .metadata-tree-detail {margin-inline-start:28px;font-size:12px;color:var(--ink-2,#595959)}
 .metadata-tree-description {margin:0 0 4px 28px}
-.metadata-tree-structure {margin-inline-start:28px}
+.metadata-tree-structure {margin-inline-start:28px;max-width:calc(100% - 28px)}
+.metadata-tree-node:has(> .metadata-tree-structure:focus) {background:var(--jet-theme-primary-1,#e6f4ff)}
 .metadata-tree-node:has(> .metadata-tree-inline > .is-visible) > .metadata-tree-structure {display:none}
 .metadata-tree-empty {margin:0;color:var(--ink-3,#8c8c8c);font-size:12px;line-height:28px}
 .metadata-tree-row {display:flex;align-items:flex-start;gap:4px;min-width:0;min-height:40px;padding-block:6px}

@@ -97,7 +97,7 @@ const inlineValue = computed({get:()=>typeof myValue.value==='boolean'?String(my
 const editorType = computed(()=>type.value==='boolean'?'select':type.value==='date'?'date':['int','long','float','double'].includes(type.value)?'number':'string')
 const editorProps = computed(()=>({
   'aria-label':props.label || t('ThingModelEditor.conditionValue'),
-  placeholder:t('ThingModelEditor.enterConditionValue'),
+  placeholder:props.label || t('ThingModelEditor.enterConditionValue'),
   options:inlineOptions.value,
   defaultOpen:type.value==='boolean',
   ...(type.value==='int'?{precision:0,min:-2147483648,max:2147483647}:type.value==='long'?{precision:0,min:-999999999999999,max:999999999999999}:{}),

@@ -39,7 +39,7 @@ const type = {
 };
 
 
-export const validatorConfig = (value: any, _isObject: boolean = false) => {
+export const validatorConfig = (value: any) => {
 
   if (!value) {
     return Promise.resolve()
@@ -50,10 +50,6 @@ export const validatorConfig = (value: any, _isObject: boolean = false) => {
   }
   if (value.type === 'array' && !value.elementType?.type) {
     return Promise.reject(i18n.global.t('Base.columns.448718-7'))
-  }
-
-  if (_isObject && value.type === 'object' && !value.properties?.length) {
-    return Promise.reject(i18n.global.t('Base.columns.448718-8'))
   }
 
   if (value.type === 'date' && !value.format) {
@@ -230,7 +226,7 @@ export const useColumns = (dataSource: Ref<MetadataItem[]>, type?: MetadataType,
             if (!value?.type) {
               return Promise.reject(i18n.global.t('Base.columns.448718-21'))
             }
-            return validatorConfig(value, true)
+            return validatorConfig(value)
           }
         }]
       },
@@ -404,11 +400,11 @@ export const useColumns = (dataSource: Ref<MetadataItem[]>, type?: MetadataType,
         rules: [{
           asyncValidator: async (rule: any, value: any) => {
 
-            if (!value.properties?.length) {
-              return Promise.reject(i18n.global.t('Base.columns.448718-32'))
+            if (!value?.type) {
+              return Promise.reject(i18n.global.t('Base.columns.448718-21'))
             }
 
-            return Promise.resolve()
+            return validatorConfig(value)
           }
         }]
       },
@@ -447,7 +443,7 @@ export const useColumns = (dataSource: Ref<MetadataItem[]>, type?: MetadataType,
             if (!value?.type) {
               return Promise.reject(i18n.global.t('Base.columns.448718-21'))
             }
-            return validatorConfig(value, true)
+            return validatorConfig(value)
           }
         }]
       },

@@ -33,6 +33,75 @@ test('returning to a parent branch restores its scroll position',async()=>{
   assert.equal(navigation.target.value.scrollTop,180);assert.equal(restored,1,'breadcrumb returns restore the entry used to enter the child of the chosen ancestor')
 })
 
+test('a returning object stays in the outgoing stack until its leave transition finishes without rebuilding controls',async t=>{
+  const Teleport=vue.defineComponent({setup:(_, {slots})=>()=>vue.h('portal',slots.default?.())})
+  const Transition=vue.defineComponent({props:['css'],emits:['after-leave'],setup:(props,{slots,emit})=>()=>vue.h('transition',{css:props.css,onExit:()=>emit('after-leave')},slots.default?.())})
+  const load=createComponentLoader({vue:{...vue,Teleport,Transition}})
+  const {createMetadataEditorNavigation,METADATA_EDITOR_NAVIGATION}=load(path('../components/Metadata/components/editorNavigation.ts'))
+  const Layer=load(path('../components/Metadata/components/EditorLayer.vue')).default,navigation=createMetadataEditorNavigation(),root=vue.ref(),child=vue.ref(),view=createComponentRenderer()
+  navigation.target.value={scrollTop:0}
+  const app=view.renderer.createApp({setup(){vue.provide(METADATA_EDITOR_NAVIGATION,navigation);return()=>vue.h(Layer,{ref:root,label:'Result'},()=>vue.h(Layer,{ref:child,label:'Payload',inline:true},()=>vue.h('input',{id:'draft-input',value:'draft'})))}})
+  app.component('AIcon',passthrough('icon'));app.mount(view.root);t.after(()=>app.unmount())
+  for(const node of walk(view.root,()=>true))node.getClientRects=()=>[]
+  const input=walk(view.root,node=>node.props.id==='draft-input')[0]
+  root.value.open();await flush();child.value.enter();await flush()
+  const entry=navigation.current.value;assert.equal(entry.inline,false)
+  navigation.back();await flush();assert.equal(entry.inline,false,'do not teleport the child back before it visibly slides out')
+  const transition=walk(view.root,node=>node.props['data-editor-layer']===entry.id)[0].parent
+  assert.equal(transition.props.css,true);transition.props.onExit();await flush();assert.equal(entry.inline,true)
+  assert.equal(walk(view.root,node=>node.props.id==='draft-input')[0],input)
+})
+
+test('the shared popover names the current object, returns to its named parent and keeps the source frame height',async t=>{
+  const Surface=vue.defineComponent({setup:(_, {slots,expose})=>{expose({ready:false});return()=>vue.h('surface',[slots.display?.(),slots.default?.()])}})
+  const load=createComponentLoader({'vue-i18n':{useI18n:()=>({t:(key,params)=>params?.name||key})},'@jetlinks-web-core/components/InlineEditSurface':{default:Surface,useEditorDismiss(){},__esModule:true}})
+  const {createMetadataEditorNavigation,METADATA_EDITOR_NAVIGATION}=load(path('../components/Metadata/components/editorNavigation.ts'))
+  const Popover=load(path('../components/Metadata/components/EditorPopover.vue')).default,navigation=createMetadataEditorNavigation(),view=createComponentRenderer()
+  const name=vue.ref('Payload')
+  const root={id:'root',label:()=> 'Result',validate:async()=>true},child={id:'child',parent:root,label:()=>name.value,validate:async()=>true},nested={id:'nested',parent:child,label:()=> 'Extra',validate:async()=>true}
+  const app=view.renderer.createApp({setup(){vue.provide(METADATA_EDITOR_NAVIGATION,navigation);return()=>vue.h(Popover,{context:'Query'})}})
+  for(const name of ['AIcon','a-tooltip','a-button','a-dropdown','a-menu','a-menu-item'])app.component(name,passthrough(name))
+  app.mount(view.root);t.after(()=>app.unmount())
+  let height=420
+  const frame=walk(view.root,node=>String(node.props.class).includes('metadata-editor-popover'))[0]
+  const back=()=>walk(view.root,node=>node.props.class==='metadata-editor-back')[0]
+  const parents=()=>walk(view.root,node=>node.props.class==='metadata-editor-parent')
+  const title=()=>walk(view.root,node=>node.type==='strong')[0]
+  const text=node=>walk(node,item=>item.type!=='#comment').map(item=>item.text).join(' ')
+  frame.getBoundingClientRect=()=>({height})
+  navigation.show(root);await flush();assert.equal(frame.props.style.height,undefined)
+  assert.equal(back(),undefined);assert.match(text(title()),/Query.*Result/)
+  assert.equal(parents().length,0)
+  navigation.show(child);await flush();assert.equal(frame.props.style.height,'420px')
+  assert.equal(back().props['aria-label'],'Result');assert.equal(text(title()).trim(),'Payload')
+  assert.deepEqual(parents().map(node=>node.props['aria-label']),['Result'])
+  name.value='Video payload';await flush();assert.equal(text(title()).trim(),'Video payload','the heading tracks the same edited field identity')
+  height=200;navigation.show(nested);await flush();assert.equal(frame.props.style.height,'420px')
+  assert.equal(back().props['aria-label'],'Video payload');assert.equal(text(title()).trim(),'Extra')
+  assert.deepEqual(parents().map(node=>node.props['aria-label']),['Result','Video payload'])
+  const deep={id:'deep',parent:nested,label:()=> 'Deep',validate:async()=>true}
+  navigation.show(deep);await flush();assert.deepEqual(parents().map(node=>node.props['aria-label']),['Video payload','Extra'],'only the two nearest parent edges are rendered')
+  parents()[0].props.onClick();await flush();assert.equal(navigation.layer.value,child);assert.equal(navigation.direction.value,'back')
+  navigation.returnTo(root);await flush();assert.equal(frame.props.style.height,'420px')
+  navigation.close();await flush();assert.equal(frame.props.style.height,undefined)
+  height=300;navigation.show(root);await flush();navigation.show(child);await flush();assert.equal(frame.props.style.height,'300px')
+})
+
+test('entering structure focuses child fields or the empty add action, while validation errors retain priority',async()=>{
+  const {createMetadataEditorNavigation}=createComponentLoader()(path('../components/Metadata/components/editorNavigation.ts'))
+  const navigation=createMetadataEditorNavigation(),focused=[]
+  let empty=false,invalid=false
+  const element={getClientRects:()=>[{}],querySelector:selector=>{
+    const name=selector.includes('aria-invalid')?(invalid?'error':undefined):selector.includes('data-metadata-fields')?(empty?'add-child':'child-summary'):'parent-name'
+    return name?{focus(){focused.push(name)}}:null
+  }}
+  const entry={id:'payload',label:()=> 'Payload',validate:async()=>true,focusTarget:'fields',element}
+  navigation.show(entry);await flush();assert.equal(focused.at(-1),'child-summary')
+  empty=true;navigation.focus();await flush();assert.equal(focused.at(-1),'add-child')
+  invalid=true;navigation.focus();await flush();assert.equal(focused.at(-1),'error')
+  invalid=false;entry.focusTarget=undefined;navigation.focus();await flush();assert.equal(focused.at(-1),'parent-name','explicit identity editing retains the normal input focus')
+})
+
 test('layer completion keeps invalid fields open and cannot close a later editor',async()=>{
   const {createMetadataEditorNavigation}=createComponentLoader()(path('../components/Metadata/components/editorNavigation.ts'))
   const navigation=createMetadataEditorNavigation(),focused=[]

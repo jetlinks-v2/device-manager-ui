@@ -11,6 +11,7 @@ export interface MetadataEditorEntry {
   label: () => string
   element?: HTMLElement
   scrollTop?: number
+  focusTarget?: 'fields'
   trigger?: HTMLElement | (()=>HTMLElement|undefined)
   validate: () => Promise<unknown>
 }
@@ -37,8 +38,8 @@ export function createMetadataEditorNavigation() {
     const entry=current.value
     void nextTick(()=>{
       const element=entry?.element
-      if(current.value!==entry||!element?.getClientRects().length)return
-      ;(element.querySelector<HTMLElement>('.ant-form-item-has-error input,.ant-form-item-has-error textarea,[aria-invalid="true"]')||element.querySelector<HTMLElement>('input:not([type="hidden"]):not(:disabled),textarea:not(:disabled),select:not(:disabled)')||element.querySelector<HTMLElement>('button:not(:disabled)'))?.focus({preventScroll:true})
+      if(!entry||current.value!==entry||!element?.getClientRects().length)return
+      ;(element.querySelector<HTMLElement>('.ant-form-item-has-error input,.ant-form-item-has-error textarea,[aria-invalid="true"]')||(entry.focusTarget==='fields'?element.querySelector<HTMLElement>('[data-metadata-fields="empty"] .metadata-field-add,[data-metadata-fields="list"] [data-field-focus="name"]'):undefined)||element.querySelector<HTMLElement>('input:not([type="hidden"]):not(:disabled),textarea:not(:disabled),select:not(:disabled)')||element.querySelector<HTMLElement>('button:not(:disabled)'))?.focus({preventScroll:true})
     })
   }
   function show(entry:MetadataEditorEntry,restoreFocus=true){current.value=entry;if(restoreFocus)focus()}
