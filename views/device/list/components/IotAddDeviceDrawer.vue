@@ -1,5 +1,15 @@
 <template>
-  <a-modal :open="open" :width="isEditMode ? 640 : 960" :class="{ 'jl-modal--plain': isEditMode }" :mask-closable="false" centered @cancel="onActiveClose">
+  <a-modal
+    :open="open"
+    :width="isEditMode ? 640 : 960"
+    :class="{ 'jl-modal--plain': isEditMode }"
+    :mask-closable="false"
+    :body-style="!isEditMode && currentStep === 0 && creationSource === 'library'
+      ? { maxHeight: 'calc(100dvh - 11rem)', overflowY: 'auto' }
+      : undefined"
+    centered
+    @cancel="onActiveClose"
+  >
     <template #title>
       <IotAddDeviceModalTitle :edit-mode="isEditMode" :title-text="isEditMode ? $t('IotDeviceDetail.header.deviceInfo') : ''" :current-step="currentStep" :creating="isCreating" :creation-source="creationSource" />
     </template>

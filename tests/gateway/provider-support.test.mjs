@@ -37,7 +37,12 @@ function fixture(options = {}) {
     if (path === '/gateway/device/existing') return ok({ id: 'existing', provider: options.existingProvider, configuration: { enabled: false } })
     throw new Error('Unexpected request: ' + path)
   } }
-  const api = load('api/link/accessConfig.ts', { '@jetlinks-web/core': { request } })
+  const api = load('api/link/accessConfig.ts', {
+    '@jetlinks-web/core': { request },
+    '@jetlinks-web-core/locales': {},
+    '@jetlinks-web-core/utils/comm': {},
+    '@jetlinks-web-core/utils/consts': { isSaaS: false },
+  })
   const available = load('api/link/gatewayProviders.ts', {
     '@jetlinks-web/core': { request },
     '@jetlinks-web-core/utils/deployment': { isPrivateDeployment: () => options.private !== false },

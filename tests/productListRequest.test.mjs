@@ -18,75 +18,47 @@ const deferred = () => { let resolve; const promise = new Promise(done => { reso
 const settle = async () => { for (let i = 0; i < 6; i++) { await vue.nextTick(); await new Promise(resolve => setImmediate(resolve)) } }
 const pageResponse = (data, pageIndex = 0) => ({ success: true, result: { data, pageIndex, pageSize: 12, total: 20 } })
 
-function setup(api) {
+function setup(queryDetailList) {
   const calls = []
   const module = { exports: {} }
-  const wrapped = Object.fromEntries(['queryDetailList', 'queryNoPagingPost'].map(method => [method, async (...args) => {
-    calls.push({ method, args })
-    return api[method](...args)
-  }]))
+  const wrapped = {
+    queryDetailList: async (params, config) => {
+      calls.push({ params, config })
+      return queryDetailList(params, config)
+    },
+    queryNoPagingPost: async (params, config) => {
+      calls.push({ params, config, supplemental: true })
+      return { success: true, result: [] }
+    },
+  }
   new Function('require', 'exports', service)(id => id === '../../../../api/product' ? wrapped : require(id), module.exports)
   return { request: module.exports.queryProductList, calls }
 }
 
-test('loads only current-page brands in one batch and preserves count, paging, order and the original response', async () => {
-  const original = pageResponse([{ id: 'b', deviceCount: 7, state: 1 }, { id: 'a', deviceCount: 2 }, { id: 'b', deviceCount: 7 }], 3)
+test('loads brand, model and device count from a single paginated detail request', async () => {
+  const original = pageResponse([
+    { id: 'b', manufacturer: '厂商 B', model: 'B-1', i18nManufacturer: 'Brand B', i18nModel: 'Model B', deviceCount: 7, state: 1 },
+    { id: 'a', manufacturer: null, model: '', deviceCount: 2, state: 0 },
+  ], 3)
   const params = { pageIndex: 3, pageSize: 12, terms: [{ column: 'name', termType: 'like', value: '%传感器%' }] }
-  const abort = new AbortController()
-  const h = setup({
-    queryDetailList: async () => original,
-    queryNoPagingPost: async () => ({ success: true, result: [
-      { id: 'a', manufacturer: '厂商 A', model: 'A-1', deviceCount: 999, state: 0 },
-      { id: 'b', manufacturer: '厂商 B', model: 'B-1', i18nManufacturer: 'Brand B', i18nModel: 'Model B' },
-      { id: 'outside-page', manufacturer: '不可合并' },
-    ] }),
-  })
-  const result = await h.request(params, { signal: abort.signal })
-  assert.equal(h.calls.length, 2)
-  assert.equal(h.calls[0].args[0], params)
-  assert.equal(h.calls[0].args[1].signal, abort.signal)
-  assert.equal(h.calls[1].args[1].signal, abort.signal)
-  assert.deepEqual(h.calls[1].args[0], {
-    paging: false, includes: ['id', 'manufacturer', 'model', 'i18nMessages'],
-    terms: [{ column: 'id', termType: 'in', value: ['b', 'a'] }],
-  })
-  assert.deepEqual(result.result.data.map(row => [row.id, row.deviceCount]), [['b', 7], ['a', 2], ['b', 7]])
-  assert.equal(result.result.data[0].i18nManufacturer, 'Brand B')
-  assert.equal(result.result.data[1].model, 'A-1')
-  assert.equal(result.result.data[0].state, 1)
-  assert.deepEqual([result.result.total, result.result.pageIndex, result.result.pageSize], [20, 3, 12])
-  assert.equal(original.result.data[0].manufacturer, undefined)
+  const { signal } = new AbortController()
+  const h = setup(async () => original)
+  const result = await h.request(params, { signal })
+  assert.deepEqual(h.calls, [{ params, config: { signal } }])
+  assert.equal(result, original)
 })
 
-test('empty or failed detail pages never trigger an unbounded product query', async () => {
-  for (const original of [pageResponse([]), { success: false }, pageResponse([{ id: '' }])]) {
-    const h = setup({ queryDetailList: async () => original, queryNoPagingPost: async () => { throw Error('must not run') } })
+test('returns empty or unsuccessful detail responses unchanged', async () => {
+  for (const original of [pageResponse([]), { success: false }]) {
+    const h = setup(async () => original)
     assert.equal(await h.request({}), original)
-    assert.equal(h.calls.length, 1)
+    assert.deepEqual(h.calls, [{ params: {}, config: undefined }])
   }
 })
 
-test('failed supplemental queries keep the successful list available', async () => {
-  for (const supplemental of [async () => { throw Error('network unavailable') }, async () => ({ success: false }), async () => ({ success: true, result: null })]) {
-    const original = pageResponse([{ id: 'a', deviceCount: 3 }])
-    const h = setup({ queryDetailList: async () => original, queryNoPagingPost: supplemental })
-    assert.equal(await h.request({}), original)
-    assert.equal(h.calls.length, 2)
-  }
-})
-
-test('partial brand results preserve unmatched rows and explicit blank values', async () => {
-  const original = pageResponse([{ id: 'a', manufacturer: '旧厂商', model: 'A' }, { id: 'b', manufacturer: '原厂商' }])
-  const h = setup({ queryDetailList: async () => original, queryNoPagingPost: async () => ({ success: true, result: [{ id: 'a', manufacturer: null, model: '' }] }) })
-  const result = await h.request({})
-  assert.equal(result.result.data[0].manufacturer, null)
-  assert.equal(result.result.data[0].model, '')
-  assert.equal(result.result.data[1], original.result.data[1])
-})
-
-test('primary query exceptions still reach ProTable error handling', async () => {
-  const h = setup({ queryDetailList: async () => { throw Error('primary query failed') }, queryNoPagingPost: async () => ({}) })
-  await assert.rejects(h.request({}), /primary query failed/)
+test('detail query exceptions still reach ProTable error handling', async () => {
+  const h = setup(async () => { throw Error('detail query failed') })
+  await assert.rejects(h.request({}), /detail query failed/)
   assert.equal(h.calls.length, 1)
 })
 
@@ -102,35 +74,21 @@ function table(t, request) {
   return { page, rows, loading, errors, load: pageIndex => controller.handleSearch({ pageIndex, pageSize: 12 }) }
 }
 
-test('a superseded detail response does not issue a second query or replace the current page', async t => {
-  const old = deferred()
-  const h = setup({
-    queryDetailList: async params => params.pageIndex === 0 ? old.promise : pageResponse([{ id: 'new' }], 1),
-    queryNoPagingPost: async () => ({ success: true, result: [{ id: 'new', manufacturer: '新厂商' }] }),
-  })
+test('a superseded detail response cannot replace rows or clear loading for a newer page', async t => {
+  const old = deferred(), current = deferred()
+  const h = setup(async params => params.pageIndex === 0 ? old.promise : current.promise)
   const ui = table(t, h.request), previous = ui.load(0)
   await settle()
-  await ui.load(1)
+  const latest = ui.load(1)
+  await settle()
+  assert.equal(h.calls.length, 2)
+  assert.equal(h.calls[0].config.signal.aborted, true)
   old.resolve(pageResponse([{ id: 'old' }]))
   await previous
-  assert.equal(h.calls.filter(call => call.method === 'queryNoPagingPost').length, 1)
-  assert.equal(ui.rows.value[0].id, 'new')
-  assert.equal(ui.page.pageIndex, 1)
-  assert.equal(ui.loading.value, false)
-  assert.deepEqual(ui.errors, [])
-})
-
-test('a superseded brand response cannot replace rows or clear loading for a newer page', async t => {
-  const old = deferred()
-  const h = setup({
-    queryDetailList: async params => pageResponse([{ id: params.pageIndex === 0 ? 'old' : 'new' }], params.pageIndex),
-    queryNoPagingPost: async params => params.terms[0].value[0] === 'old' ? old.promise : ({ success: true, result: [{ id: 'new', model: 'new-model' }] }),
-  })
-  const ui = table(t, h.request), previous = ui.load(0)
-  await settle()
-  await ui.load(1)
-  old.resolve({ success: true, result: [{ id: 'old', model: 'old-model' }] })
-  await previous
+  assert.deepEqual(ui.rows.value, [])
+  assert.equal(ui.loading.value, true)
+  current.resolve(pageResponse([{ id: 'new', model: 'new-model', deviceCount: 1 }], 1))
+  await latest
   assert.equal(ui.rows.value[0].id, 'new')
   assert.equal(ui.rows.value[0].model, 'new-model')
   assert.equal(ui.page.pageIndex, 1)

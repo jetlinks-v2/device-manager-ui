@@ -9,6 +9,7 @@ import { useDeviceBatchOperation } from '../hooks/useDeviceBatchOperation'
 import { bindDeviceGroupDevices_api, type DeviceGroup } from '../../../../api/deviceGroup'
 import { reassignIotDevicesToArea } from '../hooks/iotDeviceAreaGroupBindings'
 import { buildIotDeviceDetailPath, resolveIotProjectId } from '../hooks/useIotDeviceRouting'
+import type { IotAddDeviceCreatedPayload } from '../hooks/useIotAddDeviceDrawer'
 import type { DeviceCreateDrawerOptions, DeviceCreateEntry, DeviceListProvider, UnifiedDevice } from '../../../../deviceListProvider'
 import { isSaaS } from '@jetlinks-web-core/utils/consts'
 
@@ -230,11 +231,23 @@ export function useUnifiedDeviceActions(
   }
 
   /** 将引导创建的设备启用后带到接入配置，普通新增设备不调用此流程。 */
-  async function enableOnboardedDeviceAndOpenAccess(deviceId: string) {
+  async function enableOnboardedDeviceAndOpenAccess({ deviceId, device }: IotAddDeviceCreatedPayload) {
     await deployDevice_api(deviceId)
     refresh()
+
+    // 普通网关产品不一定是边缘节点，沿用列表 Provider 对接入方式的判断。
+    const gateway = device && providerOf({ ...device, category: 'gateway' })
+    if (device && gateway?.detailRoute && gateway.matches(device)) {
+      await menu.jumpPage(gateway.detailRoute, {
+        params: { [gateway.detailParam || 'id']: deviceId },
+        query: { type: gateway.id, tab: 'access' },
+      })
+      return
+    }
+
     await router.push({
-      path: buildIotDeviceDetailPath(projectId.value, deviceId, { tab: 'access', sub: 'connection' }, route),
+      path: buildIotDeviceDetailPath(projectId.value, deviceId, undefined, route),
+      query: { tab: 'access', sub: 'connection' },
     })
   }
 

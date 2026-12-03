@@ -10,6 +10,7 @@ import { useIotDeviceGroupManagement } from '../hooks/useIotDeviceGroupManagemen
 import { saveIotDeviceAreaGroupBindings } from '../hooks/iotDeviceAreaGroupBindings'
 import { buildAreaTreeData } from '../hooks/iotAreaTreeOptions'
 import { buildDeviceGroupTreeData } from '../hooks/iotDeviceGroupTreeOptions'
+import type { IotAddDeviceCreatedPayload } from '../hooks/useIotAddDeviceDrawer'
 import type { DeviceScopeKind } from './deviceListPresentation'
 import { getIotDeviceListMenuCode, resolveIotProjectId } from '../hooks/useIotDeviceRouting'
 import type { DeviceGroup } from '../../../../api/deviceGroup'
@@ -58,7 +59,7 @@ const { openBatchPage, canConfigureGatewayAlgorithms } = useUnifiedDeviceBatchNa
 const configurationRequest = ref(0)
 
 // 私有化网关由产品抽屉直接创建；完成后单独通知待办引导，不能复用 SaaS 的扫码请求。
-function handleDeviceCreated(payload?: { deviceId: string; deviceName?: string }) {
+function handleDeviceCreated(payload?: IotAddDeviceCreatedPayload) {
   refresh()
   if (productOnboardingDeviceCreation.value && payload?.deviceId) {
     const deviceName = payload.deviceName || payload.deviceId
@@ -69,7 +70,7 @@ function handleDeviceCreated(payload?: { deviceId: string; deviceName?: string }
       cancelText: t('IotDeviceList.onboarding.enableDevice.later'),
       onOk: async () => {
         try {
-          await enableOnboardedDeviceAndOpenAccess(payload.deviceId)
+          await enableOnboardedDeviceAndOpenAccess(payload)
           onlyMessage(t('IotDeviceDetail.detail.enabledMessage', { name: deviceName }))
         } catch (error) {
           onlyMessage(error instanceof Error ? error.message : t('UnifiedDeviceList.actionFailed'), 'error')
