@@ -16,7 +16,7 @@
         </div>
       </header>
       <a-form-item class="condition-value-line" :name="['items',index,'value']" validate-trigger="blur" :rules="[{validator:()=>validateValue(item)}]">
-        <div class="condition-expression">
+        <div class="condition-expression" @focusout="validateOnLeave(index,$event)">
           <Editable mode="form" v-if="!readonly && (numeric || item.range)" :value="item.range?'range':'fixed'" type="select" :component-props="{'aria-label':$t('ThingModelEditor.conditionValueKind'),options:valueKinds,defaultOpen:true}" @change="setRange(item,$event==='range')" />
           <span v-else class="condition-value-label">{{ $t(item.range?'ThingModelEditor.conditionBetween':'ThingModelEditor.conditionEquals') }}</span>
           <template v-if="item.range">
@@ -65,6 +65,7 @@ function rangeValue(item:PropertyConditionValue,index:number){return Array.isArr
 function setRangeValue(item:PropertyConditionValue,index:number,value:PropertyConditionScalar){const values=Array.isArray(item.value)?[...item.value]:[undefined,undefined];values[index]=value;item.value=values}
 function displayValue(value:unknown){return props.options.find(option=>option.value===value)?.label ?? (value==null?'—':String(value))}
 function validateValue(item:PropertyConditionValue){const error=conditionValueError(item,props.type);return error?Promise.reject(new Error($t(error))):Promise.resolve()}
+function validateOnLeave(index:number,event:FocusEvent){if(props.readonly||(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node|null))return;void form.value?.validateFields([['items',index,'value']]).catch(()=>{})}
 async function getData(){await form.value?.validate();return cloneDeep(draft.items)}
 const dirty=computed(()=>!isEqual(draft.items,normalizeConditionValues(props.value)))
 defineExpose({getData,dirty,reset})

@@ -28,9 +28,9 @@ test('condition values preserve legacy ranges, false, zero and unknown configura
 })
 
 function mount(value,readonly=false,type='double') {
-  const view=createComponentRenderer(),props=vue.reactive({value,readonly,type})
+  const view=createComponentRenderer(),props=vue.reactive({value,readonly,type}),validations=[]
   const Form=vue.defineComponent({props:['model'],setup:(props,{slots,expose})=>{
-    expose({clearValidate:()=>{},validate:async()=>{
+    expose({clearValidate:()=>{},validateFields:async fields=>{validations.push(fields)},validate:async()=>{
       for(const field of walk(view.root,node=>node.type==='form-item'))if(field.props.rules){
         const schema=new Validator({value:field.props.rules})
         await schema.validate({value:get(props.model,field.props.name)})
@@ -47,7 +47,7 @@ function mount(value,readonly=false,type='double') {
   app.component('a-form',Form)
   for(const [name,tag] of Object.entries({'a-form-item':'form-item','a-button':'button','a-tooltip':'tooltip',AIcon:'icon'}))app.component(name,passthrough(tag))
   app.mount(view.root)
-  return{view,props,component,dispose:()=>app.unmount()}
+  return{view,props,component,validations,dispose:()=>app.unmount()}
 }
 
 test('inline conditions validate names, reference identifiers and ranges, and return an isolated full draft',async t=>{
@@ -71,6 +71,18 @@ test('readonly and empty condition lists have no write controls or empty table',
     assert.equal(walk(f.view.root,node=>['choice','condition-input','input-name','button','table'].includes(node.type)).length,0)
     if(value.length)assert.ok(walk(f.view.root,node=>node.text==='false').length)
   }
+})
+
+test('range inputs validate after leaving the whole expression, not between endpoints or in readonly mode',async t=>{
+  const f=mount([{id:'range',name:'Range',range:true,value:[0,undefined]}]);t.after(f.dispose)
+  const expression=walk(f.view.root,node=>node.props.class==='condition-expression')[0]
+  expression.props.onFocusout({currentTarget:{contains:()=>true},relatedTarget:{}})
+  assert.deepEqual(f.validations,[])
+  expression.props.onFocusout({currentTarget:{contains:()=>false},relatedTarget:null});await flush()
+  assert.deepEqual(f.validations,[[['items',0,'value']]])
+  f.props.readonly=true;await flush()
+  walk(f.view.root,node=>node.props.class==='condition-expression')[0].props.onFocusout({currentTarget:{contains:()=>false},relatedTarget:null})
+  assert.equal(f.validations.length,1)
 })
 
 test('restoring references resets an edited draft even when the host baseline has not changed',async t=>{
