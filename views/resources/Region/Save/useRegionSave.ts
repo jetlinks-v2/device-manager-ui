@@ -283,6 +283,7 @@ export function useRegionSave(props: { data: Record<string, any>; treeData: any[
       } else {
         Object.assign(modelRef, init);
       }
+      modelRef.properties = { ...init.properties, ...modelRef.properties }
     },
     {immediate: true},
   );

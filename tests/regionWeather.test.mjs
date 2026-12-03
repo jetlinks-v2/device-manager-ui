@@ -210,6 +210,23 @@ test('virtual directory search preserves translations and drag writes only chang
   mounted.unmount()
 })
 
+test('regions with absent configuration retain the original built-in default while explicit custom regions stay custom', () => {
+  const { useRegionWorkspace } = load(resolve(root, 'views/resources/Region/useRegionWorkspace.ts'), {
+    vue,
+    'vue-i18n': { useI18n: () => ({ t: key => key, locale: vue.ref('zh') }) },
+    './hooks': { REGION_KEY: Symbol('region') },
+    './util': { MAP_TOOL: { district: 'district' } },
+    './weather/useWeatherLocations': { useWeatherLocations: () => ({ available: vue.ref(false) }) },
+    '@jetlinks-web-core/components': { i18nText: name => name },
+  })
+  const mounted = mount(useRegionWorkspace)
+  mounted.state.onSelect('500101', { id: 'legacy-county', name: '万州区', properties: null })
+  assert.equal(mounted.state.selectedArea.value.builtin, true)
+  mounted.state.onSelect('500101', { id: 'custom-county', name: 'Custom area', properties: { type: 'custom' } })
+  assert.equal(mounted.state.selectedArea.value.builtin, false)
+  mounted.unmount()
+})
+
 test('region entry belongs to resources and keeps the original component and area action permissions', () => {
   const menus = JSON.parse(readFileSync(resolve(root, 'baseMenu.json'), 'utf8'))
   const resource = menus.find(menu => menu.code === 'resources')
@@ -456,4 +473,10 @@ test('region translation drafts keep other languages and cancel without mutating
   assert.equal(saved[0].properties.weatherLocationId, 'retained')
   assert.equal(saved[0].fullName, 'Stable path')
   mounted.unmount()
+  const legacy = { ...original, properties: null }
+  const legacyMounted = mount(() => useRegionSave({ data: legacy, treeData: [], areaTree: [], mode: 'edit' }, () => {}))
+  assert.equal(legacyMounted.state.modelRef.properties.type, 'builtin')
+  assert.equal(legacyMounted.state.modelRef.properties.partition, 'none')
+  assert.equal(legacy.properties, null, 'Applying form defaults must not mutate the source record')
+  legacyMounted.unmount()
 })
