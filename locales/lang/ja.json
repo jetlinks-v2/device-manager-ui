@@ -9864,5 +9864,22 @@
   "Region.map.noGeometry": "表示できる地区境界がありません。GeoJSONをインポートするか地図サービスを設定してください。",
   "Region.map.boundary": "{name}の地区境界",
   "Region.map.readOnly": "地区範囲のプレビュー",
-  "Region.map.source": "境界データの取得元"
+  "Region.map.source": "境界データの取得元",
+  "Region.map.parent": "上位地区に戻る",
+  "Region.map.children": "下位地区の境界",
+  "Region.map.devices": "デバイスの位置",
+  "Region.map.fit": "現在の範囲に合わせる",
+  "Region.map.refresh": "地図を更新",
+  "Region.map.loadingObjects": "位置を読み込み中 · {count} 件を表示",
+  "Region.map.objectCount": "範囲内のデバイス {count} 件を表示",
+  "Region.map.limited": "表示上限の {count} 件に達しました。範囲を絞ってください。",
+  "Region.map.requiresUpdate": "オブジェクト表示には位置情報サービスの更新が必要です",
+  "Region.map.missingBoundaries": "下位地区 {count} 件の境界がありません",
+  "Region.map.coordinateMismatch": "座標系が異なる位置 {count} 件を非表示にしました",
+  "Region.map.noObjectScope": "このグループには独立した境界がありません。下位地区を選択してください。",
+  "Region.map.objectsFailed": "位置の読み込みが完了していません。再試行",
+  "Region.map.objectsAtPoint": "この位置に {count} 件のオブジェクト",
+  "Region.map.closeSelection": "位置の概要を閉じる",
+  "Region.map.details": "詳細を表示",
+  "Region.map.demo": "デモの位置"
 }

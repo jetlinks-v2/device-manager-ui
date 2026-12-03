@@ -24,14 +24,14 @@ export const getBuiltinRegionTree = (data: any): Promise<any> => request.post(`/
 
 export const initializeBuiltinRegions = (): Promise<any> => request.post('/area/builtin/_initialize', {}, { hiddenError: true });
 
-export const getBuiltinGeography = (code: string): Promise<{ success: boolean; result: unknown; status?: number }> =>
-  request.get(`/area/builtin/${encodeURIComponent(code)}/geojson`, {}, { hiddenError: true });
+export const getBuiltinGeography = (code: string, signal?: AbortSignal): Promise<{ success: boolean; result: unknown; status?: number }> =>
+  request.get(`/area/builtin/${encodeURIComponent(code)}/geojson`, {}, { hiddenError: true, signal });
 
 //获取指定树节点的父节点树(包含本身)
 export const getParentRegionTree = (idList: any[]): Promise<any> => request.post(`/area/parent/tree`, idList);
 
 //获取指定树节点的子节点树(包含本身)
-export const getRegion = (data: any): Promise<any> => request.post(`/area/_query/no-paging`, data);
+export const getRegion = (data: any, signal?: AbortSignal): Promise<any> => request.post(`/area/_query/no-paging`, data, signal ? { signal, hiddenError: true } : undefined);
 
 /** Directory reads exclude geometry and business configuration; detail/edit reads use the original entity endpoint. */
 export const getRegionList = (data: Record<string, unknown>): Promise<any> => getRegion({

@@ -335,6 +335,19 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
     return selectRegion(node);
   };
 
+  const selectById = (id: string) => {
+    const node = findNodeById(treeData.value, id);
+    searchValue.value = undefined;
+    let parentId = node?.parentId;
+    const visited = new Set<string>();
+    while (parentId && !visited.has(parentId)) {
+      visited.add(parentId);
+      parentId = findNodeById(treeData.value, parentId)?.parentId;
+    }
+    expandedKeys.value = [...new Set([...expandedKeys.value, ...visited])];
+    return selectRegion(node || { id });
+  };
+
   const treeLoading = ref(false);
   const treeFailed = ref(false);
   const handleSearch = async () => {
@@ -422,5 +435,5 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
       onOk: () => onRemove(node.id),
     });
   };
-  return { builtin, displayName, searchValue, filteredTreeData, treeExpandedKeys, detailFailed, retrySelection, reordering, onAdd, treeData, expandedKeys, selectedKeys, onLoadData, onDrop, areaSelect, visible, mode, current, areaTree, onSave, onClose, openSave, hasPerm, canAdd, canDelete, onNodeAction, editSelected, treeLoading, treeFailed, handleSearch };
+  return { builtin, displayName, searchValue, filteredTreeData, treeExpandedKeys, detailFailed, retrySelection, reordering, onAdd, treeData, expandedKeys, selectedKeys, onLoadData, onDrop, areaSelect, selectById, visible, mode, current, areaTree, onSave, onClose, openSave, hasPerm, canAdd, canDelete, onNodeAction, editSelected, treeLoading, treeFailed, handleSearch };
 }

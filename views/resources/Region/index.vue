@@ -23,7 +23,7 @@
             <a-skeleton v-if="detailLoading" class="region-detail-loading" active />
             <div v-else-if="!selectedArea && !regionState.treeMask" class="region-empty"><a-empty :description="$t('Region.weather.selectArea')" /></div>
             <div v-show="!detailLoading && activeTab === 'map' && (selectedArea || regionState.treeMask)" class="region-map-content">
-              <Map ref="mapRef" :select-code="selectCode" :geo-json="selectedArea?.geoJson" :area-name="selectedAreaName" :builtin="selectedArea?.builtin === true" />
+              <Map ref="mapRef" :area="selectedArea" :select-code="selectCode" :geo-json="selectedArea?.geoJson" :area-name="selectedAreaName" :builtin="selectedArea?.builtin === true" @navigate="treeRef?.selectById($event)" />
             </div>
             <AreaWeatherPane v-if="weatherVisited && selectedArea" v-show="!detailLoading && activeTab === 'weather'" :key="selectedArea.id + ':' + selectedArea.weatherConfigKey" :area-id="selectedArea.id" />
           </SplitterPane>

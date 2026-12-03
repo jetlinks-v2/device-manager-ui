@@ -1,7 +1,8 @@
 <template>
   <div class="region-map">
+    <RegionMapPane v-if="area && !regionState.treeMask" :area="area" @navigate="emit('navigate', $event)" />
     <AMapComponent
-      v-if="hasMapKey"
+      v-else-if="hasMapKey"
       ref="mapRef"
     >
       <el-amap-polygon
@@ -52,7 +53,7 @@
       />
     </AMapComponent>
     <RegionGeoJsonView v-else :code="selectCode" :geometry="showGeoJson && pathData ? pathData : geoJson" :name="areaName" :builtin="builtin" />
-    <div class="map-tool" v-if="hasMapKey && showToolDom">
+    <div class="map-tool" v-if="hasMapKey && regionState.treeMask && showToolDom">
       <div class="map-tool-content">
         <div class="tool-item-group">
           <div class="tool-item" @click="toolSave">
@@ -99,10 +100,15 @@
 import { DistrictSearch, GeoJson } from '@jetlinks-web-core/components/AMapComponent'
 import { MAP_TOOL } from '../util'
 import { useRegionMap } from './useRegionMap'
+import RegionMapPane from './RegionMapPane.vue'
+import { useRegion } from '../hooks'
+import type { MapArea } from '@device-manager-ui/api/geo/map'
 import { computed } from 'vue'
 import { useSystemStore } from '@jetlinks-web-core/store/system'
 import RegionGeoJsonView from './RegionGeoJsonView.vue'
-defineProps<{ selectCode?: string; geoJson?: unknown; areaName?: string; builtin: boolean }>()
+defineProps<{ selectCode?: string; geoJson?: unknown; areaName?: string; builtin: boolean; area?: MapArea }>()
+const emit = defineEmits<{ navigate: [id: string] }>()
+const regionState = useRegion()
 const system = useSystemStore()
 const hasMapKey = computed(() => !!system.systemInfo.amap?.apiKey)
 defineOptions({ name: 'RegionMap' })

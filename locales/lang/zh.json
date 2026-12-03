@@ -10037,5 +10037,22 @@
   "Region.map.noGeometry": "暂无可显示的地区边界，可导入 GeoJSON 或配置地图服务",
   "Region.map.boundary": "{name}的地区边界",
   "Region.map.readOnly": "地区范围预览",
-  "Region.map.source": "边界数据来源"
+  "Region.map.source": "边界数据来源",
+  "Region.map.parent": "返回上级地区",
+  "Region.map.children": "下级边界",
+  "Region.map.devices": "设备位置",
+  "Region.map.fit": "回到当前范围",
+  "Region.map.refresh": "刷新地图",
+  "Region.map.loadingObjects": "正在加载位置 · 已显示 {count} 个",
+  "Region.map.objectCount": "已显示 {count} 个范围内设备",
+  "Region.map.limited": "已达 {count} 个显示上限，请缩小范围查看更多",
+  "Region.map.requiresUpdate": "对象地图需要更新地理位置服务",
+  "Region.map.missingBoundaries": "{count} 个下级地区暂无边界",
+  "Region.map.coordinateMismatch": "{count} 个位置的坐标系不一致，未显示",
+  "Region.map.noObjectScope": "当前目录分组没有独立边界，请选择下级地区查看对象",
+  "Region.map.objectsFailed": "位置未完整加载，重试",
+  "Region.map.objectsAtPoint": "此处有 {count} 个对象",
+  "Region.map.closeSelection": "关闭位置摘要",
+  "Region.map.details": "查看详情",
+  "Region.map.demo": "演示位置"
 }

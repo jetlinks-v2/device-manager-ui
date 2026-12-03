@@ -6,10 +6,11 @@ import { useWeatherLocations } from './weather/useWeatherLocations'
 import { MAP_TOOL } from './util'
 import type RegionMap from './MapTool/map.vue'
 import type LeftTree from './LeftTree/index.vue'
+import type { MapArea } from '@device-manager-ui/api/geo/map'
 
 export function useRegionWorkspace() {
   const selectCode = ref('')
-  const selectedArea = ref<{ id: string; name: string; geoJson?: unknown; builtin?: boolean; i18nMessages?: Record<string, Record<string, string>>; weatherLocationId?: string; weatherConfigKey?: string }>()
+  const selectedArea = ref<MapArea & { weatherLocationId?: string; weatherConfigKey?: string }>()
   const activeTab = ref('map')
   const detailLoading = ref(false)
   const weatherVisited = ref(false)
@@ -51,7 +52,7 @@ export function useRegionWorkspace() {
       mapInit()
       return
     }
-    selectedArea.value = { id: node.id, name: node.name, geoJson: node.geoJson, builtin: (node.properties?.type ?? 'builtin') === 'builtin', i18nMessages: node.i18nMessages, weatherLocationId: node.properties?.weatherLocationId,
+    selectedArea.value = { id: node.id, parentId: node.parentId, level: node.level, code: node.code, name: node.name, geoJson: node.geoJson, builtin: (node.properties?.type ?? 'builtin') === 'builtin', i18nMessages: node.i18nMessages, weatherLocationId: node.properties?.weatherLocationId,
       weatherConfigKey: JSON.stringify([node.properties?.weatherLocationId, node.properties?.weatherQuery]) }
     selectCode.value = code || ''
 
