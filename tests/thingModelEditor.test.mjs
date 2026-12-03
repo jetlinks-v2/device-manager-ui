@@ -142,6 +142,25 @@ function mountEditor(items,customContext={},onSave){
   app.mount(view.root)
   return {props,events,get editor(){return editor},dispose:()=>app.unmount()}
 }
+test('full-model column validation accepts empty object properties, tags, event payloads and function inputs/returns',async t=>{
+  const columns=compile('../views/device/components/Metadata/Base/columns.tsx',{
+    '../../../../../api/instance':{},'lodash-es':lodash,'@jetlinks-web-core/utils/comm':{onlyMessage(){}},
+    '../../../../../components/Metadata/consts':metadataConsts,'../../../../../components/Metadata/context':metadataContext,
+    '@jetlinks-web-core/locales':{global:{t:key=>key,locale:vue.ref('zh')}},
+  },{ref:vue.ref,watch:vue.watch,computed:vue.computed,provide:vue.provide,inject:vue.inject})
+  for(const kind of ['properties','tags','events','functions']){
+    const item={...row('payload'),valueType:{type:'object',properties:[]}}
+    if(kind==='events')item.expands.level='ordinary'
+    if(kind==='functions')Object.assign(item,{async:false,inputs:[{id:'input',name:'Input',valueType:{type:'object'},expands:{}}],output:{type:'object'}})
+    const fixture=mountEditor([item],{kind});t.after(fixture.dispose)
+    const scope=vue.effectScope();t.after(()=>scope.stop())
+    fixture.props.columns=scope.run(()=>columns.useColumns(vue.toRef(fixture.props,'dataSource'),kind,'product',vue.ref({}),vue.ref({}))).columns.value
+    const saved=await fixture.editor.validate()
+    assert.ok(saved,`${kind}: empty objects must pass the real save columns`)
+    assert.deepEqual(saved[0].valueType,{type:'object',properties:[]})
+    if(kind==='functions')assert.deepEqual(saved[0].output,{type:'object'})
+  }
+})
 test('creating a group returns its stable editing target and respects add permissions',async t=>{
   const f=mountEditor([row('a')]);t.after(f.dispose)
   const created=f.editor.addGroup('New group');await flush()

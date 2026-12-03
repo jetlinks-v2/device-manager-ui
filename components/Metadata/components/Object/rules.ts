@@ -26,7 +26,6 @@ export function objectFieldRules(rows: () => MetadataItem[], t: (key: string) =>
         if (!value?.type) return Promise.reject(t('Object.index.371533-14'))
         if (value.type === 'enum' && !value.elements?.length) return Promise.reject(t('Object.index.371533-3'))
         if (value.type === 'array' && !value.elementType?.type) return Promise.reject(t('Object.index.371533-4'))
-        if (value.type === 'object' && !value.properties?.length) return Promise.reject(t('Metadata.field.atLeastOne'))
         if (value.type === 'date' && !value.format) return Promise.reject(t('Object.index.371533-5'))
         if (value.type === 'file' && (!value.bodyType || typeof value.bodyType === 'object' && !Object.keys(value.bodyType).length)) return Promise.reject(t('Object.index.371533-6'))
         return Promise.resolve()

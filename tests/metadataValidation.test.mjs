@@ -5,6 +5,35 @@ const {validateMetadataFields,validateMetadataType}=createComponentLoader()(new 
 const t=key=>key
 const field=id=>({id,name:id,valueType:{type:'double',scale:0},expands:{custom:false}})
 
+test('empty objects remain valid at the root, in declared fields and within array items without adding properties',async()=>{
+  for(const object of [{type:'object'},{type:'object',properties:[]}]){
+    const before=structuredClone(object)
+    await validateMetadataType(object,t)
+    await validateMetadataFields([{...field('payload'),valueType:object}],t)
+    await validateMetadataType({type:'array',elementType:object},t)
+    await validateMetadataType({type:'object',properties:[{...field('child'),valueType:object}]},t)
+    assert.deepEqual(object,before)
+  }
+  await assert.rejects(()=>validateMetadataType({type:'object',properties:[{...field('bad'),valueType:{}}]},t))
+  await assert.rejects(()=>validateMetadataFields([{...field('same'),valueType:{type:'object'}},{...field('same'),valueType:{type:'object'}}],t))
+})
+
+test('both import formats and property-table imports accept empty objects while checking declared fields',()=>{
+  const load=createComponentLoader({'@jetlinks-web-core/utils/comm':{onlyMessage(){}}})
+  const tableImport=load(new URL('../views/device/components/Metadata/Base/components/Import/util.ts',import.meta.url).pathname)
+  const modelImport=load(new URL('../views/device/components/Metadata/Import/valideta.ts',import.meta.url).pathname)
+  for(const object of [{type:'object'},{type:'object',properties:[]}]){
+    assert.equal(tableImport.validateObject({valueType:object}),true)
+    assert.equal(tableImport.validateArray({valueType:{type:'array',elementType:object}}),true)
+    assert.equal(modelImport.testType(object,0),false)
+    assert.equal(modelImport.testAliType({dataType:object},0),false)
+  }
+  const invalid={type:'object',properties:[{id:'unfinished',name:'Unfinished',valueType:{}}]}
+  assert.equal(tableImport.validateObject({valueType:invalid}),false)
+  assert.equal(modelImport.testType(invalid,0),true)
+  assert.equal(modelImport.testAliType({dataType:invalid},0),true)
+})
+
 test('data validation covers collapsed nested arrays and identifies the exact invalid field without mutating a draft',async()=>{
   const rows=[{...field('items'),valueType:{type:'array',elementType:{type:'object',properties:[field('width'),field('height')]}}}]
   const before=structuredClone(rows)

@@ -54,7 +54,7 @@ test('legacy and inline object fields share identifier and type constraints with
   await assert.rejects(()=>new Schema(objectFieldRules(()=>rows,key=>key,rows[1])).validate(rows[1]))
   rows[1].id='bad-id';await assert.rejects(()=>legacy.validate(rows[1],{index:1}))
   rows[1].id='b'
-  for(const valueType of [{type:'enum',elements:[]},{type:'object',properties:[]},{type:'array',elementType:{}},{type:'date'},{type:'file',bodyType:{}}]){
+  for(const valueType of [{type:'enum',elements:[]},{type:'array',elementType:{}},{type:'date'},{type:'file',bodyType:{}}]){
     rows[1].valueType=valueType;await assert.rejects(()=>legacy.validate(rows[1],{index:1}))
   }
   rows[1].valueType={type:'boolean',trueText:'On',trueValue:1,falseText:'Off',falseValue:0}
@@ -175,7 +175,7 @@ test('nested input objects use field wording while retaining required configurat
   assert.equal(walk(view.root,node=>node.type==='checkbox').length,1,'nested input fields still configure whether a value is required')
 })
 
-test('shared type parameters reject empty structured returns and nested invalid array elements',async t=>{
+test('shared type parameters accept empty objects and still require array item types',async t=>{
   const Fields=vue.defineComponent({setup:(_, {expose})=>{expose({validate:async()=>true});return()=>vue.h('object-fields')}})
   const load=createComponentLoader({
     'vue-i18n':{useI18n:()=>({t:key=>key})},
@@ -187,12 +187,14 @@ test('shared type parameters reject empty structured returns and nested invalid 
   const app=view.renderer.createApp({render:()=>vue.h(Parameters,{ref:editor,value:value.value,kind:'functions'})})
   app.component('a-form',vue.defineComponent({setup:(_, {slots,expose})=>{expose({validate:async()=>true});return()=>vue.h('form',slots.default?.())}}))
   app.component('a-form-item',passthrough('form-item'));app.mount(view.root);t.after(()=>app.unmount())
-  await assert.rejects(()=>editor.value.validate())
-  assert.equal(walk(view.root,node=>node.props.role==='alert')[0].text,'Metadata.field.atLeastOne')
+  assert.equal(await editor.value.validate(),true)
+  assert.equal(walk(view.root,node=>node.props.role==='alert').length,0)
   value.value.properties.push(field('payload'));await flush();assert.equal(await editor.value.validate(),true)
   value.value={type:'array',elementType:{type:'object',properties:[]}};await flush()
+  assert.equal(await editor.value.validate(),true)
+  value.value.elementType={};await flush()
   await assert.rejects(()=>editor.value.validate())
-  value.value.elementType.properties.push(field('item'));await flush();assert.equal(await editor.value.validate(),true)
+  value.value.elementType={type:'object',properties:[field('item')]};await flush();assert.equal(await editor.value.validate(),true)
 })
 
 test('inline object identity defers child editors, validates hidden structures and mounts only on explicit access',async t=>{

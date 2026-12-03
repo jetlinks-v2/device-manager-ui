@@ -54,8 +54,8 @@ defineExpose({
 .metadata-layer-enter>.anticon {flex:none;font-size:12px}
 .metadata-editor-layer {min-width:0}
 .metadata-layer-enter-active,.metadata-layer-leave-active {transition:opacity 180ms ease,transform 180ms cubic-bezier(.2,0,0,1)}
-.metadata-layer-enter-from {opacity:0;transform:translateY(var(--metadata-layer-shift,8px))}
+.metadata-layer-enter-from {opacity:0;transform:translateX(var(--metadata-layer-shift,8px))}
 .metadata-layer-leave-active {position:absolute;inset-inline:12px;top:8px;pointer-events:none}
-.metadata-layer-leave-to {opacity:0;transform:translateY(calc(-1 * var(--metadata-layer-shift,8px)))}
+.metadata-layer-leave-to {opacity:0;transform:translateX(calc(-1 * var(--metadata-layer-shift,8px)))}
 @media(prefers-reduced-motion:reduce){.metadata-layer-enter-active,.metadata-layer-leave-active {transition:none}}
 </style>
