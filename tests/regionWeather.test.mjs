@@ -201,9 +201,15 @@ test('weather capability is discovered from enabled providers and retains known 
   await mounted.state.load()
   assert.equal(mounted.state.available.value, true)
   assert.equal(mounted.state.coordinateQueryEnabled.value, true)
+  response = { success: true, result: { enabled: true, locations: [], coordinateQueryEnabled: false, nameQueryEnabled: true } }
+  await mounted.state.load()
+  assert.equal(mounted.state.available.value, true)
+  assert.equal(mounted.state.nameQueryEnabled.value, true)
+  assert.equal(mounted.state.coordinateQueryEnabled.value, false)
   response = { success: true, result: { enabled: false, locations: [], coordinateQueryEnabled: false } }
   await mounted.state.load()
   assert.equal(mounted.state.available.value, false)
+  assert.equal(mounted.state.nameQueryEnabled.value, false)
   mounted.unmount()
 })
 

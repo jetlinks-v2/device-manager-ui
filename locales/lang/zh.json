@@ -1,4 +1,7 @@
 {
+  "Region.weather.nameOrLocation": "地区名称 / 地点",
+  "Region.weather.nameFallback": "未设置地点时，按地区名称及上级区划查询；已配置经纬度时优先使用经纬度。",
+  "Region.weather.nameUnresolved": "未找到匹配的天气位置，请在编辑地区中配置经纬度。",
   "PropertyRules.diagram.intent": "仅展示处理意图；实际动作取决于运行状态，不会在图例中执行",
   "PropertyRules.diagram.process": "计算过程",
   "PropertyRules.diagram.failed": "暂时无法计算示例，请重试",

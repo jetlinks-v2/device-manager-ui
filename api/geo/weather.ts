@@ -3,8 +3,8 @@ import { request } from '@jetlinks-web/core'
 export interface WeatherLocation {
   id?: string
   name?: string
-  longitude: number
-  latitude: number
+  longitude?: number | null
+  latitude?: number | null
   coverage?: string
 }
 
@@ -12,6 +12,7 @@ export interface WeatherQuery { location?: string; longitude?: number; latitude?
 export interface WeatherCapabilities {
   enabled: boolean
   coordinateQueryEnabled: boolean
+  nameQueryEnabled: boolean
   coordinateGridSize: number
   locations: WeatherLocation[]
 }

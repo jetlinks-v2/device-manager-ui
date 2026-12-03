@@ -5,6 +5,7 @@ export function useWeatherLocations() {
   const locations = ref<WeatherLocation[]>([])
   const enabled = ref(false)
   const coordinateQueryEnabled = ref(false)
+  const nameQueryEnabled = ref(false)
   const loading = ref(false)
   const failed = ref(false)
   let disposed = false
@@ -15,16 +16,17 @@ export function useWeatherLocations() {
     try {
       const response = await getWeatherCapabilities()
       if (disposed) return
-      if (response.status === 404) { enabled.value = false; coordinateQueryEnabled.value = false; locations.value = []; return }
+      if (response.status === 404) { enabled.value = false; coordinateQueryEnabled.value = false; nameQueryEnabled.value = false; locations.value = []; return }
       if (!response.success) throw new Error('Weather locations unavailable')
       enabled.value = response.result.enabled
       coordinateQueryEnabled.value = response.result.coordinateQueryEnabled
+      nameQueryEnabled.value = response.result.nameQueryEnabled ?? false
       locations.value = response.result.locations || []
     } catch (error) {
       if (disposed) return
       const status = (error as { status?: number; response?: { status?: number } })?.response?.status
         ?? (error as { status?: number })?.status
-      if (status === 404) { enabled.value = false; coordinateQueryEnabled.value = false; locations.value = [] }
+      if (status === 404) { enabled.value = false; coordinateQueryEnabled.value = false; nameQueryEnabled.value = false; locations.value = [] }
       else failed.value = true
     } finally {
       if (!disposed) loading.value = false
@@ -32,6 +34,6 @@ export function useWeatherLocations() {
   }
   onMounted(load)
   onScopeDispose(() => { disposed = true })
-  const available = computed(() => enabled.value && (locations.value.length > 0 || coordinateQueryEnabled.value))
-  return { locations, loading, failed, available, coordinateQueryEnabled, load }
+  const available = computed(() => enabled.value)
+  return { locations, loading, failed, available, coordinateQueryEnabled, nameQueryEnabled, load }
 }

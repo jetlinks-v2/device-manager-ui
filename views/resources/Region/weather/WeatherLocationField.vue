@@ -3,7 +3,7 @@
     <a-form-item-rest>
     <a-radio-group v-if="coordinateEnabled || query" :value="query ? 'coordinates' : 'location'" class="weather-location-mode"
       @change="setMode($event.target.value)">
-      <a-radio-button value="location">{{ $t('Region.weather.namedLocation') }}</a-radio-button>
+      <a-radio-button value="location">{{ $t(nameLookupEnabled ? 'Region.weather.nameOrLocation' : 'Region.weather.namedLocation') }}</a-radio-button>
       <a-radio-button value="coordinates">{{ $t('Region.weather.coordinates') }}</a-radio-button>
     </a-radio-group>
     <a-alert v-if="failed" type="warning" :message="$t('Region.weather.unavailable')">
@@ -16,7 +16,7 @@
         :placeholder="$t('Region.weather.latitude')" :disabled="!coordinateEnabled" @change="setCoordinate('latitude', $event)" />
       <a-checkbox :checked="query.exact" :disabled="!coordinateEnabled" @change="emit('update:query', { ...query, exact: $event.target.checked })">{{ $t('Region.weather.exact') }}</a-checkbox>
     </div>
-    <a-select v-else
+    <a-select v-else-if="locations.length || value"
       :value="value" :options="options" :loading="loading" allow-clear show-search
       option-filter-prop="label" option-label-prop="label" :placeholder="$t('Region.weather.locationPlaceholder')"
       @change="onChange"
@@ -24,7 +24,7 @@
       <template #option="option"><SelectOption :label="option.label" :description="option.description" icon="EnvironmentOutlined" /></template>
     </a-select>
     <p v-if="query && !query.exact" class="weather-location-hint">{{ $t('Region.weather.gridHint') }}</p>
-    <p v-if="!query && !loading && !failed && !locations.length" class="weather-location-hint">{{ $t('Region.weather.noLocations') }}</p>
+    <p v-if="!query && !loading && !failed" class="weather-location-hint">{{ $t(nameLookupEnabled ? 'Region.weather.nameFallback' : 'Region.weather.noLocations') }}</p>
     </a-form-item-rest>
   </a-form-item>
 </template>
@@ -33,11 +33,14 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { SelectOption } from '@jetlinks-web-core/components'
 import type { WeatherLocation, WeatherQuery } from '@device-manager-ui/api/geo/weather'
-const props = defineProps<{ value?: string; query?: WeatherQuery; coordinateEnabled: boolean; locations: WeatherLocation[]; loading: boolean; failed: boolean }>()
+const props = defineProps<{ value?: string; query?: WeatherQuery; coordinateEnabled: boolean; nameLookupEnabled?: boolean; locations: WeatherLocation[]; loading: boolean; failed: boolean }>()
 const emit = defineEmits<{ 'update:value': [value: string | undefined]; 'update:query': [value: WeatherQuery | undefined]; retry: [] }>()
 const { t } = useI18n()
 const onChange = (value: string | undefined) => { emit('update:query', undefined); emit('update:value', value) }
-const setMode = (mode: string) => emit('update:query', mode === 'coordinates' ? { exact: false } : undefined)
+const setMode = (mode: string) => {
+  if (mode === 'coordinates') emit('update:value', undefined)
+  emit('update:query', mode === 'coordinates' ? { exact: false } : undefined)
+}
 const setCoordinate = (key: 'longitude' | 'latitude', value: number | string | null) =>
   emit('update:query', { ...props.query, [key]: typeof value === 'number' ? value : undefined })
 const rules = [{ validator: async () => {

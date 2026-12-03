@@ -1,4 +1,7 @@
 {
+  "Region.weather.nameOrLocation": "地域名 / 地点",
+  "Region.weather.nameFallback": "地点が未設定の場合は地域名と上位の行政区画で検索します。経緯度が設定されている場合は優先して使用します。",
+  "Region.weather.nameUnresolved": "一致する天気の地点が見つかりません。地域の編集で経緯度を設定してください。",
   "DeviceAlarm.notification.selectedCount": "{count} 件選択済み",
   "DeviceAlarm.notification.removeChannel": "{channel}の通知を削除",
   "DeviceAlarm.notification.dimensionRecipients": "保存済みの組織またはロールの通知範囲を保持",
