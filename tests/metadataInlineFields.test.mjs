@@ -6,7 +6,7 @@ import { createComponentLoader, createComponentRenderer, walk, flush, passthroug
 
 const path=value=>new URL(value,import.meta.url).pathname
 const Schema=SchemaModule.default||SchemaModule
-const {objectFieldRules}=createComponentLoader()(path('../components/Metadata/components/Object/rules.ts'))
+const {objectFieldRules}=createComponentLoader()(path('../../../jetlinks-web-core/src/components/Metadata/components/Object/rules.ts'))
 const field=(id,type='double')=>({id,name:id,expands:{custom:false,i18nMessages:{name:{ja:'温度'}}},valueType:{type,scale:0,custom:{zero:0,flag:false}}})
 const FormItem=vue.defineComponent({setup:(_, {slots,expose})=>{expose({clearValidate(){}});return()=>vue.h('form-item',slots.default?.())}})
 
@@ -14,26 +14,24 @@ test('inline enums share available width and retain typed values and row identit
   let changes=0
   const Input=vue.defineComponent({props:['value','label'],emits:['update:value'],setup:(props,{emit})=>()=>vue.h('enum-input',{value:props.value,label:props.label,onEdit:value=>emit('update:value',value)})})
   const Table=vue.defineComponent({props:['columns','dataSource','serial'],setup(props,{slots,expose}){
-    vue.watch(()=>props.dataSource,rows=>rows.forEach((row,index)=>{row.__key??=`enum_${index}`;row.__dataIndex=index}),{immediate:true})
     expose({validate:async()=>props.dataSource})
-    return()=>vue.h('enum-table',{columns:props.columns,rows:props.dataSource,serial:props.serial},props.dataSource.map((record,index)=>vue.h('enum-row',{key:record.__key},[slots.value?.({record,index}),slots.text?.({record,index})])))
+    return()=>vue.h('enum-table',{columns:props.columns,rows:props.dataSource},props.dataSource.map((record,index)=>vue.h('enum-row',{key:index},[slots.bodyCell?.({column:{key:'value'},record,index}),slots.bodyCell?.({column:{key:'text'},record,index})])))
   }})
   const load=createComponentLoader({
     'vue-i18n':{useI18n:()=>({t:key=>key})},
     'ant-design-vue':{Form:{useInjectFormItemContext:()=>({onFieldChange(){changes++}})}},
     '@jetlinks-web-core/components/Editable/InputEditable.vue':{default:Input,__esModule:true},
-    '../../Table.vue':{default:Table,__esModule:true},
+    '@jetlinks-web-core/components/VirtualTable':{default:Table,__esModule:true},
     '../../TableFormItem.vue':{default:passthrough('form-item'),__esModule:true},
   })
-  const Content=load(path('../components/Metadata/components/Enum/ItemContent.vue')).default
-  const {handleColumnsWidth}=load(path('../components/Metadata/utils.ts'))
+  const Content=load(path('../../../jetlinks-web-core/src/components/Metadata/components/Enum/ItemContent.vue')).default
+  const {handleColumnsWidth}=load(path('../../../jetlinks-web-core/src/components/Metadata/utils.ts'))
   const original=[{value:0,text:'Off',custom:{flag:false}},{value:false,text:'Disabled'}],value=vue.ref(structuredClone(original)),inline=vue.ref(true),events=[],view=createComponentRenderer()
   const app=view.renderer.createApp({render:()=>vue.h(Content,{value:value.value,inline:inline.value,'onUpdate:value':next=>{events.push(next);value.value=structuredClone(next)}})})
   app.config.globalProperties.$t=key=>key;app.component('a-button',passthrough('button'));app.component('AIcon',passthrough('icon'))
   app.mount(view.root);t.after(()=>app.unmount());await flush()
   const table=()=>walk(view.root,node=>node.type==='enum-table')[0],inputs=()=>walk(view.root,node=>node.type==='enum-input')
   assert.equal(events.length,0);assert.deepEqual(vue.toRaw(value.value),original,'opening the table cannot mutate the host draft with internal row keys')
-  assert.equal(table().props.serial,false)
   for(const width of [204,240,400])assert.ok(handleColumnsWidth(table().props.columns,width).slice(0,2).every(column=>column.width-24>=48),'both inputs keep usable width at the inline minimum')
   assert.equal(inputs()[0].props.value,'0');assert.equal(inputs()[2].props.value,'false')
   const first=inputs()[0],local=table().props.rows[0]
@@ -41,7 +39,7 @@ test('inline enums share available width and retain typed values and row identit
   assert.equal(events.length,1);assert.equal(changes,1);assert.equal(inputs()[0],first);assert.equal(table().props.rows[0],local,'host echoes must not replace the focused row')
   assert.deepEqual(events[0],[{value:'02',text:'Off',custom:{flag:false}},{value:false,text:'Disabled'}])
   assert.deepEqual(original,[{value:0,text:'Off',custom:{flag:false}},{value:false,text:'Disabled'}])
-  inline.value=false;await flush();assert.equal(table().props.serial,undefined);assert.equal(table().props.columns[1].width,150,'legacy tables retain their original column contract')
+  inline.value=false;await flush();assert.equal(table().props.columns[1].width,150,'legacy tables retain their original column contract')
 })
 
 test('legacy and inline object fields share identifier and type constraints without rejecting zero or false',async()=>{
@@ -82,10 +80,10 @@ test('inline fields preserve drafts and translations through host echoes, drag, 
     '../EditorLayer.vue':{default:Layer,__esModule:true},
   }
   const load=createComponentLoader(stubs)
-  stubs['./FieldIdentity.vue']=load(path('../components/Metadata/components/Object/FieldIdentity.vue'))
-  stubs['./FieldDescription.vue']=load(path('../components/Metadata/components/Object/FieldDescription.vue'))
-  stubs['./FieldSummary.vue']={default:load(path('../components/Metadata/components/Object/FieldSummary.vue')).default,__esModule:true}
-  const Inline=load(path('../components/Metadata/components/Object/InlineFields.vue')).default
+  stubs['./FieldIdentity.vue']=load(path('../../../jetlinks-web-core/src/components/Metadata/components/Object/FieldIdentity.vue'))
+  stubs['./FieldDescription.vue']=load(path('../../../jetlinks-web-core/src/components/Metadata/components/Object/FieldDescription.vue'))
+  stubs['./FieldSummary.vue']={default:load(path('../../../jetlinks-web-core/src/components/Metadata/components/Object/FieldSummary.vue')).default,__esModule:true}
+  const Inline=load(path('../../../jetlinks-web-core/src/components/Metadata/components/Object/InlineFields.vue')).default
   const original=[field('a'),field('b','string')],value=vue.ref(structuredClone(original)),events=[],editor=vue.ref(),view=createComponentRenderer()
   const app=view.renderer.createApp({render:()=>vue.h(Inline,{ref:editor,value:value.value,type:'functions',purpose:'inputs',level:2,'onUpdate:value':next=>{events.push(next);value.value=structuredClone(next)}})})
   app.component('a-form',Form)
@@ -166,9 +164,9 @@ test('structure entry keeps parent identity readable and returns invalid identit
     './FieldDescription.vue':{default:passthrough('description'),__esModule:true},
     '../Type/Parameters.vue':{default:vue.defineComponent({setup:(_, {expose})=>{expose({validate:async()=>true});return()=>vue.h('child-fields')}}),__esModule:true},
   },load=createComponentLoader(stubs)
-  const {createMetadataEditorNavigation,METADATA_EDITOR_NAVIGATION,METADATA_EDITOR_PARENT}=load(path('../components/Metadata/components/editorNavigation.ts'))
-  stubs['../EditorLayer.vue']=load(path('../components/Metadata/components/EditorLayer.vue'))
-  const Inline=load(path('../components/Metadata/components/Object/InlineFields.vue')).default
+  const {createMetadataEditorNavigation,METADATA_EDITOR_NAVIGATION,METADATA_EDITOR_PARENT}=load(path('../../../jetlinks-web-core/src/components/Metadata/components/editorNavigation.ts'))
+  stubs['../EditorLayer.vue']=load(path('../../../jetlinks-web-core/src/components/Metadata/components/EditorLayer.vue'))
+  const Inline=load(path('../../../jetlinks-web-core/src/components/Metadata/components/Object/InlineFields.vue')).default
   const navigation=createMetadataEditorNavigation(),root={id:'root',label:()=> 'Result',validate:async()=>true},editor=vue.ref(),view=createComponentRenderer()
   navigation.target.value={scrollTop:0}
   const record=field('payload','object'),before=structuredClone(record)
@@ -195,8 +193,8 @@ test('nested input objects use field wording while retaining required configurat
     '../EditorLayer.vue':{default:vue.defineComponent({setup:(_, {slots})=>()=>slots.default?.({current:true,inline:true})}),__esModule:true},
     '@jetlinks-web-core/components/I18n':{I18nTextEditable:passthrough('name'),i18nText:value=>value},
   },load=createComponentLoader(stubs)
-  stubs['./FieldIdentity.vue']=load(path('../components/Metadata/components/Object/FieldIdentity.vue'))
-  const Inline=load(path('../components/Metadata/components/Object/InlineFields.vue')).default
+  stubs['./FieldIdentity.vue']=load(path('../../../jetlinks-web-core/src/components/Metadata/components/Object/FieldIdentity.vue'))
+  const Inline=load(path('../../../jetlinks-web-core/src/components/Metadata/components/Object/InlineFields.vue')).default
   const view=createComponentRenderer(),editor=vue.ref(),value=vue.ref([])
   const app=view.renderer.createApp({render:()=>vue.h(Inline,{ref:editor,value:value.value,type:'functions',purpose:'inputs',level:3,'onUpdate:value':next=>{value.value=next}})})
   app.component('a-form',passthrough('form'));app.component('a-form-item',FormItem);app.component('a-tooltip',passthrough('tooltip'));app.component('a-button',passthrough('button'));app.component('a-checkbox',passthrough('checkbox'));app.component('AIcon',passthrough('icon'))
@@ -212,10 +210,10 @@ test('shared type parameters accept empty objects and still require array item t
   const Fields=vue.defineComponent({setup:(_, {expose})=>{expose({validate:async()=>true});return()=>vue.h('object-fields')}})
   const load=createComponentLoader({
     'vue-i18n':{useI18n:()=>({t:key=>key})},
-    '../Object/Item.vue':{default:Fields,__esModule:true},
+    '../Object/InlineFields.vue':{default:Fields,__esModule:true},
     'async-validator':{default:Schema,__esModule:true},
   })
-  const Parameters=load(path('../components/Metadata/components/Type/Parameters.vue')).default
+  const Parameters=load(path('../../../jetlinks-web-core/src/components/Metadata/components/Type/Parameters.vue')).default
   const value=vue.ref({type:'object',properties:[]}),editor=vue.ref(),view=createComponentRenderer()
   const app=view.renderer.createApp({render:()=>vue.h(Parameters,{ref:editor,value:value.value,kind:'functions'})})
   app.component('a-form',vue.defineComponent({setup:(_, {slots,expose})=>{expose({validate:async()=>true});return()=>vue.h('form',slots.default?.())}}))
@@ -234,8 +232,8 @@ test('inline object identity defers child editors, validates hidden structures a
   let mounts=0,validations=0
   const paths=[]
   const Fields=vue.defineComponent({setup:(_, {expose})=>{mounts++;expose({validate:async()=>{validations++;return true},configurePath:async path=>paths.push(path),editPath:async path=>paths.push(path)});return()=>vue.h('object-fields')}})
-  const load=createComponentLoader({'vue-i18n':{useI18n:()=>({t:key=>key})},'../Object/Item.vue':{default:Fields,__esModule:true},'async-validator':{default:Schema,__esModule:true}})
-  const Parameters=load(path('../components/Metadata/components/Type/Parameters.vue')).default
+  const load=createComponentLoader({'vue-i18n':{useI18n:()=>({t:key=>key})},'../Object/InlineFields.vue':{default:Fields,__esModule:true},'async-validator':{default:Schema,__esModule:true}})
+  const Parameters=load(path('../../../jetlinks-web-core/src/components/Metadata/components/Type/Parameters.vue')).default
   const value=vue.ref({type:'object',properties:Array.from({length:1000},(_,index)=>field(`field${index}`))}),editor=vue.ref(),view=createComponentRenderer()
   const app=view.renderer.createApp({render:()=>vue.h(Parameters,{ref:editor,value:value.value,kind:'functions',structure:false})})
   app.component('AIcon',passthrough('icon'));app.component('a-form',vue.defineComponent({setup:(_, {slots,expose})=>{expose({validate:async()=>true});return()=>vue.h('form',slots.default?.())}}))
@@ -256,7 +254,7 @@ test('boolean mappings notify their parent once and preserve configured zero and
     'ant-design-vue':{Form:{useInjectFormItemContext:()=>({onFieldChange(){fieldChanges++}})}},
     '@jetlinks-web-core/components/Editable/InputEditable.vue':{default:Input,__esModule:true},
   })
-  const Mapping=load(path('../components/Metadata/components/Boolean/ItemContext.vue')).default
+  const Mapping=load(path('../../../jetlinks-web-core/src/components/Metadata/components/Boolean/ItemContext.vue')).default
   const values={trueText:'On',trueValue:false,falseText:'Off',falseValue:0},updates=[],view=createComponentRenderer()
   const app=view.renderer.createApp({render:()=>vue.h(Mapping,{inline:true,value:values,'onUpdate:value':value=>updates.push(structuredClone(value))})})
   app.component('a-form-item-rest',passthrough('form-rest'));app.component('a-input',passthrough('input'));app.mount(view.root);t.after(()=>app.unmount())

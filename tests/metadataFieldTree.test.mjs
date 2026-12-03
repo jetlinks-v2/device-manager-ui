@@ -6,7 +6,7 @@ const path=value=>new URL(value,import.meta.url).pathname
 const field=id=>({id,name:id,valueType:{type:'double',scale:0},expands:{custom:false}})
 
 test('tree discovery traverses array items and sibling ordering retains complete definitions',()=>{
-  const {useFieldTree}=createComponentLoader()(path('../components/Metadata/components/Object/useFieldTree.ts'))
+  const {useFieldTree}=createComponentLoader()(path('../../../jetlinks-web-core/src/components/Metadata/components/Object/useFieldTree.ts'))
   let rows=[{...field('items'),valueType:{type:'array',custom:0,elementType:{type:'array',elementType:{type:'object',properties:[field('a'),field('b')]}}}},field('other')]
   const tree=useFieldTree(()=>rows,next=>rows=next),source=rows[0]
   assert.deepEqual(tree.children(source).map(row=>row.id),['a','b'])
@@ -28,7 +28,7 @@ test('a collapsed tree mounts summaries only and opens a deep field with its exa
   const Draggable=vue.defineComponent({props:['modelValue'],emits:['update:modelValue'],setup:(props,{slots,emit})=>()=>vue.h('tree-list',{onDrop:value=>emit('update:modelValue',value)},slots.default?.())})
   const Summary=vue.defineComponent({props:['record'],emits:['edit'],setup:(props,{emit})=>()=>vue.h('button',{onClick:()=>emit('edit',undefined,'valueType')},props.record.id)})
   const load=createComponentLoader({'vue-i18n':{useI18n:()=>({t:key=>key,locale:vue.ref('zh')})},'vue-draggable-plus':{VueDraggable:Draggable},'./FieldSummary.vue':{default:Summary,__esModule:true}})
-  const Tree=load(path('../components/Metadata/components/Object/FieldTree.vue')).default
+  const Tree=load(path('../../../jetlinks-web-core/src/components/Metadata/components/Object/FieldTree.vue')).default
   const rows=vue.ref([{...field('root'),valueType:{type:'array',elementType:{type:'object',properties:Array.from({length:1000},(_,i)=>field(`child${i}`))}}}]),selected=[],view=createComponentRenderer()
   const app=view.renderer.createApp({render:()=>vue.h(Tree,{value:rows.value,kind:'functions',onEdit:(path,target,focus)=>selected.push({path,focus}),'onUpdate:value':value=>rows.value=value})})
   app.component('AIcon',passthrough('icon'));app.mount(view.root);t.after(()=>app.unmount())
@@ -42,7 +42,7 @@ test('a collapsed tree mounts summaries only and opens a deep field with its exa
 })
 
 test('cloned field echoes and identifier edits retain tree identity without mixing reordered siblings',async()=>{
-  const {useFieldTree}=createComponentLoader()(path('../components/Metadata/components/Object/useFieldTree.ts'))
+  const {useFieldTree}=createComponentLoader()(path('../../../jetlinks-web-core/src/components/Metadata/components/Object/useFieldTree.ts'))
   const rows=vue.ref([field('a'),field('b')]),tree=useFieldTree(()=>rows.value,next=>rows.value=next)
   const a=tree.keyFor(rows.value[0]),b=tree.keyFor(rows.value[1]);tree.toggle(rows.value[0])
   rows.value=structuredClone(vue.toRaw(rows.value));await flush()

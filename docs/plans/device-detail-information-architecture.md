@@ -2,6 +2,60 @@
 
 状态：物模型编辑器已实施并走查；本专题同时保留普通设备与边缘网关的跨模块导航、展示与兼容方案。当前实现入口、验证证据及未验收边界见“实现与评审入口”。
 
+## 已确认实施：将 metadata 定义编辑与展示迁入 core
+
+目标是复用已经确认的卡片、原位编辑、对象树及多层气泡，不重新设计外观或保存流程。任务为 L 级，owner 为 `runtime-ui/jetlinks-web-core` 和 `runtime-ui/modules/device-manager-ui`；相关运行端消费者随公开入口迁移，不涉及运营端 `ui/`、后端或 metadata 持久化结构。
+
+### 公共入口与使用方式
+
+- `MetadataEditor`：接收完整 metadata 对象，使用 `sections` 选择并排序 `properties / functions / events / tags`，缺省全部开启。单分区省略内部导航；`[]` 不自动开启任何分区。受控活动分区由宿主接入路由。关闭入口不删除已有数据，也不校验或改写未开启分区；切换可见分区保留本次草稿。
+- `MetadataSectionEditor`：现有 `ThingModelEditor` 的单分区编辑能力，供已有外部 Tab/路由的宿主直接组合，避免重复导航。
+- `MetadataFieldsEditor`：现有对象字段、功能参数和事件字段列表；名称、标识、必填、说明、排序、对象/数组递归及路径返回使用同一实现。
+- `MetadataTypeEditor` / `MetadataTypeView`：复用类型选择、约束参数、单位、枚举和结构只读摘要/树；可以单独配置 `valueType` 或数组的 `elementType`，不要求完整物模型或设备上下文。定义展示与样例保持区别，不将演示值写入 schema。
+- 公开入口落在 core 的 `components/Metadata`，组件按现有公共分包方式加载；基础 metadata 类型、校验、示例与序列化同属此 owner。只公开有实际使用职责的组合组件及类型，不开放气泡内部 DOM/导航实现作为跨模块契约。
+
+建议的宿主组合：
+
+```vue
+<MetadataEditor
+  v-model:value="metadata"
+  :sections="['properties', 'functions']"
+  :readonly="readonly"
+  :scope-key="modelId"
+  @save="saveMetadata"
+/>
+<MetadataTypeEditor v-model:value="field.valueType" />
+<MetadataTypeView :value="field.valueType" />
+```
+
+公开接口已按本方案实施，使用契约见 `runtime-ui/jetlinks-web-core/src/components/Metadata/README.md`；保留 `validate / accept / discard / replace` 及宿主统一保存边界。增量校验针对开启并允许编辑的分区，保留关闭分区、未知字段、未知类型与 `expands`；对象允许无字段，已声明的嵌套字段仍完整校验，保留枚举/布尔 0 和 false、多语言及类型切换草稿。
+
+### 依赖与业务边界
+
+当前依赖入口为设备模块的 `components/ThingModelEditor`、`components/Metadata` 及 `views/device/Product/typings.d.ts`。迁移须解除 `views/device/data` 的来源/事件等级、`target=product/device`、`expands.isProduct` 和设备新增默认值的内置判断。通用组件只接收显式只读/增删改权限、继承标记、候选项与宿主默认项；设备适配器负责这些策略，不在 core 按来源名称或路由猜业务。
+
+设备模块继续持有 `useModelEditor.ts` 的请求、store、权限、单位字典获取、未保存离开确认及真实保存。来源规则、协议扩展、存储和设备参考值 API 保留在原 `source-settings / extension-settings / actions` 组合位置；设备 UI 不因迁移丢失这些配置。表格表单 context/injection key 必须共享同一个 owner，旧路径仅兼容转出，避免两个 Symbol 导致旧消费者失联。
+
+core 已有 `FormRenderer / createMetadataForm` 处理业务值录入和展示，`object-capability/types.ts` 已有原始 metadata 的结构投影。迁移统一基础定义类型并保持结构兼容，不将 metadata 转成 JSON Schema 后再反向编辑，不另造一套真实值表单引擎，也不将对象执行语义搬进字段编辑器。现有投影接口按真实需要对齐，不扩大为全平台类型重写。
+
+### 步骤与兼容
+
+1. 从已合并的 core #296 基线开始，确认设备 #451 累计代码与现有消费者；提取基础类型、校验、类型配置、对象/数组树与导航，迁移相关 i18n 和 `vue-draggable-plus` 依赖归属，不增加新依赖品种。
+2. 将单分区编辑器及定义只读组件迁入 core，再组合可选分区的完整编辑器；完整保存校验不依赖当前可见字段是否挂载。
+3. 设备/产品宿主改用公共入口，业务默认值、继承、来源、等级和动态设置通过原宿主适配；`@device-manager-ui/components/ThingModelEditor` 与既有 Metadata 导出提供兼容转出，不保留第二份递归编辑实现。旧 API 的产品/设备 context 由设备适配层转换，不泄漏到 core。
+4. 核对 `saas-runtime-ui` 旧 Metadata 消费者、设备命令的类型工具，以及本体模块的公开组件需求；按实际调用迁移，不让 core 反向依赖设备或本体。已存在的动态注册名称保持兼容，不以业务模块根入口 eager 导入重组件。
+5. 阶段末集中验证并按 owner 提交 core → 设备消费者 → 运行端集成 PR；一次交付声明清楚基线及依赖，不继续建立多层堆叠的交叉合并链。
+
+### 验证与风险
+
+验证单分区/任意组合/空 sections、受控切换、关闭分区的数据保留；属性/功能/事件/标签及独立对象编辑；多层对象与数组、空对象、0/false、未知扩展、长翻译、只读/继承、候选 Escape/逐层返回及快捷保存；失败草稿与迟到回执沿原宿主回归。浏览器覆盖产品、普通设备、网关和无设备上下文的公共组件宿主，320–2560px 与短视口；千条/万条保持按可见区域挂载及完整保存校验。检查无 core→device-manager-ui 反向 import，定向测试、类型检查、模块构建和必要消费者构建集中执行。
+
+主要风险为递归组件/入口循环导入、跨模块 context Symbol 身份、旧宿主保存边界及 locale/拖动依赖漏迁。迁移保留现有交互与数据契约，不在本次增加业务语义配置、自动保存、新类型注册框架或重写现有表单引擎。
+
+实施与阶段验证：公共 owner 已落在 `jetlinks-web-core/src/components/Metadata`，五个组合组件按需导出；`device-manager-ui/components/ThingModelEditor/context.ts` 保留产品/设备策略，旧 Metadata 路径转出同一份组件、类型及注入 key。原非原位表格继续留在设备模块；core 枚举编辑复用公共 `VirtualTable`。`saas-runtime-ui` 的旧 Metadata 消费者继续走适配入口；本体字段使用独立的字段语义，目前没有需要强制替换的设备 metadata 依赖。
+
+本轮设备侧定义、导航、继承、草稿、失败/迟到保存、参考值及兼容入口 111 项测试和 core 公共 API 6 项测试通过。万条定义回归覆盖快照复用与完整保存；设备模块构建通过。完整 vue-tsc 有 1556 项工作区诊断，新增 core Metadata 与设备 ThingModelEditor 适配器无诊断；不能将完整类型检查记为通过。模块无独立 lint 脚本，交付候选检查差异空白。浏览器验证了无设备上下文的完整模型/字段/类型组件、关闭全部分区的数据保留、枚举 0/false、空对象、对象数组、多层返回，以及产品和网关继承项的悬浮查看、再次点击收起和标签。修复了分区根节点显隐失效与 script-only SFC 转出覆盖共享 render 的问题，并补充回归。当前浏览器实际视口为 1280×720，视口覆盖未生效，未将 320–2560px 全范围验收记为通过；普通设备入口、真实保存和设备指令仍待业务验收。
+
 参考值的查看与配置边界：`ThingModelEditor/index.vue` 将条目 `editable` 传给扩展插槽，设备宿主的 `OtherSetting` 用 `definitionReadonly` 区分物模型定义与设备独立参考值。继承项默认只读，有权限的数值型属性通过“配置设备参考值”进入原位维护；全局只读、无权限及禁用状态均拦截写入，非数值继承项仍可阅读已有参考值。沿用设备参考值独立接口、失败草稿和迟到回执隔离，不修改产品定义。`Metrics.vue` 使用公共原位控件表达“等于值／介于上下限之间”，值区失焦或应用时校验，名称、标识和输入统一 12px；320–1280px 容器核对无横向溢出，最窄空间上下限自然换行。真实网关页已验证显式进入、添加和还原，未执行真实保存；随后该设备查询返回“未找到边缘网关”，最终尺寸与字体复核使用同一源码组件的验证页。
 
 本轮独立候选验证：物模型与动态配置 109 项、公共原位编辑及国际化 58 项通过；随后两处类型收敛的导航和对象摘要 25 项回归通过。完整 vue-tsc 返回 1577 项工作区诊断，本轮编辑器、导航、参考值及公共原位组件没有诊断。模块没有独立 lint 脚本，候选差异空白检查通过。同步最新设备模块与公共组件 `2.21` 后，模块构建被基线中的 `IotDeviceAccessGuideAside.vue` 引用阻断：已发布的公共组件未包含 `MarkdownPreview`，不能将本轮完整构建记为通过；对应能力就绪后需从 `jetlinks-web-core` 重跑 `node ../node_modules/vite/bin/vite.js build -- --module-name device-manager-ui`。设备实现继续交付到 [#451](https://github.com/jetlinks-v2/device-manager-ui/pull/451)，公共依赖和集成指针由 [runtime #91](https://github.com/jetlinks-v2/saas-runtime-ui/pull/91) 汇总；真实持久化与设备指令未验收。

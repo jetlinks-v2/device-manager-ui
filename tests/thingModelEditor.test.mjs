@@ -10,11 +10,21 @@ import { createComponentLoader, createComponentRenderer, flush } from '../../../
 function compile(path,dependencies,globals={}) {
   const code=ts.transpileModule(readFileSync(new URL(path,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText
   const exports={}
-  new Function('require','exports',...Object.keys(globals),code)(id=>{assert.ok(id in dependencies,`Missing test boundary: ${id}`);return dependencies[id]},exports,...Object.values(globals))
+  const aliases={...dependencies}
+  for(const [key,value]of Object.entries(dependencies))if(key.startsWith('../Metadata/'))aliases[key.replace('../Metadata/','../')]=value
+  const require=id=>{
+    if(id in aliases)return aliases[id]
+    if(id.startsWith('@jetlinks-web-core/components/Metadata/'))return compile('../../../jetlinks-web-core/src/components/Metadata/'+id.slice('@jetlinks-web-core/components/Metadata/'.length)+(/\.ts$/.test(id)?'':'.ts'),dependencies,globals)
+    if(id==='../components/Object/rules')return createComponentLoader()(new URL('../../../jetlinks-web-core/src/components/Metadata/components/Object/rules.ts',import.meta.url).pathname)
+    if(id==='./context' && path.includes('useThingModelEditor'))return createComponentLoader({'../../views/device/data':{getEventLevels:()=>[]},'../Metadata/defaults':defaults})(new URL('../components/ThingModelEditor/context.ts',import.meta.url).pathname)
+    assert.fail(`Missing test boundary: ${id}`)
+  }
+  new Function('require','exports',...Object.keys(globals),code)(require,exports,...Object.values(globals))
   return exports
 }
 const utils=compile('../components/Metadata/utils.ts',{'lodash-es':lodash})
 const model=compile('../components/ThingModelEditor/model.ts',{'lodash-es':lodash,'../Metadata/utils':utils})
+const coreModel=compile('../../../jetlinks-web-core/src/components/Metadata/SectionEditor/model.ts',{'lodash-es':lodash,'../utils':utils})
 const defaults=compile('../components/Metadata/defaults.ts',{})
 const metadataConsts=compile('../components/Metadata/consts.ts',{})
 const metadataContext=compile('../components/Metadata/context.ts',{vue,'./consts':metadataConsts},{inject:vue.inject,computed:vue.computed})
@@ -105,7 +115,7 @@ const editorModule=compile('../components/ThingModelEditor/useThingModelEditor.t
   vue,'@vueuse/core':{useElementSize:()=>({width:vue.ref(1200)}),useFullscreen:()=>({isFullscreen:vue.ref(false),toggle(){}})},
   'lodash-es':{...lodash,cloneDeep:value=>{cloneCalls++;return lodash.cloneDeep(value)}},'async-validator':Schema.default||Schema,'../Metadata/utils':utils,
   '../Metadata/context':{useFormContext:()=>{}},'../Metadata/consts':{},
-  '../Metadata/defaults':defaults,'./model':model,
+  '../Metadata/defaults':defaults,'./model':coreModel,
   './types':{MODEL_TYPE_DRAFTS:Symbol('test-type-drafts')},
 })
 test('large model editing reuses unchanged row snapshots and keeps host mutations away from the save baseline',async t=>{

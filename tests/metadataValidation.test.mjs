@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {createComponentLoader} from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
-const {validateMetadataFields,validateMetadataType}=createComponentLoader()(new URL('../components/Metadata/validation.ts',import.meta.url).pathname)
+const {validateMetadataFields,validateMetadataType}=createComponentLoader()(new URL('../../../jetlinks-web-core/src/components/Metadata/validation.ts',import.meta.url).pathname)
 const t=key=>key
 const field=id=>({id,name:id,valueType:{type:'double',scale:0},expands:{custom:false}})
 

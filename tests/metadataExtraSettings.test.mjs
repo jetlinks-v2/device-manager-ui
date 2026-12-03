@@ -21,7 +21,7 @@ function setup(options={},initialState={}) {
     '../../../../../../../store/product':{useProductStore:()=>({current:{id:'product'}})},
     '../../../../../../../store/instance':{useInstanceStore:()=>({current:{id:'device'}})},
     '../../../../../../../api/product':{getMetadataConfig:async()=>{calls.push('load');return state.read?state.read():state.loadError?{success:false,message:'Read failed'}:{success:true,result:cloneDeep(schema)}},getMetadataDeviceConfig:async()=>({success:true,result:cloneDeep(schema)})},
-    '../../../../../../../components/Metadata/context':{useTableWrapper:()=>undefined},
+    '../../../../../../../../../jetlinks-web-core/src/components/Metadata/context':{useTableWrapper:()=>undefined},
     './hooks':{useMetrics:()=>({metrics:vue.ref([]),metricsQuery:async()=>{},metricsUpdate:async()=>{calls.push('metrics');if(state.writeError)throw Error('Write failed')}})},
   })
   const {usePropertyOtherSettings}=loader(path(folder+'usePropertyOtherSettings.ts'))
@@ -100,7 +100,7 @@ test('the same dynamic controls render inside the card or the existing modal, wi
     const load=createComponentLoader({
       'vue-i18n':{useI18n:()=>({t:key=>key})},'ant-design-vue':{Modal},
       '@jetlinks-web-core/components/Editable/index.vue':{default:passthrough('choice'),__esModule:true},
-      '../../../../../../../components/Metadata/components/BooleanSelect/index.vue':{default:passthrough('boolean-choice'),__esModule:true},
+      '../../../../../../../../../jetlinks-web-core/src/components/Metadata/components/BooleanSelect/index.vue':{default:passthrough('boolean-choice'),__esModule:true},
       './usePropertyOtherSettings':{usePropertyOtherSettings:()=>f.settings},
       './Metrics/Metrics.vue':{default:passthrough('metrics'),__esModule:true},
       './components/CardItem.vue':{default:passthrough('overview'),__esModule:true},

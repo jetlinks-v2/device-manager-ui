@@ -1,13 +1,24 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as vue from 'vue'
-import { createComponentLoader, createComponentRenderer, walk, flush, passthrough } from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
+import { createComponentLoader as baseLoader, createComponentRenderer, walk, flush, passthrough } from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
+
+function createComponentLoader(stubs={},...args){
+  const base=stubs['../Metadata']
+  if(base){
+    for(const [name,path]of Object.entries({TypeSelect:'../components/Type/index.vue',BooleanSelect:'../components/BooleanSelect/index.vue',EditTableFormItem:'../TableFormItem.vue'}))if(base[name])stubs[path]={default:base[name],__esModule:true}
+    stubs['../presentation']=base
+  }
+  for(const [key,value]of Object.entries(stubs))if(key.startsWith('../Metadata/'))stubs[key.replace('../Metadata/','../')]=value
+  return baseLoader(stubs,...args)
+}
+const policy=t=>({eventLevelOptions:[{value:'ordinary',label:t('device.data.751276-19')},{value:'warn',label:t('device.data.751276-20')},{value:'urgent',label:t('device.data.751276-21')}],sourceOptions:[{value:'device',label:t('device.data.751276-13')},{value:'manual',label:t('device.data.751276-14')}],showAccessModes:true,onSourceChange:(item,source)=>item.expands.type=source==='manual'?['write']:['report']})
 
 const path = value => new URL(value, import.meta.url).pathname
 
 test('model groups reuse native collapse, keep body drafts and separate title/actions from toggling',async t=>{
   const Name=vue.defineComponent({props:['value','disabled'],emits:['change'],setup:(props,{emit})=>()=>vue.h('group-name',{value:props.value,disabled:props.disabled,onRename:value=>emit('change',value)})})
-  const Group=createComponentLoader({'vue-i18n':{useI18n:()=>({t:key=>key})},'@jetlinks-web-core/components/I18n':{I18nTextEditable:Name}})(path('../components/ThingModelEditor/ThingModelGroup.vue')).default
+  const Group=createComponentLoader({'vue-i18n':{useI18n:()=>({t:key=>key})},'@jetlinks-web-core/components/I18n':{I18nTextEditable:Name}})(path('../../../jetlinks-web-core/src/components/Metadata/SectionEditor/ThingModelGroup.vue')).default
   const group=vue.reactive({id:'cpu',name:'CPU',messages:{},implicit:false,inherited:false,items:[{id:'usage'}]}),context=vue.reactive({kind:'properties',readonly:false,canAdd:true}),state=vue.reactive({grouped:true,expanded:false,filtering:false,sortable:true,editable:true}),events=[]
   const view=createComponentRenderer(),app=view.renderer.createApp({render:()=>vue.h(Group,{group,context,state,onToggle:()=>events.push('toggle'),onRename:(...args)=>events.push(args),onAdd:()=>events.push('add')},{default:()=>vue.h('group-body')})})
   app.component('a-collapse',vue.defineComponent({props:['activeKey','collapsible'],emits:['change'],setup:(props,{slots,emit})=>()=>vue.h('collapse',{...props,onChange:value=>emit('change',value)},slots.default?.())}))
@@ -35,8 +46,8 @@ test('model groups reuse native collapse, keep body drafts and separate title/ac
 test('empty fields use a contextual name and do not present a help icon as a data type',async t=>{
   const record=vue.reactive({name:'',id:'',valueType:{},expands:{}})
   const stubs={'vue-i18n':{useI18n:()=>({t:key=>key,locale:vue.ref('zh')})},'@jetlinks-web-core/components/I18n':{i18nText:value=>value}},load=createComponentLoader(stubs)
-  stubs['./FieldIdentity.vue']=load(path('../components/Metadata/components/Object/FieldIdentity.vue'))
-  const Summary=load(path('../components/Metadata/components/Object/FieldSummary.vue')).default,view=createComponentRenderer()
+  stubs['./FieldIdentity.vue']=load(path('../../../jetlinks-web-core/src/components/Metadata/components/Object/FieldIdentity.vue'))
+  const Summary=load(path('../../../jetlinks-web-core/src/components/Metadata/components/Object/FieldSummary.vue')).default,view=createComponentRenderer()
   const app=view.renderer.createApp({render:()=>vue.h(Summary,{record,kind:'functions',fallbackName:'参数2'})})
   app.component('AIcon',passthrough('icon'));app.mount(view.root);t.after(()=>app.unmount())
   const text=()=>walk(view.root,()=>true).map(node=>node.text).join(' ')
@@ -44,24 +55,25 @@ test('empty fields use a contextual name and do not present a help icon as a dat
   assert.equal(walk(view.root,node=>node.type==='icon'&&node.props.type==='QuestionCircleOutlined').length,0)
   record.name='通道';await flush();assert.match(text(),/通道/);assert.doesNotMatch(text(),/参数2/)
 })
-const presentation = createComponentLoader()(path('../components/Metadata/presentation.ts'))
+const presentation = createComponentLoader()(path('../../../jetlinks-web-core/src/components/Metadata/presentation.ts'))
 const inlinePicker=vue.defineComponent({props:['value','componentProps'],emits:['change'],setup:(props,{emit})=>()=>vue.h('inline-picker',{value:props.value,options:props.componentProps?.options,allowClear:props.componentProps?.allowClear,placeholder:props.componentProps?.placeholder,onPick:value=>emit('change',value)})})
 const eventData=createComponentLoader({'@jetlinks-web-core/utils/utils':{isNoCommunity:false},'@jetlinks-web-core/locales':{default:{global:{t:key=>key}},__esModule:true}})(path('../views/device/data.ts'))
 function loadModelControl(translate=key=>key) {
   const shell=passthrough('field')
-  return createComponentLoader({
+  const Control=createComponentLoader({
     'vue-i18n':{useI18n:()=>({t:translate})},
     '@jetlinks-web-core/components/Editable/index.vue':{default:inlinePicker,__esModule:true},
     '../Metadata':{...presentation,EditTableFormItem:shell,TypeSelect:shell,BooleanSelect:vue.defineComponent({props:{value:null,allowUnset:Boolean},setup:props=>()=>vue.h('response-picker',{value:props.value,allowUnset:props.allowUnset})})},
     './model':{modelTypeSummary:()=>[]},
     '../../views/device/data':eventData,
     './useReadonlyMetadata':{useReadonlyMetadata:()=>({readonlyValue:(record,field)=>field==='valueType'?record.valueType.type:record.expands.source})},
-  })(path('../components/ThingModelEditor/ModelItemControls.vue')).default
+  })(path('../../../jetlinks-web-core/src/components/Metadata/SectionEditor/ModelItemControls.vue')).default
+  return vue.defineComponent({inheritAttrs:false,setup:(_,{attrs})=>()=>vue.h(Control,{...attrs,context:{...policy(translate),...attrs.context}})})
 }
 
 test('model toolbar preserves host actions and removes irrelevant controls in empty and readonly states', async t => {
   const load=createComponentLoader({'vue-i18n':{useI18n:()=>({t:key=>key})},'ant-design-vue':{Modal:{info(){}}}})
-  const Toolbar=load(path('../components/ThingModelEditor/ThingModelToolbar.vue')).default
+  const Toolbar=load(path('../../../jetlinks-web-core/src/components/Metadata/SectionEditor/ThingModelToolbar.vue')).default
   const context=vue.reactive({kind:'properties',readonly:false,canAdd:true})
   const state=vue.reactive({search:'',count:1,total:3,filtering:false,fullscreen:false,empty:false,dirty:false})
   const actions=[],view=createComponentRenderer()
@@ -102,9 +114,9 @@ test('model cards distinguish function inputs/returns and event payloads, limit 
     './FunctionSignature.vue':{default:vue.defineComponent({props:['record','editing','editable'],setup:props=>()=>vue.h('function-signature',{record:props.record,editing:props.editing})}),__esModule:true},
     '../Metadata':{TypeSelect:shell,getMetadataTypeLabel:presentation.getMetadataTypeLabel,getMetadataTypeIcon:presentation.getMetadataTypeIcon},
   })
-  const Card=load(path('../components/ThingModelEditor/ThingModelRow.vue')).default
+  const Card=load(path('../../../jetlinks-web-core/src/components/Metadata/SectionEditor/ThingModelRow.vue')).default
   const fields=Array.from({length:5},(_,index)=>({id:`f${index}`,name:`Field ${index}`,expands:{}}))
-  const context=vue.reactive({kind:'functions',target:'product',readonly:false,canAdd:true})
+  const context=vue.reactive({kind:'functions',target:'product',readonly:false,canAdd:true,...policy(key=>key),isInherited:item=>context.target==='device'&&!!item.expands.isProduct,inheritedLabel:'ThingModelEditor.inherited',inheritedHint:'ThingModelEditor.inheritedHint'})
   const state=vue.reactive({key:'one',item:{id:'call',name:'Call',inputs:fields,output:{type:'boolean'},expands:{}},active:false,visited:false,editable:true,sortable:false,filtering:false,error:'',focus:'name',request:0,dirty:false,existing:true})
   const opened=[],closed=[],moved=[],view=createComponentRenderer(),app=view.renderer.createApp({render:()=>vue.h(Card,{context,state,onOpen:value=>opened.push(value),onClose:()=>closed.push(true),onMove:event=>moved.push(event)},{type:()=>vue.h('summary','5 fields'),source:()=>vue.h('summary','async'),'extension-settings':()=>vue.h('extension-settings')})})
   for(const [name,tag] of Object.entries({AIcon:'icon','a-tooltip':'tooltip','a-button':'button','a-dropdown':'dropdown','a-menu':'menu','a-menu-item':'item','a-tag':'tag'}))app.component(name,passthrough(tag))
@@ -178,10 +190,10 @@ test('host source configuration stays in the property configuration section and 
     '../Metadata/components/Type/Parameters.vue':{default:shell,__esModule:true},
     '../Metadata':{TypeSelect:shell,getMetadataTypeIcon:presentation.getMetadataTypeIcon,getMetadataTypeLabel:presentation.getMetadataTypeLabel},
     './ModelDefinition.vue':{default:shell,__esModule:true},
-    '../Metadata/components/Object/Item.vue':{default:shell,__esModule:true},
+    '../Metadata/components/Object/InlineFields.vue':{default:shell,__esModule:true},
     './useReadonlyMetadata':{useReadonlyMetadata:()=>({readonlyValue:()=>''})},
   })
-  const Fields=load(path('../components/ThingModelEditor/ModelItemFields.vue')).default
+  const Fields=load(path('../../../jetlinks-web-core/src/components/Metadata/SectionEditor/ModelItemFields.vue')).default
   const context=vue.reactive({kind:'properties'}),record=vue.reactive({id:'rule',valueType:{type:'double'},expands:{source:'rule',type:['report']}})
   const view=createComponentRenderer(),app=view.renderer.createApp({render:()=>vue.h(Fields,{context,record,index:0,editable:true,editing:{active:true,focus:'details',request:1},register:()=>()=>{}},{'source-settings':()=>vue.h('rule-configuration')})})
   for(const [name,tag] of Object.entries({AIcon:'icon','a-tooltip':'tooltip','a-checkbox-group':'modes'}))app.component(name,passthrough(tag))
@@ -242,8 +254,8 @@ test('event severity follows the active language and distinguishes missing and u
   const Control=loadModelControl(translate),view=createComponentRenderer(),record=vue.reactive({id:'event',name:'Event',expands:{}})
   const app=view.renderer.createApp({render:()=>vue.h(Control,{field:'source',record,index:0,context:{kind:'events'},editable:true,editing:{active:true,focus:'details',request:0}})})
   app.component('AIcon',passthrough('icon'));app.component('a-tooltip',passthrough('tooltip'));app.mount(view.root);t.after(()=>app.unmount())
-  const {useReadonlyMetadata}=createComponentLoader({'vue-i18n':{useI18n:()=>({t:translate})},'../Metadata/components/Type/data':{getTypeMap:()=>({})},'../../views/device/data':data})(path('../components/ThingModelEditor/useReadonlyMetadata.ts'))
-  const {readonlyValue}=useReadonlyMetadata(()=> 'events')
+  const {useReadonlyMetadata}=createComponentLoader({'vue-i18n':{useI18n:()=>({t:translate})},'../Metadata/components/Type/data':{getTypeMap:()=>({})},'../../views/device/data':data})(path('../../../jetlinks-web-core/src/components/Metadata/SectionEditor/useReadonlyMetadata.ts'))
+  const {readonlyValue}=useReadonlyMetadata(()=> 'events',()=>policy(translate))
   for(const locale of ['zh','en','ja']){
     language.value=locale;await flush()
     const picker=walk(view.root,node=>node.type==='inline-picker')[0]
@@ -272,7 +284,7 @@ test('new floating point types use two decimal places and restoring a type prese
     '../../context':{useTableWrapper:()=>vue.ref(null)},
     '../utils':{BooleanValueMap:()=>({})},
   })
-  const Type=load(path('../components/Metadata/components/Type/index.vue')).default
+  const Type=load(path('../../../jetlinks-web-core/src/components/Metadata/components/Type/index.vue')).default
   const value=vue.ref({type:undefined}),inline=vue.ref(false),allowClear=vue.ref(),drafts=new Map(),view=createComponentRenderer()
   const app=view.renderer.createApp({render:()=>vue.h(Type,{value:value.value,inline:inline.value,allowClear:allowClear.value,drafts,'onUpdate:value':next=>value.value=next})})
   app.component('a-select',Select);app.config.globalProperties.$t=key=>key;app.mount(view.root);t.after(()=>app.unmount())
@@ -316,11 +328,11 @@ test('readonly definitions explain missing values and retain translated nested d
     './model':{modelTypeSummary:()=>[]},
     'vue-draggable-plus':{VueDraggable:passthrough('tree-list')},
   },load=createComponentLoader(stubs)
-  stubs['./FieldIdentity.vue']=load(path('../components/Metadata/components/Object/FieldIdentity.vue'))
-  stubs['./FieldSummary.vue']=load(path('../components/Metadata/components/Object/FieldSummary.vue'))
-  stubs['./FieldDescription.vue']=load(path('../components/Metadata/components/Object/FieldDescription.vue'))
-  stubs['../Metadata/components/Object/FieldTree.vue']=load(path('../components/Metadata/components/Object/FieldTree.vue'))
-  const Definition=load(path('../components/ThingModelEditor/ModelDefinition.vue')).default,view=createComponentRenderer()
+  stubs['./FieldIdentity.vue']=load(path('../../../jetlinks-web-core/src/components/Metadata/components/Object/FieldIdentity.vue'))
+  stubs['./FieldSummary.vue']=load(path('../../../jetlinks-web-core/src/components/Metadata/components/Object/FieldSummary.vue'))
+  stubs['./FieldDescription.vue']=load(path('../../../jetlinks-web-core/src/components/Metadata/components/Object/FieldDescription.vue'))
+  stubs['../components/Object/FieldTree.vue']=load(path('../../../jetlinks-web-core/src/components/Metadata/components/Object/FieldTree.vue'))
+  const Definition=load(path('../../../jetlinks-web-core/src/components/Metadata/SectionEditor/ModelDefinition.vue')).default,view=createComponentRenderer()
   const app=view.renderer.createApp({render:()=>vue.h(Definition,{value:value.value})});app.component('AIcon',passthrough('icon'));app.mount(view.root);t.after(()=>app.unmount())
   const text=()=>walk(view.root,()=>true).map(node=>node.text).join(' ')
   assert.match(text(),/設定する温度/);assert.doesNotMatch(text(),/Target temperature/)
@@ -337,7 +349,7 @@ test('readonly definitions explain missing values and retain translated nested d
   assert.match(text(),/Deep field/)
   assert.equal(walk(view.root,node=>['input','select','textarea'].includes(node.type)||node.props.class?.includes('metadata-tree-drag')).length,0)
   value.value={};await flush();assert.match(text(),/ThingModelEditor.typeUnset/)
-  const {useReadonlyMetadata}=createComponentLoader({'vue-i18n':{useI18n:()=>({t:key=>key})},'../Metadata/components/Type/data':{getTypeMap:()=>({})},'../../views/device/data':eventData})(path('../components/ThingModelEditor/useReadonlyMetadata.ts'))
+  const {useReadonlyMetadata}=createComponentLoader({'vue-i18n':{useI18n:()=>({t:key=>key})},'../Metadata/components/Type/data':{getTypeMap:()=>({})},'../../views/device/data':eventData})(path('../../../jetlinks-web-core/src/components/Metadata/SectionEditor/useReadonlyMetadata.ts'))
   const {readonlyValue}=useReadonlyMetadata(()=> 'functions')
   assert.equal(readonlyValue({inputs:[]},'inputs'),'ThingModelEditor.functionNoInputs')
   assert.equal(readonlyValue({inputs:{legacy:true}},'inputs'),'ThingModelEditor.functionNoInputs')
@@ -358,7 +370,7 @@ test('optional type choice explicitly offers no return value and restores the pr
     '../../context':{useTableWrapper:()=>vue.ref(null)},
     '../utils':{BooleanValueMap:()=>({trueText:'On',trueValue:1,falseText:'Off',falseValue:0})},
   })
-  const Type=load(path('../components/Metadata/components/Type/index.vue')).default
+  const Type=load(path('../../../jetlinks-web-core/src/components/Metadata/components/Type/index.vue')).default
   const original={type:'boolean',trueText:'On',trueValue:false,falseText:'Off',falseValue:0,expands:{custom:false}}
   const value=vue.ref(structuredClone(original)),view=createComponentRenderer(),drafts=new Map()
   const app=view.renderer.createApp({render:()=>vue.h(Type,{inline:true,emptyLabel:'No return value',value:value.value,drafts,'onUpdate:value':next=>value.value=next})})
@@ -380,7 +392,7 @@ test('boolean selectors can explicitly show an unset response mode while preserv
     '@jetlinks-web-core/components/Editable/index.vue':{default:inlinePicker,__esModule:true},
     '../../context':{useTableWrapper:()=>undefined},
   })
-  const BooleanSelect=load(path('../components/Metadata/components/BooleanSelect/index.vue')).default
+  const BooleanSelect=load(path('../../../jetlinks-web-core/src/components/Metadata/components/BooleanSelect/index.vue')).default
   const value=vue.ref(),inline=vue.ref(false),allowUnset=vue.ref(true),trueValue=vue.ref(true),falseValue=vue.ref(false),view=createComponentRenderer(),updates=[]
   const app=view.renderer.createApp({render:()=>vue.h(BooleanSelect,{value:value.value,inline:inline.value,allowUnset:allowUnset.value,trueValue:trueValue.value,falseValue:falseValue.value,'onUpdate:value':next=>{value.value=next;updates.push(next)}})})
   app.component('a-select',Select);app.mount(view.root);t.after(()=>app.unmount())
@@ -409,7 +421,7 @@ test('inline units preserve zero, custom values and clearing without mutating pi
     '@jetlinks-web-core/components/Editable/index.vue':{default:vue.defineComponent({props:['value','componentProps'],emits:['change'],setup:(props,{emit})=>()=>vue.h(Select,{...props.componentProps,value:props.value,onChange:value=>emit('change',value)})}),__esModule:true},
     '../../context':{useTableWrapper:()=>undefined,useGetUnit:()=>vue.ref([{value:'percent',label:'%'}])},
   })
-  const Unit = load(path('../components/Metadata/components/UnitSelect/index.vue')).default
+  const Unit = load(path('../../../jetlinks-web-core/src/components/Metadata/components/UnitSelect/index.vue')).default
   const value = vue.ref(0), inline = vue.ref(true), view = createComponentRenderer()
   const app = view.renderer.createApp({render:()=>vue.h(Unit,{value:value.value,inline:inline.value,'onUpdate:value':next=>value.value=next})})
   app.config.globalProperties.$t = key=>key

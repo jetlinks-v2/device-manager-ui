@@ -8,8 +8,8 @@ const path=value=>new URL(value,import.meta.url).pathname
 test('disabled layers cannot open empty popovers from validation and close when their structure is no longer available',async t=>{
   const Teleport=vue.defineComponent({setup:(_, {slots})=>()=>vue.h('portal',slots.default?.())})
   const load=createComponentLoader({vue:{...vue,Teleport,Transition:passthrough('transition')}})
-  const {createMetadataEditorNavigation,METADATA_EDITOR_NAVIGATION}=load(path('../components/Metadata/components/editorNavigation.ts'))
-  const Layer=load(path('../components/Metadata/components/EditorLayer.vue')).default
+  const {createMetadataEditorNavigation,METADATA_EDITOR_NAVIGATION}=load(path('../../../jetlinks-web-core/src/components/Metadata/components/editorNavigation.ts'))
+  const Layer=load(path('../../../jetlinks-web-core/src/components/Metadata/components/EditorLayer.vue')).default
   const navigation=createMetadataEditorNavigation(),layer=vue.ref(),disabled=vue.ref(true),view=createComponentRenderer()
   const app=view.renderer.createApp({setup(){vue.provide(METADATA_EDITOR_NAVIGATION,navigation);return()=>vue.h(Layer,{ref:layer,label:'Property',disabled:disabled.value},()=>vue.h('input'))}})
   app.component('AIcon',passthrough('icon'));app.mount(view.root);t.after(()=>app.unmount())
@@ -20,7 +20,7 @@ test('disabled layers cannot open empty popovers from validation and close when 
 })
 
 test('returning to a parent branch restores its scroll position',async()=>{
-  const {createMetadataEditorNavigation}=createComponentLoader()(path('../components/Metadata/components/editorNavigation.ts'))
+  const {createMetadataEditorNavigation}=createComponentLoader()(path('../../../jetlinks-web-core/src/components/Metadata/components/editorNavigation.ts'))
   const navigation=createMetadataEditorNavigation(),root={id:'root',label:()=> 'Root',validate:async()=>true},child={id:'child',parent:root,label:()=> 'Child',validate:async()=>true}
   navigation.target.value={scrollTop:0}
   navigation.show(root);await flush();navigation.target.value.scrollTop=180
@@ -37,8 +37,8 @@ test('a returning object stays in the outgoing stack until its leave transition 
   const Teleport=vue.defineComponent({setup:(_, {slots})=>()=>vue.h('portal',slots.default?.())})
   const Transition=vue.defineComponent({props:['css'],emits:['after-leave'],setup:(props,{slots,emit})=>()=>vue.h('transition',{css:props.css,onExit:()=>emit('after-leave')},slots.default?.())})
   const load=createComponentLoader({vue:{...vue,Teleport,Transition}})
-  const {createMetadataEditorNavigation,METADATA_EDITOR_NAVIGATION}=load(path('../components/Metadata/components/editorNavigation.ts'))
-  const Layer=load(path('../components/Metadata/components/EditorLayer.vue')).default,navigation=createMetadataEditorNavigation(),root=vue.ref(),child=vue.ref(),view=createComponentRenderer()
+  const {createMetadataEditorNavigation,METADATA_EDITOR_NAVIGATION}=load(path('../../../jetlinks-web-core/src/components/Metadata/components/editorNavigation.ts'))
+  const Layer=load(path('../../../jetlinks-web-core/src/components/Metadata/components/EditorLayer.vue')).default,navigation=createMetadataEditorNavigation(),root=vue.ref(),child=vue.ref(),view=createComponentRenderer()
   navigation.target.value={scrollTop:0}
   const app=view.renderer.createApp({setup(){vue.provide(METADATA_EDITOR_NAVIGATION,navigation);return()=>vue.h(Layer,{ref:root,label:'Result'},()=>vue.h(Layer,{ref:child,label:'Payload',inline:true},()=>vue.h('input',{id:'draft-input',value:'draft'})))}})
   app.component('AIcon',passthrough('icon'));app.mount(view.root);t.after(()=>app.unmount())
@@ -55,8 +55,8 @@ test('a returning object stays in the outgoing stack until its leave transition 
 test('the shared popover names the current object, returns to its named parent and keeps the source frame height',async t=>{
   const Surface=vue.defineComponent({setup:(_, {slots,expose})=>{expose({ready:false});return()=>vue.h('surface',[slots.display?.(),slots.default?.()])}})
   const load=createComponentLoader({'vue-i18n':{useI18n:()=>({t:(key,params)=>params?.name||key})},'@jetlinks-web-core/components/InlineEditSurface':{default:Surface,useEditorDismiss(){},__esModule:true}})
-  const {createMetadataEditorNavigation,METADATA_EDITOR_NAVIGATION}=load(path('../components/Metadata/components/editorNavigation.ts'))
-  const Popover=load(path('../components/Metadata/components/EditorPopover.vue')).default,navigation=createMetadataEditorNavigation(),view=createComponentRenderer()
+  const {createMetadataEditorNavigation,METADATA_EDITOR_NAVIGATION}=load(path('../../../jetlinks-web-core/src/components/Metadata/components/editorNavigation.ts'))
+  const Popover=load(path('../../../jetlinks-web-core/src/components/Metadata/components/EditorPopover.vue')).default,navigation=createMetadataEditorNavigation(),view=createComponentRenderer()
   const name=vue.ref('Payload')
   const root={id:'root',label:()=> 'Result',validate:async()=>true},child={id:'child',parent:root,label:()=>name.value,validate:async()=>true},nested={id:'nested',parent:child,label:()=> 'Extra',validate:async()=>true}
   const app=view.renderer.createApp({setup(){vue.provide(METADATA_EDITOR_NAVIGATION,navigation);return()=>vue.h(Popover,{context:'Query'})}})
@@ -88,7 +88,7 @@ test('the shared popover names the current object, returns to its named parent a
 })
 
 test('entering structure focuses child fields or the empty add action, while validation errors retain priority',async()=>{
-  const {createMetadataEditorNavigation}=createComponentLoader()(path('../components/Metadata/components/editorNavigation.ts'))
+  const {createMetadataEditorNavigation}=createComponentLoader()(path('../../../jetlinks-web-core/src/components/Metadata/components/editorNavigation.ts'))
   const navigation=createMetadataEditorNavigation(),focused=[]
   let empty=false,invalid=false
   const element={getClientRects:()=>[{}],querySelector:selector=>{
@@ -103,7 +103,7 @@ test('entering structure focuses child fields or the empty add action, while val
 })
 
 test('layer completion keeps invalid fields open and cannot close a later editor',async()=>{
-  const {createMetadataEditorNavigation}=createComponentLoader()(path('../components/Metadata/components/editorNavigation.ts'))
+  const {createMetadataEditorNavigation}=createComponentLoader()(path('../../../jetlinks-web-core/src/components/Metadata/components/editorNavigation.ts'))
   const navigation=createMetadataEditorNavigation(),focused=[]
   const element={getClientRects:()=>[{}],querySelector:selector=>({focus:()=>focused.push(selector)})}
   const root={id:'inputs',label:()=> 'Inputs',validate:async()=>true,element}
@@ -131,7 +131,7 @@ test('layer completion keeps invalid fields open and cannot close a later editor
 })
 
 test('completion validates the displayed object, including siblings of the inline selection',async()=>{
-  const {createMetadataEditorNavigation}=createComponentLoader()(path('../components/Metadata/components/editorNavigation.ts'))
+  const {createMetadataEditorNavigation}=createComponentLoader()(path('../../../jetlinks-web-core/src/components/Metadata/components/editorNavigation.ts'))
   const navigation=createMetadataEditorNavigation(),calls=[]
   let valid=false,release
   const root={id:'root',label:()=> 'Result',validate:async()=>{calls.push('root');return valid}}
@@ -148,8 +148,8 @@ test('completion validates the displayed object, including siblings of the inlin
 test('object identity always reopens inline and only the explicit structure entry adds a layer',async t=>{
   const Teleport=vue.defineComponent({setup:(_, {slots})=>()=>vue.h('portal',slots.default?.())})
   const load=createComponentLoader({vue:{...vue,Teleport,Transition:passthrough('transition')}})
-  const {createMetadataEditorNavigation,METADATA_EDITOR_NAVIGATION}=load(path('../components/Metadata/components/editorNavigation.ts'))
-  const Layer=load(path('../components/Metadata/components/EditorLayer.vue')).default
+  const {createMetadataEditorNavigation,METADATA_EDITOR_NAVIGATION}=load(path('../../../jetlinks-web-core/src/components/Metadata/components/editorNavigation.ts'))
+  const Layer=load(path('../../../jetlinks-web-core/src/components/Metadata/components/EditorLayer.vue')).default
   const navigation=createMetadataEditorNavigation(),root=vue.ref(),object=vue.ref(),view=createComponentRenderer()
   const app=view.renderer.createApp({setup(){vue.provide(METADATA_EDITOR_NAVIGATION,navigation);return()=>vue.h(Layer,{ref:root,label:'Result'},()=>vue.h(Layer,{ref:object,label:'Video',inline:true},()=>vue.h('input',{value:'draft'})))}})
   app.component('AIcon',passthrough('icon'));app.mount(view.root);t.after(()=>app.unmount())
@@ -165,8 +165,8 @@ test('object identity always reopens inline and only the explicit structure entr
 test('error navigation retains the selected tree placement and reveals previously hidden object parents',async t=>{
   const Teleport=vue.defineComponent({setup:(_, {slots})=>()=>vue.h('portal',slots.default?.())})
   const load=createComponentLoader({vue:{...vue,Teleport,Transition:passthrough('transition')}})
-  const {createMetadataEditorNavigation,METADATA_EDITOR_NAVIGATION}=load(path('../components/Metadata/components/editorNavigation.ts'))
-  const Layer=load(path('../components/Metadata/components/EditorLayer.vue')).default
+  const {createMetadataEditorNavigation,METADATA_EDITOR_NAVIGATION}=load(path('../../../jetlinks-web-core/src/components/Metadata/components/editorNavigation.ts'))
+  const Layer=load(path('../../../jetlinks-web-core/src/components/Metadata/components/EditorLayer.vue')).default
   const navigation=createMetadataEditorNavigation(),root=vue.ref(),object=vue.ref(),first=vue.ref(),second=vue.ref(),view=createComponentRenderer()
   const app=view.renderer.createApp({setup(){vue.provide(METADATA_EDITOR_NAVIGATION,navigation);return()=>vue.h(Layer,{ref:root,label:'Result'},()=>vue.h(Layer,{ref:object,label:'Video',inline:true},()=>[vue.h(Layer,{ref:first,label:'Width',inline:true},()=>vue.h('input')),vue.h(Layer,{ref:second,label:'Height',inline:true},()=>vue.h('input'))]))}})
   app.component('AIcon',passthrough('icon'));app.mount(view.root);t.after(()=>app.unmount())
@@ -185,8 +185,8 @@ test('error navigation retains the selected tree placement and reveals previousl
 test('real layer wrappers retain editor instances, preserve a revealed descendant and clear navigation on unmount',async t=>{
   const Teleport=vue.defineComponent({setup:(_, {slots})=>()=>vue.h('portal',slots.default?.())})
   const load=createComponentLoader({vue:{...vue,Teleport,Transition:passthrough('transition')}})
-  const {createMetadataEditorNavigation,METADATA_EDITOR_NAVIGATION}=load(path('../components/Metadata/components/editorNavigation.ts'))
-  const Layer=load(path('../components/Metadata/components/EditorLayer.vue')).default
+  const {createMetadataEditorNavigation,METADATA_EDITOR_NAVIGATION}=load(path('../../../jetlinks-web-core/src/components/Metadata/components/editorNavigation.ts'))
+  const Layer=load(path('../../../jetlinks-web-core/src/components/Metadata/components/EditorLayer.vue')).default
   const navigation=createMetadataEditorNavigation(),root=vue.ref(),child=vue.ref(),view=createComponentRenderer()
   let mounts=0
   const Field=vue.defineComponent({setup(){mounts++;return()=>vue.h('input',{value:'draft'})}})
@@ -207,7 +207,7 @@ test('real layer wrappers retain editor instances, preserve a revealed descendan
 })
 
 test('inline selection preserves its displayed parent and scroll, while object navigation has a reversible direction',async()=>{
-  const {createMetadataEditorNavigation}=createComponentLoader()(path('../components/Metadata/components/editorNavigation.ts'))
+  const {createMetadataEditorNavigation}=createComponentLoader()(path('../../../jetlinks-web-core/src/components/Metadata/components/editorNavigation.ts'))
   const navigation=createMetadataEditorNavigation(),root={id:'root',label:()=> 'Result',validate:async()=>true},object={id:'object',parent:root,label:()=> 'Video',validate:async()=>true}
   const leaf=vue.shallowReactive({id:'width',parent:object,inline:true,viewParent:root,label:()=> 'Width',validate:async()=>true})
   navigation.target.value={scrollTop:0}
@@ -224,7 +224,7 @@ test('inline selection preserves its displayed parent and scroll, while object n
 })
 
 test('inline motion cancels rapid replacements and respects reduced motion',async t=>{
-  const {useEditorLayerMotion}=createComponentLoader()(path('../components/Metadata/components/useEditorLayerMotion.ts'))
+  const {useEditorLayerMotion}=createComponentLoader()(path('../../../jetlinks-web-core/src/components/Metadata/components/useEditorLayerMotion.ts'))
   const active=vue.ref(false),animations=[],view=createComponentRenderer()
   let height=40,reduced=false,cancelled=0
   const element={isConnected:true,ownerDocument:{defaultView:{matchMedia:()=>({matches:reduced})}},getBoundingClientRect:()=>({height}),animate:(frames,options)=>{animations.push({frames,options});return{cancel(){cancelled++}}}}
@@ -238,7 +238,7 @@ test('inline motion cancels rapid replacements and respects reduced motion',asyn
 
 test('the object path distinguishes the current object from return destinations',async t=>{
   const load=createComponentLoader({'vue-i18n':{useI18n:()=>({t:(key,params)=>params?.name||key})}})
-  const Path=load(path('../components/Metadata/components/EditorPath.vue')).default
+  const Path=load(path('../../../jetlinks-web-core/src/components/Metadata/components/EditorPath.vue')).default
   const entries=['Result','Video','Resolution'].map(id=>({id,label:()=>id,validate:async()=>true})),selected=[],view=createComponentRenderer()
   const app=view.renderer.createApp({render:()=>vue.h(Path,{entries,onNavigate:entry=>selected.push(entry)})})
   for(const [name,tag]of Object.entries({'a-dropdown':'dropdown','a-menu':'menu','a-menu-item':'menuitem',AIcon:'icon'}))app.component(name,passthrough(tag))
@@ -253,8 +253,8 @@ test('the object path distinguishes the current object from return destinations'
 test('changing type retains the active inline position until explicitly entering the object',async t=>{
   const Teleport=vue.defineComponent({setup:(_, {slots})=>()=>vue.h('portal',slots.default?.())})
   const load=createComponentLoader({vue:{...vue,Teleport,Transition:passthrough('transition')}})
-  const {createMetadataEditorNavigation,METADATA_EDITOR_NAVIGATION}=load(path('../components/Metadata/components/editorNavigation.ts'))
-  const Layer=load(path('../components/Metadata/components/EditorLayer.vue')).default
+  const {createMetadataEditorNavigation,METADATA_EDITOR_NAVIGATION}=load(path('../../../jetlinks-web-core/src/components/Metadata/components/editorNavigation.ts'))
+  const Layer=load(path('../../../jetlinks-web-core/src/components/Metadata/components/EditorLayer.vue')).default
   const navigation=createMetadataEditorNavigation(),root=vue.ref(),child=vue.ref(),simple=vue.ref(true),view=createComponentRenderer()
   const app=view.renderer.createApp({setup(){vue.provide(METADATA_EDITOR_NAVIGATION,navigation);return()=>vue.h(Layer,{ref:root,label:'Parameters'},()=>vue.h(Layer,{ref:child,label:'Payload',inline:simple.value},()=>vue.h('input',{value:'draft'})))}})
   app.component('AIcon',passthrough('icon'));app.mount(view.root);t.after(()=>app.unmount())
@@ -280,8 +280,8 @@ test('changing type retains the active inline position until explicitly entering
 test('an explicitly entered object keeps its new child visible without duplicate parent summaries',async t=>{
   const Teleport=vue.defineComponent({setup:(_, {slots})=>()=>vue.h('portal',slots.default?.())})
   const load=createComponentLoader({vue:{...vue,Teleport,Transition:passthrough('transition')}})
-  const {createMetadataEditorNavigation,METADATA_EDITOR_NAVIGATION}=load(path('../components/Metadata/components/editorNavigation.ts'))
-  const Layer=load(path('../components/Metadata/components/EditorLayer.vue')).default
+  const {createMetadataEditorNavigation,METADATA_EDITOR_NAVIGATION}=load(path('../../../jetlinks-web-core/src/components/Metadata/components/editorNavigation.ts'))
+  const Layer=load(path('../../../jetlinks-web-core/src/components/Metadata/components/EditorLayer.vue')).default
   const navigation=createMetadataEditorNavigation(),root=vue.ref(),parent=vue.ref(),child=vue.ref(),simple=vue.ref(true),view=createComponentRenderer()
   const app=view.renderer.createApp({setup(){vue.provide(METADATA_EDITOR_NAVIGATION,navigation);return()=>vue.h(Layer,{ref:root,label:'Inputs'},()=>vue.h(Layer,{ref:parent,label:'Payload',inline:simple.value},{display:()=>vue.h('button',{id:'parent-preview'}),default:()=>vue.h(Layer,{ref:child,label:'Child',inline:true},()=>vue.h('input',{id:'child-input',value:'draft'}))}))}})
   app.component('AIcon',passthrough('icon'));app.mount(view.root);t.after(()=>app.unmount())

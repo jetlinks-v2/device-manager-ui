@@ -12,7 +12,7 @@ test('signature fragments route to their editor, preserve all parameters and exp
     '@jetlinks-web-core/components/I18n':{i18nText:value=>value},
     '@jetlinks-web-core/components/Editable/InputEditable.vue':{default:Input,__esModule:true},
   })
-  const Signature=load(path('../components/ThingModelEditor/FunctionSignature.vue')).default
+  const Signature=load(path('../../../jetlinks-web-core/src/components/Metadata/SectionEditor/FunctionSignature.vue')).default
   const record=vue.reactive({id:'StartPushStreaming',inputs:[{id:'channel',name:'通道ID'},{id:'stream',name:'流ID'}],output:{type:'object'}})
   const editing=vue.reactive({active:false,focus:'details',request:0}),editable=vue.ref(true),opened=[],view=createComponentRenderer()
   const app=view.renderer.createApp({render:()=>vue.h(Signature,{record,editing,editable:editable.value,onOpen:focus=>opened.push(focus)})})
@@ -46,14 +46,14 @@ test('signature selection opens shared fields once and coordinates with field se
   const shell=passthrough('type-parameters')
   const load=createComponentLoader({
     'vue-i18n':{useI18n:()=>({t:key=>key})},
-    '../Metadata/components/Type/Parameters.vue':{default:shell,__esModule:true},
-    '../Metadata/components/Object/Item.vue':{default:Fields,__esModule:true},
+    '../components/Type/Parameters.vue':{default:shell,__esModule:true},
+    '../components/Object/InlineFields.vue':{default:Fields,__esModule:true},
     './ModelDefinition.vue':{default:shell,__esModule:true},
-    '../Metadata':{TypeSelect:Type,getMetadataTypeIcon:()=>'',getMetadataTypeLabel:()=>''},
+    '../components/Type/index.vue':{default:Type,__esModule:true},
     './ModelItemControls.vue':{default:shell,__esModule:true},
     './useReadonlyMetadata':{useReadonlyMetadata:()=>({readonlyValue:()=>''})},
   })
-  const Editor=load(path('../components/ThingModelEditor/ModelItemFields.vue')).default
+  const Editor=load(path('../../../jetlinks-web-core/src/components/Metadata/SectionEditor/ModelItemFields.vue')).default
   const record=vue.reactive({inputs:[{id:'a'},{id:'b'}],output:{type:'int'},expands:{}}),editing=vue.reactive({active:true,focus:'input:1',request:1}),editable=vue.ref(true),view=createComponentRenderer()
   const renderTick=vue.ref(0)
   const app=view.renderer.createApp({render:()=>{renderTick.value;return vue.h(Editor,{record,index:0,context:{kind:'functions'},editing:{...editing},editable:editable.value,register:()=>()=>{},onFocus:focus=>editing.focus=focus})}})

@@ -2,6 +2,10 @@
 
 从 `@device-manager-ui/components/ThingModelEditor` 导入。组件内置属性、功能、事件和标签的编辑表面；宿主切换 `context.kind`，无需再提供字段或类型参数表单。
 
+共享编辑实现归 `jetlinks-web-core/src/components/Metadata`。无设备业务的调用方直接使用 core 的 `MetadataEditor / MetadataSectionEditor / MetadataFieldsEditor / MetadataTypeEditor / MetadataTypeView`；完整契约见 [core Metadata](../../../../jetlinks-web-core/src/components/Metadata/README.md)。本目录保留产品/设备适配：`context.ts` 提供继承、来源、事件等级、读写、关注及新增默认值，`index.vue` 转发宿主插槽和保存事件。API、权限、协议动态配置、存储与参考值仍由原业务宿主持有。
+
+旧 `components/Metadata` 路径转出同一份 context、校验和编辑组件，保留非原位的旧表格入口。SFC 兼容入口使用 `defineAsyncComponent`，避免 script-only SFC 编译时给原组件对象附加空 `render`；Vue 原生转发组件 ref，原 `validate/focus/edit` 等公开方法保持可用。新调用方不要继续深导入这些兼容文件。
+
 卡片查看与编辑共用公共 `InlineEditSurface placement="cover"`：来源卡片保留占位，完整的标题、标识、类型、内容及底部操作从原卡片位置悬浮展开，使用相同的宽度、边界、阴影和高度约束，长内容在浮面内部滚动。标题与摘要通过 `createReusableTemplate` 复用同一布局，只有浮面的当前控件进入编辑态，不重复挂载输入。只读卡片点击标题、标识、摘要区或查看图标均打开同一浮面；标题和标识保留原生按钮的键盘行为，操作区独立处理点击。权限仅决定内容读写，不分叉为另一套相邻弹层。打开时仅定位标题，关闭后焦点归还查看/配置入口；片段编辑仍使用原锚定气泡。查看不改变模型草稿，相邻卡片不因打开而重新排布。
 
 只读浮面的标题、标识和摘要保留同一切换入口：再次点击收起，继续点击可重开，不重置数据。标题/标识暴露展开状态；查看打开后由公共表面聚焦浮面标题，Enter/Space 可继续切换，关闭归还原入口。内容区中的树、帮助和操作继续处理自己的交互。

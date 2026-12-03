@@ -3,7 +3,7 @@ import test from 'node:test'
 import * as vue from 'vue'
 import {createComponentLoader} from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
 const path=value=>new URL(value,import.meta.url).pathname
-const {metadataExample}=createComponentLoader()(path('../components/Metadata/examples.ts'))
+const {metadataExample}=createComponentLoader()(path('../../../jetlinks-web-core/src/components/Metadata/examples.ts'))
 
 test('format examples respect configured precision and length without changing metadata',()=>{
   const value={type:'double',scale:0,unit:'celsius',expands:{custom:false}},before=structuredClone(value)
@@ -37,7 +37,7 @@ test('structured examples are on demand, complete and bounded',()=>{
 
 test('type descriptions follow the active translator while identifiers stay stable',()=>{
   const locale=vue.ref('en'),global={t:key=>`${locale.value}:${key}`}
-  const {default:options,getTypeMap}=createComponentLoader({'@jetlinks-web-core/locales':{default:{global},__esModule:true}})(path('../components/Metadata/components/Type/data.ts'))
+  const {default:options,getTypeMap}=createComponentLoader({'@jetlinks-web-core/locales':{default:{global},__esModule:true}})(path('../../../jetlinks-web-core/src/components/Metadata/components/Type/data.ts'))
   const option=options.find(item=>item.value==='double');assert.match(option.label,/en:/)
   locale.value='ja';assert.match(option.label,/ja:/);assert.equal(option.value,'double')
   assert.match(getTypeMap(key=>`local:${key}`).double,/local:/)
