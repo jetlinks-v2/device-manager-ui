@@ -1,5 +1,14 @@
 <template>
-  <a-modal :open="open" :width="960" :mask-closable="false" centered @cancel="onActiveClose">
+  <a-modal
+    :open="open"
+    :width="960"
+    :mask-closable="false"
+    :body-style="!isEditMode && currentStep === 0 && creationSource === 'library'
+      ? { maxHeight: 'calc(100dvh - 11rem)', overflowY: 'auto' }
+      : undefined"
+    centered
+    @cancel="onActiveClose"
+  >
     <template #title>
       <IotAddDeviceModalTitle :edit-mode="isEditMode" :current-step="currentStep" :creating="isCreating" :creation-source="creationSource" />
     </template>
