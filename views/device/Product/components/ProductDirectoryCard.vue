@@ -46,6 +46,8 @@
               product.deviceType?.text
             }}</span
           ><StatusTag
+            class="product-directory-card__state"
+            appearance="text"
             :status="product.state === 1 ? 'success' : 'disabled'"
             :text="t(product.state === 1 ? 'Product.directory.enabled' : 'Product.directory.disabled')"
           />
@@ -53,7 +55,7 @@
         <div class="product-directory-card__access">
           <AIcon :type="detailMetaIcons.access" />
           <div>
-            <span>{{
+            <span :title="getI18nText(product, 'accessName') || product.transportProtocol || t('Product.directory.noAccess')">{{
               getI18nText(product, 'accessName') ||
               product.transportProtocol ||
               t('Product.directory.noAccess')
@@ -179,6 +181,10 @@ const number = (value: number) => new Intl.NumberFormat(locale.value).format(val
   font-size: var(--fs-12);
   color: var(--ink-2);
 }
+.product-directory-card__state {
+  min-height: 20px;
+  font-size: var(--fs-12);
+}
 .product-directory-card__context > span:first-child {
   display: flex;
   align-items: center;
@@ -186,19 +192,37 @@ const number = (value: number) => new Intl.NumberFormat(locale.value).format(val
 }
 .product-directory-card__access {
   display: flex;
+  align-items: center;
   gap: var(--space-2);
-  margin-block: var(--space-3);
-  min-height: 40px;
+  margin-block: var(--space-2);
+  min-height: 20px;
   color: var(--ink-2);
+  font-size: var(--fs-13);
+  line-height: 20px;
 }
 .product-directory-card__access > .anticon {
-  margin-top: 3px;
+  flex: none;
 }
 .product-directory-card__access > div {
   display: flex;
-  flex-direction: column;
+  align-items: baseline;
+  flex: 1;
   min-width: 0;
-  gap: var(--space-1);
+  gap: var(--space-2);
+}
+.product-directory-card__access > div > span,
+.product-directory-card__access small {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.product-directory-card__access > div > span {
+  flex: 0 1 auto;
+}
+.product-directory-card__access small {
+  flex: 0 1 auto;
+  max-width: 48%;
 }
 .product-directory-card__access small,
 .product-directory-card__attributes {
