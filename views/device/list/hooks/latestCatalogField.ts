@@ -1,9 +1,13 @@
 import { objectCatalogApi, type ObjectCatalogEntry } from '@jetlinks-web-core/api/relation-objects'
 import type { ConditionFilterField, ConditionFieldSuggestion } from '@jetlinks-web-core/components/ConditionFilter'
+import { h } from 'vue'
+import CatalogFieldHelp from '../components/CatalogFieldHelp.vue'
 
 type Translate = (key: string, params?: Record<string, unknown>) => string
 const numeric = new Set(['int', 'long', 'float', 'double', 'decimal', 'number'])
 const scalar = (entry: ObjectCatalogEntry) => entry.metadata.valueType && !['object', 'array'].includes(entry.metadata.valueType.type)
+const metricEntry = (entry: ObjectCatalogEntry) => entry.providerId === 'metric-outputs'
+  || (entry.queryBinding?.source as { kind?: string } | undefined)?.kind === 'metric'
 
 /** 字段身份与标签分开；比较、路由和值编辑均交给 ConditionFilter。 */
 export function latestCatalogSchema(column: string, entry: ObjectCatalogEntry, t: Translate): ConditionFilterField {
@@ -13,15 +17,12 @@ export function latestCatalogSchema(column: string, entry: ObjectCatalogEntry, t
   const selectable = schema.type === 'enum' || schema.type === 'boolean'
   const operations = ['eq', 'not', ...(isNumber || isDate ? ['gt', 'gte', 'lt', 'lte', 'btw', 'nbtw'] : []), 'in', 'nin', 'isnull', 'notnull', 'exists', 'missing']
   const unit = typeof schema.unit === 'string' ? schema.unit : ''
-  const source = entry.queryBinding?.source as { kind?: string; templateRevision?: number } | undefined
   const name = entry.i18nName || entry.name || t('LatestValue.unavailable')
   const origin = entry.queryBinding?.origin || entry.thingId
   const group = column.startsWith('semantic.group.')
   const definitionName = (entry.queryBinding?.definition as { name?: string } | undefined)?.name || name
-  const metric = source?.kind === 'metric' || entry.providerId === 'metric-outputs'
-  const metricOrigin = source?.templateRevision == null ? definitionName
-    : `${definitionName} · ${t('LatestValue.calculationVersion', { version: source.templateRevision })}`
-  const description = metric ? t('LatestValue.definition', { source: metricOrigin }) : group
+  const metric = metricEntry(entry)
+  const description = metric ? t('LatestValue.definition', { source: definitionName }) : group
     ? t('LatestValue.scope.property', { field: name })
     : `${origin} · ${t('LatestValue.property')}`
   const example = isNumber ? `${name} > 40${unit ? ` ${unit}` : ''}`
@@ -31,6 +32,7 @@ export function latestCatalogSchema(column: string, entry: ObjectCatalogEntry, t
   return {
     dataIndex: column, title: `${metric ? name : group ? t('LatestValue.anyProduct', { field: name }) : t('LatestValue.fromProduct', { field: name, product: origin })}${unit ? ` · ${unit}` : ''}`,
     description, icon: metric ? 'FunctionOutlined' : group ? 'AppstoreOutlined' : 'DashboardOutlined',
+    help: () => h(CatalogFieldHelp, { column, entry }),
     example: t('LatestValue.example', { condition: example }),
     search: {
       type: selectable ? 'select' : isNumber ? 'number' : isDate ? 'date' : 'string',
@@ -65,7 +67,7 @@ export function createLatestCatalogField(t: Translate): ConditionFilterField {
         if (entry.semanticKey && !groups.has(entry.semanticKey)) {
           groups.add(entry.semanticKey); add(`semantic.group.${entry.semanticKey}`)
         }
-        add(`semantic.${entry.id}`)
+        if (!entry.semanticKey || !metricEntry(entry)) add(`semantic.${entry.id}`)
       }
       return candidates
     },

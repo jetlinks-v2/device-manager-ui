@@ -1,0 +1,48 @@
+<script setup lang="ts">
+import { computed, onMounted, onScopeDispose, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
+import type { ObjectCatalogEntry } from '@jetlinks-web-core/api/relation-objects'
+import { useCatalogFieldSources } from '../hooks/useCatalogFieldSources'
+
+const props = defineProps<{ column: string; entry: ObjectCatalogEntry }>()
+const { t } = useI18n()
+const { sources, loading, error, hasMore, loaded, loadMore } = useCatalogFieldSources(props.column, props.entry)
+const grouped = computed(() => props.column.startsWith('semantic.group.'))
+const multiple = computed(() => grouped.value && (sources.value.length > 1 || hasMore.value))
+const expanded = ref(new Set<string>())
+const toggle = (id: string, event: Event) => {
+  if ((event.target as HTMLDetailsElement).open) expanded.value.add(id)
+  else expanded.value.delete(id)
+}
+const revision = ref(0)
+onScopeDispose(moduleRegistry.onChange(() => { revision.value++ }))
+const presenters = computed(() => {
+  void revision.value
+  return Object.assign({}, ...[...moduleRegistry.getAllModules().values()].map(module => module.catalogFieldHelp))
+})
+onMounted(() => { if (grouped.value) void loadMore() })
+</script>
+
+<template>
+  <div class="catalog-field-help">
+    <component :is="multiple ? 'details' : 'section'" v-for="source in sources" :key="source.id" class="catalog-field-help__source" @toggle="(event: Event) => toggle(source.id, event)">
+      <component :is="multiple ? 'summary' : 'h4'" class="catalog-field-help__title">{{ source.queryBinding?.origin || source.i18nName || source.name }}</component>
+      <template v-if="!multiple || expanded.has(source.id)">
+        <component v-if="presenters[source.providerId]" :is="presenters[source.providerId]" :entry="source" />
+      </template>
+    </component>
+    <p v-if="error" role="status" class="catalog-field-help__hint">{{ t('LatestValue.help.failed') }} <a-button type="link" size="small" @click="loadMore">{{ t('LatestValue.help.retry') }}</a-button></p>
+    <p v-else-if="loaded && !sources.length" class="catalog-field-help__hint">{{ t('LatestValue.help.empty') }}</p>
+    <span v-if="loading" role="status" class="catalog-field-help__hint">{{ t('LatestValue.help.loading') }}</span>
+    <a-button v-else-if="hasMore && !error" type="link" size="small" @click="loadMore">{{ t('LatestValue.more') }}</a-button>
+  </div>
+</template>
+
+<style scoped>
+.catalog-field-help { display: grid; gap: 8px; }
+.catalog-field-help__hint { margin: 0; color: var(--ant-color-text-secondary, #666); font-size: 12px; }
+.catalog-field-help__title { margin: 0 0 8px; font-size: inherit; font-weight: 500; }
+.catalog-field-help__source > summary { cursor: pointer; padding: 4px 0; }
+.catalog-field-help__source[open] > summary { margin-bottom: 8px; }
+</style>

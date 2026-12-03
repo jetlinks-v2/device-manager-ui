@@ -8,6 +8,8 @@ const root = resolve(import.meta.dirname, '..')
 const core = process.env.JETLINKS_WEB_CORE_SRC || resolve(root, '../../jetlinks-web-core/src')
 const result = await build({ stdin: { resolveDir: root, contents: `export * from './views/device/list/hooks/latestCatalogField'; export * from '${core}/components/ConditionFilter/utils'; export * from 'catalog-fixture'` },
   bundle: true, write: false, format: 'esm', platform: 'node', plugins: [{ name: 'catalog-boundaries', setup(plugin) {
+    plugin.onResolve({ filter: /CatalogFieldHelp\.vue$/ }, () => ({ path: 'help', namespace: 'help' }))
+    plugin.onLoad({ filter: /.*/, namespace: 'help' }, () => ({ contents: 'export default function CatalogFieldHelp() {}' }))
     plugin.onResolve({ filter: /^@jetlinks-web-core\/api\/relation-objects$/ }, () => ({ path: resolve(core, 'api/relation-objects.ts') }))
     plugin.onResolve({ filter: /^(catalog-fixture|@jetlinks-web\/core|@jetlinks-web\/utils|@jetlinks-web-core\/locales)$/ }, () => ({ path: 'fixture', namespace: 'catalog' }))
     plugin.onLoad({ filter: /.*/, namespace: 'catalog' }, () => ({ contents: `
@@ -36,6 +38,9 @@ test('keyword discovery returns one comparable group and both explicit sources w
   assert.equal(candidates[0].field.example, '例如：温度 > 40 ℃')
   assert.equal(candidates[1].description, '产品A · 设备属性'); assert.equal(candidates[2].description, '产品B · 设备属性')
   assert.equal(candidates[1].field.icon, 'DashboardOutlined')
+  const help = candidates[1].field.help()
+  assert.equal(help.props.column, candidates[1].key)
+  assert.equal(help.props.entry.thingId, 'A')
   const [url, query, options] = api.requests.at(-1)
   assert.equal(url, '/relation/objects/catalog/_query/no-paging'); assert.equal(query.pageSize, 20)
   assert.equal(options.signal, signal)
@@ -48,23 +53,25 @@ test('keyword discovery returns one comparable group and both explicit sources w
   assert.equal(queryTerms[0].value, 40); assert.equal(queryTerms[1].termType, 'missing'); assert.equal(queryTerms[1].type, 'or')
 })
 
-test('server definitions provide one candidate per reusable output', async () => {
+test('compatible indicator sources share one stable candidate without exposing calculation revisions', async () => {
   const definition = (device, key) => ({ ...entry(device, device), providerId: 'metric-outputs', name: '近1小时离线时长',
-    id: key.repeat(64), semanticKey: undefined, metadata: { valueType: { type: 'long', unit: 's' } }, queryBinding: { source: { kind: 'metric', templateRevision: key === 'd' ? 1 : 2 },
+    id: key.repeat(64), semanticKey: '9'.repeat(64), metadata: { valueType: { type: 'long', unit: 's' } }, queryBinding: { source: { kind: 'metric' },
       origin: device, definition: { name: '设备状态时长' } } })
   api.respond({ status: 200, result: [definition('a', 'd'), definition('c', 'e')] })
   const field = api.createLatestCatalogField(t)
   const candidates = await field.search.loadSuggestions('离线时长', { signal: new AbortController().signal, terms: [], field })
-  assert.equal(candidates.length, 2)
-  assert.deepEqual(candidates.map(item => item.key), ['semantic.' + 'd'.repeat(64), 'semantic.' + 'e'.repeat(64)])
+  assert.equal(candidates.length, 1)
+  assert.equal(candidates[0].key, 'semantic.group.' + '9'.repeat(64))
   assert.equal(candidates[0].title, '近1小时离线时长 · s')
-  assert.equal(candidates[0].description, '设备状态时长 · 计算版本 1 · 指标')
-  assert.equal(candidates[1].description, '设备状态时长 · 计算版本 2 · 指标')
+  assert.equal(candidates[0].description, '设备状态时长 · 指标')
   assert.equal(candidates[0].field.icon, 'FunctionOutlined')
   const column = candidates[0].key
   api.respond({ status: 200, result: [{ reference: { column }, declaration: definition('b', 'd') }] })
   const restored = await field.search.resolveFields([column], { signal: new AbortController().signal })
   assert.equal(restored[0].title, candidates[0].title)
+  api.respond({ status: 200, result: [definition('a', 'd'), { ...definition('c', 'e'), semanticKey: '8'.repeat(64) }] })
+  const distinct = await field.search.loadSuggestions('离线时长', { signal: new AbortController().signal, terms: [], field })
+  assert.equal(distinct.length, 2, 'different declared meanings are not merged by their display names')
 })
 
 test('batch restore uses stable references, language labels and boolean bottom values', async () => {

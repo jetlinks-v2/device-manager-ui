@@ -1,6 +1,12 @@
 {
+  "LatestValue.help.sources": "This condition matches data from the following sources.",
+  "LatestValue.help.property": "This data comes from a device property. Devices without this property will not match this condition.",
+  "LatestValue.help.viewProduct": "View product",
+  "LatestValue.help.loading": "Loading sources…",
+  "LatestValue.help.failed": "Unable to load sources. Please retry.",
+  "LatestValue.help.retry": "Retry",
+  "LatestValue.help.empty": "No sources are available to view.",
   "LatestValue.definition": "{source} · Metric",
-  "LatestValue.calculationVersion": "Calculation version {version}",
   "LatestValue.title": "Latest property / metric",
   "LatestValue.anyProduct": "{field} (any product)",
   "LatestValue.fromProduct": "{field} ({product})",

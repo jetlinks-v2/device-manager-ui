@@ -1,6 +1,12 @@
 {
+  "LatestValue.help.sources": "此条件会匹配以下来源提供的数据。",
+  "LatestValue.help.property": "该数据来自设备属性。没有这项属性的设备，不会匹配此条件。",
+  "LatestValue.help.viewProduct": "查看产品",
+  "LatestValue.help.loading": "正在加载来源…",
+  "LatestValue.help.failed": "暂时无法查看来源，请重试。",
+  "LatestValue.help.retry": "重试",
+  "LatestValue.help.empty": "暂无可查看的来源。",
   "LatestValue.definition": "{source} · 指标",
-  "LatestValue.calculationVersion": "计算版本 {version}",
   "LatestValue.title": "最新属性／指标",
   "LatestValue.anyProduct": "{field}（不限产品）",
   "LatestValue.fromProduct": "{field}（{product}）",
