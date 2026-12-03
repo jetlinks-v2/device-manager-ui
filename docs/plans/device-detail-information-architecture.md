@@ -48,6 +48,8 @@ core 已有 `FormRenderer / createMetadataForm` 处理业务值录入和展示�
 
 ### 验证与风险
 
+交付顺序：[core #309](https://github.com/jetlinks-v2/jetlinks-web-core/pull/309) → [device #451](https://github.com/jetlinks-v2/device-manager-ui/pull/451) → [runtime #91](https://github.com/jetlinks-v2/saas-runtime-ui/pull/91)。实现源码为 core `285306dfdc38ae320d538f568a96a4697290c1a1`、设备 `539a9087a533a2ba4d67584af06d65a293e6b092`；后续仅文档回填和集成指针不改变该源码。runtime 保留 #455 的离开确认回归与 #462 的产品卡片候选，保持 draft，不以集成指针代替各 owner PR 的合并。
+
 验证单分区/任意组合/空 sections、受控切换、关闭分区的数据保留；属性/功能/事件/标签及独立对象编辑；多层对象与数组、空对象、0/false、未知扩展、长翻译、只读/继承、候选 Escape/逐层返回及快捷保存；失败草稿与迟到回执沿原宿主回归。浏览器覆盖产品、普通设备、网关和无设备上下文的公共组件宿主，320–2560px 与短视口；千条/万条保持按可见区域挂载及完整保存校验。检查无 core→device-manager-ui 反向 import，定向测试、类型检查、模块构建和必要消费者构建集中执行。
 
 主要风险为递归组件/入口循环导入、跨模块 context Symbol 身份、旧宿主保存边界及 locale/拖动依赖漏迁。迁移保留现有交互与数据契约，不在本次增加业务语义配置、自动保存、新类型注册框架或重写现有表单引擎。
