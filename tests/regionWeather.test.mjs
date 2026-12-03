@@ -175,13 +175,11 @@ test('weather read failure has a recoverable state and absent binding stays empt
   mounted.unmount()
 })
 
-test('weather capability refreshes without a page reload and retains known support through temporary failures', async () => {
+test('weather capability is discovered from enabled providers and retains known support through temporary failures', async () => {
   let response = { success: false, status: 404 }
   let error
-  let poll
   const { useWeatherLocations } = load(resolve(root, 'views/resources/Region/weather/useWeatherLocations.ts'), {
     vue,
-    '@vueuse/core': { useIntervalFn: callback => { poll = callback } },
     '@device-manager-ui/api/geo/weather': { getWeatherCapabilities: async () => {
       if (error) throw error
       return response
@@ -192,7 +190,7 @@ test('weather capability refreshes without a page reload and retains known suppo
   assert.equal(mounted.state.available.value, false)
   assert.equal(mounted.state.failed.value, false)
   response = { success: true, result: { enabled: true, locations: [{ id: 'location' }], coordinateQueryEnabled: false } }
-  poll(); await flush()
+  await mounted.state.load()
   assert.equal(mounted.state.available.value, true)
   error = { response: { status: 503 } }
   await mounted.state.load()
@@ -200,11 +198,11 @@ test('weather capability refreshes without a page reload and retains known suppo
   assert.equal(mounted.state.failed.value, true)
   error = undefined
   response = { success: true, result: { enabled: true, locations: [], coordinateQueryEnabled: true } }
-  poll(); await flush()
+  await mounted.state.load()
   assert.equal(mounted.state.available.value, true)
   assert.equal(mounted.state.coordinateQueryEnabled.value, true)
   response = { success: true, result: { enabled: false, locations: [], coordinateQueryEnabled: false } }
-  poll(); await flush()
+  await mounted.state.load()
   assert.equal(mounted.state.available.value, false)
   mounted.unmount()
 })

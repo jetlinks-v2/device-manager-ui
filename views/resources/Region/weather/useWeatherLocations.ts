@@ -1,5 +1,4 @@
 import { computed, onMounted, onScopeDispose, ref } from 'vue'
-import { useIntervalFn } from '@vueuse/core'
 import { getWeatherCapabilities, type WeatherLocation } from '@device-manager-ui/api/geo/weather'
 
 export function useWeatherLocations() {
@@ -32,7 +31,6 @@ export function useWeatherLocations() {
     }
   }
   onMounted(load)
-  useIntervalFn(() => { if (typeof document === 'undefined' || document.visibilityState === 'visible') load() }, 30_000)
   onScopeDispose(() => { disposed = true })
   const available = computed(() => enabled.value && (locations.value.length > 0 || coordinateQueryEnabled.value))
   return { locations, loading, failed, available, coordinateQueryEnabled, load }
