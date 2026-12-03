@@ -10030,5 +10030,6 @@
   "Region.weather.intensityLabel": "降水强度",
   "Region.weather.forecastChart": "逐小时气温曲线与降水柱图",
   "Region.weather.sourceDetails": "位置与来源",
-  "Region.weather.expiresAt": "有效截止"
+  "Region.weather.expiresAt": "有效截止",
+  "Region.weather.qweather": "和风天气"
 }

@@ -112,6 +112,17 @@ test('weather presentation preserves missing values, source order and hourly acc
   assert.equal(samples[0].validTime, 3)
 })
 
+test('weather artwork uses source-qualified condition codes and keeps unknown conditions neutral', () => {
+  const { weatherIconKind } = load(resolve(root, 'components/Weather/weatherIcons.ts'))
+  const cases = { '100': 'sun', '150': 'moon', '104': 'cloud', '102': 'partlyCloudy', '153': 'cloudyNight',
+    '305': 'rain', '313': 'rain', '302': 'thunder', '400': 'snow', '405': 'sleet', '501': 'fog', '515': 'fog',
+    '502': 'haze', '504': 'dust', '900': 'hot', '901': 'cold', '999': 'unknown' }
+  for (const [code, kind] of Object.entries(cases)) assert.equal(weatherIconKind('qweather', code), kind)
+  for (const code of [null, undefined, '', 'rain', '雾', '501<script>', '599']) assert.equal(weatherIconKind('qweather', code), 'unknown')
+  assert.equal(weatherIconKind('another-source', '100'), 'unknown')
+  assert.equal(weatherIconKind(undefined, '501'), 'unknown')
+})
+
 test('map save and cancel keep the same region editing session after extraction', () => {
   const calls = [], warnings = []
   const { useRegionMap } = load(resolve(root, 'views/resources/Region/MapTool/useRegionMap.ts'), {

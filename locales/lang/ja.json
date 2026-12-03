@@ -9857,5 +9857,6 @@
   "Region.weather.intensityLabel": "降水強度",
   "Region.weather.forecastChart": "1時間ごとの気温曲線と降水量の棒グラフ",
   "Region.weather.sourceDetails": "位置と取得元",
-  "Region.weather.expiresAt": "有効期限"
+  "Region.weather.expiresAt": "有効期限",
+  "Region.weather.qweather": "和風天気"
 }

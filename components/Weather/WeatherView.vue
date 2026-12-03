@@ -1,29 +1,32 @@
 <template>
-  <div class="weather-view">
+  <div class="weather-view" :style="iconTheme">
     <p v-if="inheritedFrom" class="weather-inherited">{{ t('Region.weather.inheritedFrom', { name: inheritedFrom }) }}</p>
     <section :aria-label="t('Region.weather.current')">
       <header class="weather-heading">
         <strong>{{ t('Region.weather.current') }}</strong>
         <a-tag v-if="currentExpired && current" color="warning">{{ t('Region.weather.expired') }}</a-tag>
-        <span v-if="sample" class="weather-secondary">{{ formatTime(sample.validTime) }}</span>
+        <span v-if="sample" class="weather-secondary weather-observed"><ClockCircleOutlined aria-hidden="true" />{{ formatTime(sample.validTime) }}</span>
       </header>
-      <template v-if="sample">
+      <div v-if="sample" class="weather-current">
         <div class="weather-condition">
-          <span class="weather-temperature">{{ weatherNumber(sample.temperatureC) }}<small>°C</small></span>
-          <span>{{ sample.condition || t('Region.weather.conditionUnknown') }}</span>
+          <WeatherIcon class="weather-condition-icon" :kind="weatherIconKind(current?.source, sample.conditionCode)" />
+          <div class="weather-reading">
+            <span class="weather-temperature">{{ weatherNumber(sample.temperatureC) }}<small>°C</small></span>
+            <span class="weather-condition-label">{{ sample.condition || t('Region.weather.conditionUnknown') }}</span>
+          </div>
         </div>
         <div class="weather-measures">
-          <div><span>{{ t('Region.weather.humidityLabel') }}</span><b>{{ weatherNumber(sample.humidityPercent, 0) }}<small>%</small></b></div>
-          <div v-if="sample.accumulationMillis === 3_600_000"><span>{{ t('Region.weather.hourlyPrecipitation') }}</span><b>{{ weatherNumber(sample.precipitationMm, 2) }}<small>mm</small></b></div>
-          <div v-if="sample.precipitationMmPerHour != null"><span>{{ t('Region.weather.intensityLabel') }}</span><b>{{ weatherNumber(sample.precipitationMmPerHour, 2) }}<small>mm/h</small></b></div>
+          <div class="weather-measure"><WeatherIcon kind="humidity" /><div><b>{{ weatherNumber(sample.humidityPercent, 0) }}<small>%</small></b><span>{{ t('Region.weather.humidityLabel') }}</span></div></div>
+          <div v-if="sample.accumulationMillis === 3_600_000" class="weather-measure"><WeatherIcon kind="precipitation" /><div><b>{{ weatherNumber(sample.precipitationMm, 2) }}<small>mm</small></b><span>{{ t('Region.weather.hourlyPrecipitation') }}</span></div></div>
+          <div v-if="sample.precipitationMmPerHour != null" class="weather-measure"><WeatherIcon kind="intensity" /><div><b>{{ weatherNumber(sample.precipitationMmPerHour, 2) }}<small>mm/h</small></b><span>{{ t('Region.weather.intensityLabel') }}</span></div></div>
         </div>
-      </template>
+      </div>
       <a-empty v-else :description="t('Region.weather.noSnapshot')" :image="Empty.PRESENTED_IMAGE_SIMPLE" />
     </section>
 
     <section :aria-label="t('Region.weather.forecast')">
       <header class="weather-heading">
-        <strong>{{ t('Region.weather.forecast') }}</strong>
+        <LineChartOutlined class="weather-section-icon" aria-hidden="true" /><strong>{{ t('Region.weather.forecast') }}</strong>
         <a-tag v-if="forecastExpired && forecast" color="warning">{{ t('Region.weather.expired') }}</a-tag>
       </header>
       <template v-if="forecast?.samples.length">
@@ -34,7 +37,7 @@
     </section>
 
     <footer class="weather-footer">
-      <span class="weather-secondary">{{ sources.map(snapshot => snapshot.source).filter((value, index, all) => all.indexOf(value) === index).join(' · ') }}</span>
+      <span class="weather-secondary">{{ sources.map(snapshot => snapshot.source === 'qweather' ? t('Region.weather.qweather') : snapshot.source).filter((value, index, all) => all.indexOf(value) === index).join(' · ') }}</span>
       <a-popover placement="topRight" :trigger="['click']">
         <template #content>
           <div class="weather-details">
@@ -64,12 +67,15 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Empty, theme } from 'ant-design-vue'
+import { ClockCircleOutlined, LineChartOutlined } from '@ant-design/icons-vue'
 import Echarts from '@jetlinks-web-core/components/Echarts'
 import { BarChart, LineChart } from 'echarts/charts'
 import { AriaComponent, GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
 import type { EChartsOption } from 'echarts'
 import dayjs from 'dayjs'
 import type { WeatherLocation, WeatherSnapshot } from './types'
+import WeatherIcon from './WeatherIcon.vue'
+import { weatherIconKind } from './weatherIcons'
 import { formatWeatherTime as formatTime, weatherNumber, weatherCoordinates, safeWeatherUrl, weatherForecastData } from './weatherPresentation'
 
 const props = defineProps<{
@@ -82,6 +88,15 @@ const props = defineProps<{
   inheritedFrom?: string
 }>()
 const { t } = useI18n(), { token } = theme.useToken()
+const iconTheme = computed(() => ({
+  '--weather-accent': token.value.colorPrimary,
+  '--weather-muted': token.value.colorTextSecondary,
+  '--weather-cloud-fill': token.value.colorFillSecondary,
+  '--weather-cool-fill': token.value.colorPrimaryBg,
+  '--weather-warm': token.value.colorWarning,
+  '--weather-warm-fill': token.value.colorWarningBg,
+  '--weather-hot': token.value.colorError,
+}))
 const library = [LineChart, BarChart, GridComponent, TooltipComponent, LegendComponent, AriaComponent]
 const sample = computed(() => props.current?.samples[0])
 const sources = computed(() => [props.current, props.forecast].filter((value): value is WeatherSnapshot => !!value))
@@ -107,17 +122,25 @@ const option = computed<EChartsOption>(() => ({
 }))
 </script>
 <style scoped>
-.weather-view { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+.weather-view { display: flex; flex-direction: column; gap: 24px; min-width: 0; container: weather / inline-size; }
 .weather-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .weather-heading .ant-tag { margin: 0; }
-.weather-secondary, .weather-measures span { color: var(--jet-theme-text-color-secondary); font-size: 12px; }
-.weather-condition { display: flex; align-items: center; flex-wrap: wrap; gap: 20px; margin: 8px 0 20px; }
-.weather-temperature { font-size: 48px; font-weight: 500; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.weather-secondary, .weather-measure span { color: var(--jet-theme-text-color-secondary); font-size: 12px; }
+.weather-observed { display: inline-flex; align-items: center; gap: 6px; margin-inline-start: auto; }
+.weather-current { display: flex; align-items: center; flex-wrap: wrap; gap: 24px 48px; padding: 8px 0 24px; border-bottom: 1px solid var(--jet-theme-border-color-split); }
+.weather-condition { display: flex; align-items: center; gap: 24px; min-width: 240px; }
+.weather-condition-icon { font-size: 88px; }
+.weather-reading { display: flex; flex-direction: column; gap: 4px; }
+.weather-temperature { font-size: 56px; font-weight: 500; line-height: 1.1; font-variant-numeric: tabular-nums; letter-spacing: -1px; }
+.weather-condition-label { font-size: 15px; }
 small { font-size: 12px; font-weight: 400; margin-left: 4px; color: var(--jet-theme-text-color-secondary); }
 .weather-temperature small { font-size: 20px; }
-.weather-measures { display: flex; flex-wrap: wrap; gap: 16px 32px; }
-.weather-measures > div { display: flex; flex-direction: column; gap: 4px; }
-.weather-measures b { font-size: 18px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.weather-measures { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; min-width: 320px; }
+.weather-measure { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.weather-measure > .weather-icon { font-size: 26px; margin-top: 2px; }
+.weather-measure > div { display: flex; flex-direction: column; gap: 4px; }
+.weather-measure b { font-size: 22px; font-weight: 500; line-height: 1.3; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.weather-section-icon { color: var(--jet-theme-text-color-secondary); }
 .weather-chart { height: 240px; min-width: 0; }
 .weather-range { margin: 0; text-align: center; }
 .weather-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--jet-theme-border-color-split); padding-top: 8px; }
@@ -125,4 +148,11 @@ small { font-size: 12px; font-weight: 400; margin-left: 4px; color: var(--jet-th
 .weather-details { max-width: min(360px, 75vw); overflow-wrap: anywhere; }
 .weather-details p { margin: 0 0 8px; }
 .weather-detail-source { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; }
+@container weather (max-width: 440px) {
+  .weather-condition { gap: 20px; }
+  .weather-condition-icon { font-size: 76px; }
+  .weather-measures { min-width: 0; flex-basis: 100%; gap: 12px; }
+  .weather-measure { flex-direction: column; gap: 6px; }
+  .weather-measure b { font-size: 20px; }
+}
 </style>

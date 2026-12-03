@@ -9,9 +9,9 @@
       <div class="weather-toolbar">
         <div>
           <strong>{{ report?.location ? report.location.name || $t('Region.weather.coordinates') : $t('Region.weather.unbound') }}</strong>
-          <p v-if="positionResolved">{{ weatherCoordinates(report?.location) }}</p>
+          <p v-if="positionResolved"><EnvironmentOutlined aria-hidden="true" />{{ weatherCoordinates(report?.location) }}</p>
         </div>
-        <a-button size="small" @click="load">{{ $t('Region.weather.reload') }}</a-button>
+        <a-button size="small" @click="load"><ReloadOutlined aria-hidden="true" />{{ $t('Region.weather.reload') }}</a-button>
       </div>
       <a-empty v-if="report?.location && !positionResolved" :description="$t('Region.weather.nameUnresolved')" />
       <template v-else-if="report?.location">
@@ -24,6 +24,7 @@
 </template>
 <script setup lang="ts">
 import { computed, toRef } from 'vue'
+import { EnvironmentOutlined, ReloadOutlined } from '@ant-design/icons-vue'
 import { useAreaWeather } from './useAreaWeather'
 import WeatherView from '@device-manager-ui/components/Weather'
 import { weatherCoordinates } from '@device-manager-ui/components/Weather/weatherPresentation'
@@ -36,5 +37,5 @@ const inheritedFrom = computed(() => report.value?.sourceAreaId && report.value.
 <style scoped>
 .area-weather-pane { height: 100%; min-height: 0; overflow: auto; padding: 1rem; display: flex; flex-direction: column; gap: 1rem; }
 .weather-toolbar { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.75rem; }
-.weather-toolbar p { margin: 0.375rem 0 0; color: var(--jet-theme-text-color-secondary); }
+.weather-toolbar p { display: flex; align-items: center; gap: 6px; margin: 0.375rem 0 0; color: var(--jet-theme-text-color-secondary); font-size: 12px; }
 </style>

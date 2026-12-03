@@ -10029,5 +10029,6 @@
   "Region.weather.intensityLabel": "Precipitation intensity",
   "Region.weather.forecastChart": "Hourly temperature line and precipitation bars",
   "Region.weather.sourceDetails": "Location & source",
-  "Region.weather.expiresAt": "Valid until"
+  "Region.weather.expiresAt": "Valid until",
+  "Region.weather.qweather": "QWeather"
 }
