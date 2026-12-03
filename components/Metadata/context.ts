@@ -1,6 +1,7 @@
 import { provide, ref, type Ref } from 'vue'
 import {
     RIGHT_MENU,
+    METADATA_UNIT,
     TABLE_DATA_SOURCE,
     TABLE_ERROR,
     TABLE_GROUP_ERROR,
@@ -32,6 +33,7 @@ export const useInjectForm = () => {
 export const useInjectError = () => inject(TABLE_ERROR)
 
 export const useTableWrapper = () => inject<Ref<HTMLElement | undefined>>(TABLE_WRAPPER,ref<HTMLElement>())
+export const useGetUnit = () => inject<Ref<Array<{label: string; value: string | number}>>>(METADATA_UNIT, ref([]))
 
 export const useRightMenuContext = () => inject(RIGHT_MENU)
 

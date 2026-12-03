@@ -14,6 +14,7 @@ const sourceIcons = new Map([
 export const getMetadataTypeIcon = (type?: string): string => typeIcons.get(type || '') || 'QuestionCircleOutlined'
 export const getMetadataSourceIcon = (source?: string): string => sourceIcons.get(source || '') || 'QuestionCircleOutlined'
 export function getMetadataTypeLabel(type: string | undefined, t: (key: string) => string): string {
+  if (!type) return t('ThingModelEditor.typeUnset')
   const key = ['int','long','float','double'].includes(type || '') ? 'number' : typeIcons.has(type || '') ? type : 'unknown'
   return t(`PropertyRules.metadata.type.${key}`)
 }

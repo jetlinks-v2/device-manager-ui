@@ -1,4 +1,5 @@
 export const METADATA_GROUP_OPTIONS = Symbol('metadata-group-options')
+export const METADATA_UNIT = 'metadata-unit'
 
 export const TABLE_WRAPPER = Symbol('table-wrapper')
 export const FULL_SCREEN = Symbol('full')

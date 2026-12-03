@@ -1,5 +1,8 @@
 import { onBeforeUnmount, reactive } from 'vue'
 import type { NavigationGuard, NavigationHookAfter } from 'vue-router'
+import type { RegistryAction } from '@jetlinks-web-core/types/module'
+
+export const componentsRegistry = { getRegistry: (_code: string): RegistryAction[] => [] }
 
 export const ruleRoute = reactive<{ query: Record<string, unknown> }>({ query: {} })
 export const useRoute = () => ruleRoute
@@ -8,7 +11,9 @@ export const useRouter = () => ({
   replace: async ({ query }: { query: Record<string, unknown> }) => { ruleRoute.query = query },
   afterEach: (handler: NavigationHookAfter) => { ruleRouteAfterEach.add(handler); return () => ruleRouteAfterEach.delete(handler) },
 })
-export const useAuthStore = () => ({ hasPermission: () => true })
+export const rulePermissionState = reactive({ allowAll: true, granted: [] as string[] })
+export const useAuthStore = () => ({ hasPermission: (codes: string | string[]) => rulePermissionState.allowAll
+  || (Array.isArray(codes) ? codes : [codes]).some(code => rulePermissionState.granted.includes(code)) })
 export const ruleSystem = reactive({ showThreshold: true })
 export const useSystemStore = () => ruleSystem
 export const ruleMenus = reactive(new Set<string>())

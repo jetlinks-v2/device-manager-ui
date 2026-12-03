@@ -12,10 +12,9 @@ const script = compileScript(descriptor, { id: 'plugin-driver-card', inlineTempl
 const temporary = new URL(`../.plugin-driver-card-test-${process.pid}.mjs`, import.meta.url)
 const result = await build({ stdin: { contents: script.content, loader: 'ts', resolveDir: new URL('../views/link/plugin/', import.meta.url).pathname },
   bundle: true, write: false, platform: 'node', format: 'esm', external: ['vue'], plugins: [{ name: 'ui-boundaries', setup(api) {
-    api.onResolve({ filter: /vue-i18n|@vueuse\/core|components\/CardBox$|utils\/i18n$|^\.\/util$|\.vue$/ }, args => ({ path: args.path, namespace: 'ui' }))
+    api.onResolve({ filter: /vue-i18n|components\/CardBox$|utils\/i18n$|^\.\/util$|\.vue$/ }, args => ({ path: args.path, namespace: 'ui' }))
     api.onLoad({ filter: /.*/, namespace: 'ui' }, args => ({ contents:
       args.path === 'vue-i18n' ? 'export const useI18n=()=>({t:(key,p)=>key+JSON.stringify(p||{})})'
-      : args.path === '@vueuse/core' ? 'export const useIntersectionObserver=()=>({stop(){}})'
       : args.path.endsWith('/i18n') ? 'export const getI18nText=(data,key)=>data[key]||""'
       : args.path === './util' ? 'export const getPluginTypeLabel=type=>type;export const getPluginTypeIcon=()=>"DatabaseOutlined"'
       : args.path.endsWith('CardBox') ? 'import {h} from "vue";export const CardSummary={props:["data"],setup:(_, {slots})=>()=>h("article",[slots.title?.(),slots.subtitle?.(),slots.meta?.(),slots.footer?.()])}'

@@ -1,5 +1,6 @@
 <template>
-  <Select
+  <Editable v-if="inline" mode="form" :value="value" type="select" allow-custom :component-props="{options,allowClear:true,showArrow:true,placeholder:$t('UnitSelect.index.507061-0'),'aria-label':$t('Double.index.192428-0')}" @change="commit"><template #default>{{ options.find(option=>option.value===value)?.label ?? (value==null || value===''?$t('UnitSelect.index.507061-0'):value) }}</template></Editable>
+  <Select v-else
     :placeholder="$t('UnitSelect.index.507061-0')"
     style="width: 100%"
     mode="tags"
@@ -22,9 +23,9 @@
 
 <script setup>
 import { Form, Select } from 'ant-design-vue'
+import Editable from '@jetlinks-web-core/components/Editable/index.vue'
 import { ref, watch } from 'vue'
-import {useTableWrapper} from "../../context";
-import {useGetUnit} from "../../../../views/device/components/Metadata/Base/columns";
+import {useTableWrapper, useGetUnit} from "../../context";
 
 defineOptions({ name: 'MetadataUnitSelect' })
 
@@ -57,13 +58,13 @@ const options = useGetUnit()
 const formItemContext = Form.useInjectFormItemContext();
 
 const tableWrapperRef = useTableWrapper()
-const change = (v) => {
-  const newValue = v?.[v.length - 1];
+const commit = (newValue) => {
   myValue.value = newValue === undefined ? [] : [newValue];
   emit('update:value', newValue);
   emit('change', newValue);
   formItemContext.onFieldChange();
 };
+const change = (values) => commit(values?.[values.length - 1]);
 
 const filterOption = (v, option) => {
   return option.label.includes(v)

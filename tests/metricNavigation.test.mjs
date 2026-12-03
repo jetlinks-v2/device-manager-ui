@@ -8,7 +8,9 @@ const api = await load('../api/metricNavigation.ts', {
   './product': 'export const queryProductList=(q)=>globalThis.__metricNav.product(q)',
   '@jetlinks-web/core': 'export const request={post:(...args)=>globalThis.__metricNav.request(...args)}',
 })
-const { useMetricNavigator, findMetricNode, filterMetricTree } = await load('../views/device/metrics/navigation/useMetricNavigator.ts')
+const { useMetricNavigator, findMetricNode, filterMetricTree } = await load('../views/device/metrics/navigation/useMetricNavigator.ts', {
+  '@jetlinks-web-core/utils/request-context': 'export const getRequestHeaders=()=>globalThis.__metricNavHeaders?.value||{}',
+})
 const flush = async () => { await nextTick(); await new Promise(resolve => setImmediate(resolve)); await nextTick() }
 const deferred = () => { let resolve, reject; const promise = new Promise((a,b) => {resolve=a;reject=b}); return {promise,resolve,reject} }
 
@@ -220,4 +222,25 @@ test('failed selected ID remains retryable after parent clears the invalid confi
   fail=false;await state.retry();await flush()
   assert.equal(emitted.at(-1).ownerId,'device-30')
   scope.stop()
+})
+
+test('security context changes cancel both list loading and independent selected-object confirmation', async () => {
+  const scope = effectScope(), selected = ref('selected'), calls = [], emitted = []
+  globalThis.__metricNavHeaders = ref({ project: 'one' })
+  const state = scope.run(() => useMetricNavigator((_word, _page, id, signal) => new Promise(resolve => {
+    calls.push({ id, signal, resolve, project: globalThis.__metricNavHeaders.value.project })
+  }), selected, value => emitted.push(value)))
+  try {
+    const old = [...calls]
+    globalThis.__metricNavHeaders.value = { project: 'two' }
+    assert.ok(old.every(call => call.signal.aborted))
+    const current = calls.filter(call => call.project === 'two')
+    for (const call of current) call.resolve({ data: [{ ownerId: 'selected', label: 'Current project' }], hasMore: false })
+    await flush()
+    assert.equal(emitted.at(-1).label, 'Current project')
+    for (const call of old) call.resolve({ data: [{ ownerId: 'selected', label: 'Old project' }], hasMore: false })
+    await flush()
+    assert.equal(emitted.at(-1).label, 'Current project')
+    assert.equal(state.nodes.value[0].label, 'Current project')
+  } finally { scope.stop(); delete globalThis.__metricNavHeaders }
 })

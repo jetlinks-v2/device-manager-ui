@@ -10,7 +10,8 @@
       },
     ]"
   >
-    <j-auto-complete
+    <Editable v-if="inline" mode="form" :value="date" type="select" allow-custom :component-props="{options,placeholder:$t('Date.Item.884272-1'),'aria-label':$t('Date.Item.884272-0')}" @change="value=>{date=value;change()}"><template #default>{{ date || $t('Date.Item.884272-1') }}</template></Editable>
+    <j-auto-complete v-else
       v-model:value="date"
       :bordered="!inline"
       :class="{'inline-edit-surface':inline}"
@@ -25,6 +26,7 @@
 </template>
 
 <script setup>
+import Editable from '@jetlinks-web-core/components/Editable/index.vue'
 import { useTableWrapper } from "../../context";
 
 defineOptions({ name: 'MetadataDateItem' })

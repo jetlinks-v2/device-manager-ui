@@ -1,10 +1,10 @@
 <template>
   <a-form-item :name="name" :rules="rules" :validate-first="true">
-    <template #label>
+    <template v-if="!inline" #label>
       {{ $t('Enum.Item.997342-0') }}
       <span style="color: #ff4d4f; padding-right: 4px; padding-top: 2px">*</span>
     </template>
-    <Content ref="tableRef" v-model:value="dataSource" @change="change" />
+    <Content ref="tableRef" :inline="inline" v-model:value="dataSource" @change="change" />
   </a-form-item>
 </template>
 
@@ -18,6 +18,7 @@ const { t: $t } = useI18n();
 
 const emit = defineEmits(['update:value'])
 const props = defineProps({
+  inline: { type: Boolean, default: false },
   value: {
     type: Array,
     default: () => [],
@@ -39,7 +40,6 @@ const tableRef = ref()
 const rules = [
   {
     validator: async (_, value) =>{
-      console.log(value, dataSource.value)
       if (!dataSource.value?.length) {
         return Promise.reject($t('Enum.Item.997342-1'));
       }

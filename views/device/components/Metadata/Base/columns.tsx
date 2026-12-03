@@ -5,6 +5,8 @@ import {Ref} from "vue";
 import {omit, isObject,} from "lodash-es";
 import { onlyMessage } from "@jetlinks-web-core/utils/comm";
 import i18n from "@jetlinks-web-core/locales";
+import { METADATA_UNIT } from '../../../../../components/Metadata/consts'
+export { useGetUnit } from '../../../../../components/Metadata/context'
 interface DataTableColumnProps extends ColumnProps {
   helpKey?: string,
   type?: string,
@@ -36,7 +38,6 @@ const type = {
   report: i18n.global.t('Base.columns.448718-5'),
 };
 
-const METADATA_UNIT = 'metadata-unit'
 
 export const validatorConfig = (value: any, _isObject: boolean = false) => {
 
@@ -544,7 +545,7 @@ export const useUnit = (type: Ref<string>) => {
 }
 
 export const useSaveUnit = () => {
-  const unitOptions = ref<Array<{ label: string, value: any }>>([])
+  const unitOptions = ref<Array<{ label: string, value: string, symbol?: string }>>([])
 
   provide(METADATA_UNIT, unitOptions)
 
@@ -553,6 +554,7 @@ export const useSaveUnit = () => {
       unitOptions.value = res.result.map((item: any) => ({
         label: item.description,
         value: item.id,
+        symbol: item.symbol,
       }));
     }
   });
@@ -562,7 +564,6 @@ export const useSaveUnit = () => {
   }
 }
 
-export const useGetUnit = () => inject(METADATA_UNIT)
 
 
 export const TypeStringMap = {

@@ -3,7 +3,8 @@
     :label="$t('Double.ScaleItem.628033-0')"
     :name="name"
   >
-    <a-input-number
+    <Editable v-if="inline" mode="form" v-model:value="scale" type="number" :component-props="{precision:0,min:0,max:99,'aria-label':$t('Double.ScaleItem.628033-0'),placeholder:$t('Double.ScaleItem.628033-1')}" @change="change" />
+    <a-input-number v-else
       v-model:value="scale"
       :bordered="!inline"
       :class="{'inline-edit-surface':inline}"
@@ -18,6 +19,7 @@
 </template>
 
 <script setup>
+import Editable from '@jetlinks-web-core/components/Editable/index.vue'
 
 defineOptions({ name: 'MetadataScaleItem' })
 

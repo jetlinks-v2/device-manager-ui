@@ -8,7 +8,7 @@ const mediaRegister = await readFile(new URL('../../jetlinks-media-ui/register.t
 const mediaChannelCountApi = await readFile(new URL('../../jetlinks-media-ui/api/deviceChannelCount.ts', import.meta.url), 'utf8')
 
 test('all devices do not trigger media enrichment before a media category is selected', () => {
-  assert.match(listSource, /const selectedProvider = context\.provider[\s\S]*?selectedProvider\?\.enrich[\s\S]*?selectedProvider\.enrich!\(data\.filter\(device => device\.category === selectedProvider\.id\)\)/)
+  assert.match(listSource, /const selectedProvider = context\.provider[\s\S]*?selectedProvider\?\.enrich[\s\S]*?selectedProvider\.enrich\(data\.filter\(device => device\.category === selectedProvider\.id\), signal\)/)
   assert.doesNotMatch(listSource, /providers\.value\.filter\(provider => provider\.enrich\)/)
 })
 

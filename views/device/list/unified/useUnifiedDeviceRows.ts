@@ -21,48 +21,57 @@ export function useUnifiedDeviceRows(options: {
   const total = ref(0), loading = ref(false), loadingMore = ref(false), hasMore = ref(true), hasLoaded = ref(false)
   const error = ref(''), appendError = ref(''), details = ref<Record<string, DeviceDetailState>>({}), revision = ref(0)
   const runtime = ref<Record<string, DeviceListRuntimeState>>({})
-  let generation = 0, nextPage = 0, detailQueue = Promise.resolve(), runtimeQueue = Promise.resolve()
+  let generation = 0, nextPage = 0, detailRunning = false, visibleRevision = 0
+  let pendingDetail: (() => Promise<void>) | undefined, detailController: AbortController | undefined
   const message = (reason: unknown) => reason instanceof Error ? reason.message : options.errorMessage()
   const timestamp = (value?: number | null) => value && Number.isSafeInteger(value) && value > 0 && value <= 8640000000000000 ? value : undefined
 
-  function enrichRuntime(data: UnifiedDevice[], context: QueryContext, version: number) {
-    if (!data.length) return
-    const ids = data.map(row => row.id)
-    runtime.value = { ...runtime.value, ...Object.fromEntries(ids.map(id => [id, { state: 'loading' as const }])) }
-    runtimeQueue = runtimeQueue.then(async () => {
-      if (version !== generation) return
-      try {
-        const result = await queryRuntimeDevices_api({ pageIndex: 0, pageSize: ids.length, withAlarmInfo: false,
-          terms: [{ column: 'id', termType: 'in', value: ids }] }, context.baseTerms)
-        if (version !== generation) return
-        const byId = new Map(result.data.map(row => [row.id, row]))
-        runtime.value = { ...runtime.value, ...Object.fromEntries(ids.map(id => {
-          const row = byId.get(id)
-          return [id, row ? { state: 'ready' as const, connectedAt: timestamp(row.connectTime), lastActivityAt: timestamp(row.lastReportTime) } : { state: 'error' as const }]
-        })) }
-      } catch {
-        if (version === generation) runtime.value = { ...runtime.value, ...Object.fromEntries(ids.map(id => [id, { state: 'error' as const }])) }
-      }
-    })
-  }
-
   function enrich(data: UnifiedDevice[], context: QueryContext, version: number) {
     const selectedProvider = context.provider
-    if (!data.length || !selectedProvider?.enrich) return
+    if (!data.length) return
     const ids = new Set(data.map(row => row.id))
-    details.value = { ...details.value, ...Object.fromEntries(data.map(row => [row.id, 'loading' as const])) }
-    detailQueue = detailQueue.then(async () => {
-      if (version !== generation) return
+    const window = visibleRevision
+    pendingDetail = async () => {
+      if (version !== generation || window !== visibleRevision) return
+      const controller = detailController = new AbortController(), { signal } = controller
+      const current = () => version === generation && window === visibleRevision && !signal.aborted
+      if (selectedProvider?.enrich) details.value = { ...details.value, ...Object.fromEntries(data.map(row => [row.id, 'loading' as const])) }
+      runtime.value = { ...runtime.value, ...Object.fromEntries(data.map(row => [row.id, { state: 'loading' as const }])) }
       try {
-        const enriched = await selectedProvider.enrich!(data.filter(device => device.category === selectedProvider.id))
-        if (version !== generation) return
+        try {
+          const result = await queryRuntimeDevices_api({ pageIndex: 0, pageSize: data.length, withAlarmInfo: false,
+            terms: [{ column: 'id', termType: 'in', value: [...ids] }] }, context.baseTerms, signal)
+          if (!current()) return
+          const byId = new Map(result.data.map(row => [row.id, row]))
+          runtime.value = { ...runtime.value, ...Object.fromEntries([...ids].map(id => {
+            const row = byId.get(id)
+            return [id, row ? { state: 'ready' as const, connectedAt: timestamp(row.connectTime), lastActivityAt: timestamp(row.lastReportTime) } : { state: 'error' as const }]
+          })) }
+        } catch {
+          if (current()) runtime.value = { ...runtime.value, ...Object.fromEntries([...ids].map(id => [id, { state: 'error' as const }])) }
+        }
+        signal.throwIfAborted()
+        if (!current() || !selectedProvider?.enrich) return
+        const enriched = await selectedProvider.enrich(data.filter(device => device.category === selectedProvider.id), signal)
+        if (!current()) return
         const extras = new Map(enriched.map(row => [row.id, row]))
         options.rows.value = options.rows.value.map(row => ids.has(row.id) ? extras.get(row.id) || row : row)
         details.value = { ...details.value, ...Object.fromEntries(data.map(row => [row.id, 'ready' as const])) }
       } catch {
-        if (version === generation) details.value = { ...details.value, ...Object.fromEntries(data.map(row => [row.id, 'error' as const])) }
+        if (current()) details.value = { ...details.value, ...Object.fromEntries(data.map(row => [row.id, 'error' as const])) }
+      } finally {
+        controller.abort()
+        if (detailController === controller) detailController = undefined
       }
-    })
+    }
+    if (!detailRunning) void drainDetails()
+  }
+  async function drainDetails() {
+    const owner = generation
+    detailRunning = true
+    try {
+      while (owner === generation && pendingDetail) { const next = pendingDetail; pendingDetail = undefined; await next() }
+    } finally { if (owner === generation) detailRunning = false }
   }
 
   async function batch(page: number, context: QueryContext) {
@@ -78,8 +87,7 @@ export function useUnifiedDeviceRows(options: {
 
   async function reload(retain = false) {
     const version = ++generation, pages = retain ? Math.max(1, nextPage) : 1
-    detailQueue = Promise.resolve()
-    runtimeQueue = Promise.resolve()
+    detailController?.abort(); pendingDetail = undefined; detailRunning = false; visibleRevision++
     loading.value = true; loadingMore.value = false; error.value = ''; appendError.value = ''
     if (!retain) {
       options.rows.value = []; total.value = 0; nextPage = 0; hasMore.value = true; hasLoaded.value = false
@@ -88,19 +96,18 @@ export function useUnifiedDeviceRows(options: {
     try {
       await options.prepare()
       if (version !== generation) return
-      const context = options.context(), refreshed = new Map<string, UnifiedDevice>(), chunks: UnifiedDevice[][] = []
+      const context = options.context(), refreshed = new Map<string, UnifiedDevice>()
       let resultTotal = 0, more = true, loadedPages = 0
       for (let page = 0; page < pages && more; page++) {
         const result = await batch(page, context)
         if (version !== generation) return
-        result.data.forEach(row => refreshed.set(row.id, row)); chunks.push(result.data)
+        result.data.forEach(row => refreshed.set(row.id, row))
         resultTotal = result.total; loadedPages = page + 1
         more = result.data.length === deviceListBatchSize && loadedPages * deviceListBatchSize < resultTotal
       }
       options.rows.value = [...refreshed.values()]; total.value = resultTotal; nextPage = loadedPages; hasMore.value = more
       hasLoaded.value = true; details.value = {}; options.onRows(options.rows.value)
       runtime.value = {}
-      chunks.forEach(data => { enrich(data, context, version); enrichRuntime(data, context, version) })
     } catch (reason) {
       if (version === generation) {
         error.value = message(reason)
@@ -124,14 +131,33 @@ export function useUnifiedDeviceRows(options: {
       })
       options.rows.value = [...options.rows.value, ...added]; total.value = result.total; nextPage++
       hasMore.value = result.data.length === deviceListBatchSize && nextPage * deviceListBatchSize < result.total
-      options.onRows(added); enrich(added, context, version); enrichRuntime(added, context, version)
+      options.onRows(added)
     } catch (reason) { if (version === generation) appendError.value = message(reason) }
     finally { if (version === generation) loadingMore.value = false }
   }
   function retryDetails(ids: string[]) {
     const wanted = new Set(ids)
-    enrich(options.rows.value.filter(row => wanted.has(row.id) && details.value[row.id] === 'error'), options.context(), generation)
-    enrichRuntime(options.rows.value.filter(row => wanted.has(row.id) && runtime.value[row.id]?.state === 'error'), options.context(), generation)
+    enrich(options.rows.value.filter(row => wanted.has(row.id) && (details.value[row.id] === 'error' || runtime.value[row.id]?.state === 'error')), options.context(), generation)
+  }
+  let visibleTimer: ReturnType<typeof setTimeout> | undefined, visibleKey = ''
+  let hasVisibleWindow = false
+  function updateVisible(ids: string[]) {
+    const key = ids.join('|')
+    if (key !== visibleKey) {
+      visibleKey = key; visibleRevision++; detailController?.abort()
+      details.value = Object.fromEntries(Object.entries(details.value).filter(([, state]) => state !== 'loading'))
+      runtime.value = Object.fromEntries(Object.entries(runtime.value).filter(([, entry]) => entry.state !== 'loading'))
+    }
+    clearTimeout(visibleTimer)
+    const version = generation
+    const load = () => {
+      if (version !== generation) return
+      const wanted = new Set(ids)
+      const context = options.context()
+      enrich(options.rows.value.filter(row => wanted.has(row.id) && (runtime.value[row.id] == null || context.provider?.enrich && details.value[row.id] == null)), context, version)
+    }
+    if (!hasVisibleWindow) { hasVisibleWindow = true; load() }
+    else visibleTimer = setTimeout(load, 160)
   }
   function snapshot(): DeviceRowsSnapshot {
     return { rows: options.rows.value, total: total.value, nextPage, hasMore: hasMore.value, details: details.value, runtime: runtime.value }
@@ -142,6 +168,6 @@ export function useUnifiedDeviceRows(options: {
     runtime.value = value.runtime
     options.onRows(value.rows)
   }
-  onScopeDispose(() => { generation++ })
-  return { total, loading, loadingMore, hasMore, hasLoaded, error, appendError, details, runtime, revision, reload, loadMore, retryDetails, snapshot, restore }
+  onScopeDispose(() => { generation++; detailController?.abort(); pendingDetail = undefined; clearTimeout(visibleTimer) })
+  return { total, loading, loadingMore, hasMore, hasLoaded, error, appendError, details, runtime, revision, reload, loadMore, retryDetails, updateVisible, snapshot, restore }
 }

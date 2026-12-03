@@ -35,7 +35,7 @@
               <div v-else class="alarm-scroll" @scroll.passive="onRuleScroll">
                 <a-spin :spinning="loading">
                   <DeviceAlarmRuleCard v-for="row in rows" :key="row.key" :row="row" :selected="selected?.id === row.id"
-                                       :levels="levelOptions" :active-count="row.id ? activeCounts?.[row.id] : undefined" :busy="busy"
+                                       :can-edit="canUpdate" :can-remove="canDelete" :levels="levelOptions" :active-count="row.id ? activeCounts?.[row.id] : undefined" :busy="busy"
                                        @select="select" @edit="item => run(() => openEdit(item))" @remove="confirmRemove" />
                   <CloudEmpty v-if="!rows.length && !loading" :description="$t('DeviceAlarm.empty')" />
                   <div v-if="rows.length" class="alarm-rule-more">
@@ -50,7 +50,7 @@
               </div>
               <footer class="alarm-rule-footer">
                 <!-- 操作互斥由 create 内的 run 保证，避免编辑时联动禁用样式导致闪烁。 -->
-                <a-button block class="alarm-rule-create" :loading="creating" @click="create">
+                <a-button v-if="canAdd" block class="alarm-rule-create" :loading="creating" @click="create">
                   <template #icon><AIcon type="PlusOutlined" /></template>
                   {{ $t('DeviceAlarm.action.create') }}
                 </a-button>
@@ -60,12 +60,12 @@
           <template #right>
             <section class="alarm-record-list">
               <ConditionFilter :fields="recordFields" :modelValue="recordTerms" :placeholder="$t('DeviceAlarm.workspace.recordSearch')"
-                               @update:modelValue="value => recordTerms = value" @change="searchRecords" />
+                               @update:modelValue="updateRecordTerms" @change="searchRecords" />
               <a-alert v-if="recordsError" type="error" show-icon :message="$t('DeviceAlarm.workspace.summaryError')"><template #action><a-button @click="loadRecords()">{{ $t('DeviceAlarm.workspace.retry') }}</a-button></template></a-alert>
               <JProTable ref="recordTableRef" :key="recordTable.key" class="alarm-record-table" mode="CARD" row-key="id"
                          :request="recordTable.request" :grid-columns="[1, 2, 3, 3]" :alert-show="false" :body-style="{ padding: 0 }">
                 <template #card="record">
-                  <DeviceAlarmRecordCard :row="record" :levels="levelOptions" :now="now.getTime()"
+                  <DeviceAlarmRecordCard :row="record" :levels="levelOptions" :now="now.getTime()" :can-handle="canHandle"
                                          @handle="handling.show" @history="history.show" @device-alarm="openDeviceAlarm" />
                 </template>
               </JProTable>
@@ -80,8 +80,8 @@
         <DeviceAlarmHistory :state="history.history" :range="history.range" :rule-key="history.selectedRecord?.id || ''"
           @tab="history.changeTab" @range="history.changeRange" @page="history.changePage" @retry="history.loadHistory" />
       </a-modal>
-      <DeviceAlarmHandleModal :state="handling" @description="value => handling.description = value" @close="handling.close" @submit="handling.submit" />
-      <DeviceAlarmEditorModal v-model:open="editorOpen" :model="form" :readonly-scope="Boolean(editingRow)" :saving="saving"
+      <DeviceAlarmHandleModal v-if="canHandle" :state="handling" @description="value => handling.description = value" @close="handling.close" @submit="handling.submit" />
+      <DeviceAlarmEditorModal v-if="canSave" v-model:open="editorOpen" :model="form" :readonly-scope="Boolean(editingRow)" :saving="saving"
         :level-options="levelOptions" :product-option="selectedProductOption"
         :device-option="selectedDeviceOption" :product-request="requestProducts" :device-request="requestDevices"
         :property-options="propertyOptions" :notify-methods="notifyMethods" :notify-loading="notifyLoading" :notify-failed="notifyFailed"
@@ -93,12 +93,12 @@
 </template>
 
 <script setup lang="ts">
-import { reactive } from 'vue'
+import { reactive, watch } from 'vue'
 import { useNow } from '@vueuse/core'
 import { message, Modal } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import ConditionFilter from '@jetlinks-web-core/components/ConditionFilter'
+import ConditionFilter, { type ConditionFilterTerm } from '@jetlinks-web-core/components/ConditionFilter'
 import DeviceAlarmEditorModal from './components/DeviceAlarmEditorModal.vue'
 import DeviceAlarmRuleCard from './components/DeviceAlarmRuleCard.vue'
 import DeviceAlarmRecordCard from './components/DeviceAlarmRecordCard.vue'
@@ -115,11 +115,12 @@ import type { DeviceAlarmEvent } from './workspaceTypes'
 const { t: $t } = useI18n()
 const route = useRoute()
 const router = useRouter()
+const alarmRouteName = route.name
 const { page, selected, ruleId, activeCounts, statusError, listError, loading, busy, creating,
   loadingMore, loadMoreError, hasMore, load, loadCounts, loadMore, select, showAllRecords, remove, run, create } = useDeviceAlarmWorkspace($t)
 const { rows, total, keyword, levelOptions, propertyOptions,
   selectedProductOption, selectedDeviceOption, notifyMethods, notifyLoading, notifyFailed, loadNotifyResources, editorOpen, saving, productReloadKey,
-  editingRow, form, updateKeyword, handleSearch, openEdit, requestProducts, requestDevices,
+  canAdd, canUpdate, canDelete, canHandle, canSave, editingRow, form, updateKeyword, handleSearch, openEdit, requestProducts, requestDevices,
   onProductChange, onDeviceChange, onPropertyChange, save } = page
 const { tableRef: recordTableRef, table: recordTable, error: recordsError, fields: recordFields, terms: recordTerms,
   search: searchRecords, reload: loadRecords } = useDeviceAlarmRecords(ruleId, $t)
@@ -127,8 +128,42 @@ const history = reactive(useDeviceAlarmHistory())
 const handling = reactive(useDeviceAlarmHandling($t, async record => {
   message.success($t('DeviceAlarm.workspace.handledSuccess', { name: record.alarmName || '—' }))
   await Promise.all([loadRecords(), loadCounts()])
-}))
+}, () => canHandle.value))
 const now = useNow({ interval: 1000 })
+let routeRecordId = ''
+
+// 新记录定位清除旧范围；普通入口只移除先前由路由注入的 ID，保留用户其他筛选。
+watch([
+  () => route.name === alarmRouteName,
+  () => route.query.recordId,
+], ([active, recordId]) => {
+  if (!active) return
+  const nextRecordId = typeof recordId === 'string' ? recordId : ''
+  if (nextRecordId === routeRecordId) return
+  const previousRecordId = routeRecordId
+  routeRecordId = nextRecordId
+  if (nextRecordId) {
+    showAllRecords()
+    recordTerms.value = [{ column: 'id', termType: 'eq', value: nextRecordId }]
+  } else {
+    recordTerms.value = recordTerms.value.filter(term => !isRouteRecordTerm(term, previousRecordId))
+  }
+  searchRecords()
+}, { immediate: true })
+
+function isRouteRecordTerm(term: ConditionFilterTerm, recordId: string) {
+  return term.column === 'id' && term.termType === 'eq' && term.value === recordId
+}
+
+function updateRecordTerms(value: ConditionFilterTerm[]) {
+  recordTerms.value = value
+  if (route.name !== alarmRouteName || !routeRecordId || value.some(term => isRouteRecordTerm(term, routeRecordId))) return
+  // 删除或改写定位条件后同步移除 URL 参数，避免缓存页返回时再次注入。
+  routeRecordId = ''
+  const query = { ...route.query }
+  delete query.recordId
+  void router.replace({ query })
+}
 
 // 沿用当前设备列表入口的详情路由，并直接落到设备告警页签。
 function openDeviceAlarm(record: DeviceAlarmEvent) {
@@ -146,6 +181,7 @@ function onRuleScroll(event: Event) {
 }
 
 function confirmRemove(row: DeviceAlarmRow) {
+  if (!canDelete.value) return
   Modal.confirm({
     title: $t('DeviceAlarm.confirm.delete', { name: row.name }),
     okText: $t('DeviceAlarm.action.delete'),

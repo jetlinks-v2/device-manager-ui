@@ -1,3 +1,4 @@
+import { ref } from 'vue'
 import {
     updateProductThreshold,
     updateDeviceThreshold,
@@ -159,13 +160,14 @@ export const useMetrics = (props: any) => {
     const deviceStore = useInstanceStore();
     const metrics = ref([])
 
-    const metricsQuery = async () => {
+    const metricsQuery = async (isCurrent: () => boolean = () => true) => {
         if (props.target === 'product') {
             metrics.value = props.record?.expands?.metrics || []
         }
         if (props.target === 'device' && props.record.id) {
             if(props.record.id){
                 const resp = await queryMetric(deviceStore.current.id, props.record.id)
+                if (!isCurrent()) return
                 if(resp.success){
                     metrics.value = resp.result || []
                 } else throw new Error(resp.message || t('ThingModelEditor.settingsLoadFailed'))

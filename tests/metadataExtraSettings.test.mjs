@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as vue from 'vue'
-import { cloneDeep, omit } from 'lodash-es'
+import { cloneDeep, omit, isEqual } from 'lodash-es'
 import { createComponentLoader, createComponentRenderer, walk, flush, passthrough } from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
 
 const path = value => new URL(value, import.meta.url).pathname
@@ -12,12 +12,12 @@ const schema = [{name:'Storage',properties:[
   {property:'enabled',name:'Enabled',type:{type:'boolean'}},
   {property:'source',name:'Source',type:{type:'string'}},
 ]}]
-function setup(options={}) {
-  const calls=[], state={loadError:false,writeError:false,invalid:false}
+function setup(options={},initialState={}) {
+  const calls=[], state={loadError:false,writeError:false,invalid:false,...initialState}
   const props=vue.reactive({inline:true,target:'product',metadataType:'properties',id:'temperature',type:'object',record:{},
     value:{source:'device',isKeyMetric:false,groupName:'Original',unknown:{zero:0}},...options})
   const loader=createComponentLoader({
-    vue:{...vue,inject:()=>props.target},'vue-i18n':{useI18n:()=>({t:key=>key})},'lodash-es':{cloneDeep,omit},
+    vue:{...vue,inject:()=>props.target},'vue-i18n':{useI18n:()=>({t:key=>key})},'lodash-es':{cloneDeep,omit,isEqual},
     '../../../../../../../store/product':{useProductStore:()=>({current:{id:'product'}})},
     '../../../../../../../store/instance':{useInstanceStore:()=>({current:{id:'device'}})},
     '../../../../../../../api/product':{getMetadataConfig:async()=>{calls.push('load');return state.read?state.read():state.loadError?{success:false,message:'Read failed'}:{success:true,result:cloneDeep(schema)}},getMetadataDeviceConfig:async()=>({success:true,result:cloneDeep(schema)})},
@@ -31,8 +31,7 @@ function setup(options={}) {
 
 test('inline settings load on demand, preserve unrelated edits and apply false and zero without duplicate overview settings',async t=>{
   const f=setup();t.after(f.dispose)
-  assert.deepEqual(f.calls,[])
-  f.settings.modalVisible.value=true;await flush()
+  await flush()
   assert.equal(f.calls.filter(call=>call==='load').length,1)
   f.settings.configValue.value.storageType='ignore';f.settings.configValue.value.limit=0;f.settings.configValue.value.enabled=false
   f.settings.configValue.value.source='manual'
@@ -42,7 +41,7 @@ test('inline settings load on demand, preserve unrelated edits and apply false a
   assert.equal(value.limit,0);assert.equal(value.enabled,false);assert.equal(value.storageType,'ignore')
   assert.equal(value.source,'device');assert.equal(value.isKeyMetric,true);assert.equal(value.groupName,'Moved group')
   assert.deepEqual(value.unknown,{zero:0});assert.equal(f.props.value.storageType,undefined)
-  assert.equal(f.settings.modalVisible.value,false)
+  assert.equal(f.settings.modalVisible.value,true,'applying inline settings keeps the continuous editor open')
 })
 
 test('failed reads and metric writes retain the inline draft and can be retried; readonly never applies',async t=>{
@@ -56,11 +55,21 @@ test('failed reads and metric writes retain the inline draft and can be retried;
   assert.equal(f.calls.filter(Array.isArray).length,0);assert.equal(f.settings.configValue.value.limit,0)
   f.state.writeError=false;assert.equal(await f.settings.apply(),true)
   const before=f.calls.length;f.props.readonly=true;assert.equal(await f.settings.apply(),false);assert.equal(f.calls.length,before)
-  const p=setup();t.after(p.dispose);p.state.loadError=true
+  const p=setup({},{loadError:true});t.after(p.dispose)
   p.settings.modalVisible.value=true;await flush()
   assert.equal(p.settings.visible.value,false);assert.equal(p.settings.error.value,'Read failed')
   assert.equal(await p.settings.apply(),false)
   p.state.loadError=false;await p.settings.load();assert.equal(p.settings.visible.value,true)
+})
+
+test('restoring inline settings resets the reference editor from the host baseline before reloading metadata',async t=>{
+  const original=[{id:'range',name:'Range',range:true,value:[0,80]}]
+  const f=setup({type:'double',value:{metrics:original,unknown:false}});t.after(f.dispose);await flush()
+  let restored
+  f.settings.metricsRef.value={dirty:true,reset:value=>{restored=cloneDeep(value)}}
+  f.settings.configValue.value.limit=42
+  f.settings.cancel();await flush()
+  assert.deepEqual(restored,original);assert.equal(f.settings.configValue.value.limit,undefined);assert.equal(f.settings.configValue.value.unknown,false)
 })
 
 test('the same dynamic controls render inside the card or the existing modal, with readonly enforcement',async t=>{
@@ -70,6 +79,7 @@ test('the same dynamic controls render inside the card or the existing modal, wi
     const load=createComponentLoader({
       'vue-i18n':{useI18n:()=>({t:key=>key})},'ant-design-vue':{Modal},
       '@jetlinks-web-core/components/Editable/index.vue':{default:passthrough('choice'),__esModule:true},
+      '../../../../../../../components/Metadata/components/BooleanSelect/index.vue':{default:passthrough('boolean-choice'),__esModule:true},
       './usePropertyOtherSettings':{usePropertyOtherSettings:()=>f.settings},
       './Metrics/Metrics.vue':{default:passthrough('metrics'),__esModule:true},
       './components/CardItem.vue':{default:passthrough('overview'),__esModule:true},
@@ -81,14 +91,19 @@ test('the same dynamic controls render inside the card or the existing modal, wi
     app.mount(view.root);t.after(()=>app.unmount())
     f.settings.modalVisible.value=true;await flush()
     assert.equal(walk(view.root,node=>node.type==='modal').length,inline?0:1)
-    assert.equal(walk(view.root,node=>node.type==='value').length,readonly?0:3)
+    assert.equal(walk(view.root,node=>node.type==='value').length,readonly||inline?0:3)
     assert.equal(walk(view.root,node=>node.type==='overview').length,!inline&&!readonly?1:0)
     assert.ok(walk(view.root,node=>node.type==='label'&&node.children.some(child=>child.text==='Limit')).length)
+    if(inline){
+      f.settings.config.value=[{name:'Single field group',properties:[schema[0].properties[1]]}];await flush()
+      assert.equal(walk(view.root,node=>node.type==='h4').length,0,'a single dynamic setting should not repeat its group heading')
+      assert.ok(walk(view.root,node=>node.type==='label'&&node.children.some(child=>child.text==='Limit')).length)
+    }
   }
 })
 
 test('late configuration and validation results cannot apply to a changed property',async t=>{
-  const f=setup();t.after(f.dispose)
+  const f=setup({inline:false});t.after(f.dispose)
   let resolveRead
   f.state.read=()=>new Promise(resolve=>resolveRead=resolve)
   f.settings.modalVisible.value=true;await vue.nextTick()
@@ -101,4 +116,90 @@ test('late configuration and validation results cannot apply to a changed proper
   f.props.id='third';await vue.nextTick();resolveValidation([])
   assert.equal(await pending,false)
   assert.equal(f.calls.filter(Array.isArray).length,0)
+})
+
+test('inline restore resets only settings, remains open and disabled cards never request configuration',async t=>{
+  const f=setup();t.after(f.dispose);await flush()
+  f.settings.configValue.value.limit=10
+  f.settings.cancel();await flush()
+  assert.equal(f.settings.configValue.value.limit,undefined)
+  assert.equal(f.settings.modalVisible.value,true)
+  assert.equal(f.calls.filter(Array.isArray).length,0)
+  const disabled=setup({disabled:true});t.after(disabled.dispose);await flush()
+  assert.equal(disabled.calls.length,0)
+})
+
+test('typing an identifier preserves dynamic settings and refreshes once after field acceptance',async t=>{
+  const f=setup({metadataType:'functions'});t.after(f.dispose);await flush()
+  f.settings.configValue.value.limit=99
+  f.props.identifierEditing=true;await flush()
+  for(const id of ['', 't', 'te', 'test']){
+    f.props.id=id;await flush()
+    assert.equal(f.calls.filter(call=>call==='load').length,1)
+    assert.equal(f.settings.config.value.length,1)
+    assert.ok(f.settings.showContent.value,'empty input must not hide loaded settings')
+    assert.equal(f.settings.configValue.value.limit,99)
+    assert.equal(await f.settings.apply(),false,'the old schema must not apply to a draft identifier')
+  }
+  let resolveRead
+  f.state.read=()=>new Promise(resolve=>resolveRead=resolve)
+  f.props.identifierEditing=false;await flush()
+  assert.equal(f.calls.filter(call=>call==='load').length,2)
+  assert.equal(f.settings.visible.value,true);assert.equal(f.settings.config.value.length,1)
+  assert.equal(f.settings.configValue.value.limit,99)
+  assert.equal(await f.settings.apply(),false)
+  resolveRead({success:true,result:cloneDeep(schema)});await flush()
+  assert.equal(f.settings.ready.value,true);assert.equal(await f.settings.apply(),true)
+  assert.equal(f.calls.find(call=>Array.isArray(call)&&call[0]==='update:value')[1].limit,99)
+  f.props.identifierEditing=true;await flush();f.props.identifierEditing=false;await flush()
+  assert.equal(f.calls.filter(call=>call==='load').length,2,'focus without a rename does not reload settings')
+})
+
+test('metric reads from a cancelled definition load cannot overwrite the active settings',async()=>{
+  let resolveRead
+  const loader=createComponentLoader({
+    'vue-i18n':{useI18n:()=>({t:key=>key})},'@jetlinks-web/hooks':{useRequest:()=>({})},
+    '../../../../../../../api/instance':{queryMetric:()=>new Promise(resolve=>resolveRead=resolve)},
+    '../../../../../../../store/product':{useProductStore:()=>({current:{id:'product'}})},
+    '../../../../../../../store/instance':{useInstanceStore:()=>({current:{id:'device'}})},
+  })
+  const {useMetrics}=loader(path(folder+'hooks.ts'))
+  const metrics=useMetrics({target:'device',record:{id:'point',expands:{}}})
+  let current=true
+  const pending=metrics.metricsQuery(()=>current);current=false
+  resolveRead({success:true,result:[{id:'old'}]});await pending
+  assert.deepEqual(metrics.metrics.value,[])
+  const next=metrics.metricsQuery();resolveRead({success:true,result:[{id:'current'}]});await next
+  assert.deepEqual(metrics.metrics.value,[{id:'current'}])
+})
+
+test('a failed rename refresh retains its draft and can reload the new definition',async t=>{
+  const f=setup({metadataType:'functions'});t.after(f.dispose);await flush()
+  f.settings.configValue.value.limit=99;f.props.identifierEditing=true;await flush()
+  f.props.id='newId';f.state.loadError=true;f.props.identifierEditing=false;await flush()
+  assert.equal(f.settings.ready.value,false);assert.equal(f.settings.visible.value,true)
+  assert.equal(f.settings.config.value.length,1);assert.equal(f.settings.configValue.value.limit,99)
+  assert.equal(f.settings.error.value,'Read failed');assert.equal(await f.settings.apply(),false)
+  f.state.loadError=false;await f.settings.load()
+  assert.equal(f.settings.ready.value,true);assert.equal(f.settings.configValue.value.limit,99)
+})
+
+test('the production Base host forwards identifier editing to dynamic settings',async t=>{
+  const typing=vue.ref(false),record=vue.reactive({id:'call',expands:{custom:false}})
+  const Editor=vue.defineComponent({setup:(_, {slots})=>()=>vue.h('editor',slots['extension-settings']?.({record,identifierEditing:typing.value}))})
+  const Settings=vue.defineComponent({props:['identifierEditing','value'],setup:props=>()=>vue.h('settings',{typing:props.identifierEditing,value:props.value})})
+  const load=createComponentLoader({
+    '../../../../../components/ThingModelEditor/index.vue':{default:Editor,__esModule:true},
+    './components':{OtherSetting:Settings,Source:passthrough('source')},
+    './components/Import':{Import:passthrough('import')},
+    './hooks/useModelEditor':{useModelEditor:()=>({dataSource:vue.ref([record]),editor:vue.ref(),loading:vue.ref(false),saveError:vue.ref(''),context:vue.ref({kind:'functions',readonly:false,canAdd:true}),columns:[],authorized:true,save(){},importMetadata(){},jumpProduct(){}})},
+  })
+  const Base=load(path('../views/device/components/Metadata/Base/Base.vue')).default,view=createComponentRenderer()
+  const app=view.renderer.createApp({render:()=>vue.h(Base,{type:'functions',target:'product'})})
+  app.config.globalProperties.$t=key=>key
+  app.mount(view.root);t.after(()=>app.unmount())
+  assert.equal(walk(view.root,node=>node.type==='settings')[0].props.typing,false)
+  typing.value=true;await flush()
+  assert.equal(walk(view.root,node=>node.type==='settings')[0].props.typing,true)
+  assert.deepEqual(record.expands,{custom:false},'UI editing state is not serialized into expands')
 })
