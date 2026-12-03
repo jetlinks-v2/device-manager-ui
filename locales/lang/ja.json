@@ -9828,7 +9828,7 @@
   "Region.weather.validTime": "天気の時刻",
   "Save.index.968210-9": "最大64文字まで入力できます",
   "MapTool.map.633284-4": "元に戻す",
-  "Region.weather.reload": "再読み込み",
+  "Region.weather.reload": "天気を更新",
   "Region.weather.retry": "再試行",
   "Save.index.968210-21": "地域名が重複しています",
   "Region.weather.attribution": "出典",

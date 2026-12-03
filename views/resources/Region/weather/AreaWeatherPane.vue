@@ -7,11 +7,16 @@
     </a-result>
     <template v-else>
       <div class="weather-toolbar">
-        <div>
-          <strong>{{ report?.location ? report.location.name || $t('Region.weather.coordinates') : $t('Region.weather.unbound') }}</strong>
-          <p v-if="positionResolved"><EnvironmentOutlined aria-hidden="true" />{{ weatherCoordinates(report?.location) }}</p>
+        <div class="weather-location">
+          <EnvironmentOutlined aria-hidden="true" />
+          <span class="weather-location-name">{{ report?.location ? report.location.name || $t('Region.weather.coordinates') : $t('Region.weather.unbound') }}</span>
+          <span v-if="positionResolved" class="weather-location-coordinates">{{ weatherCoordinates(report?.location) }}</span>
         </div>
-        <a-button size="small" @click="load"><ReloadOutlined aria-hidden="true" />{{ $t('Region.weather.reload') }}</a-button>
+        <a-tooltip :title="$t('Region.weather.reload')" :trigger="['hover', 'focus']">
+          <a-button type="text" size="small" :aria-label="$t('Region.weather.reload')" @click="load">
+            <template #icon><ReloadOutlined aria-hidden="true" /></template>
+          </a-button>
+        </a-tooltip>
       </div>
       <a-empty v-if="report?.location && !positionResolved" :description="$t('Region.weather.nameUnresolved')" />
       <template v-else-if="report?.location">
@@ -36,6 +41,8 @@ const inheritedFrom = computed(() => report.value?.sourceAreaId && report.value.
 </script>
 <style scoped>
 .area-weather-pane { height: 100%; min-height: 0; overflow: auto; padding: 1rem; display: flex; flex-direction: column; gap: 1rem; }
-.weather-toolbar { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.75rem; }
-.weather-toolbar p { display: flex; align-items: center; gap: 6px; margin: 0.375rem 0 0; color: var(--jet-theme-text-color-secondary); font-size: 12px; }
+.weather-toolbar { display: flex; align-items: center; gap: 12px; min-height: 24px; }
+.weather-location { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; color: var(--jet-theme-text-color-secondary); font-size: 13px; line-height: 20px; }
+.weather-location-name { overflow-wrap: anywhere; }
+.weather-location-coordinates { font-variant-numeric: tabular-nums; white-space: nowrap; }
 </style>

@@ -10001,7 +10001,7 @@
   "Region.weather.validTime": "天气时间",
   "Save.index.968210-9": "最多输入64个字符",
   "MapTool.map.633284-4": "撤销",
-  "Region.weather.reload": "重新读取",
+  "Region.weather.reload": "刷新天气",
   "Region.weather.retry": "重试",
   "Save.index.968210-21": "地区名称重复",
   "Region.weather.attribution": "来源声明",
