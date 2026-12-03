@@ -706,7 +706,15 @@
                           "ja": "リモートデバッグ",
                           "ja_JP": "リモートデバッグ"
                       },
-                      "permissions": []
+                      "permissions": [
+                          {
+                              "permission": "edge-manager",
+                              "actions": [
+                                  "proxy",
+                                  "proxy_request"
+                              ]
+                          }
+                      ]
                   },
                   {
                       "id": "algorithms",
