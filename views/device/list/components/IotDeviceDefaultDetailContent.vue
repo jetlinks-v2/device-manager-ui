@@ -32,10 +32,9 @@
           @config-saved="onDetailContentChanged"
         />
 
-        <LegacyMetadata
+        <DeviceMetadata
           v-else-if="activeTab === 'thing-model'"
           :key="`${device.id}:${device.independentMetadata ? 'independent' : 'inherited'}`"
-          type="device"
           :update-permission="deviceUpdatePermission"
         />
 
@@ -111,7 +110,7 @@ import IotDeviceAlarmTab from './device-detail/IotDeviceAlarmTab.vue'
 import IotDeviceInvalidDataTab from './device-detail/IotDeviceInvalidDataTab.vue'
 import IotDeviceLogsSearchTableTab from './device-detail/IotDeviceLogsSearchTableTab.vue'
 import IotDeviceOverviewTab from './device-detail/IotDeviceOverviewTab.vue'
-import LegacyMetadata from '@device-manager-ui/views/device/components/Metadata/index.vue'
+import DeviceMetadata from '@device-manager-ui/views/device/Instance/Detail/DeviceMetadata.vue'
 import type { IotDeviceDetailViewState } from '../hooks/useIotDeviceDetailView'
 
 const props = defineProps({ state: { type: Object as PropType<IotDeviceDetailViewState>, required: true }, embedded: Boolean })

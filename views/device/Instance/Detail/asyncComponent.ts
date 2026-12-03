@@ -1,6 +1,6 @@
 export const tabs = {
   Info: defineAsyncComponent(() => import('./Info/index.vue')),
-  Metadata: defineAsyncComponent(() => import('../../components/Metadata/index.vue')),
+  Metadata: defineAsyncComponent(() => import('./DeviceMetadata.vue')),
   Running: defineAsyncComponent(() => import('./Running/index.vue')),
   ChildDevice: defineAsyncComponent(() => import('./ChildDevice/index.vue')),
   Child: defineAsyncComponent(() => import('./Child/index.vue')),
