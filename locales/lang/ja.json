@@ -9858,5 +9858,11 @@
   "Region.weather.forecastChart": "1時間ごとの気温曲線と降水量の棒グラフ",
   "Region.weather.sourceDetails": "位置と取得元",
   "Region.weather.expiresAt": "有効期限",
-  "Region.weather.qweather": "和風天気"
+  "Region.weather.qweather": "和風天気",
+  "Region.layout.detailUnavailable": "地区の詳細を読み込めませんでした",
+  "Region.map.loadFailed": "地区境界を読み込めませんでした",
+  "Region.map.noGeometry": "表示できる地区境界がありません。GeoJSONをインポートするか地図サービスを設定してください。",
+  "Region.map.boundary": "{name}の地区境界",
+  "Region.map.readOnly": "地区範囲のプレビュー",
+  "Region.map.source": "境界データの取得元"
 }

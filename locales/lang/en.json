@@ -10030,5 +10030,11 @@
   "Region.weather.forecastChart": "Hourly temperature line and precipitation bars",
   "Region.weather.sourceDetails": "Location & source",
   "Region.weather.expiresAt": "Valid until",
-  "Region.weather.qweather": "QWeather"
+  "Region.weather.qweather": "QWeather",
+  "Region.layout.detailUnavailable": "Region details could not be loaded",
+  "Region.map.loadFailed": "Unable to load the region boundary",
+  "Region.map.noGeometry": "No boundary is available. Import GeoJSON or configure a map service.",
+  "Region.map.boundary": "Boundary of {name}",
+  "Region.map.readOnly": "Region boundary preview",
+  "Region.map.source": "Boundary data source"
 }

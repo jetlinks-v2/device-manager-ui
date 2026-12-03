@@ -29,6 +29,44 @@ function mount(setup) {
 }
 const flush = async () => { await Promise.resolve(); await vue.nextTick(); await Promise.resolve() }
 
+test('GeoJSON loading keeps the latest region, preserves errors, and releases registered geometry', async () => {
+  const filename = resolve(root, 'views/resources/Region/MapTool/RegionGeoJsonView.vue')
+  const script = compileScript(parse(readFileSync(filename, 'utf8'), { filename }).descriptor, { id: filename }).content
+  const { code } = transformSync(script, { loader: 'ts', format: 'cjs' })
+  const module = { exports: {} }, pending = [], registered = []
+  const dependencies = {
+    vue, 'vue-i18n': { useI18n: () => ({ t: key => key }) },
+    'ant-design-vue': { theme: { useToken: () => ({ token: vue.ref({}) }) } },
+    '@ant-design/icons-vue': {}, '@jetlinks-web-core/components/Echarts': {},
+    'echarts/core': { use: () => {}, registerMap: (name, data) => registered.push(data) },
+    'echarts/charts': {}, 'echarts/components': {},
+    '@device-manager-ui/api/geo/region': { getBuiltinGeography: code => new Promise((resolve, reject) => pending.push({ code, resolve, reject })) },
+    './regionGeoJson': load(resolve(root, 'views/resources/Region/MapTool/regionGeoJson.ts')),
+  }
+  new Function('require', 'module', 'exports', code)(name => dependencies[name] || require(name), module, module.exports)
+  const props = vue.reactive({ code: '500000', builtin: true, name: 'Region' })
+  const mounted = mount(() => module.exports.default.setup(props, { expose: () => {} }))
+  const triangle = { type: 'Polygon', coordinates: [[[106, 29], [107, 29], [107, 30]]] }
+  props.code = '510000'; await flush()
+  pending[1].resolve({ success: true, result: triangle }); await flush()
+  assert.ok(mounted.state.data.value)
+  pending[0].reject({ response: { status: 403 } }); await flush()
+  assert.equal(mounted.state.failed.value, false)
+  let loading = mounted.state.load()
+  pending[2].reject({ response: { status: 404 } }); await loading
+  assert.equal(mounted.state.data.value, undefined); assert.equal(mounted.state.failed.value, false)
+  loading = mounted.state.load()
+  pending[3].reject({ response: { status: 403 } }); await loading
+  assert.equal(mounted.state.failed.value, true)
+  loading = mounted.state.load()
+  pending[4].resolve({ success: true, result: {} }); await loading
+  assert.equal(mounted.state.failed.value, true)
+  loading = mounted.state.load()
+  mounted.unmount()
+  pending[5].resolve({ success: true, result: triangle }); await loading
+  assert.deepEqual(registered.at(-1), { type: 'FeatureCollection', features: [] })
+})
+
 test('deleting the selected region ancestor restores a surviving selection', async () => {
   const child = { id: 'child', code: '00101', name: 'Child' }
   const events = []
@@ -37,7 +75,8 @@ test('deleting the selected region ancestor restores a surviving selection', asy
     vue,
     '@jetlinks-web-core/components': { i18nText: value => value },
     '@device-manager-ui/api/geo/region': {
-      getRegion: async () => ({ success: true, result: [{ id: 'parent', children: [child] }, { id: 'other', code: '002' }] }),
+      getRegionList: async () => ({ success: true, result: [{ id: 'parent', children: [child] }, { id: 'other', code: '002' }] }),
+      getRegionDetail: async id => ({ success: true, result: { id, code: id === 'other' ? '002' : '001' } }),
       delRegion: async () => ({ success: true }),
     },
     '../hooks': { useArea: () => ({ areaTree: vue.ref([]) }), useRegion: () => ({}) },
@@ -48,11 +87,88 @@ test('deleting the selected region ancestor restores a surviving selection', asy
   })
   const mounted = mount(() => useRegionTree((...args) => events.push(args)))
   await flush()
-  mounted.state.areaSelect(['child'], { node: child })
+  await mounted.state.areaSelect(['child'], { node: child })
   mounted.state.onNodeAction({ key: 'delete' }, { id: 'parent' })
   await confirmations[0].onOk()
   assert.deepEqual(mounted.state.selectedKeys.value, ['other'])
-  assert.deepEqual(events.at(-1), ['select', '002', mounted.state.treeData.value[0]])
+  assert.deepEqual(events.findLast(event => event[0] === 'select'), ['select', '002', { id: 'other', code: '002' }])
+  mounted.unmount()
+})
+
+test('directory API selects basic columns and preserves detail and bounded partial-update endpoints', async () => {
+  const calls = []
+  const { ConcurrencyControl } = load(resolve(root, '../../jetlinks-web-core/src/utils/concurrency-control.ts'))
+  const api = load(resolve(root, 'api/geo/region.ts'), {
+    '@jetlinks-web/core': { request: {
+      post: async (...args) => { calls.push(['post', ...args]); return { success: true } },
+      get: async (...args) => { calls.push(['get', ...args]); return { success: true } },
+      put: async (...args) => { calls.push(['put', ...args]); return { success: true } },
+    } }, '@jetlinks-web-core/utils/concurrency-control': { ConcurrencyControl },
+  })
+  await api.getRegionList({ paging: false, terms: [{ column: 'parentId', value: 'root' }] })
+  assert.equal(calls[0][1], '/area/_query/no-paging')
+  assert.deepEqual(calls[0][2].includes, ['id', 'parentId', 'name', 'fullName', 'i18nMessages', 'code', 'sortIndex', 'level'])
+  assert.equal(calls[0][2].includes.includes('geoJson'), false)
+  await api.getRegionDetail('a/b'); assert.equal(calls[1][1], '/area/a%2Fb')
+  await api.updateRegionOrder([{ id: 'a', parentId: '', sortIndex: 1 }])
+  assert.deepEqual(calls[2], ['put', '/area/a', { id: 'a', parentId: '', sortIndex: 1 }])
+})
+
+function regionDirectoryFixture(api, events = []) {
+  const { useRegionTree } = load(resolve(root, 'views/resources/Region/LeftTree/useRegionTree.ts'), {
+    vue, '@device-manager-ui/api/geo/region': { getRegionList: async () => ({ success: true, result: [] }), ...api },
+    '../hooks': { useArea: () => ({ areaTree: vue.ref([]) }), useRegion: () => ({}) },
+    '@jetlinks-web/utils': { onlyMessage: () => {} },
+    '@jetlinks-web/hooks': { usePermission: () => ({ hasPerm: vue.ref(true) }) },
+    '@jetlinks-web-core/components': { i18nText: (name, messages, locale) => messages?.[locale] || name },
+    'vue-i18n': { useI18n: () => ({ t: key => key, locale: vue.ref('en') }) },
+    'ant-design-vue': { Modal: {} },
+  })
+  return mount(() => useRegionTree((...args) => events.push(args)))
+}
+
+test('directory detail requests discard old responses and edit the complete entity', async () => {
+  const pending = [], events = []
+  const mounted = regionDirectoryFixture({ getRegionDetail: id => new Promise((resolve, reject) => pending.push({ id, resolve, reject })) }, events)
+  await flush()
+  const rows = [{ id: 'a', name: 'A', code: '01' }, { id: 'b', name: 'B', code: '02' }]
+  mounted.state.treeData.value = rows
+  const first = mounted.state.areaSelect(['a'], { node: rows[0] })
+  const second = mounted.state.areaSelect(['b'], { node: rows[1] })
+  const detail = { ...rows[1], geoJson: { features: [] }, properties: { custom: 'retained' } }
+  pending[1].resolve({ success: true, result: detail }); await second
+  pending[0].resolve({ success: true, result: rows[0] }); await first
+  assert.equal(events.findLast(event => event[0] === 'select')[2].id, 'b')
+  mounted.state.editSelected()
+  pending[2].resolve({ success: true, result: detail }); await flush()
+  assert.equal(mounted.state.current.value.properties.custom, 'retained')
+  assert.deepEqual(vue.toRaw(mounted.state.current.value.geoJson), { features: [] })
+  assert.equal(rows[1].geoJson, undefined)
+  const failure = mounted.state.areaSelect(['a'], { node: rows[0] })
+  pending[3].reject(new Error('denied')); await failure
+  assert.equal(mounted.state.detailFailed.value, true)
+  assert.deepEqual(events.findLast(event => event[0] === 'select'), ['select'])
+  const retry = mounted.state.retrySelection()
+  pending[4].resolve({ success: true, result: rows[0] }); await retry
+  assert.equal(mounted.state.detailFailed.value, false)
+  mounted.unmount()
+})
+
+test('virtual directory search preserves translations and drag writes only changed hierarchy fields', async () => {
+  const writes = []
+  const mounted = regionDirectoryFixture({ updateRegionOrder: async rows => { writes.push(rows); return { success: true } } })
+  await flush()
+  mounted.state.treeData.value = [
+    { id: 'a', name: '甲', code: '01', sortIndex: 1, i18nMessages: { name: { en: 'Alpha' } }, geoJson: { retained: true } },
+    { id: 'b', name: 'B', code: '02', sortIndex: 2 }, { id: 'c', name: 'C', code: '03', sortIndex: 3 },
+  ]
+  mounted.state.searchValue.value = 'alpha'
+  assert.deepEqual(mounted.state.filteredTreeData.value.map(node => node.id), ['a'])
+  mounted.state.searchValue.value = ''
+  await mounted.state.onDrop({ dragNode: { key: 'c' }, node: { key: 'a', pos: '0-0' }, dropToGap: true, dropPosition: -1 })
+  assert.deepEqual(mounted.state.treeData.value.map(node => node.id), ['c', 'a', 'b'])
+  for (const row of writes[0]) assert.deepEqual(Object.keys(row).sort(), ['id', 'parentId', 'sortIndex'])
+  assert.equal(mounted.state.treeData.value[1].geoJson.retained, true)
   mounted.unmount()
 })
 
@@ -121,6 +237,23 @@ test('weather artwork uses source-qualified condition codes and keeps unknown co
   for (const code of [null, undefined, '', 'rain', '雾', '501<script>', '599']) assert.equal(weatherIconKind('qweather', code), 'unknown')
   assert.equal(weatherIconKind('another-source', '100'), 'unknown')
   assert.equal(weatherIconKind(undefined, '501'), 'unknown')
+})
+
+test('region GeoJSON view preserves holes, source CRS and data while rejecting incomplete geometry', () => {
+  const { regionGeoJson } = load(resolve(root, 'views/resources/Region/MapTool/regionGeoJson.ts'))
+  const outer = [[106, 29], [107, 29], [107, 30], [106, 30]]
+  const hole = [[106.2, 29.2], [106.3, 29.2], [106.3, 29.3]]
+  const feature = { type: 'Feature', properties: { name: 'Boundary', coordinateSystem: 'GCJ-02' }, geometry: { type: 'Polygon', coordinates: [outer, hole] } }
+  const result = regionGeoJson(feature)
+  assert.equal(result.features[0].geometry.coordinates.length, 2)
+  assert.equal(result.features[0].geometry.coordinates[0].length, 5)
+  assert.equal(outer.length, 4, 'Closing the display ring must not mutate saved geometry')
+  assert.equal(result.features[0].properties.coordinateSystem, 'GCJ-02')
+  assert.equal(regionGeoJson({ features: [feature, { geometry: { type: 'Polygon', coordinates: [] } }] }), undefined)
+  assert.equal(regionGeoJson({ type: 'Polygon', coordinates: [[[181, 29], [107, 29], [107, 30]]] }), undefined)
+  assert.equal(regionGeoJson('invalid'), undefined)
+  const legacy = { type: 'Feature', features: [{ type: 'FeatureCollection', geometry: { type: 'Polygon', coordinates: [[{lng:106,lat:29},{lng:107,lat:29},{lng:107,lat:30}]] } }] }
+  assert.deepEqual(regionGeoJson(legacy).features[0].geometry.coordinates[0][0], [106, 29])
 })
 
 test('map save and cancel keep the same region editing session after extraction', () => {

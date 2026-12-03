@@ -4,7 +4,7 @@
       <ResponsiveSplitter :default-size="280" :min="220" :end-min="480" :max="480" :panel-title="$t('Region.layout.directory')" collapse-on-drag>
         <template #start="{ close: closeDirectory, compact }">
           <div class="region-directory">
-            <LeftTree ref="treeRef" :compact="compact" @select="(code, node) => { onSelect(code, node); if (compact) closeDirectory() }" @close="close" />
+            <LeftTree ref="treeRef" :compact="compact" @loading="detailLoading = $event" @select="(code, node) => { onSelect(code, node); if (compact) closeDirectory() }" @close="close" />
             <div v-if="regionState.treeMask" class="region-directory__mask" />
           </div>
         </template>
@@ -13,18 +13,19 @@
             <template #header>
               <PanelCollapseButton :collapsed="collapsed" :aria-controls="startId" :label="$t(collapsed ? 'Region.layout.expand' : 'Region.layout.collapse')" @toggle="toggle" />
               <strong class="region-title">{{ selectedAreaName || $t('Region.weather.selectArea') }}</strong>
-              <j-permission-button v-if="selectedArea" hasPermission="system/Region:update" @click="treeRef?.editSelected()">
+              <j-permission-button v-if="selectedArea" :disabled="detailLoading" hasPermission="system/Region:update" @click="treeRef?.editSelected()">
                 {{ $t('Region.weather.configure') }}
               </j-permission-button>
             </template>
             <template #toolbar>
               <SlantedTabs v-model:activeKey="activeTab" class="region-tabs" :options="tabs" size="auto" />
             </template>
-            <div v-if="!selectedArea && !regionState.treeMask" class="region-empty"><a-empty :description="$t('Region.weather.selectArea')" /></div>
-            <div v-show="activeTab === 'map' && (selectedArea || regionState.treeMask)" class="region-map-content">
-              <Map ref="mapRef" :select-code="selectCode" />
+            <a-skeleton v-if="detailLoading" class="region-detail-loading" active />
+            <div v-else-if="!selectedArea && !regionState.treeMask" class="region-empty"><a-empty :description="$t('Region.weather.selectArea')" /></div>
+            <div v-show="!detailLoading && activeTab === 'map' && (selectedArea || regionState.treeMask)" class="region-map-content">
+              <Map ref="mapRef" :select-code="selectCode" :geo-json="selectedArea?.geoJson" :area-name="selectedAreaName" :builtin="selectedArea?.builtin === true" />
             </div>
-            <AreaWeatherPane v-if="weatherVisited && selectedArea" v-show="activeTab === 'weather'" :key="selectedArea.id + ':' + selectedArea.weatherConfigKey" :area-id="selectedArea.id" />
+            <AreaWeatherPane v-if="weatherVisited && selectedArea" v-show="!detailLoading && activeTab === 'weather'" :key="selectedArea.id + ':' + selectedArea.weatherConfigKey" :area-id="selectedArea.id" />
           </SplitterPane>
         </template>
       </ResponsiveSplitter>
@@ -38,7 +39,7 @@ import Map from './MapTool/map.vue'
 import AreaWeatherPane from './weather/AreaWeatherPane.vue'
 import { useRegionWorkspace } from './useRegionWorkspace'
 defineOptions({ name: 'RegionMange' })
-const { selectCode, selectedArea, selectedAreaName, activeTab, weatherVisited, tabs, mapRef, treeRef, regionState, onSelect, close } = useRegionWorkspace()
+const { selectCode, selectedArea, selectedAreaName, detailLoading, activeTab, weatherVisited, tabs, mapRef, treeRef, regionState, onSelect, close } = useRegionWorkspace()
 </script>
 <style scoped>
 .region-directory { position: relative; height: 100%; min-height: 0; }
@@ -47,4 +48,5 @@ const { selectCode, selectedArea, selectedAreaName, activeTab, weatherVisited, t
 .region-tabs { width: 100%; }
 .region-map-content { flex: 1; min-height: 0; }
 .region-empty { display: grid; flex: 1; place-items: center; }
+.region-detail-loading { padding: var(--space-4, 16px); }
 </style>

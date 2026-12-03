@@ -1,6 +1,7 @@
 <template>
   <div class="region-map">
     <AMapComponent
+      v-if="hasMapKey"
       ref="mapRef"
     >
       <el-amap-polygon
@@ -50,7 +51,8 @@
         @draw="toolDraw"
       />
     </AMapComponent>
-    <div class="map-tool" v-if="showToolDom">
+    <RegionGeoJsonView v-else :code="selectCode" :geometry="showGeoJson && pathData ? pathData : geoJson" :name="areaName" :builtin="builtin" />
+    <div class="map-tool" v-if="hasMapKey && showToolDom">
       <div class="map-tool-content">
         <div class="tool-item-group">
           <div class="tool-item" @click="toolSave">
@@ -97,6 +99,12 @@
 import { DistrictSearch, GeoJson } from '@jetlinks-web-core/components/AMapComponent'
 import { MAP_TOOL } from '../util'
 import { useRegionMap } from './useRegionMap'
+import { computed } from 'vue'
+import { useSystemStore } from '@jetlinks-web-core/store/system'
+import RegionGeoJsonView from './RegionGeoJsonView.vue'
+defineProps<{ selectCode?: string; geoJson?: unknown; areaName?: string; builtin: boolean }>()
+const system = useSystemStore()
+const hasMapKey = computed(() => !!system.systemInfo.amap?.apiKey)
 defineOptions({ name: 'RegionMap' })
 const { mapRef, showPolygon, pathData, isEdit, layerId, dragend, polygonInit, showCircle, showRectangle, showDistrict, adbode, showGeoJson, showTool, toolType, toolDraw, showToolDom, toolSave, toolClose, changeToolType, hasHistory, onRevoke, onDelete, mapActions } = useRegionMap()
 defineExpose(mapActions)

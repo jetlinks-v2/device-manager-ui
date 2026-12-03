@@ -1,5 +1,5 @@
 import { getBuiltinRegionTree, initializeBuiltinRegions } from '@device-manager-ui/api/geo/region';
-import { onMounted, onScopeDispose, ref } from 'vue'
+import { onScopeDispose, ref } from 'vue'
 import type { InjectionKey } from 'vue'
 import type { WeatherQuery } from '@device-manager-ui/api/geo/weather'
 
@@ -51,7 +51,7 @@ export const useArea = () => {
         builtinLoading.value = true
         builtinFailed.value = false
         try {
-            const response = await getBuiltinRegionTree({ paging: false, sorts: [{ name: 'sortIndex', order: 'asc' }] })
+            const response = await getBuiltinRegionTree({ paging: false, includes: ['id', 'parentId', 'name', 'code', 'level', 'sortIndex'], sorts: [{ name: 'sortIndex', order: 'asc' }] })
             if (disposed) return
             if (!response.success) throw new Error('Built-in regions unavailable')
             areaTree.value = response.result || []
@@ -75,7 +75,6 @@ export const useArea = () => {
             if (!disposed) builtinInitializing.value = false
         }
     }
-    onMounted(loadBuiltin)
     onScopeDispose(() => { disposed = true })
     return { areaTree, builtinLoading, builtinFailed, builtinInitializing, loadBuiltin, initializeBuiltin }
 }

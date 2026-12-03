@@ -10031,5 +10031,11 @@
   "Region.weather.forecastChart": "逐小时气温曲线与降水柱图",
   "Region.weather.sourceDetails": "位置与来源",
   "Region.weather.expiresAt": "有效截止",
-  "Region.weather.qweather": "和风天气"
+  "Region.weather.qweather": "和风天气",
+  "Region.layout.detailUnavailable": "地区详情加载失败",
+  "Region.map.loadFailed": "地区边界加载失败",
+  "Region.map.noGeometry": "暂无可显示的地区边界，可导入 GeoJSON 或配置地图服务",
+  "Region.map.boundary": "{name}的地区边界",
+  "Region.map.readOnly": "地区范围预览",
+  "Region.map.source": "边界数据来源"
 }

@@ -1,4 +1,5 @@
 import { request } from '@jetlinks-web/core';
+import { ConcurrencyControl } from '@jetlinks-web-core/utils/concurrency-control';
 
 // 获取全部地区(树结构)
 export const getRegionTree = (data?: any): Promise<any> => request.post(`/area/_all/tree`, data);
@@ -23,8 +24,25 @@ export const getBuiltinRegionTree = (data: any): Promise<any> => request.post(`/
 
 export const initializeBuiltinRegions = (): Promise<any> => request.post('/area/builtin/_initialize', {}, { hiddenError: true });
 
+export const getBuiltinGeography = (code: string): Promise<{ success: boolean; result: unknown; status?: number }> =>
+  request.get(`/area/builtin/${encodeURIComponent(code)}/geojson`, {}, { hiddenError: true });
+
 //获取指定树节点的父节点树(包含本身)
 export const getParentRegionTree = (idList: any[]): Promise<any> => request.post(`/area/parent/tree`, idList);
 
 //获取指定树节点的子节点树(包含本身)
 export const getRegion = (data: any): Promise<any> => request.post(`/area/_query/no-paging`, data);
+
+/** Directory reads exclude geometry and business configuration; detail/edit reads use the original entity endpoint. */
+export const getRegionList = (data: Record<string, unknown>): Promise<any> => getRegion({
+  ...data, includes: ['id', 'parentId', 'name', 'fullName', 'i18nMessages', 'code', 'sortIndex', 'level'],
+});
+export const getRegionDetail = (id: string): Promise<any> => request.get(`/area/${encodeURIComponent(id)}`);
+
+export async function updateRegionOrder(rows: { id: string; parentId: string; sortIndex: number }[]) {
+  const control = new ConcurrencyControl();
+  const results = await Promise.allSettled(rows.map(row => control.add<{ success: boolean }>(() => request.put(`/area/${encodeURIComponent(row.id)}`, row))));
+  const failed = results.find(result => result.status === 'rejected');
+  if (failed?.status === 'rejected') throw failed.reason;
+  return { success: results.every(result => result.status === 'fulfilled' && result.value.success) };
+}

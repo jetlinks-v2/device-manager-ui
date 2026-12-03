@@ -1,5 +1,5 @@
 import {reactive, ref, watch} from 'vue';
-import {updateRegion, validateName, validateCode,getRegion} from '@device-manager-ui/api/geo/region';
+import {updateRegion, validateName, validateCode,getRegionList} from '@device-manager-ui/api/geo/region';
 import {cloneDeep, omit} from "lodash-es";
 import { onlyMessage } from "@jetlinks-web/utils";
 import {useRegion, type RegionForm} from "../hooks";
@@ -133,7 +133,7 @@ export function useRegionSave(props: { data: Record<string, any>; treeData: any[
           }],
         };
 
-        const resp = await getRegion(params);
+        const resp = await getRegionList(params);
         if (resp.success) {
           const children = (resp.result || []).map((item: any) => ({
             ...item,
@@ -201,11 +201,13 @@ export function useRegionSave(props: { data: Record<string, any>; treeData: any[
         }
 
         if (newData.properties.sync) {
+          const existing = newData.id ? await getRegionList({ paging: false, terms: [{ column: 'parentId', termType: 'eq', value: newData.id }] }) : { success: true, result: [] }
+          if (!existing.success) throw new Error('Existing child regions unavailable')
           const arr = cloneDeep(props.areaTree)
           const _syncChildren = syncChildren(newData.code, arr, newData.properties.syncAll)
 
           const different = _syncChildren.filter(item => {
-            if (newData.children && newData.children.some((oldItem: { code: string }) => oldItem.code === item.code)) {
+            if (existing.result.some((oldItem: { code: string }) => oldItem.code === item.code)) {
               return false
             }
 
@@ -216,14 +218,11 @@ export function useRegionSave(props: { data: Record<string, any>; treeData: any[
             return true
           })
 
-          newData.children = [
-            ...(newData.children || []),
-            ...different
-          ].map(item=>{
+          newData.children = different.map(item=>{
             const {id,...extra} =item
             return extra
           })
-        }
+        } else delete newData.children
 
         loading.value = true;
         const resp = await updateRegion(newData).finally(() => {

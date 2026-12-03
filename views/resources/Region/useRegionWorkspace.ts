@@ -9,8 +9,9 @@ import type LeftTree from './LeftTree/index.vue'
 
 export function useRegionWorkspace() {
   const selectCode = ref('')
-  const selectedArea = ref<{ id: string; name: string; i18nMessages?: Record<string, Record<string, string>>; weatherLocationId?: string; weatherConfigKey?: string }>()
+  const selectedArea = ref<{ id: string; name: string; geoJson?: unknown; builtin?: boolean; i18nMessages?: Record<string, Record<string, string>>; weatherLocationId?: string; weatherConfigKey?: string }>()
   const activeTab = ref('map')
+  const detailLoading = ref(false)
   const weatherVisited = ref(false)
   watch(activeTab, value => { if (value === 'weather') weatherVisited.value = true })
   const { t, locale } = useI18n()
@@ -50,7 +51,7 @@ export function useRegionWorkspace() {
       mapInit()
       return
     }
-    selectedArea.value = { id: node.id, name: node.name, i18nMessages: node.i18nMessages, weatherLocationId: node.properties?.weatherLocationId,
+    selectedArea.value = { id: node.id, name: node.name, geoJson: node.geoJson, builtin: node.properties?.type === 'builtin', i18nMessages: node.i18nMessages, weatherLocationId: node.properties?.weatherLocationId,
       weatherConfigKey: JSON.stringify([node.properties?.weatherLocationId, node.properties?.weatherQuery]) }
     selectCode.value = code || ''
 
@@ -114,5 +115,5 @@ export function useRegionWorkspace() {
   function mapInit() {
     mapRef.value?.init()
   }
-  return { selectCode, selectedArea, selectedAreaName, activeTab, weatherVisited, tabs, mapRef, treeRef, regionState, onSelect, close }
+  return { selectCode, selectedArea, selectedAreaName, detailLoading, activeTab, weatherVisited, tabs, mapRef, treeRef, regionState, onSelect, close }
 }

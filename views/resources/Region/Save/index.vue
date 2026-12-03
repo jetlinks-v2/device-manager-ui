@@ -197,5 +197,6 @@ const props = defineProps({
   },
 });
 const emit = defineEmits(['close', 'save'])
+onMounted(() => { if (!props.areaTree.length) props.builtin.loadBuiltin() })
 const { areaList, loading, geoJsonVisible, formRef, modelRef, updateGeoJson, handleCancel, typeChange, showEditMap, onLoadData, treeSelect, handleSave, weatherLocations } = useRegionSave(props, emit)
 </script>

@@ -1,5 +1,6 @@
-import { onMounted, ref } from "vue";
-import { delRegion, updateRegion,getRegion } from "@device-manager-ui/api/geo/region";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { cloneDeep } from "lodash-es";
+import { delRegion, updateRegionOrder, getRegionList, getRegionDetail } from "@device-manager-ui/api/geo/region";
 import { useArea, useRegion } from "../hooks";
 import { onlyMessage } from "@jetlinks-web/utils";
 import { useI18n } from "vue-i18n";
@@ -7,7 +8,7 @@ import { usePermission } from '@jetlinks-web/hooks'
 import { i18nText } from '@jetlinks-web-core/components'
 import { Modal, type MenuProps } from 'ant-design-vue'
 
-export function useRegionTree(emit: (event: 'select' | 'close', code?: string, node?: Record<string, any>) => void) {
+export function useRegionTree(emit: { (event: 'select', code?: string, node?: Record<string, any>): void; (event: 'close'): void; (event: 'loading', value: boolean): void }) {
 
   const { hasPerm } = usePermission(ref('system/Region:update'))
   const { hasPerm: canAdd } = usePermission(ref('system/Region:add'))
@@ -45,13 +46,59 @@ export function useRegionTree(emit: (event: 'select' | 'close', code?: string, n
     return null;
   };
 
+  const detailFailed = ref(false), reordering = ref(false);
+  let detailGeneration = 0;
+  onBeforeUnmount(() => { detailGeneration++ });
+
+  async function selectRegion(node: Record<string, any>, editing = false) {
+    const sequence = ++detailGeneration;
+    selectedKeys.value = [node.id];
+    detailFailed.value = false;
+    emit('loading', true);
+    try {
+      const response = await getRegionDetail(node.id);
+      if (sequence !== detailGeneration) return;
+      if (!response.success || !response.result) throw new Error('Region detail unavailable');
+      if (editing) {
+        mode.value = 'edit';
+        current.value = response.result;
+        visible.value = true;
+      }
+      emit('select', response.result.code, response.result);
+    } catch {
+      if (sequence === detailGeneration) { detailFailed.value = true; emit('select'); }
+    } finally { if (sequence === detailGeneration) emit('loading', false); }
+  }
+  const retrySelection = () => {
+    const selected = findNodeById(treeData.value, selectedKeys.value[0]);
+    if (selected) return selectRegion(selected);
+  };
+  const filteredTreeData = computed(() => {
+    const query = searchValue.value?.trim().toLocaleLowerCase();
+    if (!query) return treeData.value;
+    const filter = (nodes: any[]): any[] => nodes.flatMap(node => {
+      if (`${displayName(node)} ${node.name} ${node.code}`.toLocaleLowerCase().includes(query)) return [node];
+      const children = filter(node.children || []);
+      return children.length ? [{ ...node, children }] : [];
+    });
+    return filter(treeData.value);
+  });
+  const treeExpandedKeys = computed({
+    get: () => {
+      if (!searchValue.value?.trim()) return expandedKeys.value;
+      const branches = (nodes: any[]): string[] => nodes.flatMap(node => node.children?.length ? [node.id, ...branches(node.children)] : []);
+      return branches(filteredTreeData.value);
+    },
+    set: keys => { if (!searchValue.value?.trim()) expandedKeys.value = keys; },
+  });
+
   const onSave = async () => {
     visible.value = false;
 
     // 如果是编辑顶级节点，只更新该节点的数据，保留其children和展开状态
     if (mode.value === 'edit' && !current.value?.parentId) {
       // 获取最新的节点数据
-      const resp = await getRegion({
+      const resp = await getRegionList({
         paging: false,
         terms: [{
           column: 'id',
@@ -164,7 +211,7 @@ export function useRegionTree(emit: (event: 'select' | 'close', code?: string, n
       }
     }
     const selected = findNodeById(treeData.value, selectedKeys.value[0]);
-    if (selected) emit('select', selected.code, selected);
+    if (selected) await selectRegion(selected);
   };
 
   const onClose = () => {
@@ -172,17 +219,11 @@ export function useRegionTree(emit: (event: 'select' | 'close', code?: string, n
     emit("close");
   };
 
-  const onEdit = (_data: any) => {
-    mode.value = "edit";
-    current.value = _data;
-    visible.value = true;
-    selectedKeys.value = [_data.id];
-    emit("select", _data?.code, _data);
-  };
+  const onEdit = (_data: any) => selectRegion(_data, true);
 
   const onRemove = async (id: string) => {
     const response = delRegion(id);
-    response.then(async (resp) => {
+    return response.then(async (resp) => {
       if (resp.success) {
         onlyMessage($t("LeftTree.index.191696-6"));
 
@@ -211,14 +252,15 @@ export function useRegionTree(emit: (event: 'select' | 'close', code?: string, n
           const firstNode = treeData.value?.[0];
           if (firstNode) {
             selectedKeys.value = [firstNode.id];
-            emit("select", firstNode.code, firstNode);
+            await selectRegion(firstNode);
           } else {
+            detailGeneration++;
+            emit('loading', false);
             emit('select');
           }
         }
       }
     });
-    return response;
   };
 
   const onAdd = (_data?: any) => {
@@ -241,94 +283,41 @@ export function useRegionTree(emit: (event: 'select' | 'close', code?: string, n
     visible.value = true;
   };
 
-  const onDrop = (info: any) => {
-    const dropKey = info.node.key;
-    const dragKey = info.dragNode.key;
-    const dropPos = info.node.pos.split("-");
-    const dropPosition = info.dropPosition - Number(dropPos[dropPos.length - 1]);
-
-    const loop = (
-      data: any,
-      key: string | number,
-      callback: any,
-      parent?: any,
-    ) => {
-      data.forEach((item: any, index: number) => {
-        if (item.id === key) {
-          return callback(item, index, data, parent);
-        }
-        if (item.children) {
-          return loop(item.children, key, callback, item);
-        }
-      });
+  const onDrop = async (info: any) => {
+    if (reordering.value || searchValue.value?.trim()) return;
+    const data = cloneDeep(treeData.value);
+    const locate = (nodes: any[], id: string): { nodes: any[]; index: number; node: any } | undefined => {
+      for (let index = 0; index < nodes.length; index++) {
+        if (nodes[index].id === id) return { nodes, index, node: nodes[index] };
+        const found = locate(nodes[index].children || [], id);
+        if (found) return found;
+      }
     };
-    const data = [...treeData.value];
-    // // Find dragObject
-    let dragObj: any;
-    loop(data, dragKey, (item: any, index: number, arr: any[]) => {
-      arr.splice(index, 1);
-      dragObj = item;
+    const source = locate(data, info.dragNode.key);
+    if (!source || source.node.id === info.node.key || locate(source.node.children || [], info.node.key)) return;
+    source.nodes.splice(source.index, 1);
+    const target = locate(data, info.node.key);
+    if (!target) return;
+    const position = info.dropPosition - Number(info.node.pos.split('-').at(-1));
+    const inside = !info.dropToGap || (position === 1 && info.node.expanded && target.node.children?.length);
+    const destination = inside ? (target.node.children ||= []) : target.nodes;
+    source.node.parentId = inside ? target.node.id : (target.node.parentId || '');
+    destination.splice(inside ? 0 : target.index + (position < 0 ? 0 : 1), 0, source.node);
+    const updates = new Map<string, { id: string; parentId: string; sortIndex: number }>();
+    for (const siblings of new Set<any[]>([source.nodes, destination])) siblings.forEach((node, index) => {
+      node.sortIndex = index + 1;
+      const original = locate(treeData.value, node.id)?.node;
+      if (original?.sortIndex !== node.sortIndex || (original?.parentId || '') !== (node.parentId || ''))
+        updates.set(node.id, { id: node.id, parentId: node.parentId || '', sortIndex: node.sortIndex });
     });
-
-    if (!info.dropToGap) {
-      // Drop on the content
-      loop(data, dropKey, (item: any) => {
-        item.children = item.children || [];
-        /// where to insert 示例添加到头部，可以是随意位置
-        dragObj.parentId = item.id;
-        item.children.unshift(dragObj);
-        item.children = item.children.map((cl: any, clIndex: number) => {
-          cl.sortIndex = clIndex + 1;
-          return cl;
-        });
-        updateRegion(dragObj);
-      });
-    } else if (
-      (info.node.children || []).length > 0 && // Has children
-      info.node.expanded && // Is expanded
-      dropPosition === 1 // On the bottom gap
-    ) {
-      loop(
-        data,
-        dropKey,
-        (item: any, index: number, _data: any[], parent: any) => {
-          item.children = item.children || [];
-          // where to insert 示例添加到头部，可以是随意位置
-          dragObj.parentId = item.parentId;
-          item.children = item.children.map((cl: any, clIndex: number) => {
-            cl.sortIndex = clIndex + 1;
-            return cl;
-          });
-
-          _data.splice(index + 1, 0, dragObj);
-          // 获取item的父级，将dragObj放入同级
-          updateRegion(item);
-          updateRegion(dragObj);
-        },
-      );
-    } else {
-      loop(
-        data,
-        dropKey,
-        (_item: any, index: number, arr: any[], parent: any) => {
-          dragObj.parentId = parent ? parent.id : "";
-          dragObj.sortIndex = dropPosition === -1 ? index : index + 1;
-          arr.splice(dragObj.sortIndex, 0, dragObj);
-          const sortArray = arr.map((cl: any, clIndex: number) => {
-            cl.sortIndex = clIndex + 1;
-            return cl;
-          });
-          if (parent) {
-            parent.children = sortArray;
-            updateRegion(parent);
-          } else {
-            updateRegion(arr);
-          }
-        },
-      );
-    }
-
-    treeData.value = data;
+    reordering.value = true;
+    try {
+      const response = await updateRegionOrder([...updates.values()]);
+      if (!response.success) throw new Error('Region order was not saved');
+      treeData.value = data;
+    } catch {
+      await handleSearch();
+    } finally { reordering.value = false; }
   };
 
   /**
@@ -336,8 +325,7 @@ export function useRegionTree(emit: (event: 'select' | 'close', code?: string, n
    */
   const areaSelect = (key: (string | number)[], { node }: { node: Record<string, any> }) => {
     if (!key.length) return;
-    selectedKeys.value = key;
-    emit("select", node?.code, node);
+    return selectRegion(node);
   };
 
   const treeLoading = ref(false);
@@ -356,7 +344,7 @@ export function useRegionTree(emit: (event: 'select' | 'close', code?: string, n
 
   const loadRootRegions = async () => {
     // 只加载根节点数据（level = 1 或 parentId 为空的节点）
-    const resp = await getRegion({
+    const resp = await getRegionList({
       paging: false,
       sorts: [{name: "sortIndex", order: "asc"}],
       terms: [{
@@ -383,73 +371,29 @@ export function useRegionTree(emit: (event: 'select' | 'close', code?: string, n
       const dt = treeData.value?.[0];
       if (dt) {
         selectedKeys.value = dt?.id ? [dt?.id] : [];
-        emit("select", dt?.code, dt);
+        await selectRegion(dt);
       } else {
         selectedKeys.value = [];
+        detailGeneration++;
+        emit('loading', false);
         emit('select');
       }
     }
   };
 
-  // 异步加载子节点数据
+  // Let Ant Tree retain failed nodes as unloaded so expansion can retry.
   const onLoadData = async (treeNode: any) => {
-    return new Promise<void>(async (resolve) => {
-      // 修改检查逻辑:只要children不是undefined,就说明已经加载过
-      if (treeNode.children !== undefined && treeNode.children !== null) {
-        resolve();
-        return;
-      }
-
-      try {
-        const params = {
-          paging: false,
-          sorts: [{name: "sortIndex", order: "asc"}],
-          terms: [{
-            column: 'parentId',
-            value: treeNode.id,
-            termType: "eq",
-          }],
-        };
-
-        const resp = await getRegion(params);
-        if (resp.success) {
-          const children = (resp.result || []).map((item: any) => ({
-            ...item,
-            key: item.id,
-            title: item.name,
-            isLeaf: false, // 默认都不是叶子节点，允许展开查询
-          }));
-
-          // 递归更新树节点
-          const updateTreeNode = (nodes: any[], targetId: string, newChildren: any[]): any[] => {
-            return nodes.map(node => {
-              if (node.id === targetId) {
-                return {
-                  ...node,
-                  // 不管有没有子节点,都设置为数组,表示已加载
-                  children: newChildren,
-                  isLeaf: newChildren.length === 0
-                };
-              }
-              if (node.children && node.children.length > 0) {
-                return {
-                  ...node,
-                  children: updateTreeNode(node.children, targetId, newChildren)
-                };
-              }
-              return node;
-            });
-          };
-
-          // 更新树数据
-          treeData.value = updateTreeNode(treeData.value, treeNode.id, children);
-        }
-      } catch (error) {
-        console.error('加载子节点失败:', error);
-      }
-
-      resolve();
+    if (treeNode.children != null) return;
+    const response = await getRegionList({
+      paging: false, sorts: [{ name: 'sortIndex', order: 'asc' }],
+      terms: [{ column: 'parentId', value: treeNode.id, termType: 'eq' }],
     });
+    if (!response.success) throw new Error('Regions unavailable');
+    const children = (response.result || []).map((item: any) => ({ ...item, key: item.id, title: item.name, isLeaf: false }));
+    const update = (nodes: any[]): any[] => nodes.map(node => node.id === treeNode.id
+      ? { ...node, children, isLeaf: !children.length }
+      : node.children?.length ? { ...node, children: update(node.children) } : node);
+    treeData.value = update(treeData.value);
   };
 
   const openSave = (geoJson?: Record<string, any>) => {
@@ -478,5 +422,5 @@ export function useRegionTree(emit: (event: 'select' | 'close', code?: string, n
       onOk: () => onRemove(node.id),
     });
   };
-  return { builtin, displayName, searchValue, onAdd, treeData, expandedKeys, selectedKeys, onLoadData, onDrop, areaSelect, visible, mode, current, areaTree, onSave, onClose, openSave, hasPerm, canAdd, canDelete, onNodeAction, editSelected, treeLoading, treeFailed, handleSearch };
+  return { builtin, displayName, searchValue, filteredTreeData, treeExpandedKeys, detailFailed, retrySelection, reordering, onAdd, treeData, expandedKeys, selectedKeys, onLoadData, onDrop, areaSelect, visible, mode, current, areaTree, onSave, onClose, openSave, hasPerm, canAdd, canDelete, onNodeAction, editSelected, treeLoading, treeFailed, handleSearch };
 }
