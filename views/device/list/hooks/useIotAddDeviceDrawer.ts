@@ -59,6 +59,7 @@ export type IotAddDeviceCreatedPayload = {
   deviceId: string
   deviceName?: string
   deviceType?: string
+  device?: IotDevice
 }
 
 export type IotAddDeviceInstallProgressLog = DeviceLibraryInstallProgress & { id: string }
@@ -495,7 +496,13 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
         }
       } finally {
         // 本地设备已保存，沿用旧入口的完成语义，云端绑定失败也刷新列表，避免再次提交创建重复设备。
-        handlers.created({ deviceId: device.id, deviceName: device.name, deviceType: product.deviceType })
+        handlers.created({
+          deviceId: device.id,
+          deviceName: device.name,
+          deviceType: product.deviceType,
+          // 创建设备的回包可能未带接入方式，使用已选产品补齐分类所需的信息。
+          device: { ...device, accessProvider: device.accessProvider || product.accessProvider },
+        })
         handlers.updateOpen(false)
         window.setTimeout(resetForm, 200)
       }

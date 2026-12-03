@@ -157,7 +157,8 @@
               "assetType": "product",
               "assetTypes": [
                 "product",
-                "deviceCategory"
+                "deviceCategory",
+                "deviceGateway"
               ],
               "showPage": [
                 "device-product"
@@ -184,6 +185,12 @@
                 },
                 {
                   "permission": "device-product",
+                  "actions": [
+                    "query"
+                  ]
+                },
+                {
+                  "permission": "device-gateway",
                   "actions": [
                     "query"
                   ]
@@ -613,6 +620,7 @@
                 "alarmConfig",
                 "device",
                 "deviceCategory",
+                "deviceGateway",
                 "deviceGroup",
                 "product",
                 "space"
@@ -793,6 +801,26 @@
                 }
               ],
               "buttons": [
+                  {
+                      "id": "remote",
+                      "name": "远程调试",
+                      "i18nMessages": {
+                          "zh_CN": "远程调试",
+                          "en_US": "Remote Debugging",
+                          "en": "Remote Debugging",
+                          "ja": "リモートデバッグ",
+                          "ja_JP": "リモートデバッグ"
+                      },
+                      "permissions": [
+                          {
+                              "permission": "edge-manager",
+                              "actions": [
+                                  "proxy",
+                                  "proxy_request"
+                              ]
+                          }
+                      ]
+                  },
                   {
                       "id": "algorithms",
                       "name": "算法配置",

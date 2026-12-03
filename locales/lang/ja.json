@@ -3065,6 +3065,8 @@
   "AccessConfig.list.noDescription": "説明なし",
   "AccessConfig.provider.collector-gateway.name": "データ収集デバイスの接続",
   "AccessConfig.provider.collector-gateway.description": "データ収集チャネルを介してデバイスデータを送受信します。",
+  "AccessConfig.bizKey.duplicate": "このランタイムでは同じ種類のゲートウェイがこの業務識別子を使用しています。別の識別子を入力してください。",
+  "AccessConfig.bizKey.checkFailed": "業務識別子を確認できませんでした。もう一度お試しください。",
   "AccessConfig.bizKey.label": "一意の業務識別子",
   "AccessConfig.bizKey.placeholder": "デバイスライブラリを選択してください",
   "AccessConfig.bizKey.select": "デバイスライブラリからバインド",

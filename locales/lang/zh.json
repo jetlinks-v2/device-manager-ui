@@ -3855,6 +3855,8 @@
   "AccessConfig.index.764793-13": "删除",
   "AccessConfig.index.764793-14": "请先禁用，再删除",
   "AccessConfig.index.764793-15": "确认删除?",
+  "AccessConfig.bizKey.duplicate": "当前运行时已有同类型网关使用此业务标识，请更换后保存",
+  "AccessConfig.bizKey.checkFailed": "唯一业务标识校验失败，请重试",
   "AccessConfig.bizKey.label": "唯一业务标识",
   "AccessConfig.bizKey.placeholder": "请输入唯一业务标识",
   "AccessConfig.bizKey.select": "从设备库绑定",

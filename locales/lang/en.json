@@ -3855,6 +3855,8 @@
   "AccessConfig.index.764793-13": "delete",
   "AccessConfig.index.764793-14": "Please disable first, then delete",
   "AccessConfig.index.764793-15": "Are you sure to delete?",
+  "AccessConfig.bizKey.duplicate": "A gateway of the same type already uses this business identifier in the current runtime. Enter a different identifier.",
+  "AccessConfig.bizKey.checkFailed": "Could not verify the unique business identifier. Try again.",
   "AccessConfig.bizKey.label": "Unique business identifier",
   "AccessConfig.bizKey.placeholder": "Enter a unique business identifier",
   "AccessConfig.bizKey.select": "Bind from device library",
