@@ -38,8 +38,8 @@ export const testType = (data:any,index:number,isArray?:boolean,isObject?:boolea
         }
     }
     if(data.type === 'object' && !isArray  && !isObject){
-        if(data?.properties?.length > 0){
-          return  testObject(data.properties,index)
+        if(data.properties == null || Array.isArray(data.properties)){
+          return testObject(data.properties || [],index)
         }else{
             onlyMessage(`方法定义inputs第${index+1}个数组ValueType中缺失properties属性`,'error')
             return true
@@ -107,8 +107,8 @@ export const testAliType = (data:any,index:number,isArray?:boolean,isObject?:boo
         }
     }
     if(data.dataType.type === 'object' && !isArray  && !isObject){
-        if(data?.dataType?.properties?.length > 0){
-          return  testAliObject(data.dataType.properties,index)
+        if(data.dataType.properties == null || Array.isArray(data.dataType.properties)){
+          return testAliObject(data.dataType.properties || [],index)
         }else{
             onlyMessage(`方法定义inputs第${index+1}个数组dataType中缺失properties属性`,'error')
             return true
