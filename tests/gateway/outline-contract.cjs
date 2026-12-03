@@ -23,6 +23,7 @@ function loadRuntime(scenario) {
       if (id === 'vue' || id === 'dayjs') return workspaceRequire(id)
       if (id === 'vue-i18n') return { useI18n: () => ({ t }) }
       if (id === '@jetlinks-web-core/locales') return { global: { t } }
+      if (id === '@jetlinks-web-core/utils/comm' || id === '@jetlinks-web-core/utils/consts') return {}
       if (id === '@jetlinks-web/core') return { request: Object.fromEntries(['get', 'post', 'patch', 'remove'].map(method => [method, (url, body) => scenario.request(method.toUpperCase(), url, body)])) }
       if (id.endsWith('/assets')) return { access: {} }
       if (id.startsWith('.')) return load(path.posix.normalize(path.posix.join(path.posix.dirname(file), id)) + (path.extname(id) ? '' : '.ts'))

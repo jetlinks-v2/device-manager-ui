@@ -50,6 +50,10 @@ function mountFixture(kind, providerId, editing, options = {}, original = false)
   const response = options.failure ? { status: 400, success: false, result: null } : { status: 200, success: true, result: { id: 'saved-gateway' } };
   async function request(method, url, data) {
     records.push({ method, url, ...(data === undefined ? {} : { body: clone(data) }) });
+    if (url === '/gateway/device/_query/no-paging?paging=false') {
+      if (options.bizKeyQueryFailed) throw new Error('gateway lookup failed');
+      return { status: 200, success: true, result: clone(options.matchedGateways || []) };
+    }
     if (url === '/gateway/device' && ['POST', 'PATCH'].includes(method)) { events.push('request'); return clone(response); }
     if (url.includes('/network/config')) return { status: 200, success: true, result: [network] };
     if (url.startsWith('/protocol/supports')) return { status: 200, success: true, result: [protocol] };
@@ -78,6 +82,7 @@ function mountFixture(kind, providerId, editing, options = {}, original = false)
       if (id === '@jetlinks-web-core/hooks') return { useTabSaveSuccess: (code, opts) => ({ onOpen: (...args) => opens.push({ code, args, opts }) }), useTabSaveSuccessBack: () => ({ onBack: data => { events.push('callback'); callbacks.push(clone(data)); } }) };
       if (id === '@jetlinks-web/hooks') return { useRequest: (fn, opts) => ({ loading: Vue.ref(false), run: async (...args) => { const res = await fn(...args); if (res.success) opts.onSuccess?.(res); return res; } }) };
       if (id.includes('/store')) return { useMenuStore: () => ({ getMenu: () => ({ path: '/fixture' }) }) };
+      if (id === '@jetlinks-web-core/utils/consts') return { isSaaS: !!options.saas };
       if (id === '@jetlinks-web-core/locales') return { global: { t: key => key } };
       if (id.endsWith('/utils/validate')) return { testIpv4_6: value => /^(\d{1,3}\.){3}\d{1,3}$/.test(value) };
       if (id.endsWith('/api/link/type')) return { allResources: async () => ({ status: 200, result: [{ host: '0.0.0.0', clusterNodeId: 'node-1', portList: [{ port: 5060, transports: ['UDP', 'TCP'] }] }] }) };
@@ -114,7 +119,7 @@ async function runCase(kind, provider, editing, options, original) {
   const f = mountFixture(kind, provider, editing, options, original);
   await flush();
   const s = f.state;
-  const info = { name: '网关名称', description: '网关说明', bizKey: '', i18nMessages: { name: { en: 'Gateway' } } };
+  const info = { name: '网关名称', description: '网关说明', bizKey: options.bizKey || '', i18nMessages: { name: { en: 'Gateway' } } };
   Object.assign(s.formData || s.formState, info);
   const submit = async () => !original && f.wizard ? f.wizard.submit() : s.saveData();
   const templateForm = data => ({ validate: async () => clone(typeof data === 'function' ? data() : data) });
@@ -146,6 +151,13 @@ async function runCase(kind, provider, editing, options, original) {
   }
   await flush();
   const result = { requests: clone(f.records.filter(r => r.url === '/gateway/device')), callbacks: f.callbacks, events: f.events, errors: f.errors };
+  if (options.bizKeyCase) {
+    result.bizKeyQueries = f.records.filter(r => r.url === '/gateway/device/_query/no-paging?paging=false');
+    result.messages = f.messages;
+    result.loading = s.loading;
+    f.app.unmount();
+    return result;
+  }
   if (options.query?.provider) { assert.equal(result.requests.length, 0); assert.equal(result.callbacks.length, 1); assert.equal('bizKey' in result.callbacks[0], false); }
   else {
     assert.equal(result.requests.length, 1, `${provider} must submit exactly once`);
@@ -184,8 +196,44 @@ async function guards(original) {
   return result;
 }
 
+async function checkBizKey() {
+  const provider = 'mqtt-server-gateway';
+  const bizKey = 'standard-mqtt-gateway';
+  const self = { id: 'gateway-existing' };
+  const other = { id: 'gateway-other', state: 'disabled' };
+  const cases = [
+    { name: 'SaaS create with an unused key', saas: true, query: true },
+    { name: 'SaaS create conflicts with a disabled gateway', saas: true, query: true, matchedGateways: [other], error: 'duplicate' },
+    { name: 'SaaS edit matching itself', saas: true, query: true, editing: true, matchedGateways: [self] },
+    { name: 'SaaS edit matching itself and another gateway', saas: true, query: true, editing: true, matchedGateways: [self, other], error: 'duplicate' },
+    { name: 'SaaS edit cannot verify the key', saas: true, query: true, editing: true, bizKeyQueryFailed: true, error: 'checkFailed' },
+    { name: 'SaaS blank key is not queried', saas: true, bizKey: '   ' },
+    { name: 'Private deployment does not query a stored key', editing: true, matchedGateways: [other] },
+  ];
+  for (const { name, query, error, editing, ...options } of cases) {
+    const result = await runCase('Network', provider, !!editing, { bizKey, ...options, bizKeyCase: true });
+    assert.deepEqual(result.bizKeyQueries, query ? [{ method: 'POST', url: '/gateway/device/_query/no-paging?paging=false', body: {
+      paging: false,
+      terms: [{ column: 'provider', termType: 'eq', value: provider }, { column: 'bizKey', termType: 'eq', value: bizKey }],
+    } }] : [], name);
+    assert.equal(result.loading, false, name);
+    assert.deepEqual(result.errors, [], name);
+    if (error) {
+      assert.deepEqual(result.messages, [[`AccessConfig.bizKey.${error}`, 'error']], name);
+      assert.deepEqual(result.requests, [], name);
+      assert.deepEqual(result.callbacks, [], name);
+      assert.deepEqual(result.events, [], name);
+    } else {
+      assert.equal(result.requests.length, 1, name);
+      assert.equal(result.requests[0].body.bizKey, options.bizKey ?? bizKey, name);
+    }
+  }
+  console.log(`网关标识保存校验：${cases.length} 个用例通过。`);
+}
+
 async function main() {
   const original = process.argv.includes('--baseline');
+  if (!original) await checkBizKey();
   const results = {};
   for (const [kind, providers] of Object.entries(groups)) for (const provider of providers) {
     for (const editing of [false, true]) {
