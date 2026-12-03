@@ -59,6 +59,12 @@ export function usePropertyOtherSettings(props: Readonly<Record<string, any>>, e
     ].includes(props.type as any)
   })
 
+  const editingReferences = ref(false)
+  const canEditReferences = computed(() => !!props.definitionReadonly && !props.readonly && !props.disabled && props.target === 'device' && props.isProduct && ['int', 'long', 'float', 'double'].includes(props.type))
+  const readonly = computed(() => !!props.readonly || !!props.definitionReadonly && !(canEditReferences.value && editingReferences.value))
+  const editReferences = () => { if (canEditReferences.value) editingReferences.value = true }
+  watch(() => [identity.value, props.readonly, props.disabled], () => { editingReferences.value = false })
+
   // 产品和已独立编辑的设备物模型共用关键属性配置，设备概览只读取当前有效物模型。
   const showKeyProperty = computed(() => {
     return props.metadataType === 'properties'
@@ -115,13 +121,13 @@ export function usePropertyOtherSettings(props: Readonly<Record<string, any>>, e
 
   const confirm = async () => {
     // 查看标准产品配置时不提交物模型，也不更新设备指标。
-    if (props.readonly || saving.value || loading.value || !ready.value) return false
+    if (readonly.value || props.disabled || saving.value || loading.value || !ready.value) return false
     saving.value = true
     error.value = ''
     const saveIdentity = identity.value
       try {
         const metricValues = await metricsRef.value?.getData()
-        if (props.readonly || !ready.value || saveIdentity !== identity.value) return false
+        if (readonly.value || props.disabled || !ready.value || saveIdentity !== identity.value) return false
 
         const expands: Record<string, any> = {}
         for (const group of config.value) for (const field of group.properties || []) {
@@ -138,13 +144,14 @@ export function usePropertyOtherSettings(props: Readonly<Record<string, any>>, e
         }
 
         expands.otherEdit = true
-        if (props.readonly || !ready.value || saveIdentity !== identity.value) return false
+        if (readonly.value || props.disabled || !ready.value || saveIdentity !== identity.value) return false
         if (metricValues) metrics.value = metricValues
         emit('update:value', {
           ...props.value,
           ...expands
         })
         emit('save')
+        editingReferences.value = false
         if (!props.inline) modalVisible.value = false
         return true
       } catch (err) {
@@ -239,9 +246,10 @@ export function usePropertyOtherSettings(props: Readonly<Record<string, any>>, e
   const modalContainer = () => document.fullscreenElement instanceof HTMLElement ? document.fullscreenElement : document.body
 
   const cancel = () => {
+    editingReferences.value = false
     if (props.inline) {
       configValue.value = cloneDeep(props.value || {})
-      metricsRef.value?.reset(props.value?.metrics || [])
+      metricsRef.value?.reset(props.target === 'device' ? metrics.value : props.value?.metrics || [])
       void load()
     } else modalVisible.value = false
     myValue.value = cloneDeep(props.value)
@@ -254,6 +262,6 @@ export function usePropertyOtherSettings(props: Readonly<Record<string, any>>, e
     },
     { immediate: true }
   )
-  return { modalContainer, modalVisible, confirm, apply, cancel, load, loading, saving, dirty, ready, error, showContent, visible, config, _disabled, popContainer,
+  return { readonly, canEditReferences, editingReferences, editReferences, modalContainer, modalVisible, confirm, apply, cancel, load, loading, saving, dirty, ready, error, showContent, visible, config, _disabled, popContainer,
     conflictData, configValue, tableWrapperRef, getOptions, settingValue, showMetrics, metricsRef, booleanOptions, metrics, showKeyProperty }
 }

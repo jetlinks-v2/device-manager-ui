@@ -72,6 +72,27 @@ test('restoring inline settings resets the reference editor from the host baseli
   assert.deepEqual(restored,original);assert.equal(f.settings.configValue.value.limit,undefined);assert.equal(f.settings.configValue.value.unknown,false)
 })
 
+test('inherited definitions show references before explicit device configuration and block readonly writes',async t=>{
+  const f=setup({target:'device',type:'double',isProduct:true,definitionReadonly:true});t.after(f.dispose);await flush()
+  f.settings.metrics.value=[{id:'range',name:'Range',range:true,value:[0,80]}]
+  let restored
+  f.settings.metricsRef.value={dirty:true,getData:async()=>[{id:'zero',name:'Zero',value:0}],reset:value=>{restored=cloneDeep(value)}}
+  assert.equal(f.settings.readonly.value,true)
+  assert.equal(await f.settings.apply(),false)
+  assert.equal(f.calls.includes('metrics'),false)
+  f.settings.editReferences();assert.equal(f.settings.readonly.value,false)
+  f.settings.cancel();await flush()
+  assert.deepEqual(restored,[{id:'range',name:'Range',range:true,value:[0,80]}])
+  assert.equal(f.settings.readonly.value,true)
+  f.settings.editReferences();assert.equal(await f.settings.apply(),true)
+  assert.ok(f.calls.includes('metrics'));assert.equal(f.settings.readonly.value,true)
+  for(const restrictions of [{readonly:true},{disabled:true},{isProduct:false},{target:'product'},{type:'string'}]) {
+    const denied=setup({target:'device',type:'double',isProduct:true,definitionReadonly:true,...restrictions});t.after(denied.dispose);await flush()
+    denied.settings.editReferences();assert.equal(denied.settings.readonly.value,true)
+    assert.equal(await denied.settings.apply(),false);assert.equal(denied.calls.includes('metrics'),false)
+  }
+})
+
 test('the same dynamic controls render inside the card or the existing modal, with readonly enforcement',async t=>{
   for(const inline of [true,false]) for(const readonly of [false,true]) {
     const f=setup({inline,readonly});t.after(f.dispose)

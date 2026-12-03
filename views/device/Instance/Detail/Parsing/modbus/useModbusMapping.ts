@@ -1,4 +1,5 @@
-import { reactive, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { reactive, onMounted, onUnmounted, watch, nextTick, computed } from 'vue'
+import { useEditorDismiss } from '@jetlinks-web-core/components/InlineEditSurface'
 import { useI18n } from 'vue-i18n'
 import type { ModbusMappingProps } from './types'
 import { createAddressHelpers } from './protocol/address'
@@ -20,7 +21,6 @@ import { useDecodeVisualization } from './debug/useDecodeVisualization'
 import { useEncode } from './debug/useEncode'
 import { useFillMapping } from './debug/useFillMapping'
 import { useSplitLayout } from './useSplitLayout'
-import { useTableHeight } from './mapping/useTableHeight'
 import { useCodecLeaveGuard } from '../../../../components/useCodecLeaveGuard'
 
 /** 仅组合搬迁后的规则与状态，生命周期和 watch 均沿用原组件。 */
@@ -42,7 +42,8 @@ export function useModbusMapping(props: ModbusMappingProps) {
     codecHelpers,
     mappingRules
   )
-  const { confirmLeave } = useCodecLeaveGuard({
+  // 产品页统一管理解析器切换和草稿，避免同一次离开重复确认。
+  const { confirmLeave } = props.target === 'product' ? { confirmLeave: async () => true } : useCodecLeaveGuard({
     dirty: () => configuration.isDirty.value,
     busy: () => configuration.loading.value || configuration.saving.value,
     save: configuration.saveConfig,
@@ -50,7 +51,9 @@ export function useModbusMapping(props: ModbusMappingProps) {
   })
   const mappingConfiguration = { ...configuration, confirmLeave }
   const mappingProperties = useMappingProperties(mappingConfiguration, addressHelpers)
-  const mappingEditor = useMappingEditor(t, mappingConfiguration, mappingRules, addressHelpers, codecHelpers)
+  const mappingEditor = useMappingEditor(mappingConfiguration, mappingRules, addressHelpers, codecHelpers)
+  useEditorDismiss({ active: computed(() => !!mappingEditor.editingCell.value), panel: mappingEditor.cellPanel,
+    anchor: () => mappingEditor.cellTrigger.value, dismiss: mappingEditor.closeCell })
   const debugState = useDebugState()
   const decodeSimulation = useDecodeSimulation(
     t,
@@ -61,7 +64,7 @@ export function useModbusMapping(props: ModbusMappingProps) {
     payloadHelpers
   )
   const debugDraft = useDebugDraft(props, mappingConfiguration, debugState, decodeSimulation)
-  const decode = useDecode(payloadHelpers, debugState, frameHelpers, mappingConfiguration)
+  const decode = useDecode(t, payloadHelpers, debugState, frameHelpers, mappingConfiguration)
   const decodeVisualization = useDecodeVisualization(
     t,
     debugState,
@@ -73,7 +76,6 @@ export function useModbusMapping(props: ModbusMappingProps) {
   const encode = useEncode(t, debugState, mappingConfiguration, payloadHelpers, frameHelpers)
   const fillMapping = useFillMapping(t, decode, addressHelpers, mappingRules, mappingConfiguration)
   const splitLayout = useSplitLayout()
-  const tableHeight = useTableHeight(mappingConfiguration)
 
   const mappingView = reactive({
     ...mappingEditor,
@@ -81,12 +83,15 @@ export function useModbusMapping(props: ModbusMappingProps) {
     ...addressHelpers,
     ...codecHelpers,
     ...layoutHelpers,
-    ...tableHeight,
     mappings: mappingConfiguration.mappings,
     loading: mappingConfiguration.loading,
-    modbusLinkType: mappingConfiguration.modbusLinkType
+    canFillToMapping: fillMapping.canFillToMapping,
+    openFillMappingModal: fillMapping.openFillMappingModal,
+    modbusLinkType: mappingConfiguration.modbusLinkType,
+    setLinkType: (value: unknown) => { mappingConfiguration.modbusLinkType.value = mappingConfiguration.normalizeModbusLinkType(value) }
   })
   const decodeView = reactive({
+    getPropNameById: mappingProperties.getPropNameById,
     ...debugState,
     ...decodeSimulation,
     ...decodeVisualization,
@@ -97,8 +102,6 @@ export function useModbusMapping(props: ModbusMappingProps) {
     decodeSegmentRangeLabel: visualizationHelpers.decodeSegmentRangeLabel,
     formatDecodePropValue: visualizationHelpers.formatDecodePropValue,
     FC_NAMES: frameHelpers.FC_NAMES,
-    canFillToMapping: fillMapping.canFillToMapping,
-    openFillMappingModal: fillMapping.openFillMappingModal
   })
   const encodeView = reactive({
     encodeInputs: debugState.encodeInputs,
@@ -117,8 +120,6 @@ export function useModbusMapping(props: ModbusMappingProps) {
     debugDraft.restoreModbusDebugDraft()
     mappingConfiguration.loadConfig()
     nextTick(() => {
-      tableHeight.scheduleMeasureTableBody()
-      tableHeight.observeTableBody()
       decode.scheduleAutoDecode()
     })
   })
@@ -126,7 +127,6 @@ export function useModbusMapping(props: ModbusMappingProps) {
     debugDraft.stopDebugDraftTimers()
     decode.stopAutoDecodeTimer()
     debugDraft.persistModbusDebugDraft()
-    tableHeight.stopTableObserver()
   })
   watch(
     () => props.thingId,
@@ -135,7 +135,7 @@ export function useModbusMapping(props: ModbusMappingProps) {
     }
   )
   watch(
-    () => mappingConfiguration.instanceStore.current?.id,
+    () => mappingConfiguration.scopeKey.value,
     (id) => {
       if (id) {
         debugDraft.restoreModbusDebugDraft()

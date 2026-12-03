@@ -1,6 +1,13 @@
 <template>
 <div class="form-help modbus-addr-guide">
-            <div class="guide-title">{{ t('ModbusMapping.ui.addressGuide') }}</div>
+            <div class="guide-title">{{ t('ModbusMapping.ui.addressExamples') }}</div>
+            <dl class="guide-examples">
+              <div><dt><code>40001</code> / <code>3_0</code></dt><dd>{{ t('ModbusMapping.ui.addressSingle') }}</dd></div>
+              <div><dt><code>40001-40002</code></dt><dd>{{ t('ModbusMapping.ui.addressRange') }}</dd></div>
+              <div><dt><code>2:40001</code></dt><dd>{{ t('ModbusMapping.ui.addressSlave') }}</dd></div>
+              <div><dt><code>3_0_7</code></dt><dd>{{ t('ModbusMapping.ui.addressBit') }}</dd></div>
+            </dl>
+            <details class="guide-more"><summary>{{ t('ModbusMapping.ui.addressMore') }}</summary>
             <ul class="guide-list">
               <li><b>{{ t('ModbusMapping.ui.guideCoilLabel') }}</b> <code>00001</code>{{ " " + t('ModbusMapping.ui.guideReadPrefix') + " " }}<code>FC01</code>{{ t('ModbusMapping.ui.guideWriteCoilPrefix') + " " }}<code>FC05</code>{{ t('ModbusMapping.ui.guideWriteCoilsPrefix') + " " }}<code>FC15</code>{{ t('ModbusMapping.ui.punctuation1') }}<b>{{ t('ModbusMapping.ui.guideOneBit') }}</b>{{ t('ModbusMapping.ui.guideCoilPackingPrefix') }}<b>{{ t('ModbusMapping.ui.guideCoilPacking') }}</b>{{ t('ModbusMapping.ui.punctuation1') }}</li>
               <li><b>{{ t('ModbusMapping.ui.guideDiscreteLabel') }}</b> <code>10001</code>{{ " " + t('ModbusMapping.ui.guideReadOnlyPrefix') + " " }}<code>FC02</code>{{ t('ModbusMapping.ui.guideDiscreteSuffix') }}</li>
@@ -12,12 +19,11 @@
               <li><b>{{ t('ModbusMapping.ui.guidePlcSoftware') }}</b>{{ t('ModbusMapping.ui.guidePlcSoftwareHint') }}</li>
             </ul>
             <div class="guide-foot">{{ t('ModbusMapping.ui.guideFilterHint') }}</div>
+            </details>
           </div>
 </template>
 <script setup lang="ts">
-import { toRefs } from 'vue'
 import { useI18n } from 'vue-i18n'
-const props = defineProps<{}>()
 const { t } = useI18n()
 </script>
 <style scoped lang="less" src="./AddressGuide.less" />

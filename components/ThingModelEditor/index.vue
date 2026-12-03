@@ -21,10 +21,10 @@
           <VueDraggable v-model="group.items" class="model-rows" :class="{'is-empty':!group.items.length}" :group="{name:dragScope}" draggable=".model-row-shell" handle=".row-drag" filter=".is-locked" ghost-class="model-drag-ghost" chosen-class="model-drag-chosen" drag-class="model-drag-moving" :prevent-on-filter="false" :disabled="!sortable || filtering" :animation="160" @start="startDrag" @end="finishDrag">
             <div v-for="item in group.items" :key="keyFor(item)" v-row-viewport="keyFor(item)" v-show="!filtering || matchedRows.has(item)" v-memo="[item,indexFor(item),context,shouldMount(item),active===keyFor(item),active===keyFor(item) && activeFocus,active===keyFor(item) && editRequest,active===keyFor(item) && editor.dirty.value,visited.has(keyFor(item)),canEdit(item),isExisting(item),sortable,filtering,matchedRows.has(item),rowErrors.get(indexFor(item))]" class="model-row-shell" :class="{'is-locked':!canEdit(item),'is-editing':active===keyFor(item) && !(context.kind==='functions'&&(isFunctionFragmentFocus(activeFocus)||activeFocus==='source'))}" :data-model-key="keyFor(item)" @focusin="focusRow(item)">
             <ThingModelRow v-if="shouldMount(item)" :state="rowState(item)" :context="context" @open="open(item,$event)" @keydown="onKeydown" @close="close" @star="star(item)" @copy="copy(item)" @remove="confirmRemove(item)" @move="!filtering && moveByKeyboard(item,$event)">
-              <template #type><slot name="type" :record="item" :index="indexFor(item)" :editable="canEdit(item)" :editing="editing(item)" :open="()=>open(item,'type')"><ModelItemControls field="type" :record="item" :index="indexFor(item)" :context="context" :editable="canEdit(item)" :editing="editing(item)" @open="open(item,'type')" /></slot></template>
-              <template #source="{expanded}"><slot name="source" :record="item" :index="indexFor(item)" :editable="canEdit(item)" :editing="sourceEditing(item,expanded)" :open="()=>open(item,'source')"><div class="model-source-control"><ModelItemControls field="source" :record="item" :index="indexFor(item)" :context="context" :editable="canEdit(item)" :editing="sourceEditing(item,expanded)" @open="open(item,'source')" /></div></slot></template>
+              <template #type="{active}"><slot name="type" :record="item" :index="indexFor(item)" :editable="canEdit(item)" :editing="controlEditing(item,active)" :open="()=>open(item,'type')"><ModelItemControls field="type" :record="item" :index="indexFor(item)" :context="context" :editable="canEdit(item)" :editing="controlEditing(item,active)" @open="open(item,'type')" /></slot></template>
+              <template #source="{expanded,active}"><slot name="source" :record="item" :index="indexFor(item)" :editable="canEdit(item)" :editing="sourceEditing(item,expanded,active)" :open="()=>open(item,'source')"><div class="model-source-control"><ModelItemControls field="source" :record="item" :index="indexFor(item)" :context="context" :editable="canEdit(item)" :editing="sourceEditing(item,expanded,active)" @open="open(item,'source')" /></div></slot></template>
               <template #actions><slot name="actions" :record="item" /></template>
-              <template #extension-settings="{actionsTarget,identifierEditing}"><slot name="extension-settings" :record="item" :actions-target="actionsTarget" :identifier-editing="identifierEditing" /></template>
+              <template #extension-settings="{actionsTarget,identifierEditing}"><slot name="extension-settings" :record="item" :editable="canEdit(item)" :actions-target="actionsTarget" :identifier-editing="identifierEditing" /></template>
               <slot :record="item" :index="indexFor(item)" :editable="canEdit(item)" :editing="editing(item)" :register="(validate:()=>Promise<unknown>)=>register(keyFor(item),validate)"><ModelItemFields :record="item" :index="indexFor(item)" :context="context" :editable="canEdit(item)" :editing="editing(item)" :register="(validate:()=>Promise<unknown>)=>register(keyFor(item),validate)" @focus="activeFocus=$event"><template #source-settings><slot name="source-settings" :record="item" /></template></ModelItemFields></slot>
             </ThingModelRow>
             </div>
@@ -180,7 +180,8 @@ function rowState(item: ThingModelItem) {
   }
 }
 function editing(item:ThingModelItem){return {active:active.value===keyFor(item),focus:activeFocus.value,request:editRequest.value}}
-function sourceEditing(item:ThingModelItem,expanded=false){const state=editing(item);return props.context.kind==='functions'?{...state,active:state.active&&(expanded||state.focus==='source')}:state}
+function controlEditing(item:ThingModelItem,activeSurface=true){const state=editing(item);return {...state,active:state.active&&activeSurface}}
+function sourceEditing(item:ThingModelItem,expanded=false,activeSurface=true){const state=controlEditing(item,activeSurface);return props.context.kind==='functions'?{...state,active:state.active&&(expanded||state.focus==='source')}:state}
 function confirmRemove(item: ThingModelItem) {
   Modal.confirm({
     title: t('ThingModelEditor.removeConfirm', { name: item.name || item.id || t('ThingModelEditor.newItem') }),
@@ -207,7 +208,7 @@ defineExpose({ validate, accept, discard, replace: editor.replace, dirty: editor
 .model-rows {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));align-items:stretch;gap:8px;min-height:8px}
 .model-row-shell {position:relative;min-width:0}
 .model-row-shell > :deep(.model-item:not(.is-active)) {height:100%}
-.model-row-shell.is-editing {height:var(--model-row-height,136px);z-index:10}
+.model-row-shell.is-editing {z-index:10}
 .model-row-shell:empty {height:var(--model-row-height,136px);border:1px solid var(--line,#e8e8e8);border-radius:var(--r-2,6px)}
 .model-drag-ghost {outline:2px dashed var(--jet-theme-primary,#1677ff);outline-offset:-2px;border-radius:var(--r-2,6px);background:var(--accent-soft,#e6f4ff)}
 .model-drag-ghost > :deep(.model-item) {visibility:hidden}

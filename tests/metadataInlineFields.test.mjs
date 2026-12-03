@@ -155,6 +155,39 @@ test('inline fields preserve drafts and translations through host echoes, drag, 
   assert.equal(editingRows()[0].props['data-field-key'],nextItem,'a late completion cannot close the next item')
 })
 
+test('structure entry keeps parent identity readable and returns invalid identity to its original inline editor',async t=>{
+  let valid=true,validations=0
+  const stubs={
+    vue:{...vue,Teleport:vue.defineComponent({setup:(_, {slots})=>()=>vue.h('portal',slots.default?.())}),Transition:passthrough('transition'),vShow:{...vue.vShow,beforeMount(element,binding,vnode){element.getClientRects=()=>[];vue.vShow.beforeMount(element,binding,vnode)}}},
+    'vue-i18n':{useI18n:()=>({t:key=>key,locale:vue.ref('zh')})},
+    'vue-draggable-plus':{VueDraggable:passthrough('drag-list')},
+    './FieldIdentity.vue':{default:passthrough('identity-input'),__esModule:true},
+    './FieldSummary.vue':{default:vue.defineComponent({props:{readonly:Boolean},setup:props=>()=>vue.h('identity-summary',{readonly:props.readonly})}),__esModule:true},
+    './FieldDescription.vue':{default:passthrough('description'),__esModule:true},
+    '../Type/Parameters.vue':{default:vue.defineComponent({setup:(_, {expose})=>{expose({validate:async()=>true});return()=>vue.h('child-fields')}}),__esModule:true},
+  },load=createComponentLoader(stubs)
+  const {createMetadataEditorNavigation,METADATA_EDITOR_NAVIGATION,METADATA_EDITOR_PARENT}=load(path('../components/Metadata/components/editorNavigation.ts'))
+  stubs['../EditorLayer.vue']=load(path('../components/Metadata/components/EditorLayer.vue'))
+  const Inline=load(path('../components/Metadata/components/Object/InlineFields.vue')).default
+  const navigation=createMetadataEditorNavigation(),root={id:'root',label:()=> 'Result',validate:async()=>true},editor=vue.ref(),view=createComponentRenderer()
+  navigation.target.value={scrollTop:0}
+  const record=field('payload','object'),before=structuredClone(record)
+  const app=view.renderer.createApp({setup(){vue.provide(METADATA_EDITOR_NAVIGATION,navigation);vue.provide(METADATA_EDITOR_PARENT,root);return()=>vue.h(Inline,{ref:editor,value:[record],type:'functions'})}})
+  app.component('a-form',vue.defineComponent({setup:(_, {slots,expose})=>{expose({validateFields:async()=>{validations++;if(!valid)throw Error('Invalid identity')}});return()=>vue.h('form',slots.default?.())}}))
+  for(const [name,tag]of Object.entries({'a-button':'button',AIcon:'icon'}))app.component(name,passthrough(tag))
+  app.mount(view.root);t.after(()=>app.unmount())
+  navigation.show(root);await editor.value.configurePath([0]);await flush()
+  assert.equal(navigation.current.value.focusTarget,'fields');assert.equal(validations,0,'opening fields does not validate or activate the parent name')
+  assert.equal(walk(view.root,node=>node.type==='identity-summary'&&node.props.readonly).length,1)
+  const heading=walk(view.root,node=>node.type==='header'&&String(node.props.class).includes('metadata-field-heading')).at(-1)
+  assert.equal(heading.style.display,'none','identity controls stay mounted for validation but are hidden from structure editing')
+  valid=false;await navigation.finish();await flush()
+  assert.equal(navigation.current.value.inline,true);assert.equal(navigation.layer.value,root)
+  assert.equal(navigation.current.value.focusTarget,undefined)
+  assert.notEqual(heading.style.display,'none','a failed parent identity returns to its editable source row')
+  assert.deepEqual(record,before,'entry and validation do not alter the model')
+})
+
 test('nested input objects use field wording while retaining required configuration',async t=>{
   const stubs={
     'vue-i18n':{useI18n:()=>({t:key=>key,locale:vue.ref('zh')})},

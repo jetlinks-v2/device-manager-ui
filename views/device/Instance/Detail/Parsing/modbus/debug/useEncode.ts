@@ -1,5 +1,5 @@
 import type { ModbusParseView, ModbusTranslate } from '../types'
-import { computed } from 'vue'
+import { computed, watch, onScopeDispose } from 'vue'
 import { message } from 'ant-design-vue'
 import { encodeTest } from '@device-manager-ui/api/instance'
 import type { DebugState } from './useDebugState'
@@ -19,6 +19,13 @@ export function useEncode(
   const { modbusLinkType, configObject } = mappingConfiguration
   const { hexLineToBytes, bytesToHexSpaced } = payloadHelpers
   const { splitEncodePayloadToWireSegments, parseEncodeDownlinkFrame } = frameHelpers
+  let encodeRequest = 0
+  watch([configObject, encodeInputs, encodeDebugMode, readEncodeProps], () => {
+    encodeRequest++
+    encoding.value = false
+    encodeResult.value = null
+  }, { deep: true, flush: 'sync' })
+  onScopeDispose(() => { encodeRequest++ })
 
   /** 编码调试：将接口返回的连续 Hex（可能含多帧拼接）拆段后逐段解析 */
   const encodeDebugSegments = computed(
@@ -53,51 +60,44 @@ export function useEncode(
       message.warning(translate('ModbusMapping.feedback.mappingRequired'))
       return
     }
+    let command: { messageType: string; properties: string[] | Record<string, unknown> }
     if (encodeDebugMode.value === 'read') {
       const props = readEncodeProps.value.map((s) => String(s).trim()).filter(Boolean)
       if (!props.length) {
         message.warning(translate('ModbusMapping.validation.readProperties'))
         return
       }
-      encoding.value = true
-      encodeResult.value = null
-      try {
-        const res: any = await encodeTest({
-          provider: 'modbus',
-          configuration: { mapping: configObject.value },
-          message: { messageType: 'READ_PROPERTY', properties: props }
-        })
-        if (res.status === 200) {
-          encodeResult.value = res.result
-        }
-      } finally {
-        encoding.value = false
+      command = { messageType: 'READ_PROPERTY', properties: props }
+    } else {
+      const valid = encodeInputs.value.filter((i) => i.property)
+      if (!valid.length) {
+        message.warning(translate('ModbusMapping.validation.property'))
+        return
       }
-      return
+      const properties: Record<string, unknown> = {}
+      valid.forEach((item) => {
+        const num = parseFloat(item.value)
+        properties[item.property] = isNaN(num) ? item.value : num
+      })
+      command = { messageType: 'WRITE_PROPERTY', properties }
     }
-    const valid = encodeInputs.value.filter((i) => i.property)
-    if (!valid.length) {
-      message.warning(translate('ModbusMapping.validation.property'))
-      return
-    }
-    const properties: Record<string, any> = {}
-    valid.forEach((item) => {
-      const num = parseFloat(item.value)
-      properties[item.property] = isNaN(num) ? item.value : num
-    })
+    const request = ++encodeRequest
     encoding.value = true
     encodeResult.value = null
     try {
       const res: any = await encodeTest({
         provider: 'modbus',
         configuration: { mapping: configObject.value },
-        message: { messageType: 'WRITE_PROPERTY', properties }
+        message: command
       })
-      if (res.status === 200) {
+      if (res.status !== 200) throw new Error('Encode request failed')
+      if (request === encodeRequest) {
         encodeResult.value = res.result
       }
+    } catch {
+      if (request === encodeRequest) encodeResult.value = { success: false, reason: translate('deviceDetailOptimization.debugRequestFailed') }
     } finally {
-      encoding.value = false
+      if (request === encodeRequest) encoding.value = false
     }
   }
   return { encodeDebugSegments, addEncodeInput, removeEncodeInput, runEncode }

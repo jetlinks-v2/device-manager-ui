@@ -1,51 +1,14 @@
 
 
-.form-help {
-  font-size: 11px;
-  color: rgba(0, 0, 0, 0.45);
-  margin-top: 4px;
-  line-height: 1.5;
-
-  code {
-    background: #f5f5f5;
-    padding: 0 3px;
-    border-radius: 2px;
-    font-size: 11px;
-
-  }
-}
-
-
-.modbus-addr-guide {
-  margin-top: 8px;
-  padding: 8px 10px;
-  background: #fafafa;
-  border-radius: 4px;
-  border: 1px solid #f0f0f0;
-
-  .guide-title {
-    font-weight: 600;
-    font-size: 11px;
-    color: rgba(0, 0, 0, 0.65);
-    margin-bottom: 6px;
-  }
-
-  .guide-list {
-    margin: 0;
-    padding-left: 18px;
-    font-size: 11px;
-    color: rgba(0, 0, 0, 0.55);
-    line-height: 1.55;
-
-    li {
-      margin-bottom: 4px;
-    }
-  }
-
-  .guide-foot {
-    margin-top: 6px;
-    font-size: 10px;
-    color: rgba(0, 0, 0, 0.4);
-    line-height: 1.45;
-  }
-}
+.modbus-addr-guide { color: var(--jet-theme-text); font-size: var(--fs-12); line-height: 1.6; }
+.guide-title { margin-bottom: var(--space-2); font-size: var(--fs-14); font-weight: 500; }
+.guide-examples { margin: 0; }
+.guide-examples > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: var(--space-2); padding-block: var(--space-2); }
+.guide-examples dt, .guide-examples dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.guide-examples dd, .guide-foot { color: var(--jet-theme-text-secondary); }
+.modbus-addr-guide code { padding: 0 var(--space-1); border-radius: var(--r-1); background: var(--jet-theme-bg-layout); font-size: inherit; }
+.guide-more { margin-top: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--line); }
+.guide-more summary { cursor: pointer; color: var(--jet-theme-text-secondary); }
+.guide-list { margin-block: var(--space-2); padding-inline-start: var(--space-4); }
+.guide-list li + li { margin-top: var(--space-2); }
+.guide-foot { margin-top: var(--space-2); }

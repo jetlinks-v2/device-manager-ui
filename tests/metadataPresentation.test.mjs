@@ -92,10 +92,11 @@ test('model toolbar preserves host actions and removes irrelevant controls in em
 
 test('model cards distinguish function inputs/returns and event payloads, limit previews and handle missing definitions', async t => {
   const shell=passthrough('span')
+  const Surface=vue.defineComponent({props:['open','options'],setup:(props,{slots})=>()=>vue.h('surface',{open:props.open,options:props.options},props.open?slots.default?.():slots.display?.())})
   const load=createComponentLoader({
     'vue-i18n':{useI18n:()=>({t:key=>key,locale:vue.ref('zh')})},
     '@jetlinks-web-core/components/Editable/InputEditable.vue':{default:shell,__esModule:true},
-    '@jetlinks-web-core/components/InlineEditSurface':{default:passthrough('surface'),useEditorDismiss(){},__esModule:true},
+    '@jetlinks-web-core/components/InlineEditSurface':{default:Surface,useEditorDismiss(){},__esModule:true},
     '@jetlinks-web-core/components/I18n':{I18nTextEditable:shell,I18nTextField:shell,i18nText:value=>value},
     './useReadonlyMetadata':{useReadonlyMetadata:()=>({readonlyValue:(record,field)=>record[field]?.type || ''})},
     './FunctionSignature.vue':{default:vue.defineComponent({props:['record','editing','editable'],setup:props=>()=>vue.h('function-signature',{record:props.record,editing:props.editing})}),__esModule:true},
@@ -105,10 +106,12 @@ test('model cards distinguish function inputs/returns and event payloads, limit 
   const fields=Array.from({length:5},(_,index)=>({id:`f${index}`,name:`Field ${index}`,expands:{}}))
   const context=vue.reactive({kind:'functions',target:'product',readonly:false,canAdd:true})
   const state=vue.reactive({key:'one',item:{id:'call',name:'Call',inputs:fields,output:{type:'boolean'},expands:{}},active:false,visited:false,editable:true,sortable:false,filtering:false,error:'',focus:'name',request:0,dirty:false,existing:true})
-  const opened=[],moved=[],view=createComponentRenderer(),app=view.renderer.createApp({render:()=>vue.h(Card,{context,state,onOpen:value=>opened.push(value),onMove:event=>moved.push(event)},{type:()=>vue.h('summary','5 fields'),source:()=>vue.h('summary','async'),'extension-settings':()=>vue.h('extension-settings')})})
+  const opened=[],closed=[],moved=[],view=createComponentRenderer(),app=view.renderer.createApp({render:()=>vue.h(Card,{context,state,onOpen:value=>opened.push(value),onClose:()=>closed.push(true),onMove:event=>moved.push(event)},{type:()=>vue.h('summary','5 fields'),source:()=>vue.h('summary','async'),'extension-settings':()=>vue.h('extension-settings')})})
   for(const [name,tag] of Object.entries({AIcon:'icon','a-tooltip':'tooltip','a-button':'button','a-dropdown':'dropdown','a-menu':'menu','a-menu-item':'item','a-tag':'tag'}))app.component(name,passthrough(tag))
   app.mount(view.root);t.after(()=>app.unmount())
   const text=()=>walk(view.root,()=>true).map(node=>node.text).join(' ')
+  const surface=()=>walk(view.root,node=>node.type==='surface'&&node.props.options)[0]
+  assert.equal(surface().props.options.placement,'cover','editing uses the common card cover surface')
   assert.equal(walk(view.root,node=>node.type==='function-signature')[0].props.record.inputs.length,5)
   assert.equal(walk(view.root,node=>node.type==='function-signature')[0].props.record.output.type,'boolean')
   assert.doesNotMatch(text(),/\/\//)
@@ -150,11 +153,22 @@ test('model cards distinguish function inputs/returns and event payloads, limit 
   state.active=true;await flush();assert.equal(walk(view.root,node=>String(node.props.class).includes('model-unit')).length,1,'editing retains one unit beside the title')
   delete state.item.valueType.unit;await flush();assert.equal(walk(view.root,node=>String(node.props.class).includes('model-unit')).length,0,'unconfigured units do not leave a placeholder')
   for(const kind of ['properties','functions','events','tags']){
-    context.kind=kind;context.target='device';state.item.expands.isProduct=true;state.active=true;state.visited=true;state.editable=false;state.sortable=false;await flush()
+    context.kind=kind;context.target='device';state.item.expands.isProduct=true;state.active=true;state.focus='details';state.visited=true;state.editable=false;state.sortable=false;await flush()
     assert.equal(walk(view.root,node=>node.type==='tag').length,1,`${kind} has one inheritance label`)
+    assert.equal(surface().props.options.placement,'cover',`${kind} viewing uses the same card surface as editing`)
     assert.ok(walk(view.root,node=>node.type==='p'&&node.text==='ThingModelEditor.inheritedHint').length)
     assert.equal(walk(view.root,node=>node.props.field==='description').length,0,'readonly descriptions have no editing instance')
   }
+  state.active=false;await flush()
+  const reading=walk(view.root,node=>String(node.props.class).includes('is-viewable'))[0]
+  assert.equal(walk(reading,node=>node.type==='button'&&String(node.props.class).includes('model-view-value')).length,2,'readonly title and identifier are keyboard accessible view entries')
+  const count=opened.length;reading.props.onClick();assert.equal(opened.length,count+1);assert.equal(opened.at(-1),'details')
+  state.active=true;await flush()
+  const viewing=walk(view.root,node=>String(node.props.class).includes('is-viewable'))[0]
+  const triggers=walk(viewing,node=>node.type==='button'&&String(node.props.class).includes('model-view-value'))
+  assert.equal(triggers.length,2);assert.ok(triggers.every(node=>node.props['aria-expanded']===true),'the floating title and identifier remain toggle buttons')
+  viewing.props.onClick();assert.equal(closed.length,1);assert.equal(opened.length,count+1,'a repeated click closes without reopening')
+  state.active=false;await flush();walk(view.root,node=>String(node.props.class).includes('is-viewable'))[0].props.onClick();assert.equal(opened.length,count+2,'the same entry can open again after closing')
 })
 
 test('host source configuration stays in the property configuration section and is removed for other kinds', async t => {

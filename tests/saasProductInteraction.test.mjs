@@ -46,7 +46,7 @@ function templateComponent(file, context, components = {}) {
   const exports = {}
   new Function('require', 'exports', code)(require, exports)
   const resolved = Object.fromEntries([...compiled.code.matchAll(/resolveComponent\("([^"]+)"\)/g)].map(([, name]) => [name,
-    components[name] || (name === 'a-input' ? { render: () => vue.h('input') }
+    components[name] || (name === 'CodecDebugPanel' ? vue.defineComponent({ props: ['state','topic','url','payload'], setup: props => () => vue.h(templateComponent('views/device/components/CodecDebugPanel.vue', props)) }) : name === 'a-input' ? { render: () => vue.h('input') }
       : /button/i.test(name) ? button : pass),
   ]))
   return vue.defineComponent({
@@ -57,6 +57,13 @@ function templateComponent(file, context, components = {}) {
 }
 
 async function render(file, context, components = {}, slots) {
+  if (file.endsWith('DataAnalysis/index.vue')) {
+    const provider = context.codecProvider || context.codec?.provider
+    const options = context.codecProviders || (provider ? [{ id: provider, name: context.providerLabel?.(provider) || provider }] : [])
+    context = { codec: provider ? { provider } : undefined, codecMenuItems: options.map(item => ({ value: item.id, label: item.name || item.id })),
+      providerAvailable: context.canUseCodec !== false, supportsFailed: false, modbusMode: false, saveDisabled: context.canWriteCodec === false,
+      ...context }
+  }
   const component = templateComponent(file, context, components)
   const app = vue.createSSRApp({ render: () => vue.h(component, {}, slots) })
   app.config.globalProperties.$t = t
@@ -67,7 +74,7 @@ async function render(file, context, components = {}, slots) {
 
 function productState(isProject) {
   const scope = { isProject, computed: vue.computed, authStore: { hasPermission: () => true } }
-  const getActions = binding(productFile, 'getActions', { isProject, inject: () => ({}), $t: t })
+  const getActions = binding(productFile, 'getActions', { isProject, parentGetActions: undefined, $t: t })
   const state = { isProject, getActions, showEmptyCreate: true, hasSearch: false, batchActions: [],
     columns: [], columnLayout: { tableWidth: 1340 }, queryProductList: async () => ({}), tableParams: {}, categoryTree: [], categoryLoading: false, totalProductCount: 1,
     unclassifiedProductCount: 1, selectedCategoryId: undefined, filterFields: [], commonFilterFields: [], filterTerms: [],
@@ -94,7 +101,8 @@ test('SaaS product menu is included in runtime synchronization without changing 
 })
 
 test('legacy SaaS product aliases resolve to the shared pages and no longer register a creation route', () => {
-  const source = read('../saas-runtime-ui/index.ts')
+  const source = process.env.JETLINKS_RUNTIME_UI_ROOT
+    ? readFileSync(process.env.JETLINKS_RUNTIME_UI_ROOT + '/modules/saas-runtime-ui/index.ts', 'utf8') : read('../saas-runtime-ui/index.ts')
   const ast = ts.createSourceFile('module.ts', source, ts.ScriptTarget.Latest, true)
   const resolve = name => {
     const declaration = ast.statements.flatMap(node => ts.isVariableStatement(node) ? [...node.declarationList.declarations] : [])
@@ -116,6 +124,7 @@ test('project product list hides creation and transfer while keeping editing, li
   for (const name of ['canAddCategory', 'canUpdateCategory', 'canDeleteCategory']) assert.equal(state[name], true)
   const html = await render(productFile, state, {
     DefineEmptyCreate: { render: () => null }, EmptyCreateButton: marker('create'), JProTable: productTable,
+    ProductDirectoryResults: { render: () => vue.h('div', row.name) },
     EqualHeightColumns: { setup: (_, { slots }) => () => vue.h('main', [slots.left?.(), slots.right?.()]) },
     BatchDropdown: marker('batch'), Save: marker('edit'), ResourcePackage: marker('import'),
     ProductExportModal: marker('export'), ModifyModal: marker('classification'),
@@ -137,7 +146,7 @@ test('private product list retains its editing, transfer, lifecycle and category
 
 test('product entry policy distinguishes admin, project and private deployment', () => {
   for (const [projectRuntime, privateDeployment, expected] of [[false, false, false], [true, false, true], [true, true, false]]) {
-    for (const file of [productFile, 'views/device/Product/Save/index.vue', 'views/device/Product/Detail/DeviceAccess/index.vue', 'views/device/Product/Detail/MetadataMap/index.vue']) {
+    for (const file of [productFile, 'views/device/Product/Save/index.vue']) {
       const isProject = binding(file, 'isProject', { isProjectRuntime: () => projectRuntime, isPrivateDeployment: () => privateDeployment })
       assert.equal(isProject, expected, file)
     }
@@ -264,22 +273,31 @@ test('project and admin detail keep basic editing, deletion and lifecycle contro
     assert.match(html, /data-edit="true"/)
     assert.match(html, /data-delete="true"/)
     assert.match(html, /data-lifecycle="true"/)
-    assert.equal(html.includes('data-component="edit"'), true)
+    assert.equal(html.includes('data-component="edit"'), false, 'fields own their nearby editing; the old whole-product dialog is retired')
   }
 })
 
-test('SaaS device access hides the save button while private deployment retains it', async () => {
+test('device access permissions remain owned by deployment mode and update permission', () => {
   for (const isProject of [true, false]) {
-    const html = await render('views/device/Product/Detail/DeviceAccess/index.vue', {
-      isProject, accessError: false, accessLoading: false, access: { id: 'gateway-1' },
-      permissionStore: { hasPermission: () => true }, productStore: { current: row },
-      form: { storePolicy: 'default' }, formData: { data: {} }, productData: {}, productTypes: [],
-      metadata: [], dataSource: [], storageList: [{ id: 'default', name: 'Default' }],
-      submitLoading: false, metadataVisible: false, visible: false,
-      getI18nText: () => 'Gateway',
-    }, { Title: { setup: (_, { slots }) => () => vue.h('header', slots.extra?.()) } })
-    assert.equal(html.includes('product-device-access__save'), !isProject)
-    assert.equal(html.includes('product-device-access__change'), !isProject)
+    const { useProductAccessOverview } = loadHook('views/device/Product/Detail/DeviceAccess/hooks/useProductAccessOverview.ts', {
+      vue: { ...vue, useId: () => 'access-test' }, 'vue-i18n': { useI18n: () => ({ t }) },
+      '@vueuse/core': { useElementSize: () => ({ width: vue.ref(1000) }) },
+      '@jetlinks-web-core/components/Splitter/useResponsivePanel': { useResponsivePanel: () => ({ collapsed: vue.ref(false), setCollapsed() {} }) },
+      '@jetlinks-web-core/store/menu': { useMenuStore: () => ({ hasMenu: () => true }) },
+      '@jetlinks-web-core/utils/project-runtime': { isProjectRuntime: () => true },
+      '@jetlinks-web-core/utils/deployment': { isPrivateDeployment: () => !isProject },
+      '../../../../../../utils/i18n': { getI18nText: item => item?.name },
+    })
+    for (const allowed of [false, true]) {
+      const scope = vue.effectScope()
+      const state = scope.run(() => useProductAccessOverview({
+        permissionStore: { hasPermission: () => allowed }, submitLoading: vue.ref(false), accessLoading: vue.ref(false),
+        metadataVisible: vue.ref(false), metadata: vue.ref([]), productTypes: vue.ref([]), access: vue.ref({}), productStore: { current: {} },
+      }))
+      assert.equal(state.canEdit.value, !isProject && allowed)
+      assert.equal(state.editingDisabled.value, isProject || !allowed)
+      scope.stop()
+    }
   }
 })
 
@@ -370,112 +388,41 @@ test('metadata configuration popup keeps the existing button and hides confirmat
   }
 })
 
-test('product parsing excludes device Modbus without falling back from an existing configuration', async () => {
-  const js = { id: 'jsr223', name: 'JavaScript' }
-  const modbus = { id: 'modbus', name: 'Modbus' }
-  const custom = { id: 'custom', name: 'Custom' }
-  let response, supports
-  const { useProductCodec } = loadHook('views/device/Product/Detail/DataAnalysis/useProductCodec.ts', {
-    vue, '../../../../../api/instance': { productCode: async () => response, getTransparentCodecSupports: async () => supports },
-  })
-  const state = useProductCodec(() => 'product', 'default-template')
-  const load = async (result, providers) => {
-    response = { status: 200, result }
-    supports = { status: 200, result: providers }
-    await state.getProductCode(true)
-  }
-  const savedModbus = { provider: 'modbus', configuration: { mapping: { properties: [] } } }
-  for (const result of [null, savedModbus]) {
-    await load(result, [modbus])
-    assert.deepEqual(state.codecProviders.value, [])
-    assert.equal(state.codecProvider.value, '')
-    assert.equal(state.editorValue.value, '')
-    assert.equal(state.buildProductCode(), undefined)
-  }
-  await load(savedModbus, [js, modbus])
-  state.selectProvider('jsr223')
-  assert.equal(state.codecProvider.value, '')
-  assert.equal(state.buildProductCode(), undefined)
-
-  await load(null, [modbus, js, custom])
-  assert.deepEqual(state.codecProviders.value.map(({ id }) => id), ['jsr223', 'custom'])
-  assert.equal(state.codecProvider.value, 'jsr223')
-  assert.equal(state.editorValue.value, 'default-template')
-  state.selectProvider('modbus')
-  assert.equal(state.codecProvider.value, 'jsr223')
-  const savedCustom = { provider: 'custom', configuration: { format: 'csv' } }
-  await load(savedCustom, [js, modbus, custom])
-  assert.equal(state.isScript.value, false)
-  assert.deepEqual(state.buildProductCode(), savedCustom)
-
-  const savedScript = { provider: 'jsr223', configuration: { script: 'saved-script', custom: true } }
-  await load(savedScript, [js, modbus])
-  assert.deepEqual(state.buildProductCode(), { ...savedScript, configuration: { ...savedScript.configuration, lang: 'javascript' } })
-  await load(savedScript, [modbus])
-  assert.equal(state.codecProvider.value, 'jsr223')
-  assert.equal(state.editorValue.value, 'saved-script')
-  assert.equal(state.canUseCodec.value, false)
-  assert.equal(state.buildProductCode(), undefined)
-  await load({ provider: 'jsr223', configuration: {} }, [js, modbus])
-  assert.equal(state.editorValue.value, '')
-  await load({ configuration: { script: 'untyped' } }, [js, modbus])
-  assert.equal(state.codecProvider.value, '')
-  assert.equal(state.buildProductCode(), undefined)
-  await load(null, [])
-  assert.equal(state.codecProvider.value, '')
-  assert.equal(state.codecFailed.value, false)
-  assert.equal(state.buildProductCode(), undefined)
-
-  for (const failure of ['configuration', 'supports']) {
-    await load(null, [js])
-    if (failure === 'configuration') response = { status: 500 }
-    else supports = { status: 500 }
-    await state.getProductCode(true)
-    assert.equal(state.codecFailed.value, true)
-    assert.equal(state.codecLoading.value, false)
-    assert.equal(state.editorValue.value, '')
-    assert.equal(state.buildProductCode(), undefined)
-  }
-})
-
-test('product details and the editor share one provider probe and only expose product-capable parsing', async () => {
-  const { buildProductDetailTabs, resolveProductDetailTab } = loadHook('views/device/Product/Detail/detailTabs.ts', {})
-  const js = { id: 'jsr223', name: 'JavaScript' }
-  const modbus = { id: 'modbus', name: 'Modbus' }
-  let resolveSupports, calls = 0
-  const { createProductCodecSupport, useProductCodec } = loadHook('views/device/Product/Detail/DataAnalysis/useProductCodec.ts', {
+test('product parsing keeps registered providers and preserves saved JSON and script configuration', async () => {
+  let result = { provider: 'modbus', configuration: { mapping: { properties: [] } } }
+  const { useProductCodec, createProductCodecSupport } = loadHook('views/device/Product/Detail/DataAnalysis/useProductCodec.ts', {
     vue, '../../../../../api/instance': {
-      productCode: async () => ({ status: 200, result: null }),
-      getTransparentCodecSupports: () => { calls++; return new Promise(resolve => { resolveSupports = resolve }) },
+      productCode: async () => ({ status: 200, result }),
+      getTransparentCodecSupports: async () => ({ status: 200, result: [{ id: 'modbus' }, { id: 'jsr223' }, { id: 'custom' }] }),
     },
   })
   const support = createProductCodecSupport()
-  const protocol = { features: [{ id: 'transparentCodec' }] }
-  const tabs = product => buildProductDetailTabs(product, {
-    hasProductCodecProvider: Boolean(support.providers.value?.length), showAlarm: false, showFirmware: false, showDashboard: false, isNoCommunity: true,
+  assert.deepEqual((await support.load()).map(item => item.id), ['modbus', 'jsr223', 'custom'])
+  const scope = vue.effectScope(), state = scope.run(() => useProductCodec(() => 'product', 'default-template'))
+  await state.getProductCode()
+  assert.deepEqual(state.buildProductCode(), result)
+  result = { provider: 'custom', configuration: { format: 'csv' } }
+  await state.getProductCode()
+  assert.equal(state.editorLanguage.value, 'json')
+  assert.deepEqual(state.buildProductCode(), result)
+  result = { provider: 'jsr223', configuration: { script: 'saved', custom: true } }
+  await state.getProductCode()
+  assert.equal(state.editorValue.value, 'saved')
+  assert.deepEqual(state.buildProductCode().configuration, { ...result.configuration, lang: 'javascript' })
+  scope.stop()
+})
+
+test('product parsing navigation follows shared backend capabilities without classifying providers by name', async () => {
+  const deps = { vue, '../../../../../api/instance': { getTransparentCodecSupports: async () => ({ status: 200, result: [{ id: 'modbus' }] }) } }
+  const { createProductCodecSupport } = loadHook('views/device/Product/Detail/DataAnalysis/useProductCodec.ts', deps)
+  const { buildProductDetailTabs } = loadHook('views/device/Product/Detail/detailTabs.ts', {
+    '@jetlinks-web-core/components/DetailMetaItem': { detailMetaIcons: { access: 'ApiOutlined' } },
   })
-  assert.equal(resolveProductDetailTab('DataAnalysis', tabs(protocol)), 'Device')
-
-  const probe = support.load()
-  const editor = useProductCodec(() => 'product', 'new-script', support)
-  const getCode = editor.getProductCode()
-  assert.equal(calls, 1)
-  assert.equal(resolveProductDetailTab('DataAnalysis', tabs(protocol)), 'Device')
-  resolveSupports({ status: 200, result: [modbus, js] })
-  await Promise.all([probe, getCode])
-  assert.deepEqual(support.providers.value, [js])
-  assert.equal(resolveProductDetailTab('DataAnalysis', tabs(protocol)), 'DataAnalysis')
-  assert.equal(resolveProductDetailTab('DataAnalysis', tabs({})), 'Device')
-  await editor.getProductCode()
-  assert.equal(calls, 1)
-  assert.equal(editor.editorValue.value, 'new-script')
-
-  const reload = editor.getProductCode(true)
-  resolveSupports({ status: 200, result: [modbus] })
-  await reload
-  assert.equal(calls, 2)
-  assert.equal(editor.canUseCodec.value, false)
-  assert.equal(resolveProductDetailTab('DataAnalysis', tabs(protocol)), 'Device')
+  const support = createProductCodecSupport(), product = { features: [{ id: 'transparentCodec' }] }
+  const tabs = () => buildProductDetailTabs(product, { hasProductCodecProvider: Boolean(support.providers.value?.length), showAlarm: false, showFirmware: false, showDashboard: false, isNoCommunity: true })
+  assert.equal(tabs().some(tab => tab.key === 'DataAnalysis'), false)
+  await support.load()
+  assert.equal(tabs().some(tab => tab.key === 'DataAnalysis'), true)
 })
 
 const supportedScriptCodec = {
@@ -501,11 +448,11 @@ test('product parsing editor and test/save actions are available in project and 
     assert.match(html, /data-readonly-editor="false"/)
     assert.equal(html.includes('IotDeviceDetail.scriptCodec.debug'), true)
     assert.equal(html.includes('IotDeviceDetail.parsing.saveConfig'), true)
-    assert.equal(html.includes('class="product-codec__debug"'), true)
-    const saveButton = html.match(/<button\b([^>]*)>\s*IotDeviceDetail.parsing.saveConfig\s*<\/button>/)
+    assert.equal(html.includes('codec-debug'), true)
+    const saveButton = [...html.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/g)].find(([, , body]) => body.includes('IotDeviceDetail.parsing.saveConfig'))
     assert.ok(saveButton)
     assert.doesNotMatch(saveButton[1], /\bdisabled\b/)
-    assert.equal(html.includes('product-codec__provider'), true)
+    assert.equal(html.includes('product-codec__type'), true)
     assert.equal(html.includes('Modbus'), false)
   }
 })
@@ -523,7 +470,7 @@ test('product script editing respects permission without a blocking provider war
     assert.match(html, new RegExp(`data-readonly="${!canUpdate}"`))
     assert.match(html, /data-language="javascript"/)
     assert.equal(html.includes('product-codec__script'), true)
-    assert.equal(html.includes('product-codec__debug'), true)
+    assert.equal(html.includes('codec-debug'), true)
     assert.equal(html.includes('Product.codec.scriptOnly'), false)
     assert.equal(html.includes('IotDeviceDetail.parsing.saveConfig'), canUpdate)
   }
@@ -546,16 +493,17 @@ test('product-specific non-script configuration keeps the JSON editor and unavai
     assert.doesNotMatch(html, /JavaScript/)
     assert.match(html, new RegExp(`data-readonly="${!supported}"`))
     assert.equal(html.includes('Product.codec.providerUnavailable'), !supported)
-    assert.equal(html.includes('IotDeviceDetail.parsing.saveConfig'), supported)
-    assert.equal(html.includes('IotDeviceDetail.scriptCodec.debug'), supported)
+    assert.equal(html.includes('IotDeviceDetail.parsing.saveConfig'), true)
+    const hasDebugAction = [...html.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/g)].some(([, , body]) => body.replace(/<[^>]*>/g, '').trim() === 'IotDeviceDetail.scriptCodec.debug')
+    assert.equal(hasDebugAction, supported)
   }
 })
 
-test('product parsing shows a safe empty state without an editor when only device Modbus is registered', async () => {
+test('product parsing shows a safe empty state when no provider is available', async () => {
   const html = await render('views/device/Product/Detail/DataAnalysis/index.vue', {
     canUpdate: true, codecProvider: '', codecProviders: [], codecLoading: false, codecFailed: false, loading: false, saving: false,
   }, { CloudEmpty: { props: ['description'], setup: props => () => vue.h('div', props.description) } })
-  assert.match(html, /Product.codec.noSupportedProvider/)
+  assert.match(html, /Product.codec.noProviders/)
   assert.doesNotMatch(html, /Modbus|JavaScript|product-codec__script|scriptCodec\.debug|parsing\.saveConfig/)
 })
 
@@ -614,47 +562,35 @@ test('readonly metric rows hide add/delete and render values without editors', a
   assert.doesNotMatch(html, /<button|<input/)
 })
 
-test('product summary keeps supported header actions visible without granting denied permissions', async () => {
-  const file = 'views/device/Product/Detail/components/ProductDetailSummary.vue'
-  const PermissionButton = {
-    props: ['hasPermission', 'disabled', 'tooltip'],
-    setup: (props, { slots }) => () => vue.h('button', {
-      disabled: !props.hasPermission || props.disabled,
-      title: props.hasPermission ? props.tooltip?.title : 'no-permission',
-    }, slots.default?.()),
-  }
-  for (const [canUpdate, canAction, canDelete, state] of [[false, false, false, 1], [true, true, true, 1], [true, true, true, 0]]) {
-    const html = await render(file, {
-      product: { ...row, state }, showLifecycle: true, canUpdate, canAction, canDelete,
-      name: row.name, hasDevices: true, canViewDevices: false,
+test('product summary management respects action permissions and never offers a whole-product edit dialog', async () => {
+  for (const [canAction, canDelete, state] of [[false, false, 1], [true, true, 1], [true, true, 0]]) {
+    const html = await render('views/device/Product/Detail/components/ProductDetailSummary.vue', {
+      product: { ...row, state }, canUpdate: true, canAction, canDelete, canExport: false,
+      name: row.name, hasDevices: true, canViewDevices: false, busy: false, locale: 'en', stateConfirm: {},
     }, {
       DetailHeader: { setup: (_, { slots }) => () => vue.h('header', slots.actions?.()) },
-      'j-permission-button': PermissionButton,
+      'a-dropdown': { setup: (_, { slots }) => () => vue.h('div', [slots.default?.(), slots.overlay?.()]) },
     })
-    const buttons = [...html.matchAll(/<button([^>]*)>([^<]+)<\/button>/g)]
-    assert.deepEqual(buttons.map(([, , label]) => label.trim()), [
-      'Product.index.660348-13', state === 1 ? 'Detail.index.478940-3' : 'Product.index.660348-16', 'Product.index.660348-20',
-    ])
-    assert.deepEqual(buttons.map(([, attrs]) => /\bdisabled\b/.test(attrs)), [!canUpdate, !canAction, !canDelete || state !== 0])
-    const deleteTitle = !canDelete ? 'no-permission' : state === 1 ? 'Product.index.660348-21' : 'Product.index.660348-20'
-    assert.ok(buttons[2][1].includes(`title="${deleteTitle}"`))
+    assert.equal(html.includes('Product.directory.manage'), canAction || canDelete)
+    assert.equal(html.includes('Product.index.660348-20'), canDelete)
+    assert.equal(html.includes('Product.index.660348-13'), false)
+    const remove = [...html.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/g)].find(([, , body]) => body.includes('Product.index.660348-20'))
+    if (canDelete) assert.equal(/\bdisabled\b/.test(remove[1]), state !== 0)
   }
 })
 
 
-test('product summary hides lifecycle controls without hiding status or device navigation', async () => {
-  const file = 'views/device/Product/Detail/components/ProductDetailSummary.vue'
-  for (const showLifecycle of [true, false]) {
-    const html = await render(file, { showLifecycle, product: row, name: 'Temperature', canAction: true, canUpdate: false, canDelete: false,
-      deviceType: 'Device', classification: 'Classification', hasDevices: true, canViewDevices: true,
-    }, {
-      DetailHeader: { setup: (_, { slots }) => () => vue.h('header', [slots.titleExtra?.(), slots.meta?.(), slots.actions?.()]) },
-      DetailMetaItem: pass,
-      StatusTag: marker('status'),
-    })
-    assert.match(html, /data-component="status"/)
-    assert.equal(html.includes('Detail.index.478940-3'), showLifecycle)
-  }
+test('product summary keeps status and device navigation when lifecycle permission is denied', async () => {
+  const html = await render('views/device/Product/Detail/components/ProductDetailSummary.vue', {
+    product: row, name: 'Temperature', canAction: false, canUpdate: false, canDelete: false, canExport: false,
+    hasDevices: true, canViewDevices: true, busy: false, locale: 'en',
+  }, {
+    DetailHeader: { setup: (_, { slots }) => () => vue.h('header', [slots.titleExtra?.(), slots.actions?.()]) },
+    StatusTag: marker('status'),
+  })
+  assert.match(html, /data-component="status"/)
+  assert.match(html, /Product.directory.deviceCount/)
+  assert.doesNotMatch(html, /Product.directory.manage/)
 })
 
 

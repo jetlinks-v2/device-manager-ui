@@ -4,6 +4,7 @@
               <span class="mm-drawer-inline-lbl">{{ t('ModbusMapping.ui.typeLabel') }}</span>
               <a-select
                 v-model:value="drawerForm.codec"
+                :disabled="!doParseRegisterStr(drawerForm.registerStr)"
                 allow-clear
                 option-label-prop="label"
                 class="mm-drawer-parse-type-sel"
@@ -49,7 +50,7 @@
                   </div>
                 </a-select-option>
               </a-select>
-              <a-input v-else disabled value="—" class="mm-drawer-layout-dash-input" />
+              <span v-else class="form-help">{{ t('ModbusMapping.layout.state.' + model.getLayoutState(drawerForm.registerStr)) }}</span>
             </div>
             <div v-if="doParseRegisterStr(drawerForm.registerStr)" class="form-help">
               {{ getCodecFilterHint(drawerForm.registerStr) }}
@@ -86,7 +87,7 @@
 import { toRefs } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ModbusMappingView } from '../useModbusMapping'
-const props = defineProps<{model: Pick<ModbusMappingView, 'drawerForm' | 'doParseRegisterStr' | 'getCodecOptionsForCount' | 'shortCodecLabel' | 'getLayoutOptions' | 'layoutShortLabel' | 'onDrawerCodecChange' | 'getCodecFilterHint' | 'isNumericCodec'>}>()
+const props = defineProps<{model: Pick<ModbusMappingView, 'drawerForm' | 'doParseRegisterStr' | 'getCodecOptionsForCount' | 'shortCodecLabel' | 'getLayoutOptions' | 'getLayoutState' | 'layoutShortLabel' | 'onDrawerCodecChange' | 'getCodecFilterHint' | 'isNumericCodec'>}>()
 const { drawerForm, doParseRegisterStr, getCodecOptionsForCount, shortCodecLabel, getLayoutOptions, layoutShortLabel, onDrawerCodecChange, getCodecFilterHint, isNumericCodec } = toRefs(props.model)
 const { t } = useI18n()
 </script>

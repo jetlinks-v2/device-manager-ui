@@ -100,10 +100,11 @@
               </div>
               <div
                 ref="protocolDocBodyRef"
-                class="access-guide-doc__body markdown-body"
-                v-html="markdownToHtml"
+                class="access-guide-doc__body"
                 @click="onProtocolDocClick"
-              />
+              >
+                <MarkdownPreview :content="protocolDocument" />
+              </div>
             </div>
           </aside>
         </div>
@@ -123,7 +124,7 @@ import {
 } from '../../../../../api/instance'
 import { useInstanceStore } from '../../../../../store/instance'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
-import { marked } from 'marked'
+import { MarkdownPreview } from '@jetlinks-web-core/components'
 import dayjs from 'dayjs'
 import type { TableColumnType } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
@@ -140,7 +141,7 @@ const empty = ref(false)
 const pluginOnly = ref(false)
 const access = ref<Record<string, any>>({})
 const config = ref<any>({})
-const markdownToHtml = shallowRef('')
+const protocolDocument = shallowRef('')
 const dataSource = ref<any[]>([])
 const compositeActive = ref<string[]>([])
 const compositeActiveAddress = ref<string[]>([])
@@ -153,7 +154,7 @@ const principalList = ref<Array<Record<string, any>>>([])
 const supportPrincipal = ref<boolean | null>(null)
 const currentDeviceId = ref<string | undefined>()
 
-const showProtocolDoc = computed(() => !!markdownToHtml.value)
+const showProtocolDoc = computed(() => !!protocolDocument.value)
 
 const hasRoutesTable = computed(
   () => !!(config.value?.routes && config.value.routes.length > 0),
@@ -501,11 +502,11 @@ function renderDocumentWithBuiltins(doc?: string): string {
  * - 推荐：`<a href="#" data-copy="实际要复制的文本">点击复制</a>`（不会跳转）
  * - 兼容：`<span copy-content="实际要复制的文本">复制</span>`（与 data-copy 等价）
  * - 仅写 `data-copy=""` 时，会回退为复制元素可见文本
- * `${...}` 占位符在 marked 之前已由 renderDocumentWithBuiltins 替换。
+ * `${...}` 占位符在 Markdown 渲染之前已由 renderDocumentWithBuiltins 替换。
  */
 function refreshMarkdownDocument() {
   const rendered = renderDocumentWithBuiltins(config.value?.document)
-  markdownToHtml.value = rendered ? marked(rendered) : ''
+  protocolDocument.value = rendered || ''
 }
 
 /** 从协议说明区点击带 data-copy / copy-content 的元素时写入剪贴板 */
@@ -566,7 +567,7 @@ const load = async () => {
   pluginOnly.value = false
   access.value = {}
   config.value = {}
-  markdownToHtml.value = ''
+  protocolDocument.value = ''
   principalList.value = []
   compositeActive.value = []
   compositeActiveAddress.value = []
@@ -683,71 +684,7 @@ watch(
   font-size: 14px;
 }
 
-.access-guide-doc__body {
-  font-size: 13px;
-  line-height: 1.65;
-  color: rgba(0, 0, 0, 0.75);
-  word-break: break-word;
-}
-
-.access-guide-doc__body :deep(h1),
-.access-guide-doc__body :deep(h2),
-.access-guide-doc__body :deep(h3) {
-  margin: 0.75em 0 0.4em;
-  font-weight: 600;
-  color: rgba(0, 0, 0, 0.88);
-}
-
-.access-guide-doc__body :deep(p) {
-  margin: 0.45em 0;
-}
-
-.access-guide-doc__body :deep(ul),
-.access-guide-doc__body :deep(ol) {
-  padding-left: 1.25em;
-  margin: 0.4em 0;
-}
-
-.access-guide-doc__body :deep(pre) {
-  padding: 8px 10px;
-  overflow-x: auto;
-  border-radius: 6px;
-  background: rgba(0, 0, 0, 0.04);
-  font-size: 12px;
-}
-
-.access-guide-doc__body :deep(code) {
-  padding: 0 4px;
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.06);
-  font-size: 12px;
-}
-
-.access-guide-doc__body :deep(pre code) {
-  padding: 0;
-  background: transparent;
-}
-
-/* 协议说明内「点击复制」：由 data-copy / copy-content 标记 */
-.access-guide-doc__body :deep([data-copy]),
-.access-guide-doc__body :deep([copy-content]) {
-  cursor: pointer;
-  color: @primary-color;
-  text-decoration: underline dotted;
-  text-underline-offset: 2px;
-}
-
-.access-guide-doc__body :deep(table) {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12px;
-}
-
-.access-guide-doc__body :deep(th),
-.access-guide-doc__body :deep(td) {
-  padding: 6px 8px;
-  border: 1px solid #f0f0f0;
-}
+.access-guide-doc__body { min-width: 0; }
 
 @media (max-width: 992px) {
   .access-guide-layout--with-doc {
