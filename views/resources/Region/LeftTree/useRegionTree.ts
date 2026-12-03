@@ -286,10 +286,10 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
   const onDrop = async (info: any) => {
     if (reordering.value || searchValue.value?.trim()) return;
     const data = cloneDeep(treeData.value);
-    const locate = (nodes: any[], id: string): { nodes: any[]; index: number; node: any } | undefined => {
+    const locate = (nodes: any[], id: string, parent?: any): { nodes: any[]; index: number; node: any; parent?: any } | undefined => {
       for (let index = 0; index < nodes.length; index++) {
-        if (nodes[index].id === id) return { nodes, index, node: nodes[index] };
-        const found = locate(nodes[index].children || [], id);
+        if (nodes[index].id === id) return { nodes, index, node: nodes[index], parent };
+        const found = locate(nodes[index].children || [], id, nodes[index]);
         if (found) return found;
       }
     };
@@ -303,6 +303,8 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
     const destination = inside ? (target.node.children ||= []) : target.nodes;
     source.node.parentId = inside ? target.node.id : (target.node.parentId || '');
     destination.splice(inside ? 0 : target.index + (position < 0 ? 0 : 1), 0, source.node);
+    if (source.parent) source.parent.isLeaf = source.nodes.length === 0;
+    if (inside) target.node.isLeaf = false;
     const updates = new Map<string, { id: string; parentId: string; sortIndex: number }>();
     for (const siblings of new Set<any[]>([source.nodes, destination])) siblings.forEach((node, index) => {
       node.sortIndex = index + 1;

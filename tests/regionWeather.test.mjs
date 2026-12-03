@@ -169,6 +169,15 @@ test('virtual directory search preserves translations and drag writes only chang
   assert.deepEqual(mounted.state.treeData.value.map(node => node.id), ['c', 'a', 'b'])
   for (const row of writes[0]) assert.deepEqual(Object.keys(row).sort(), ['id', 'parentId', 'sortIndex'])
   assert.equal(mounted.state.treeData.value[1].geoJson.retained, true)
+  mounted.state.treeData.value = [
+    { id: 'p', sortIndex: 1, children: [{ id: 'child', parentId: 'p', sortIndex: 1 }] },
+    { id: 'q', sortIndex: 2, children: [], isLeaf: true },
+  ]
+  await mounted.state.onDrop({ dragNode: { key: 'child' }, node: { key: 'q', pos: '0-1' }, dropToGap: false, dropPosition: 0 })
+  assert.equal(mounted.state.treeData.value[0].isLeaf, true)
+  assert.equal(mounted.state.treeData.value[1].isLeaf, false)
+  assert.equal(mounted.state.treeData.value[1].children[0].parentId, 'q')
+  assert.deepEqual(writes[1], [{ id: 'child', parentId: 'q', sortIndex: 1 }])
   mounted.unmount()
 })
 
