@@ -1,5 +1,4 @@
 import { ref } from 'vue'
-import { marked } from 'marked'
 
 import { queryDeviceProductDocuments_api, readDeviceDocumentFileText_api } from '../../../../api/device'
 import type { IotDevice } from '../types'
@@ -34,7 +33,7 @@ export function useIotDeviceAccessGuideDocument(props: Readonly<IotDeviceAccessG
       const content = await readDeviceDocumentFileText_api(document.fileId)
       // 设备切换时旧请求可能后返回，只允许最后一次请求写入右侧指南。
       if (requestId !== accessGuideRequestId) return
-      accessGuideDocument.value = content ? marked.parse(content) as string : ''
+      accessGuideDocument.value = content || ''
     } catch {
       if (requestId === accessGuideRequestId) accessGuideLoadFailed.value = true
     } finally {

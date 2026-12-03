@@ -4,7 +4,7 @@
 
 2.21 的新旧设备详情共用通信观测展示模型：在原步骤名后显示协议动作及实际响应码，展开步骤可查看协议、边界、鉴权重试、SIP Call-ID/CSeq、通道与截图关联 ID。归一化时单独保留已知诊断属性，报文仍走原解析器；不全量渲染属性，响应码也不代替后端的步骤成功/失败判断。
 
-实现入口为 `utils/deviceTraceObservation.ts`、`components/DeviceTraceObservation.vue`，由两套设备详情的链路订阅及展示组件复用。实施顺序为属性保留、列表与详情接线、多语言及兼容验证；验证覆盖实时/历史数据、缺省属性、401 挑战、截图关联及未知敏感字段过滤，并在隔离平台复核真实设备链路。
+实现入口为 `utils/deviceTraceObservation.ts`、`components/DeviceTraceObservation.vue`，由两套设备详情的链路订阅及展示组件复用。ZLM 调用标明流媒体服务边界，分别展示 HTTP 状态与 ZLM 业务返回码，并保留媒体服务归属和错误类型；媒体服务返回不等同设备应答。实时和历史记录共用属性白名单，未知属性不进入面板。
 
 新旧调试表单通过 `utils/deviceMessageResult.ts` 判断设备指令结果。HTTP 接收成功不能覆盖单条或批量设备失败应答；只检查应答本身，不把业务输出或属性中的 `success=false` 当成指令失败。
 

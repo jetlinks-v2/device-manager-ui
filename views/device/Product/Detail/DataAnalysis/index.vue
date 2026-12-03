@@ -1,94 +1,74 @@
+
 <template>
-  <div class="product-codec">
-    <div class="product-codec__toolbar">
-      <div v-if="codecProvider" class="product-codec__type">
-        <a-radio-group v-if="canUpdate && !configuredProvider && codecProviders.length > 1"
-          :value="codecProvider" :disabled="codecLoading || loading || saving" button-style="solid"
-          @update:value="selectProvider(String($event))">
-          <a-radio-button v-for="option in codecProviders" :key="option.id" :value="option.id">
-            {{ providerLabel(option.id) }}
-          </a-radio-button>
-        </a-radio-group>
-        <a-tag v-else class="product-codec__provider" :bordered="false">{{ providerLabel(codecProvider) }}</a-tag>
-        <span v-if="typeDescription">{{ typeDescription }}</span>
-      </div>
-      <div class="product-codec__actions">
-        <a-button :loading="codecLoading" :disabled="saving || loading" @click="getProductCode(true)">{{ $t('IotDeviceDetail.parsing.reload') }}</a-button>
-        <a-button v-if="canUpdate && codecProvider && (canUseCodec || codecLoading)" type="primary" :loading="saving"
-          :disabled="!canWriteCodec || loading || !editorValue.trim()"
-          @click="save()">
-          {{ $t('IotDeviceDetail.parsing.saveConfig') }}
-        </a-button>
-      </div>
-    </div>
-    <a-alert v-if="codecFailed" type="error" :message="$t('Product.codec.loadFailed')" show-icon>
-      <template #action><a-button @click="getProductCode(true)">{{ $t('PropertyRules.retry') }}</a-button></template>
-    </a-alert>
-    <a-spin v-else-if="codecLoading && !codecProvider" :tip="$t('IotDeviceDetail.parsing.loading')" />
-    <CloudEmpty v-else-if="!codecProvider" :description="$t(codecProviders.length ? 'Product.codec.empty' : 'Product.codec.noSupportedProvider')" />
-    <template v-else>
-      <a-alert v-if="!canUseCodec && !codecLoading" type="warning" show-icon
-        :message="$t('Product.codec.providerUnavailable', { provider: providerLabel(codecProvider) })" />
-      <section class="product-codec__script">
+    <div class="product-codec" :class="{ 'product-codec--modbus': modbusMode }">
+        <div class="product-codec__toolbar">
+          <div class="product-codec__type">
+            <AIcon :type="modbusMode ? 'ApartmentOutlined' : 'CodeOutlined'" aria-hidden="true" />
+            <Editable v-if="codecMenuItems.length > 1" :value="codec?.provider" type="select" :component-props="{ options: codecMenuItems, allowClear: false, disabled: !canUpdate || codecLoading || codecFailed || saving, 'aria-label': $t('deviceDetailOptimization.parsingConfiguration') }" @update:value="changeProvider(String($event))" />
+            <strong v-else-if="codecMenuItems.length">{{ codecMenuItems[0].label }}</strong>
+            <span v-show="modbusMode" ref="modbusToolbar" class="product-codec__mapping-toolbar" />
+            <span v-if="!modbusMode">{{ typeDescription }}</span>
+          </div>
+          <div class="product-codec__actions">
+            <span v-if="isDirty" class="product-codec__unsaved">{{ $t('deviceDetailOptimization.unsaved') }}</span>
+            <a-button type="text" :loading="codecLoading" :disabled="saving" @click="reload"><AIcon type="ReloadOutlined" aria-hidden="true" />{{ $t('IotDeviceDetail.parsing.reload') }}</a-button>
+            <a-button v-if="canUpdate && codec?.provider" type="primary" :loading="saving" :disabled="saveDisabled" @click="save"><AIcon type="SaveOutlined" aria-hidden="true" />{{ $t('IotDeviceDetail.parsing.saveConfig') }}</a-button>
+          </div>
+        </div>
+        <a-skeleton v-if="codecLoading" active :paragraph="{ rows: 8 }" />
+        <a-alert v-else-if="codecFailed" type="error" :message="$t('Product.codec.loadFailed')" show-icon>
+            <template #action><a-button @click="getProductCode()">{{ $t('PropertyRules.retry') }}</a-button></template>
+        </a-alert>
+        <template v-else>
+        <a-alert v-if="supportsFailed" type="error" :message="$t('Product.codec.loadFailed')" show-icon>
+            <template #action><a-button @click="getProductCode()">{{ $t('PropertyRules.retry') }}</a-button></template>
+        </a-alert>
+        <a-alert v-if="codec?.provider && !providerAvailable" type="warning" :message="$t('Product.codec.providerUnavailable')" show-icon />
+        <CloudEmpty v-if="!codec?.provider" :description="$t('Product.codec.noProviders')" />
+        <ModbusMapping v-else-if="modbusMode" ref="modbusEditor" target="product" :product-id="productStore.current.id" :toolbar-target="modbusToolbar" />
+        <template v-else>
+        <section class="product-codec__script">
         <div class="top">
-          <strong>{{ $t(isScript ? 'deviceDetailOptimization.script' : 'deviceDetailOptimization.parsingConfiguration') }}</strong>
-          <div class="product-codec__editor-actions">
-            <span class="product-codec__language">{{ isScript ? 'JavaScript (ECMAScript 5)' : 'JSON' }}</span>
-            <a-button type="text" :aria-label="$t('IotDeviceDetail.scriptCodec.fullscreen')" @click="toggle"><AIcon type="ExpandOutlined" /></a-button>
-          </div>
+            <strong><AIcon :type="editorLanguage === 'javascript' ? 'CodeOutlined' : 'ControlOutlined'" aria-hidden="true" />{{ $t(editorLanguage === 'javascript' ? 'deviceDetailOptimization.script' : 'deviceDetailOptimization.parsingConfiguration') }}</strong>
+            <div>
+                <span class="product-codec__language">{{ editorLanguage === 'javascript' ? 'JavaScript (ECMAScript 5)' : codec?.provider || 'JSON' }}</span>
+                <a-button type="text" :aria-label="$t('IotDeviceDetail.scriptCodec.fullscreen')" @click="toggle"><AIcon type="ExpandOutlined" /></a-button>
+            </div>
         </div>
-        <a-spin :spinning="codecLoading">
-          <div class="edit" ref="el">
-            <monaco-editor :key="editorLanguage" :language="editorLanguage" :read-only="!canWriteCodec || saving" :auto-format="isScript"
-              style="height: 100%" theme="vs" v-model:modelValue="editorValue"
-              :registrationTypescript="isScript ? typescriptTip : undefined" :init="editorInit" />
-          </div>
-        </a-spin>
-      </section>
-      <section v-if="canUseCodec || codecLoading" class="product-codec__debug">
-        <div class="product-codec__debug-header">
-          <strong>{{ $t('IotDeviceDetail.scriptCodec.mockInput') }}</strong>
-          <a-button v-if="canUpdate" type="primary" :loading="loading" :disabled="isDisabled"
-            :tooltip="{ title: $t('DataAnalysis.index.571961-5') }" @click="debug()">
-            {{ $t('IotDeviceDetail.scriptCodec.debug') }}
-          </a-button>
-        </div>
-        <div class="product-codec__debug-body">
-          <a-form layout="vertical" class="product-codec__debug-form">
-            <a-form-item :label="productStore.current.transportProtocol === 'MQTT' ? 'Topic' : 'URL'" class="product-codec__address">
-              <template v-if="productStore.current.transportProtocol === 'MQTT'">
-                <a-auto-complete :placeholder="$t('DataAnalysis.index.571961-2')" :options="topicList" :allowClear="true"
-                  :filterOption="(inputValue: any, option: any) => option!.value.indexOf(inputValue) !== -1" v-model:value="topic" />
-              </template>
-              <template v-else>
-                <a-input :placeholder="$t('DataAnalysis.index.571961-3')" v-model:value="url" />
-              </template>
-            </a-form-item>
-            <a-form-item :label="$t('InstanceDeviceAccess.payloadView.raw')">
-              <a-textarea :rows="4" :placeholder="$t('IotDeviceDetail.scriptCodec.dataPlaceholder')" v-model:value="simulation" />
-            </a-form-item>
-          </a-form>
-          <section class="product-codec__result">
-            <div class="product-codec__result-header"><strong>{{ $t('IotDeviceDetail.scriptCodec.parseResult') }}</strong></div>
-            <a-textarea :rows="5" :style="resStyle" :value="result" readonly />
-          </section>
-        </div>
-      </section>
-    </template>
-  </div>
+            <div class="edit" ref="el">
+                <monaco-editor
+                    :key="editorLanguage"
+                    :language="editorLanguage"
+                    :read-only="!canUpdate || !providerAvailable || saving"
+                    :auto-format="false"
+                    style="height: 100%"
+                    theme="vs"
+                    v-model:modelValue="editorValue"
+                    :registrationTypescript="typescriptTip"
+                    :init="editorInit"
+                />
+            </div>
+        </section>
+        <CodecDebugPanel v-model:topic="topic" v-model:url="url" v-model:payload="simulation"
+            :state="{ mqtt: productStore.current.transportProtocol === 'MQTT', options: topicList, loading, disabled: isDisabled, canDebug: canUpdate && providerAvailable, result, success: resultSuccess, finishedAt: resultTime }"
+            @debug="debug" />
+        </template>
+        </template>
+    </div>
 </template>
 
 <script setup lang="ts">
-import { inject } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { productCodecSupportKey } from './useProductCodec'
+import { ref, inject } from 'vue'
+import CodecDebugPanel from '../../../components/CodecDebugPanel.vue'
 import { useProductDataAnalysis } from './useProductDataAnalysis'
-
+import ModbusMapping from '../../../Instance/Detail/Parsing/ModbusMapping.vue'
+import Editable from '@jetlinks-web-core/components/Editable/index.vue'
+import { productCodecSupportKey } from './useProductCodec'
 defineOptions({ name: 'DataAnalysis' })
 const { t: $t } = useI18n()
-const { canUpdate, canWriteCodec, canUseCodec, productStore, editorValue, editorLanguage, codecLoading, codecFailed,
-  codecProvider, configuredProvider, codecProviders, isScript, providerLabel, typeDescription, selectProvider,
-  getProductCode, toggle, el, typescriptTip, editorInit, topicList, topic, url, simulation, result, resStyle, loading, saving, isDisabled, debug, save } = useProductDataAnalysis(inject(productCodecSupportKey))
+const modbusToolbar = ref<HTMLElement>()
+const { canUpdate, productStore, codec, editorValue, editorLanguage, codecLoading, codecFailed, supportsFailed, providerAvailable, modbusMode, modbusEditor, getProductCode, reload, codecMenuItems, typeDescription, changeProvider, toggle, el, typescriptTip, editorInit, topicList, topic, url, simulation, resultSuccess, resultTime, result, loading, isDisabled, isDirty, saving, saveDisabled, debug, save } = useProductDataAnalysis(inject(productCodecSupportKey, undefined))
 </script>
 
 <style scoped lang="less" src="./index.less" />
