@@ -6,6 +6,8 @@
 
 本轮独立候选验证：物模型与动态配置 109 项、公共原位编辑及国际化 58 项通过；随后两处类型收敛的导航和对象摘要 25 项回归通过。完整 vue-tsc 返回 1577 项工作区诊断，本轮编辑器、导航、参考值及公共原位组件没有诊断。模块没有独立 lint 脚本，候选差异空白检查通过。同步最新设备模块与公共组件 `2.21` 后，模块构建被基线中的 `IotDeviceAccessGuideAside.vue` 引用阻断：已发布的公共组件未包含 `MarkdownPreview`，不能将本轮完整构建记为通过；对应能力就绪后需从 `jetlinks-web-core` 重跑 `node ../node_modules/vite/bin/vite.js build -- --module-name device-manager-ui`。设备实现继续交付到 [#451](https://github.com/jetlinks-v2/device-manager-ui/pull/451)，公共依赖和集成指针由 [runtime #91](https://github.com/jetlinks-v2/saas-runtime-ui/pull/91) 汇总；真实持久化与设备指令未验收。
 
+实现提交：设备编辑与参考值 `bc9d74ad73c7f5dc4385a72594b99ab818dcf60b`，公共表面基线 `9d0fe77abdd422d6dd3bb11e64daf8e480831a1f`，连续编辑 `2891fb5994b18caec2427e60e4d10b042da5ba1a`，公共辅助图标 `164e856f3ca9c64a747ea32f0cbe0e5dec112eb5`。这些提交的后续文档回填不改变已验收源码；待合并关系以 [runtime #91](https://github.com/jetlinks-v2/saas-runtime-ui/pull/91) 为准。
+
 ## 目标与范围
 
 让用户进入设备详情后能够判断「设备现在怎样、哪些数据值得关注、接下来去哪里处理」，再进入数据分析、告警处置、运维或配置。合并重复导航层级，同时保留不同设备的业务能力。
