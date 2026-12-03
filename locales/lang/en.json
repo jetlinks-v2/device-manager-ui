@@ -9930,7 +9930,7 @@
   "ThingModelEditor.editDeviceReferences": "Configure device references",
   "ThingModelEditor.deviceReferencesHelp": "Set reference values for this device without changing the product model.",
   "LeftTree.index.191696-6": "Operation Successful!",
-  "Region.weather.nameFallback": "Uses the region name and administrative context when no location is selected. Configured coordinates take priority.",
+  "Region.weather.nameFallback": "Configured coordinates take priority. Otherwise resolve the region name, then use the nearest locatable parent if no match is found.",
   "MapTool.map.633284-6": "Please draw the area boundary",
   "Region.builtin.failed": "Unable to load built-in administrative areas",
   "LeftTree.index.191696-2": "Edit",
@@ -10021,5 +10021,13 @@
   "Region.weather.regionsUnavailable": "Could not load regions",
   "Region.builtin.select": "Select a built-in administrative area",
   "LeftTree.index.191696-1": "Add New Region",
-  "Save.index.968210-4": "Add Method"
+  "Save.index.968210-4": "Add Method",
+  "Region.weather.inheritedFrom": "Using the weather location of parent region “{name}”",
+  "Region.weather.conditionUnknown": "Condition not provided",
+  "Region.weather.humidityLabel": "Relative humidity",
+  "Region.weather.hourlyPrecipitation": "Hourly precipitation",
+  "Region.weather.intensityLabel": "Precipitation intensity",
+  "Region.weather.forecastChart": "Hourly temperature line and precipitation bars",
+  "Region.weather.sourceDetails": "Location & source",
+  "Region.weather.expiresAt": "Valid until"
 }

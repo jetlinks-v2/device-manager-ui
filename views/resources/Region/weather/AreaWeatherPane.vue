@@ -9,16 +9,14 @@
       <div class="weather-toolbar">
         <div>
           <strong>{{ report?.location ? report.location.name || $t('Region.weather.coordinates') : $t('Region.weather.unbound') }}</strong>
-          <p v-if="positionResolved">{{ report?.location?.longitude }}, {{ report?.location?.latitude }}<template v-if="report?.location?.coverage"> · {{ report.location.coverage }}</template></p>
+          <p v-if="positionResolved">{{ weatherCoordinates(report?.location) }}</p>
         </div>
-        <a-button @click="load">{{ $t('Region.weather.reload') }}</a-button>
+        <a-button size="small" @click="load">{{ $t('Region.weather.reload') }}</a-button>
       </div>
       <a-empty v-if="report?.location && !positionResolved" :description="$t('Region.weather.nameUnresolved')" />
       <template v-else-if="report?.location">
-        <a-alert type="info" :message="$t('Region.weather.coverageHint')" show-icon />
-        <span v-if="report.queryBounds">{{ $t('Region.weather.gridHint') }}</span>
-        <WeatherSnapshotView :title="$t('Region.weather.current')" :snapshot="report.current" :expired="currentExpired" />
-        <WeatherSnapshotView :title="$t('Region.weather.forecast')" :snapshot="report.forecast" :expired="forecastExpired" />
+        <WeatherView :location="report.location" :query-bounds="report.queryBounds" :current="report.current" :forecast="report.forecast"
+          :current-expired="currentExpired" :forecast-expired="forecastExpired" :inherited-from="inheritedFrom" />
       </template>
       <a-empty v-else :description="$t('Region.weather.bindHint')" />
     </template>
@@ -27,10 +25,13 @@
 <script setup lang="ts">
 import { computed, toRef } from 'vue'
 import { useAreaWeather } from './useAreaWeather'
-import WeatherSnapshotView from './WeatherSnapshotView.vue'
+import WeatherView from '@device-manager-ui/components/Weather'
+import { weatherCoordinates } from '@device-manager-ui/components/Weather/weatherPresentation'
 const props = defineProps<{ areaId?: string }>()
 const { report, loading, failed, load, currentExpired, forecastExpired } = useAreaWeather(toRef(props, 'areaId'))
 const positionResolved = computed(() => report.value?.location?.longitude != null && report.value?.location?.latitude != null)
+const inheritedFrom = computed(() => report.value?.sourceAreaId && report.value.sourceAreaId !== report.value.requestedAreaId
+  ? report.value.sourceAreaName ?? undefined : undefined)
 </script>
 <style scoped>
 .area-weather-pane { height: 100%; min-height: 0; overflow: auto; padding: 1rem; display: flex; flex-direction: column; gap: 1rem; }

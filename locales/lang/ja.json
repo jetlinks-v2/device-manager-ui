@@ -9758,7 +9758,7 @@
   "ThingModelEditor.editDeviceReferences": "デバイスの参照値を設定",
   "ThingModelEditor.deviceReferencesHelp": "製品モデルを変更せず、このデバイスの参照値だけを設定します。",
   "LeftTree.index.191696-6": "操作が完了しました。",
-  "Region.weather.nameFallback": "地点が未設定の場合は地域名と上位の行政区画で検索します。経緯度が設定されている場合は優先して使用します。",
+  "Region.weather.nameFallback": "設定済みの経緯度を優先します。未設定時は地区名で検索し、一致しなければ位置を特定できる最も近い上位地区を使用します。",
   "MapTool.map.633284-6": "地域の範囲を描画してください",
   "Region.builtin.failed": "組み込み行政区画を読み込めませんでした",
   "LeftTree.index.191696-2": "編集",
@@ -9849,5 +9849,13 @@
   "Region.weather.regionsUnavailable": "地域の読み込みに失敗しました",
   "Region.builtin.select": "組み込み行政区画を選択",
   "LeftTree.index.191696-1": "地域を追加",
-  "Save.index.968210-4": "追加方法"
+  "Save.index.968210-4": "追加方法",
+  "Region.weather.inheritedFrom": "上位地区「{name}」の気象位置を使用",
+  "Region.weather.conditionUnknown": "天気の状態は未提供",
+  "Region.weather.humidityLabel": "相対湿度",
+  "Region.weather.hourlyPrecipitation": "1時間降水量",
+  "Region.weather.intensityLabel": "降水強度",
+  "Region.weather.forecastChart": "1時間ごとの気温曲線と降水量の棒グラフ",
+  "Region.weather.sourceDetails": "位置と取得元",
+  "Region.weather.expiresAt": "有効期限"
 }

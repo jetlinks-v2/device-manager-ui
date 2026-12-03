@@ -9931,7 +9931,7 @@
   "ThingModelEditor.editDeviceReferences": "配置设备参考值",
   "ThingModelEditor.deviceReferencesHelp": "仅设置当前设备的参考值，不修改产品物模型。",
   "LeftTree.index.191696-6": "操作成功！",
-  "Region.weather.nameFallback": "未设置地点时，按地区名称及上级区划查询；已配置经纬度时优先使用经纬度。",
+  "Region.weather.nameFallback": "优先使用已配置经纬度；未配置时按地区名称解析，无匹配时查找最近可定位的上级地区。",
   "MapTool.map.633284-6": "请绘制地区范围",
   "Region.builtin.failed": "内置行政区划加载失败",
   "LeftTree.index.191696-2": "编辑",
@@ -10022,5 +10022,13 @@
   "Region.weather.regionsUnavailable": "地区数据加载失败",
   "Region.builtin.select": "选择内置行政区划",
   "LeftTree.index.191696-1": "新增地区",
-  "Save.index.968210-4": "添加方式"
+  "Save.index.968210-4": "添加方式",
+  "Region.weather.inheritedFrom": "使用上级地区「{name}」的天气位置",
+  "Region.weather.conditionUnknown": "天气状态未提供",
+  "Region.weather.humidityLabel": "相对湿度",
+  "Region.weather.hourlyPrecipitation": "小时降水",
+  "Region.weather.intensityLabel": "降水强度",
+  "Region.weather.forecastChart": "逐小时气温曲线与降水柱图",
+  "Region.weather.sourceDetails": "位置与来源",
+  "Region.weather.expiresAt": "有效截止"
 }

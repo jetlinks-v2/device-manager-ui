@@ -1,12 +1,7 @@
 import { request } from '@jetlinks-web/core'
 
-export interface WeatherLocation {
-  id?: string
-  name?: string
-  longitude?: number | null
-  latitude?: number | null
-  coverage?: string
-}
+import type { WeatherLocation, WeatherSnapshot } from '../../components/Weather/types'
+export type { WeatherLocation, WeatherSample, WeatherSnapshot } from '../../components/Weather/types'
 
 export interface WeatherQuery { location?: string; longitude?: number; latitude?: number; exact?: boolean }
 export interface WeatherCapabilities {
@@ -18,34 +13,11 @@ export interface WeatherCapabilities {
 }
 export interface WeatherQueryResult { requestedLocation: WeatherLocation; queryBounds?: number[] | null; snapshot: WeatherSnapshot }
 
-export interface WeatherSample {
-  validTime: number
-  observedAt?: number | null
-  intervalStart?: number | null
-  intervalEnd?: number | null
-  condition?: string | null
-  conditionCode?: string | null
-  temperatureC?: number | null
-  humidityPercent?: number | null
-  precipitationMm?: number | null
-  accumulationMillis?: number | null
-  precipitationMmPerHour?: number | null
-}
-
-export interface WeatherSnapshot {
-  product: 'current' | 'hourlyForecast'
-  source: string
-  requestedLocation?: WeatherLocation
-  version: string
-  attributions: string[]
-  publishedAt?: number | null
-  receivedAt: number
-  expiresAt: number
-  expired: boolean
-  samples: WeatherSample[]
-}
-
 export interface AreaWeatherReport {
+  requestedAreaId?: string
+  requestedAreaName?: string
+  sourceAreaId?: string | null
+  sourceAreaName?: string | null
   location?: WeatherLocation | null
   current?: WeatherSnapshot | null
   forecast?: WeatherSnapshot | null

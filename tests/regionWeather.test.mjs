@@ -77,6 +77,8 @@ test('region entry belongs to resources and keeps the original component and are
     const messages = JSON.parse(readFileSync(resolve(root, `locales/lang/${language}.json`), 'utf8'))
     assert.ok(messages['Region.weather.forecast'])
     assert.ok(messages['Region.weather.noLocations'])
+    const weatherView = readFileSync(resolve(root, 'components/Weather/WeatherView.vue'), 'utf8')
+    for (const [, key] of weatherView.matchAll(/['"](Region\.weather\.[\w]+)['"]/g)) assert.ok(messages[key], `${language}: ${key}`)
     if (language === 'zh') {
       for (const [key, value] of Object.entries(messages)) {
         if (key.startsWith('Region.') || /^Save\.(index\.968210|BuildIn\.317807|GeoJsonModal\.692990)/.test(key) || key.startsWith('LeftTree.index.191696')) {
@@ -88,11 +90,26 @@ test('region entry belongs to resources and keeps the original component and are
 })
 
 test('external attribution permits HTTP(S) and keeps an actual epoch zero timestamp', () => {
-  const { safeWeatherUrl, formatWeatherTime } = load(resolve(root, 'views/resources/Region/weather/weatherPresentation.ts'))
+  const { safeWeatherUrl, formatWeatherTime } = load(resolve(root, 'components/Weather/weatherPresentation.ts'))
   assert.equal(safeWeatherUrl('https://developer.qweather.com/attribution.html'), true)
   for (const value of ['javascript:alert(1)', 'data:text/html,hi', '/relative', 'not a url']) assert.equal(safeWeatherUrl(value), false)
   assert.equal(formatWeatherTime(null), '—')
   assert.notEqual(formatWeatherTime(0), '—')
+})
+
+test('weather presentation preserves missing values, source order and hourly accumulation semantics', () => {
+  const { weatherNumber, weatherCoordinates, weatherForecastData } = load(resolve(root, 'components/Weather/weatherPresentation.ts'))
+  assert.equal(weatherNumber(0), '0')
+  assert.equal(weatherNumber(null), '—')
+  assert.equal(weatherNumber(NaN), '—')
+  assert.equal(weatherCoordinates({ longitude: 106.55046081542969, latitude: 29.56376075744629 }), '106.5505, 29.5638')
+  const samples = [
+    { validTime: 3, temperatureC: 0, precipitationMm: 0, accumulationMillis: 3_600_000 },
+    { validTime: 1, temperatureC: 10, precipitationMm: 2, accumulationMillis: 3_600_000 },
+    { validTime: 2, temperatureC: null, precipitationMm: 5 },
+  ]
+  assert.deepEqual(weatherForecastData(samples), { times: [1, 2, 3], temperature: [10, null, 0], precipitation: [2, null, 0] })
+  assert.equal(samples[0].validTime, 3)
 })
 
 test('map save and cancel keep the same region editing session after extraction', () => {
