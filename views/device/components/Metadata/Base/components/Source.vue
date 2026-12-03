@@ -1,7 +1,11 @@
 <template>
-  <div class="metadata-source">
+  <div class="metadata-source" :class="{'inline-edit-surface':inline}">
     <a-select
+      v-if="!hideSelect"
+      ref="select"
       v-model:value="myValue"
+      :bordered="!inline"
+      :open="open"
       :placeholder="$t('components.Source.418270-0')"
       style="flex: 1 1 0;min-width: 0"
       :options="PropertySource"
@@ -11,10 +15,11 @@
       :getPopupContainer="(node) => tableWrapperRef || node"
       :disabled="disabled"
       @change="onChange"
+      @dropdownVisibleChange="emit('dropdownVisibleChange',$event)"
     >
     </a-select>
     <PopoverModal
-      v-if="myValue != 'manual' && !showReset"
+      v-if="myValue != 'manual' && !showReset && (!inline || myValue==='rule')"
       v-model:visible="modalVisible"
       :bodyStyle="{
                 width: '450px',
@@ -37,7 +42,7 @@
           </div>
         </j-scrollbar>
       </template>
-      <a-button style="padding: 0" type="link" :disabled="disabled" @click="handleSearch">
+      <a-button style="padding: 0" type="link" :disabled="disabled || !myValue" @click="handleSearch">
         <template #icon>
           <AIcon type="EditOutlined" :class="{'table-form-required-aicon': !value.type?.length}"/>
         </template>
@@ -131,6 +136,7 @@ type SourceType = 'device' | 'manual' | 'rule' | '';
 
 type Emit = {
   (e: 'update:value', data: Record<string, any>): void;
+  (e: 'dropdownVisibleChange', open:boolean):void;
 };
 
 
@@ -139,6 +145,9 @@ const showReset = computed(() => {
 })
 
 const props = defineProps({
+  inline:{type:Boolean,default:false},
+  hideSelect:{type:Boolean,default:false},
+  open:{type:Boolean,default:undefined},
   value: {
     type: Object,
     default: () => {
@@ -172,30 +181,20 @@ const props = defineProps({
 provide('target', props.target)
 
 const emit = defineEmits<Emit>();
+const select=ref<{focus:()=>void}>()
+defineExpose({focus:()=>select.value?.focus()})
 
 const formItemContext = Form.useInjectFormItemContext();
 
-const myValue = ref<SourceType>('');
+const myValue = ref<SourceType>();
 const type = ref<string>('');
 const virtualRuleRef = ref<any>(null);
 const modalVisible = ref(false)
 const expands = ref(props.value || {})
 const dataSource = inject<Ref<any[]>>('metadataSource')
 
-// const disabled = computed(() => {
-//     // if (props.target === 'device') {
-//     //     return true;
-//     // }
-//     return props.noEdit?.length
-//         ? props.noEdit.includes(props.record.id) && props?.target === 'device'
-//         : false;
-// });
 
 const updateValue = (data: any) => {
-  // console.log('updateValue',{
-  //   ...(props.value || {}),
-  //   ...data,
-  // })
   emit('update:value', {
     ...(props.value || {}),
     ...data,
@@ -203,7 +202,8 @@ const updateValue = (data: any) => {
   formItemContext.onFieldChange();
 };
 
-const onChange = (keys: SourceType) => {
+const onChange = (keys: unknown) => {
+  if(keys!=='device' && keys!=='manual' && keys!=='rule' && keys!=='')return
   myValue.value = keys;
   updateValue({
     source: keys,
@@ -279,7 +279,7 @@ watch(
   () => JSON.stringify(props.value),
   () => {
     if (!props.value?.source) {
-      myValue.value = 'device';
+      myValue.value = undefined;
     } else {
       myValue.value = props.value?.source || '';
     }

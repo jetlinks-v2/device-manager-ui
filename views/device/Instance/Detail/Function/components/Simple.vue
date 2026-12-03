@@ -42,6 +42,10 @@
                                 rowKey="id"
                             >
                                 <template #bodyCell="{ column, record, index }">
+                                    <template v-if="column.dataIndex === 'name'">
+                                        <span>{{ record.name }}</span>
+                                        <a-tooltip v-if="record.description" :title="record.description" :trigger="['hover','focus']"><button type="button" class="parameter-help" :aria-label="record.description"><AIcon type="InfoCircleOutlined" /></button></a-tooltip>
+                                    </template>
                                     <template
                                         v-if="column.dataIndex === 'type'"
                                     >
@@ -141,8 +145,9 @@ import { execute } from '../../../../../../api/instance';
 import { onlyMessage } from '@jetlinks-web/utils';
 import { isNil } from "lodash-es";
 import { useI18n } from 'vue-i18n';
+import { i18nText } from '@jetlinks-web-core/components/I18n';
 
-const { t: $t } = useI18n();
+const { t: $t, locale } = useI18n();
 const instanceStore = useInstanceStore();
 const route = useRoute();
 
@@ -180,7 +185,7 @@ const newFunctions = computed({
         const result: any = [];
         metadata.value.functions?.forEach((func: any) => {
             const array = [];
-            const tableData = func.inputs || func.properties;
+            const tableData = func.inputs || func.properties || [];
             for (const tableItem of tableData) {
                 const type = tableItem.valueType ? tableItem.valueType.type : '-';
                 if (type === 'boolean') {
@@ -197,7 +202,8 @@ const newFunctions = computed({
                 }
                 array.push({
                     id: tableItem.id,
-                    name: tableItem.name,
+                    name: i18nText(tableItem.name, tableItem.expands?.i18nMessages?.name, locale.value),
+                    description: i18nText(tableItem.description, tableItem.expands?.i18nMessages?.description, locale.value),
                     type: type,
                     format: tableItem.valueType
                         ? tableItem.valueType.format
@@ -354,6 +360,7 @@ watch(
 </script>
 
 <style lang="less" scoped>
+.parameter-help {width:24px;height:24px;margin-inline-start:4px;padding:0;border:0;background:none;color:var(--ink-2,#595959);vertical-align:middle;cursor:help}
 :deep(.ant-table-cell .ant-form-item) {
     margin-bottom: 0;
 }
