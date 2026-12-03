@@ -378,6 +378,7 @@ import { computed, onMounted, onUnmounted, type PropType, reactive, ref, toRaw, 
 import { useI18n } from 'vue-i18n'
 import DeviceTraceObservation from '../../../../../components/DeviceTraceObservation.vue'
 import { traceObservationStepLabel } from '../../../../../utils/deviceTraceObservation'
+import { isDeviceMessageResponseSuccessful } from '../../../../../utils/deviceMessageResult'
 import { message } from 'ant-design-vue'
 
 import JlDrawerShell from '@jetlinks-web-core/components/JlDrawerShell/index.vue'
@@ -1153,7 +1154,7 @@ async function send() {
   loading.value = true
   try {
     const resp: any = await iotDeviceDetailRealApi.sendDeviceMessage(props.device.id, data)
-    const success = resp?.success === true || resp?.status === 200
+    const success = isDeviceMessageResponseSuccessful(resp)
     if (success) message.success($t('IotDeviceDetail.trace.sendSuccess'))
     invokeResult.value = {
       success,
