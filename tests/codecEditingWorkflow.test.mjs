@@ -50,24 +50,75 @@ async function deviceHarness(overrides = {}, independent = false) {
   return { state, scope, ui, requests, props }
 }
 
-async function productHarness() {
+async function productHarness(overrides = {}, initialCodec, canUpdate = true) {
   const ui = dialogs(), guard = await guardModule(ui)
-  let stored = { provider: 'jsr223', configuration: { script: 'codec.onUpstream(function(ctx){ctx.sendMessage({temperature:25});});', lang: 'javascript' } }
+  let stored = initialCodec === undefined ? { provider: 'jsr223', configuration: { script: 'codec.onUpstream(function(ctx){ctx.sendMessage({temperature:25});});', lang: 'javascript' } } : initialCodec
   const api = { productCode: async () => ({ status: 200, result: structuredClone(stored) }),
-    getTransparentCodecSupports: async () => ({ status: 200, result: [{ id: 'jsr223' }] }),
+    getTransparentCodecSupports: async () => ({ status: 200, result: [{ id: 'jsr223' }, { id: 'modbus' }] }),
+    queryProductCodeTips: async () => ({ success: true, result: '' }),
     saveProductCode: async (_id, value) => { stored = JSON.parse(JSON.stringify(value)); return { status: 200 } },
     testCode: async () => ({ status: 200, result: { success: true, outputs: [{ temperature: 25 }] } }),
+    ...overrides,
   }
   const productCodec = await load('views/device/Product/Detail/DataAnalysis/useProductCodec.ts', { 'api/instance': api })
   const { useProductDataAnalysis } = await load('views/device/Product/Detail/DataAnalysis/useProductDataAnalysis.ts', {
     useCodecLeaveGuard: guard, useProductCodec: productCodec, 'api/instance': api,
     'store/product': { useProductStore: () => ({ current: { id: 'product', transportProtocol: 'MQTT' } }) },
-    '@jetlinks-web-core/store': { useAuthStore: () => ({ hasPermission: () => true }) }, 'utils/comm': { onlyMessage() {} },
+    '@jetlinks-web-core/store': { useAuthStore: () => ({ hasPermission: () => canUpdate }) }, 'utils/comm': { onlyMessage() {} },
   })
   const scope = vue.effectScope(), state = scope.run(() => useProductDataAnalysis())
   await state.getProductCode()
   return { state, scope, ui }
 }
+
+test('product navigation and editors share one provider request and keep every registered codec type', async () => {
+  let requests = 0, finish
+  const { createProductCodecSupport } = await load('views/device/Product/Detail/DataAnalysis/useProductCodec.ts', {
+    'api/instance': { getTransparentCodecSupports: () => { requests++; return new Promise(resolve => { finish = resolve }) } },
+  })
+  const support = createProductCodecSupport()
+  const first = support.load(), concurrent = support.load()
+  assert.equal(first, concurrent)
+  finish({ status: 200, result: [{ id: 'modbus' }, { id: 'jsr223' }, { id: 'vendor' }, { id: '' }, null] })
+  assert.deepEqual((await first).map(item => item.id), ['modbus', 'jsr223', 'vendor'])
+  assert.equal(await support.load(), support.providers.value)
+  assert.equal(requests, 1)
+})
+
+test('a failed provider request can be retried and an empty provider list remains a valid capability result', async () => {
+  let fail = true
+  const { createProductCodecSupport } = await load('views/device/Product/Detail/DataAnalysis/useProductCodec.ts', {
+    'api/instance': { getTransparentCodecSupports: async () => { if (fail) throw Error('offline'); return { status: 200, result: [] } } },
+  })
+  const support = createProductCodecSupport()
+  await assert.rejects(support.load())
+  assert.equal(support.failed.value, true)
+  fail = false
+  assert.deepEqual(await support.load(), [])
+  assert.equal(support.failed.value, false)
+})
+
+test('a late product codec response cannot replace the current product or an unmounted editor', async () => {
+  const pending = []
+  const { useProductCodec } = await load('views/device/Product/Detail/DataAnalysis/useProductCodec.ts', {
+    'api/instance': { productCode: () => new Promise(resolve => pending.push(resolve)) },
+  })
+  let id = 'first'
+  const scope = vue.effectScope(), state = scope.run(() => useProductCodec(() => id, ''))
+  const first = state.getProductCode()
+  id = 'second'
+  const second = state.getProductCode()
+  pending[1]({ status: 200, result: { provider: 'vendor', configuration: { second: true } } })
+  await second
+  pending[0]({ status: 200, result: { provider: 'jsr223', configuration: { script: 'stale' } } })
+  await first
+  assert.equal(state.codec.value.provider, 'vendor')
+  const final = state.getProductCode()
+  scope.stop()
+  pending[2]({ status: 200, result: { provider: 'jsr223', configuration: { script: 'unmounted' } } })
+  await final
+  assert.equal(state.codec.value.provider, 'vendor')
+})
 
 test('reloading an empty inherited codec discards JS edits, clears results and keeps simulation input', async () => {
   const { state: s, props, scope, ui } = await deviceHarness()
@@ -100,24 +151,39 @@ test('a debug response arriving after reload cannot restore the old result', asy
   scope.stop()
 })
 
-test('product parsing supports optional debug, save and reload without a leave guard', async () => {
+test('product reload drops unsaved changes without prompting and clears debug results', async () => {
   const { state: s, scope, ui } = await productHarness()
   const original = s.editorValue.value
+  assert.equal(s.isDirty.value, false)
   s.editorValue.value += '\n// user edit'
   s.topic.value = '/report'; s.simulation.value = 'raw'
   s.debug(); await tick()
-  assert.equal(s.result.value, '{"temperature":25}')
-  await s.getProductCode()
+  assert.ok(s.resultTime.value)
+  await s.reload()
   assert.equal(ui.opened.length, 0)
   assert.equal(s.editorValue.value, original)
-  assert.equal(s.isDirty, undefined)
-  assert.equal(s.result.value, '{"temperature":25}')
+  assert.equal(s.isDirty.value, false)
+  assert.equal(s.resultTime.value, '')
   assert.equal(s.simulation.value, 'raw')
   s.editorValue.value += '\n// actual change'
-  await s.save()
-  await tick()
-  assert.equal(s.editorValue.value, original + '\n// actual change')
-  assert.equal(ui.opened.length, 0)
+  assert.equal(await s.save(), true)
+  assert.equal(s.isDirty.value, false)
+  scope.stop()
+})
+
+test('product provider switching tracks dirty state and discards back to the saved provider', async () => {
+  const { state: s, scope, ui } = await productHarness()
+  const original = s.editorValue.value
+  await s.changeProvider('modbus')
+  assert.equal(s.editorLanguage.value, 'json')
+  assert.equal(s.isDirty.value, true)
+  const pending = s.changeProvider('jsr223')
+  assert.equal(ui.opened.length, 1)
+  ui.opened[0].config.onCancel()
+  await pending
+  assert.equal(s.codec.value.provider, 'jsr223')
+  assert.equal(s.editorValue.value, original)
+  assert.equal(s.isDirty.value, false)
   scope.stop()
 })
 
@@ -235,60 +301,34 @@ test('leave confirmation distinguishes closing, discarding and saving, and stays
   scope.stop()
 })
 
-test('product edits, saves and debugs with the actual provider and configuration', async () => {
-  const cases = [
-    { provider: 'jsr223', configuration: { script: 'saved-script', lang: 'javascript', custom: 1 }, edit: 'edited-script' },
-    { provider: 'custom', configuration: { format: 'csv' }, edit: '{"format":"json"}' },
-    { provider: 'modbus', configuration: { mapping: { properties: [] } }, edit: '{}' },
-    { provider: 'unknown', configuration: { custom: 1 }, edit: '{}' },
-  ]
-  for (const { provider, configuration, edit } of cases) {
-    const requests = [], messages = []
-    let stored = { provider, configuration }
-    const api = { productCode: async () => ({ status: 200, result: structuredClone(stored) }),
-      getTransparentCodecSupports: async () => ({ status: 200, result: [{ id: provider === 'unknown' ? 'modbus' : provider }, { id: 'jsr223' }] }),
-      saveProductCode: async (...args) => { requests.push(['save', ...args]); stored = args[1]; return { status: 200 } },
-      testCode: async (...args) => { requests.push(['debug', ...args]); return { status: 200, result: { success: true } } },
-    }
+test('product JS and JSON save without prior debugging and preserve provider/configuration', async () => {
+  for (const configuration of [{ script: 'product-script', lang: 'javascript', custom: 1 }, { mapping: { properties: [] } }]) {
+    const ui = dialogs(), guard = await guardModule(ui), requests = []
+    const api = { productCode: async () => ({ status: 200, result: { provider: configuration.script ? 'jsr223' : 'custom', configuration } }),
+      getTransparentCodecSupports: async () => ({ status: 200, result: [{ id: 'jsr223' }, { id: 'custom' }] }),
+      queryProductCodeTips: async () => ({ success: true, result: '' }),
+      saveProductCode: async (...args) => { requests.push(args); return { status: 200 } } }
     const productCodec = await load('views/device/Product/Detail/DataAnalysis/useProductCodec.ts', { 'api/instance': api })
     const { useProductDataAnalysis } = await load('views/device/Product/Detail/DataAnalysis/useProductDataAnalysis.ts', {
-      useProductCodec: productCodec, 'api/instance': api,
-      'store/product': { useProductStore: () => ({ current: { id: 'product', transportProtocol: 'MQTT' } }) },
-      '@jetlinks-web-core/store': { useAuthStore: () => ({ hasPermission: () => true }) }, 'utils/comm': { onlyMessage: (...args) => messages.push(args) },
+      useCodecLeaveGuard: guard, useProductCodec: productCodec, 'api/instance': api,
+      'store/product': { useProductStore: () => ({ current: { id: 'product' } }) },
+      '@jetlinks-web-core/store': { useAuthStore: () => ({ hasPermission: () => true }) }, 'utils/comm': { onlyMessage() {} },
     })
     const scope = vue.effectScope(), s = scope.run(() => useProductDataAnalysis())
-    try {
-      await s.getProductCode()
-      assert.equal(s.codecProvider.value, provider === 'modbus' ? '' : provider)
-      assert.equal(requests.length, 0)
-      s.topic.value = '/report'; s.simulation.value = 'raw'
-      if (provider === 'custom') {
-        for (const invalid of ['{', '[]', 'null']) {
-          s.editorValue.value = invalid
-          await s.save()
-          s.debug()
-          await tick()
-          assert.equal(requests.length, 0)
-          assert.deepEqual(messages.at(-1), ['InstanceDeviceAccess.codecDebug.jsonInvalid', 'error'])
-        }
-      }
-      s.editorValue.value = edit
-      await s.save()
-      s.debug()
-      await tick()
-      if (provider === 'unknown' || provider === 'modbus') {
-        assert.equal(s.canWriteCodec.value, false)
-        assert.deepEqual(requests, [])
-      } else {
-        const expected = { provider, configuration: provider === 'jsr223' ? { ...configuration, script: edit } : JSON.parse(edit) }
-        assert.deepEqual(JSON.parse(JSON.stringify(requests)), [
-          ['save', 'product', expected],
-          ['debug', { ...expected, headers: { topic: '/report' }, payload: 'raw' }],
-        ])
-      }
-    } finally {
-      scope.stop()
+    await s.getProductCode()
+    assert.equal(s.isDirty.value, false)
+    assert.equal(s.saveDisabled.value, false)
+    assert.equal(await s.save(), true)
+    assert.equal(requests.length, 1)
+    assert.equal(requests[0][1].provider, configuration.script ? 'jsr223' : 'custom')
+    assert.deepEqual(JSON.parse(JSON.stringify(requests[0][1].configuration)), configuration)
+    if (!configuration.script) {
+      s.editorValue.value = 'invalid JSON'
+      assert.equal(await s.save(), false)
+      assert.equal(requests.length, 1)
+      assert.equal(s.isDirty.value, true)
     }
+    scope.stop()
   }
 })
 
@@ -297,6 +337,7 @@ test('Modbus edits use the same leave confirmation while retaining the mapping p
   const { useMappingConfiguration } = await load('views/device/Instance/Detail/Parsing/modbus/mapping/useMappingConfiguration.ts', {
     'ant-design-vue': { ...ui, message: { ...ui.message, warning() {} } }, useCodecLeaveGuard: guard,
     'store/instance': { useInstanceStore: () => ({ current: {} }) },
+    'store/product': { useProductStore: () => ({ current: {} }) },
     'api/instance': { deviceCode: async () => ({ status: 200, result: null }),
       saveDeviceCode: async (...args) => { requests.push(args); return { status: 200 } } },
   })
@@ -324,5 +365,161 @@ test('Modbus edits use the same leave confirmation while retaining the mapping p
   assert.equal(await discard, true)
   assert.equal(s.mappings.value[0].property, 'temperature')
   assert.equal(requests.length, 1)
+  scope.stop()
+})
+
+test('an empty product chooses an available parser and starts clean', async () => {
+  const { state: s, scope } = await productHarness({
+    getTransparentCodecSupports: async () => ({ status: 200, result: [{ id: 'modbus' }] }),
+  }, null)
+  assert.equal(s.codec.value.provider, 'modbus')
+  assert.equal(s.modbusMode.value, true)
+  assert.equal(s.editorValue.value, '{}')
+  assert.equal(s.isDirty.value, false)
+  assert.equal(s.saveDisabled.value, true, 'wait for the mapping workspace to load')
+  scope.stop()
+})
+
+test('empty or failed capability queries never invent a parser', async () => {
+  for (const getTransparentCodecSupports of [
+    async () => ({ status: 200, result: [] }),
+    async () => { throw Error('offline') },
+  ]) {
+    const { state: s, scope } = await productHarness({ getTransparentCodecSupports }, null)
+    assert.equal(s.codec.value?.provider, undefined)
+    assert.equal(s.codecMenuItems.value.length, 0)
+    assert.equal(s.saveDisabled.value, true)
+    assert.equal(await s.save(), false)
+    assert.equal(s.isDisabled.value, true)
+    scope.stop()
+  }
+})
+
+test('an unavailable saved parser remains readable and cannot save or debug', async () => {
+  const { state: s, scope } = await productHarness({
+    getTransparentCodecSupports: async () => ({ status: 200, result: [{ id: 'modbus' }] }),
+  })
+  assert.equal(s.codec.value.provider, 'jsr223')
+  assert.match(s.editorValue.value, /onUpstream/)
+  assert.equal(s.providerAvailable.value, false)
+  assert.equal(s.saveDisabled.value, true)
+  assert.equal(s.isDirty.value, false)
+  await s.changeProvider('modbus')
+  assert.equal(s.modbusMode.value, true)
+  scope.stop()
+})
+
+test('read-only product users do not mount the editable Modbus workspace', async () => {
+  const { state: s, scope } = await productHarness({}, { provider: 'modbus', configuration: { mapping: { properties: [] } } }, false)
+  assert.equal(s.modbusMode.value, false)
+  assert.equal(await s.save(), false)
+  assert.match(s.editorValue.value, /properties/)
+  scope.stop()
+})
+
+test('product Modbus save accepts the submitted mapping and leaves newer edits dirty', async () => {
+  const { state: s, scope } = await productHarness()
+  await s.changeProvider('modbus')
+  const accepted = { provider: 'modbus', configuration: { mapping: { properties: [{ property: 'temperature' }] } } }
+  const editor = vue.reactive({ loading: false, saving: false, failed: false, isDirty: true, acceptedCodec: undefined,
+    saveConfig: async () => { editor.acceptedCodec = accepted; return true }, discardChanges() { editor.isDirty = false } })
+  s.modbusEditor.value = editor
+  assert.equal(await s.save(), true)
+  assert.equal(s.codec.value.provider, 'modbus')
+  assert.equal(s.isDirty.value, true)
+  editor.isDirty = false
+  assert.equal(s.isDirty.value, false)
+  scope.stop()
+})
+
+async function mappingHarness(props, apiOverrides = {}) {
+  const requests = []
+  const api = {
+    productCode: async (...args) => { requests.push(['read-product', ...args]); return { status: 200 } },
+    deviceCode: async (...args) => { requests.push(['read-device', ...args]); return { status: 200 } },
+    saveProductCode: async (...args) => { requests.push(['save-product', ...args]); return { status: 200 } },
+    saveDeviceCode: async (...args) => { requests.push(['save-device', ...args]); return { status: 200 } },
+    ...apiOverrides,
+  }
+  const { useMappingConfiguration } = await load('views/device/Instance/Detail/Parsing/modbus/mapping/useMappingConfiguration.ts', {
+    'ant-design-vue': { message: { success() {}, warning() {}, error() {} } },
+    'store/instance': { useInstanceStore: () => ({ current: { id: 'other-device', productId: 'other-product', metadata: { properties: [{ id: 'device-property' }] } } }) },
+    'store/product': { useProductStore: () => ({ current: { id: 'product', metadata: { properties: [{ id: 'product-property' }] } } }) },
+    'api/instance': api,
+  })
+  const scope = vue.effectScope()
+  const state = scope.run(() => useMappingConfiguration(key => key, props, {
+    doParseRegisterStr: () => ({ slaveId: 1, type: 'HoldingRegisters', address: 0, count: 1 }),
+    ZONE_INFO: vue.ref({ HoldingRegisters: { addressing: 'word' } }),
+  }, { layoutWordCountForSave: () => 1, layoutLogicalToBackend: () => 'AB', normalizeLayoutToLogical: () => 'AB', layoutWordCountFromRegisterReg: () => 1 },
+  { normalizeCodecId: value => value || 'int16' }, { toFiniteNumberOr: (value, fallback) => value ?? fallback, autoFillLayout() {} }))
+  return { state, scope, requests }
+}
+
+test('shared Modbus workspace routes product and device configuration to their own scope', async () => {
+  for (const target of ['product', 'device']) {
+    const { state: s, scope, requests } = await mappingHarness({ target, productId: 'product', thingId: 'device' })
+    await s.loadConfig()
+    assert.equal(s.metadataProperties.value[0].id, `${target}-property`)
+    assert.equal(requests[0][0], `read-${target}`)
+    assert.deepEqual(requests[0].slice(1), target === 'product' ? ['product'] : ['product', 'device'])
+    s.mappings.value.push({ property: 'temperature', registerStr: '3_0' })
+    assert.equal(await s.saveConfig(), true)
+    assert.equal(requests[1][0], `save-${target}`)
+    const payload = requests[1].at(-1)
+    assert.equal(payload.configuration.mapping.thingId, target === 'product' ? 'product' : 'device')
+    assert.equal(payload.provider, 'modbus')
+    scope.stop()
+  }
+})
+
+test('a failed Modbus load cannot overwrite stored configuration', async () => {
+  const { state: s, scope, requests } = await mappingHarness({ target: 'product', productId: 'product' }, {
+    productCode: async () => { throw Error('offline') },
+  })
+  await s.loadConfig()
+  assert.equal(s.failed.value, true)
+  assert.equal(s.loading.value, false)
+  s.mappings.value.push({ property: 'temperature', registerStr: '3_0' })
+  assert.equal(await s.saveConfig(), false)
+  assert.equal(requests.length, 0)
+  scope.stop()
+})
+
+test('Modbus loading ignores late responses after the target changes', async () => {
+  let finish
+  const props = vue.reactive({ target: 'product', productId: 'first' })
+  const { state: s, scope } = await mappingHarness(props, {
+    productCode: async id => id === 'first' ? new Promise(resolve => { finish = resolve })
+      : { status: 200, result: { provider: 'modbus', configuration: { mapping: { modbusLinkType: 'RTU', properties: [] } } } },
+  })
+  const pending = s.loadConfig()
+  props.productId = 'second'
+  await s.loadConfig()
+  finish({ status: 200, result: { provider: 'modbus', configuration: { mapping: { modbusLinkType: 'TCP', properties: [] } } } })
+  await pending
+  assert.equal(s.modbusLinkType.value, 'RTU')
+  assert.equal(s.failed.value, false)
+  scope.stop()
+})
+
+test('Modbus save failure preserves drafts and only the submitted snapshot becomes accepted', async () => {
+  let finish, reject = true
+  const { state: s, scope } = await mappingHarness({ target: 'product', productId: 'product' }, {
+    saveProductCode: async () => { if (reject) throw Error('offline'); return new Promise(resolve => { finish = resolve }) },
+  })
+  await s.loadConfig()
+  s.mappings.value.push({ property: 'temperature', registerStr: '3_0' })
+  assert.equal(await s.saveConfig(), false)
+  assert.equal(s.isDirty.value, true)
+  reject = false
+  const pending = s.saveConfig()
+  s.mappings.value[0].property = 'humidity'
+  finish({ status: 200 })
+  assert.equal(await pending, true)
+  assert.equal(s.acceptedCodec.value.configuration.mapping.properties[0].property, 'temperature')
+  assert.equal(s.isDirty.value, true)
+  s.discardChanges()
+  assert.equal(s.mappings.value[0].property, 'temperature')
   scope.stop()
 })

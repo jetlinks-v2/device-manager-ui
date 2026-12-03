@@ -15,7 +15,7 @@
 				</div>
 				<SlantedTabs
 					flush
-					size="small"
+					size="auto"
 					class="iot-device-detail__tabs"
 					v-if="!detailContent"
 					:active-key="state.activeTab"

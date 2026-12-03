@@ -7,7 +7,7 @@ import type { DecodeSimulation } from './useDecodeSimulation'
 /** 从原组件搬迁 DebugDraft，保持原有业务规则与执行逻辑。 */
 export function useDebugDraft(
   props: ModbusMappingProps,
-  mappingConfiguration: Pick<MappingConfiguration, 'instanceStore'>,
+  mappingConfiguration: Pick<MappingConfiguration, 'instanceStore' | 'thingId'>,
   debugState: Pick<
     DebugState,
     | 'decodePayload'
@@ -28,6 +28,7 @@ export function useDebugDraft(
   const DEBUG_PERSIST_VERSION = 3 as const
 
   function modbusDebugStorageKey(): string {
+    if (props.target === 'product') return `jetlinks-ui:modbus-mapping-debug:v${DEBUG_PERSIST_VERSION}:product:${mappingConfiguration.thingId.value}`
     const id = props.thingId || instanceStore.current?.id || 'default'
     return `jetlinks-ui:modbus-mapping-debug:v${DEBUG_PERSIST_VERSION}:${id}`
   }
