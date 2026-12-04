@@ -10050,8 +10050,17 @@
   "Region.map.coordinateMismatch": "{count} locations use a different coordinate system and are hidden",
   "Region.map.noObjectScope": "This directory group has no boundary. Select a subregion to view objects.",
   "Region.map.objectsFailed": "Locations are incomplete. Retry",
-  "Region.map.objectsAtPoint": "{count} objects here",
-  "Region.map.closeSelection": "Close location summary",
+  "Region.map.objectsAtPoint": "{count} devices",
+  "Region.map.closeSelection": "Close map preview",
   "Region.map.details": "View details",
-  "Region.map.demo": "Demo location"
+  "Region.map.demo": "Demo location",
+  "Region.map.enterRegion": "Open region",
+  "Region.map.expandLocations": "Zoom to locations",
+  "Region.map.searchDevices": "Search selected devices",
+  "Region.map.noMatchingDevices": "No matching devices",
+  "Region.map.locateDevice": "Locate {name}",
+  "Region.map.locate": "Locate",
+  "Region.map.filteredCount": "{count} devices",
+  "Region.map.clusterLegend": "Device count",
+  "Region.map.pointLegend": "Device location"
 }

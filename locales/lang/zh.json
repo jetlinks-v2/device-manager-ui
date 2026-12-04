@@ -10051,8 +10051,17 @@
   "Region.map.coordinateMismatch": "{count} 个位置的坐标系不一致，未显示",
   "Region.map.noObjectScope": "当前目录分组没有独立边界，请选择下级地区查看对象",
   "Region.map.objectsFailed": "位置未完整加载，重试",
-  "Region.map.objectsAtPoint": "此处有 {count} 个对象",
-  "Region.map.closeSelection": "关闭位置摘要",
+  "Region.map.objectsAtPoint": "{count} 台设备",
+  "Region.map.closeSelection": "关闭地图预览",
   "Region.map.details": "查看详情",
-  "Region.map.demo": "演示位置"
+  "Region.map.demo": "演示位置",
+  "Region.map.enterRegion": "进入地区",
+  "Region.map.expandLocations": "放大位置",
+  "Region.map.searchDevices": "搜索这些设备",
+  "Region.map.noMatchingDevices": "未找到匹配设备",
+  "Region.map.locateDevice": "定位设备 {name}",
+  "Region.map.locate": "定位",
+  "Region.map.filteredCount": "共 {count} 台",
+  "Region.map.clusterLegend": "设备数",
+  "Region.map.pointLegend": "设备位置"
 }

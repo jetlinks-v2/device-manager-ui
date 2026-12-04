@@ -19,6 +19,21 @@ export interface MapPointCluster {
   value: [number, number]
 }
 
+export function pointBounds(points: readonly GeoMapPoint[]) {
+  if (!points.length) return undefined
+  return points.reduce((bounds, point) => [Math.min(bounds[0], point.coordinates[0]), Math.min(bounds[1], point.coordinates[1]),
+    Math.max(bounds[2], point.coordinates[0]), Math.max(bounds[3], point.coordinates[1])], [Infinity, Infinity, -Infinity, -Infinity])
+}
+
+export function filterMapPoints(points: readonly GeoMapPoint[], keyword: string) {
+  const search = keyword.trim().toLocaleLowerCase()
+  return search ? points.filter(point => point.name.toLocaleLowerCase().includes(search) || point.objectId.toLocaleLowerCase().includes(search)) : points
+}
+
+export function mapClusterSize(count: number) {
+  return count === 1 ? 22 : 24 + Math.min(12, Math.log2(count) * 2)
+}
+
 /** Screen-space cells keep the number of painted symbols proportional to the viewport. */
 export function clusterMapPoints(points: readonly GeoMapPoint[], project: (point: [number, number]) => number[], cellSize = 44) {
   const cells = new Map<string, MapPointCluster>()
