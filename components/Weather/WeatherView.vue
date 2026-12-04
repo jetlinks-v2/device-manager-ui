@@ -7,7 +7,9 @@
         <a-tag v-if="currentExpired && current" color="warning">{{ t('Region.weather.expired') }}</a-tag>
         <span v-if="sample" class="weather-secondary weather-observed"><ClockCircleOutlined aria-hidden="true" />{{ formatTime(sample.validTime) }}</span>
       </header>
-      <div v-if="sample" class="weather-current">
+      <a-alert v-if="currentFailed" type="warning" :message="t('Region.weather.currentFailed')" show-icon />
+      <a-skeleton v-if="currentLoading && !sample" active />
+      <div v-else-if="sample" class="weather-current">
         <div class="weather-condition">
           <WeatherIcon class="weather-condition-icon" :kind="weatherIconKind(current?.source, sample.conditionCode)" />
           <div class="weather-reading">
@@ -15,14 +17,24 @@
             <span class="weather-condition-label">{{ sample.condition || t('Region.weather.conditionUnknown') }}</span>
           </div>
         </div>
-        <div class="weather-measures">
+        <div class="weather-measures weather-primary-measures">
           <div class="weather-measure"><WeatherIcon kind="humidity" /><div><b>{{ weatherNumber(sample.humidityPercent, 0) }}<small>%</small></b><span>{{ t('Region.weather.humidityLabel') }}</span></div></div>
           <div v-if="sample.accumulationMillis === 3_600_000" class="weather-measure"><WeatherIcon kind="precipitation" /><div><b>{{ weatherNumber(sample.precipitationMm, 2) }}<small>mm</small></b><span>{{ t('Region.weather.hourlyPrecipitation') }}</span></div></div>
           <div v-if="sample.precipitationMmPerHour != null" class="weather-measure"><WeatherIcon kind="intensity" /><div><b>{{ weatherNumber(sample.precipitationMmPerHour, 2) }}<small>mm/h</small></b><span>{{ t('Region.weather.intensityLabel') }}</span></div></div>
-          <div v-for="field in extraMeasures" :key="field.id" class="weather-measure"><component :is="field.icon" aria-hidden="true" /><div><b>{{ weatherNumber(field.value) }}<small>{{ field.unit }}</small></b><span>{{ t(`Region.weather.${field.id}`) }}</span></div></div>
+          <div v-if="sample.windSpeedMps != null" class="weather-measure"><FlagOutlined aria-hidden="true" /><div><b>{{ weatherNumber(sample.windSpeedMps) }}<small>m/s</small></b><span>{{ t('Region.weather.windSpeed') }}</span></div></div>
         </div>
       </div>
       <a-empty v-else :description="t('Region.weather.noSnapshot')" :image="Empty.PRESENTED_IMAGE_SIMPLE" />
+      <a-collapse v-if="sample && hasDetails" ghost class="weather-more">
+        <a-collapse-panel key="details" :header="t('Region.weather.moreDetails')">
+          <div class="weather-measures">
+            <div v-for="field in extraMeasures" :key="field.id" class="weather-measure"><component :is="field.icon" aria-hidden="true" /><div><b>{{ weatherNumber(field.value) }}<small>{{ field.unit }}</small></b><span>{{ t(`Region.weather.${field.id}`) }}</span></div></div>
+            <div v-if="windDirection" class="weather-measure weather-measure--text"><CompassOutlined aria-hidden="true" /><div><b>{{ windDirection }}</b><span>{{ t('Region.weather.windDirection') }}</span></div></div>
+            <div v-if="sample.dewPointC != null" class="weather-measure"><WeatherIcon kind="dewPoint" /><div><b>{{ weatherNumber(sample.dewPointC) }}<small>°C</small></b><span>{{ t('Region.weather.dewPoint') }}</span></div></div>
+            <div v-if="precipitationType" class="weather-measure weather-measure--text"><WeatherIcon kind="precipitation" /><div><b>{{ precipitationType }}</b><span>{{ t('Region.weather.precipitationType') }}</span></div></div>
+          </div>
+        </a-collapse-panel>
+      </a-collapse>
     </section>
 
     <section v-if="!product || product === 'hourlyForecast'" :aria-label="t('Region.weather.forecast')">
@@ -30,7 +42,9 @@
         <LineChartOutlined class="weather-section-icon" aria-hidden="true" /><strong>{{ t('Region.weather.forecast') }}</strong>
         <a-tag v-if="forecastExpired && forecast" color="warning">{{ t('Region.weather.expired') }}</a-tag>
       </header>
-      <template v-if="forecast?.samples.length">
+      <a-alert v-if="forecastFailed" type="warning" :message="t('Region.weather.forecastFailed')" show-icon />
+      <div v-if="forecastLoading && !forecast" class="weather-chart"><a-skeleton active /></div>
+      <template v-else-if="forecast?.samples.length">
         <div class="weather-chart" role="img" :aria-label="t('Region.weather.forecastChart')"><Echarts :option="option" :library="library" renderer="svg" /></div>
         <p class="weather-secondary weather-range">{{ formatTime(data.times[0]) }} — {{ formatTime(data.times.at(-1)) }}</p>
       </template>
@@ -49,6 +63,7 @@
             <p>{{ t('Region.weather.coverageHint') }}</p>
             <div v-for="snapshot in sources" :key="snapshot.product" class="weather-detail-source">
               <strong>{{ t(snapshot.product === 'current' ? 'Region.weather.current' : 'Region.weather.forecast') }}</strong>
+              <span v-if="snapshot.product === 'current' && snapshot.samples[0]?.observedAt != null">{{ t('Region.weather.observedAt') }} {{ formatTime(snapshot.samples[0].observedAt) }}</span>
               <span>{{ t('Region.weather.receivedAt') }} {{ formatTime(snapshot.receivedAt) }}</span>
               <span>{{ t('Region.weather.publishedAt') }} {{ formatTime(snapshot.publishedAt) }}</span>
               <span>{{ t('Region.weather.expiresAt') }} {{ formatTime(snapshot.expiresAt) }}</span>
@@ -68,7 +83,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Empty, theme } from 'ant-design-vue'
-import { ClockCircleOutlined, LineChartOutlined, FlagOutlined, EyeOutlined, DashboardOutlined, CloudOutlined } from '@ant-design/icons-vue'
+import { ClockCircleOutlined, LineChartOutlined, FlagOutlined, EyeOutlined, DashboardOutlined, CloudOutlined, CompassOutlined } from '@ant-design/icons-vue'
 import Echarts from '@jetlinks-web-core/components/Echarts'
 import { BarChart, LineChart } from 'echarts/charts'
 import { AriaComponent, GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
@@ -77,7 +92,7 @@ import dayjs from 'dayjs'
 import type { WeatherLocation, WeatherSnapshot } from './types'
 import WeatherIcon from './WeatherIcon.vue'
 import { weatherIconKind } from './weatherIcons'
-import { formatWeatherTime as formatTime, weatherNumber, weatherCoordinates, safeWeatherUrl, weatherForecastData } from './weatherPresentation'
+import { formatWeatherTime as formatTime, weatherNumber, weatherCoordinates, safeWeatherUrl, weatherForecastData, weatherDirection } from './weatherPresentation'
 
 const props = defineProps<{
   location?: WeatherLocation | null
@@ -88,6 +103,10 @@ const props = defineProps<{
   forecastExpired: boolean
   inheritedFrom?: string
   product?: 'current' | 'hourlyForecast'
+  currentLoading?: boolean
+  forecastLoading?: boolean
+  currentFailed?: boolean
+  forecastFailed?: boolean
 }>()
 const { t } = useI18n(), { token } = theme.useToken()
 const iconTheme = computed(() => ({
@@ -101,13 +120,22 @@ const iconTheme = computed(() => ({
 }))
 const library = [LineChart, BarChart, GridComponent, TooltipComponent, LegendComponent, AriaComponent]
 const sample = computed(() => props.current?.samples[0])
+function weatherText(value: string | null | undefined, group: string) {
+  const text = value?.trim()
+  if (!text) return
+  const code = group === 'direction' ? text.toUpperCase() : text.toLowerCase()
+  return t(`Region.weather.${group}.${code}`, text, { missingWarn: false, fallbackWarn: false })
+}
+const windDirection = computed(() => weatherDirection(sample.value?.windDirectionDegrees,
+  weatherText(sample.value?.windDirection, 'direction')))
+const precipitationType = computed(() => weatherText(sample.value?.precipitationType, 'precipitationKind'))
 const extraMeasures = computed(() => [
-  { id: 'windSpeed', value: sample.value?.windSpeedMps, unit: 'm/s', icon: FlagOutlined },
   { id: 'gust', value: sample.value?.windGustMps, unit: 'm/s', icon: FlagOutlined },
   { id: 'visibility', value: sample.value?.visibilityM, unit: 'm', icon: EyeOutlined },
   { id: 'pressure', value: sample.value?.seaLevelPressureHpa, unit: 'hPa', icon: DashboardOutlined },
   { id: 'cloudCover', value: sample.value?.cloudCoverPercent, unit: '%', icon: CloudOutlined },
 ].filter(field => field.value != null))
+const hasDetails = computed(() => extraMeasures.value.length > 0 || !!windDirection.value || sample.value?.dewPointC != null || !!precipitationType.value)
 const sources = computed(() => [props.current, props.forecast].filter((value): value is WeatherSnapshot => !!value))
 const data = computed(() => weatherForecastData(props.forecast?.samples ?? []))
 const option = computed<EChartsOption>(() => ({
@@ -145,10 +173,14 @@ const option = computed<EChartsOption>(() => ({
 small { font-size: 12px; font-weight: 400; margin-left: 4px; color: var(--jet-theme-text-color-secondary); }
 .weather-temperature small { font-size: 20px; }
 .weather-measures { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; min-width: 320px; }
+.weather-primary-measures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.weather-more { margin-top: 8px; }
 .weather-measure { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
 .weather-measure > .weather-icon { font-size: 26px; margin-top: 2px; }
+.weather-measure > .anticon { font-size: 22px; margin-top: 3px; color: var(--weather-accent); flex: none; }
 .weather-measure > div { display: flex; flex-direction: column; gap: 4px; }
 .weather-measure b { font-size: 22px; font-weight: 500; line-height: 1.3; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.weather-measure.weather-measure--text b { font-size: 16px; white-space: normal; overflow-wrap: anywhere; }
 .weather-section-icon { color: var(--jet-theme-text-color-secondary); }
 .weather-chart { height: 240px; min-width: 0; }
 .weather-range { margin: 0; text-align: center; }
@@ -163,5 +195,8 @@ small { font-size: 12px; font-weight: 400; margin-left: 4px; color: var(--jet-th
   .weather-measures { min-width: 0; flex-basis: 100%; gap: 12px; }
   .weather-measure { flex-direction: column; gap: 6px; }
   .weather-measure b { font-size: 20px; }
+}
+@container weather (max-width: 360px) {
+  .weather-measures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 </style>

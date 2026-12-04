@@ -22,6 +22,7 @@
       <path v-if="kind === 'dust'" d="M8 24h11m-5-8h5m28 34h6" />
     </g>
     <g v-if="kind === 'hot'" class="weather-icon-heat"><path d="M27 35V14a5 5 0 0 1 10 0v21a12 12 0 1 1-10 0Z" /><path d="M32 23v23m0 0v1" stroke-width="5" /></g>
+    <g v-if="kind === 'dewPoint'" class="weather-icon-water"><path d="M24 35V14a5 5 0 0 1 10 0v21a11 11 0 1 1-10 0Z" /><path d="M29 24v22m0 0v1" stroke-width="4" /><path d="M49 17s-7 8-7 13a7 7 0 0 0 14 0c0-5-7-13-7-13Z" /></g>
     <g v-if="kind === 'humidity'" class="weather-icon-water"><path d="M32 7S14 28 14 40a18 18 0 0 0 36 0C50 28 32 7 32 7Z" /><path d="M22 41a10 10 0 0 0 10 10" /></g>
     <g v-if="kind === 'intensity'" class="weather-icon-water"><path d="M10 43a23 23 0 0 1 44 0M16 44h32M32 16v5M16 23l4 4m28-4-4 4M32 38l8-10" /><circle cx="32" cy="38" r="3" /><path d="m23 51-3 6m15-6-3 6m15-6-3 6" /></g>
     <g v-if="kind === 'unknown'" class="weather-icon-mist"><circle cx="32" cy="32" r="22" /><path d="M25 25a7 7 0 0 1 14 1c0 5-7 6-7 11m0 7h.01" /></g>

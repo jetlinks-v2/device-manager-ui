@@ -326,6 +326,39 @@ test('weather artwork uses source-qualified condition codes and keeps unknown co
   assert.equal(weatherIconKind(undefined, '501'), 'unknown')
 })
 
+test('current weather localizes source directions and precipitation without losing zero degrees or unknown descriptions', () => {
+  const filename = resolve(root, 'components/Weather/WeatherView.vue')
+  const script = compileScript(parse(readFileSync(filename, 'utf8'), { filename }).descriptor, { id: filename }).content
+  const { code } = transformSync(script, { loader: 'ts', format: 'cjs' })
+  const module = { exports: {} }
+  const messages = Object.fromEntries(['zh', 'en', 'ja'].map(language => [language,
+    JSON.parse(readFileSync(resolve(root, `locales/lang/${language}.json`), 'utf8'))]))
+  const presentation = load(resolve(root, 'components/Weather/weatherPresentation.ts'))
+  const i18n = require('vue-i18n').createI18n({ legacy: false, locale: 'zh-CN', fallbackLocale: 'zh', messages })
+  const locale = i18n.global.locale
+  const dependencies = {
+    vue, 'vue-i18n': { useI18n: () => i18n.global },
+    'ant-design-vue': { theme: { useToken: () => ({ token: vue.ref({}) }) }, Empty: {} },
+    '@ant-design/icons-vue': {}, '@jetlinks-web-core/components/Echarts': {}, 'echarts/charts': {}, 'echarts/components': {},
+    './WeatherIcon.vue': {}, './weatherIcons': {}, './weatherPresentation': presentation,
+  }
+  new Function('require', 'module', 'exports', code)(name => dependencies[name] || require(name), module, module.exports)
+  const sample = { validTime: 1, windDirection: 'n', windDirectionDegrees: 0, dewPointC: 0, precipitationType: 'none' }
+  const props = vue.reactive({ current: { samples: [sample] }, currentExpired: false, forecastExpired: false })
+  const mounted = mount(() => module.exports.default.setup(props, { expose: () => {} }))
+  assert.equal(mounted.state.windDirection.value, '北风 · 0°')
+  assert.equal(mounted.state.precipitationType.value, '无降水')
+  locale.value = 'en'; assert.equal(mounted.state.windDirection.value, 'North · 0°')
+  locale.value = 'ja'; assert.equal(mounted.state.windDirection.value, '北 · 0°')
+  props.current.samples[0] = { validTime: 2, windDirection: 'Source description', precipitationType: 'unknown-kind' }
+  assert.equal(mounted.state.windDirection.value, 'Source description')
+  assert.equal(mounted.state.precipitationType.value, 'unknown-kind')
+  assert.equal(presentation.weatherDirection(null), '')
+  assert.equal(presentation.weatherDirection(0), '0°')
+  assert.equal(presentation.weatherDirection(NaN), '')
+  mounted.unmount()
+})
+
 test('region GeoJSON view preserves holes, source CRS and data while rejecting incomplete geometry', () => {
   const { regionGeoJson } = load(resolve(root, 'views/resources/Region/MapTool/regionGeoJson.ts'))
   const outer = [[106, 29], [107, 29], [107, 30], [106, 30]]
@@ -427,6 +460,48 @@ test('environment products only read when active and failures preserve the selec
   active.value = false; await flush(); const count = calls.length
   area.value = 'other'; await flush(); assert.equal(calls.length, count); assert.equal(mounted.state.air.value, undefined)
   mounted.unmount()
+})
+
+test('weather overview reads visible current and forecast independently and keeps hidden products idle', async () => {
+  const pending = [], calls = []
+  const weather = load(resolve(root, 'views/resources/Region/weather/useAreaWeather.ts'), {
+    vue, '@vueuse/core': { useIntervalFn: () => ({}) },
+    '@device-manager-ui/api/geo/weather': {
+      getAreaWeather: (id, product) => new Promise(resolve => { calls.push(product); pending.push({ product, resolve }) }),
+      querySolarRadiation: async () => { calls.push('solarRadiation'); return { success: true, result: { receivedAt: 1, expiresAt: Date.now() + 60000, samples: [] } } },
+    },
+  })
+  const filename = resolve(root, 'views/resources/Region/weather/AreaWeatherPane.vue')
+  const script = compileScript(parse(readFileSync(filename, 'utf8'), { filename }).descriptor, { id: filename }).content
+  const { code } = transformSync(script, { loader: 'ts', format: 'cjs' }), module = { exports: {} }
+  const dependencies = {
+    vue, 'vue-i18n': { useI18n: () => ({ t: key => key }) }, '@ant-design/icons-vue': {},
+    './useAreaWeather': weather, '@device-manager-ui/components/Weather': {}, '@device-manager-ui/components/Weather/EnvironmentView.vue': {},
+    '@jetlinks-web-core/components': {}, '@device-manager-ui/components/Weather/weatherPresentation': {},
+  }
+  new Function('require', 'module', 'exports', code)(name => dependencies[name] || require(name), module, module.exports)
+  const props = vue.reactive({ areaId: 'area', active: false, products: ['solarRadiation'], weatherProducts: ['current', 'hourlyForecast'] })
+  const mounted = mount(() => module.exports.default.setup(props, { expose: () => {} }))
+  await flush(); assert.deepEqual(calls, [])
+  props.active = true; await flush(); assert.deepEqual(calls, ['current', 'hourlyForecast'])
+  const location = { name: 'Area', longitude: 0, latitude: 0 }
+  pending[0].resolve({ success: true, result: { location, current: { receivedAt: 1, expiresAt: Date.now() + 60000 } } }); await flush()
+  assert.equal(mounted.state.currentReport.value.current.receivedAt, 1)
+  assert.equal(mounted.state.forecastLoading.value, true)
+  pending[1].resolve({ success: false }); await flush()
+  assert.equal(mounted.state.forecastFailed.value, true)
+  assert.equal(mounted.state.currentReport.value.current.receivedAt, 1)
+  assert.equal(mounted.state.report.value.location.name, 'Area')
+  mounted.state.product.value = 'solarRadiation'; await flush()
+  assert.equal(calls.at(-1), 'solarRadiation'); assert.equal(mounted.state.report.value, undefined)
+  assert.ok(mounted.state.solar.value)
+  props.active = false; await flush(); props.areaId = 'other'; await flush()
+  const before = calls.length
+  props.weatherProducts = ['hourlyForecast']; mounted.state.product.value = 'weather'; await flush()
+  assert.equal(calls.length, before)
+  props.active = true; await flush()
+  assert.deepEqual(calls.slice(before), ['hourlyForecast'])
+  mounted.unmount(); pending.at(-1).resolve({ success: false }); await flush()
 })
 
 test('the directory uses the shared NDJSON no-paging transport, basic fields, bounded batches and abort cleanup', async () => {

@@ -1,5 +1,5 @@
 export type WeatherIconKind = 'sun' | 'moon' | 'cloud' | 'partlyCloudy' | 'cloudyNight' | 'rain' | 'thunder'
-  | 'snow' | 'sleet' | 'fog' | 'haze' | 'dust' | 'hot' | 'cold' | 'unknown' | 'humidity' | 'precipitation' | 'intensity'
+  | 'snow' | 'sleet' | 'fog' | 'haze' | 'dust' | 'hot' | 'cold' | 'unknown' | 'humidity' | 'precipitation' | 'intensity' | 'dewPoint'
 
 // Source codes are not universal: https://github.com/qwd/Icons/blob/main/icons-list.json
 const qweatherGroups: [WeatherIconKind, string][] = [
