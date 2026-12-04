@@ -5,6 +5,9 @@ import test from 'node:test'
 import { transformSync } from 'esbuild'
 
 const require = createRequire(import.meta.url)
+const queryTerms = { exports: {} }
+new Function('module', 'exports', transformSync(readFileSync(new URL('../api/deviceQueryTerms.ts', import.meta.url), 'utf8'), { loader: 'ts', format: 'cjs' }).code)(queryTerms, queryTerms.exports)
+const leaves = terms => terms.flatMap(term => term.terms ? leaves(term.terms) : [term])
 const code = transformSync(readFileSync(new URL('../api/deviceGroup.ts', import.meta.url), 'utf8'), { loader: 'ts', format: 'cjs' }).code
 function setup(groups, runtime = () => []) {
   const calls = []
@@ -17,6 +20,7 @@ function setup(groups, runtime = () => []) {
   } }
   new Function('require', 'module', 'exports', code)(id => id === '@jetlinks-web/core' ? { request }
     : id === './deviceListDefaultTerms' ? { withIotDeviceListDefaultTerms: terms => terms }
+    : id === './deviceQueryTerms' ? queryTerms.exports
     : id.startsWith('.') ? {} : require(id), module, module.exports)
   return { query: module.exports.queryDeviceBoundGroups_api, calls }
 }
@@ -64,12 +68,12 @@ test('a permission failure is propagated without falling back to another members
 
 test('nonempty device conditions retain server-side filtering rather than using unfiltered group members', async () => {
   const baseTerms = [{ column: 'deviceType', termType: 'eq', value: 'gateway' }]
-  const { query, calls } = setup(groups, body => body.terms.find(term => term.termType === 'dev-group').value === 'a' ? [{ id: 'gateway' }] : [])
+  const { query, calls } = setup(groups, body => leaves(body.terms).find(term => term.termType === 'dev-group').value === 'a' ? [{ id: 'gateway' }] : [])
   const result = await query(['device', 'gateway'], baseTerms)
   assert.deepEqual(Object.keys(result), ['gateway'])
   assert.deepEqual(result.gateway.map(group => group.id), ['a'])
   const runtimeCalls = calls.filter(call => call.path.endsWith('/device/_runtime-query'))
   assert.equal(runtimeCalls.length, groups.length)
-  assert.ok(runtimeCalls.every(call => call.body.terms.some(term => term.column === 'deviceType' && term.value === 'gateway')))
-  assert.ok(runtimeCalls.every(call => call.body.terms.some(term => term.termType === 'in' && term.value.join(',') === 'device,gateway')))
+  assert.ok(runtimeCalls.every(call => leaves(call.body.terms).some(term => term.column === 'deviceType' && term.value === 'gateway')))
+  assert.ok(runtimeCalls.every(call => leaves(call.body.terms).some(term => term.termType === 'in' && term.value.join(',') === 'device,gateway')))
 })

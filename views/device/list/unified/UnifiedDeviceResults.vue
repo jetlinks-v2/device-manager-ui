@@ -64,6 +64,7 @@
               <div class="device-results__card-heading"><a-checkbox :checked="model.selectedIds.includes(record.id)" :aria-label="t('UnifiedDeviceList.selectDevice', { name: record.name })" @change="selectOne(record.id)" /><Identity :record="record" /><State :record="record" /></div>
               <div class="device-results__card-details"><div class="device-results__card-product"><Product :record="record" /><span v-if="model.showChannel && ['gateway', 'video'].includes(model.activeType)" class="device-results__channel">{{ t('UnifiedDeviceList.channel') }} <Channel :record="record" /></span></div></div>
               <div v-if="model.activeType === 'gateway' && model.monitorCell" class="device-results__card-monitor"><component :is="model.monitorCell" :snapshot="model.monitorMetrics[record.id]" /></div>
+              <div v-if="record.latestValues !== undefined" class="device-results__card-monitor"><DeviceLatestValues :values="record.latestValues" :now="now" /></div>
               <footer class="device-results__card-scope"><Scope :record="record" /></footer>
             </article>
           </template>
@@ -77,6 +78,7 @@
           <template #bodyCell="{ column, record }">
             <Identity v-if="column.key === 'name'" :record="record" />
             <State v-else-if="column.key === 'status'" :record="record" />
+            <DeviceLatestValues v-else-if="column.key === 'latest'" :values="record.latestValues || []" :now="now" />
             <Product v-else-if="column.key === 'product'" :record="record" />
             <Access v-else-if="column.key === 'access'" :record="record" />
             <a-typography-text v-else-if="column.key === 'manufacturer' || column.key === 'model'" :ellipsis="{ tooltip: true }" :type="!record[column.key === 'manufacturer' ? 'productManufacturer' : 'productModel'] ? 'secondary' : undefined">{{ record[column.key === 'manufacturer' ? 'productManufacturer' : 'productModel'] || t('UnifiedDeviceList.notConfigured') }}</a-typography-text>
@@ -112,6 +114,7 @@ import type { UnifiedDevice } from '../../../../deviceListProvider'
 import { deviceAccess, deviceArea, deviceBrandModel, deviceConnectionTime, deviceGroup, deviceListColumns, deviceScopeIds, deviceTime, type UnifiedDeviceResultsModel } from './deviceListPresentation'
 import { useDeviceListViewport } from './useDeviceListViewport'
 import IotDeviceScopeCell from '../../../../components/IotDeviceScopeCell.vue'
+import DeviceLatestValues from '../components/DeviceLatestValues.vue'
 import SkeletonText from '@jetlinks-web-core/components/SkeletonText'
 import type { DeviceScopeKind } from './deviceListPresentation'
 

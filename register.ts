@@ -67,6 +67,9 @@ const homeAgentProviders = Object.fromEntries(
 export default {
   assetRelationBindings: deviceAssetRelationBindings,
   moduleId: 'device-manager-ui',
+  catalogFieldHelp: {
+    'product': defineAsyncComponent(() => import('./views/device/list/components/ProductCatalogSourceHelp.vue')),
+  },
   objectPresentations,
   metricDimensions,
   metricTemplateStarters: { iot: () => iotMetricStarters },
