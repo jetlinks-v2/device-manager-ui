@@ -88,17 +88,19 @@ export function useRegionMapView(area: Ref<MapArea>, width: Ref<number>) {
     const selected = { ...area.value }, control = new ConcurrencyControl(4)
     const boundary = { type: 'FeatureCollection' as const, features: await geometry(selected, signal) }
     const children = empty(); let unavailable = 0
-    let parents = (selected.level ?? 1) < 3 ? [selected.id] : []
+    const canDescend = (row: MapArea & { properties?: { type?: string; catalogLevel?: number } }) => row.builtin === false
+      || row.properties?.type === 'custom' || (row.catalogLevel ?? row.properties?.catalogLevel ?? (row.level ?? 3) + 1) < 4
+    let parents = canDescend(selected) ? [selected.id] : []
     while (parents.length && !signal.aborted) {
       const response = await getRegion({ paging: false, includes: ['id', 'parentId', 'name', 'code', 'level', 'i18nMessages', 'geoJson', 'properties'],
         terms: [{ column: 'parentId', termType: 'in', value: parents }] }, signal)
       if (!response.success) throw new Error('Region layer unavailable')
-      const rows = response.result as (MapArea & { properties?: { type?: string } })[]
+      const rows = response.result as (MapArea & { properties?: { type?: string; catalogLevel?: number } })[]
       const layers = await Promise.all(rows.map(row => control.add(() => geometry(row, signal))))
       parents = []
       rows.forEach((row, index) => {
         if (layers[index].length) children.features.push(...layers[index])
-        else if ((row.level ?? 3) < 3) parents.push(row.id)
+        else if (canDescend(row)) parents.push(row.id)
         else unavailable++
       })
     }

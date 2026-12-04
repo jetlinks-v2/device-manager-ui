@@ -14,6 +14,7 @@ export interface RegionForm {
     children: Record<string, any>[]
     properties: {
         type: string
+        catalogLevel?: number
         partition: string
         sync: boolean
         syncAll: boolean

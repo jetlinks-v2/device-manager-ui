@@ -52,7 +52,7 @@ export function useRegionWorkspace() {
       mapInit()
       return
     }
-    selectedArea.value = { id: node.id, parentId: node.parentId, level: node.level, code: node.code, name: node.name, geoJson: node.geoJson, builtin: (node.properties?.type ?? 'builtin') === 'builtin', i18nMessages: node.i18nMessages, weatherLocationId: node.properties?.weatherLocationId,
+    selectedArea.value = { id: node.id, parentId: node.parentId, level: node.level, catalogLevel: node.properties?.catalogLevel, code: node.code, name: node.name, geoJson: node.geoJson, builtin: (node.properties?.type ?? 'builtin') === 'builtin', i18nMessages: node.i18nMessages, weatherLocationId: node.properties?.weatherLocationId,
       weatherConfigKey: JSON.stringify([node.properties?.weatherLocationId, node.properties?.weatherQuery]) }
     selectCode.value = code || ''
 

@@ -9,6 +9,7 @@ export interface MapArea {
   code?: string
   name: string
   level?: number
+  catalogLevel?: number
   i18nMessages?: Record<string, Record<string, string>>
   geoJson?: unknown
   builtin?: boolean

@@ -78,7 +78,7 @@ const props = defineProps({
   }
 });
 
-const emits = defineEmits(['update:value', 'update:name', 'update:children', 'update:sync', 'update:syncAll', 'retry', 'initialize']);
+const emits = defineEmits(['update:value', 'update:name', 'update:catalogLevel', 'update:children', 'update:sync', 'update:syncAll', 'retry', 'initialize']);
 
 const features = ref<any>({});
 const _value = ref<string>();
@@ -139,6 +139,7 @@ const onSelect = (val: string, node: any) => {
   _value.value = val;
 
   emits('update:name', node.name);
+  emits('update:catalogLevel', node.level);
   emits('update:value', node.code);
 };
 

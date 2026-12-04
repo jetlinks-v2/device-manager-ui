@@ -48,6 +48,7 @@
             <BuildIn
               v-model:value="modelRef.code"
               v-model:name="modelRef.name"
+              @update:catalogLevel="modelRef.properties.catalogLevel = $event"
               v-model:sync="modelRef.properties.sync"
               v-model:syncAll="modelRef.properties.syncAll"
               :areaTree="areaTree" :loading="builtin.builtinLoading.value" :failed="builtin.builtinFailed.value"

@@ -195,6 +195,17 @@ export function useRegionSave(props: { data: Record<string, any>; treeData: any[
         }
         newData.fullName = props.data.parentFullName ? props.data.parentFullName + modelRef.name : modelRef.name
         newData.parentId = newData.parentId || ''
+        if (newData.properties.type === 'builtin') {
+          const findCatalogLevel = (nodes: Record<string, any>[]): number | undefined => {
+            for (const node of nodes) {
+              if (node.code === newData.code) return node.level
+              const level = findCatalogLevel(node.children || [])
+              if (level != null) return level
+            }
+          }
+          newData.properties.catalogLevel = newData.properties.catalogLevel
+            ?? (newData.id && props.data.level ? props.data.level + 1 : findCatalogLevel(props.areaTree))
+        }
 
         if(props.mode === 'edit'){
           newData.fullName  = props.data.fullName
@@ -218,10 +229,12 @@ export function useRegionSave(props: { data: Record<string, any>; treeData: any[
             return true
           })
 
-          newData.children = different.map(item=>{
-            const {id,...extra} =item
-            return extra
-          })
+          const fromCatalog = (item: Record<string, any>): Record<string, any> => {
+            const { id, children, ...extra } = item
+            return { ...extra, properties: { ...item.properties, type: 'builtin', catalogLevel: item.level },
+              children: children?.map(fromCatalog) }
+          }
+          newData.children = different.map(fromCatalog)
         } else delete newData.children
 
         loading.value = true;

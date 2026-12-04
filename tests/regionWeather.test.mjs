@@ -589,8 +589,8 @@ test('an empty built-in catalog never silently selects an unseen region', () => 
     { emit: (...args) => events.push(args), expose: () => {} })
   assert.equal(setup._value.value, undefined)
   assert.deepEqual(events, [])
-  setup.onSelect('009991', { name: 'Selected', code: '009991' })
-  assert.deepEqual(events, [['update:name', 'Selected'], ['update:value', '009991']])
+  setup.onSelect('009991', { name: 'Selected', code: '009991', level: 3 })
+  assert.deepEqual(events, [['update:name', 'Selected'], ['update:catalogLevel', 3], ['update:value', '009991']])
 })
 
 test('region translation drafts keep other languages and cancel without mutating the loaded entity', async () => {
