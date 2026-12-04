@@ -52,10 +52,10 @@
     </section>
 
     <footer class="weather-footer">
-      <span class="weather-secondary">{{ sources.map(snapshot => snapshot.source === 'qweather' ? t('Region.weather.qweather') : snapshot.source).filter((value, index, all) => all.indexOf(value) === index).join(' · ') }}</span>
       <a-popover placement="topRight" :trigger="['click']">
         <template #content>
           <div class="weather-details">
+            <p>{{ sources.map(snapshot => snapshot.source === 'qweather' ? t('Region.weather.qweather') : snapshot.source).filter((value, index, all) => all.indexOf(value) === index).join(' · ') }}</p>
             <p>{{ t('Region.weather.coordinates') }} {{ weatherCoordinates(location) }}</p>
             <p v-if="location?.coverage">{{ location.coverage }}</p>
             <p v-if="current?.requestedLocation || forecast?.requestedLocation">{{ t('Region.weather.usedCoordinate') }} {{ weatherCoordinates(current?.requestedLocation || forecast?.requestedLocation) }}</p>
@@ -184,7 +184,7 @@ small { font-size: 12px; font-weight: 400; margin-left: 4px; color: var(--jet-th
 .weather-section-icon { color: var(--jet-theme-text-color-secondary); }
 .weather-chart { height: 240px; min-width: 0; }
 .weather-range { margin: 0; text-align: center; }
-.weather-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--jet-theme-border-color-split); padding-top: 8px; }
+.weather-footer { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--jet-theme-border-color-split); padding-top: 8px; }
 .weather-inherited { color: var(--jet-theme-warning-color); margin: 0; }
 .weather-details { max-width: min(360px, 75vw); overflow-wrap: anywhere; }
 .weather-details p { margin: 0 0 8px; }

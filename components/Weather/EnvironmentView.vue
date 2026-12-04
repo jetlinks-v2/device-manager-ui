@@ -30,9 +30,9 @@
     </template>
     <a-empty v-else :description="t('Region.weather.noSnapshot')" :image="Empty.PRESENTED_IMAGE_SIMPLE" />
     <footer v-if="snapshot" class="environment-footer">
-      <span>{{ snapshot.source === 'qweather' ? t('Region.weather.qweather') : snapshot.source }}</span>
       <a-popover :trigger="['click']" placement="topRight">
         <template #content><div class="environment-details">
+          <p>{{ snapshot.source === 'qweather' ? t('Region.weather.qweather') : snapshot.source }}</p>
           <p>{{ t('Region.weather.usedCoordinate') }} {{ weatherCoordinates(snapshot.requestedLocation) }}</p>
           <p>{{ snapshot.requestedLocation?.coverage || t('Region.weather.coverageHint') }}</p>
           <p v-if="snapshot.queryBounds">{{ t('Region.weather.gridHint') }}</p>
@@ -102,7 +102,7 @@ const option = computed<EChartsOption>(() => {
 .pollutant-reading { display: flex; flex-direction: column; gap: 4px; }
 .pollutant-reading b { font-size: 24px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .pollutant-reading b small { margin-inline-start: 4px; font-weight: 400; }
-.environment-footer { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--jet-theme-border-color-split); padding-top: 8px; }
+.environment-footer { display: flex; align-items: center; justify-content: flex-end; border-top: 1px solid var(--jet-theme-border-color-split); padding-top: 8px; }
 .environment-details { max-width: min(360px, 75vw); overflow-wrap: anywhere; }
 .environment-inherited { color: var(--jet-theme-warning-color); margin: 0; }
 </style>
