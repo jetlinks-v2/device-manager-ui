@@ -39,7 +39,6 @@
           <p>{{ t('Region.weather.receivedAt') }} {{ formatTime(snapshot.receivedAt) }}</p>
           <p>{{ t('Region.weather.publishedAt') }} {{ formatTime(snapshot.publishedAt) }}</p>
           <p>{{ t('Region.weather.expiresAt') }} {{ formatTime(snapshot.expiresAt) }}</p>
-          <p v-for="(attribution, index) in snapshot.attributions" :key="index"><a v-if="safeWeatherUrl(attribution)" :href="attribution" target="_blank" rel="noopener noreferrer">{{ t('Region.weather.attribution') }} {{ index + 1 }}</a><span v-else>{{ attribution }}</span></p>
         </div></template>
         <a-button type="link" size="small">{{ t('Region.weather.sourceDetails') }}</a-button>
       </a-popover>
@@ -58,7 +57,7 @@ import { AriaComponent, GridComponent, LegendComponent, TooltipComponent } from 
 import type { EChartsOption } from 'echarts'
 import dayjs from 'dayjs'
 import type { AirQualitySnapshot, SolarRadiationSnapshot } from './types'
-import { formatWeatherTime as formatTime, weatherNumber, weatherCoordinates, safeWeatherUrl } from './weatherPresentation'
+import { formatWeatherTime as formatTime, weatherNumber, weatherCoordinates } from './weatherPresentation'
 
 const props = defineProps<{ solar?: SolarRadiationSnapshot; air?: AirQualitySnapshot; expired?: boolean }>()
 const { t } = useI18n(), { token } = theme.useToken()

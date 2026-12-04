@@ -67,10 +67,6 @@
               <span>{{ t('Region.weather.receivedAt') }} {{ formatTime(snapshot.receivedAt) }}</span>
               <span>{{ t('Region.weather.publishedAt') }} {{ formatTime(snapshot.publishedAt) }}</span>
               <span>{{ t('Region.weather.expiresAt') }} {{ formatTime(snapshot.expiresAt) }}</span>
-              <template v-for="(attribution, index) in snapshot.attributions" :key="index">
-                <a v-if="safeWeatherUrl(attribution)" :href="attribution" target="_blank" rel="noopener noreferrer">{{ t('Region.weather.attribution') }} {{ index + 1 }}</a>
-                <span v-else>{{ attribution }}</span>
-              </template>
             </div>
           </div>
         </template>
@@ -92,7 +88,7 @@ import dayjs from 'dayjs'
 import type { WeatherLocation, WeatherSnapshot } from './types'
 import WeatherIcon from './WeatherIcon.vue'
 import { weatherIconKind } from './weatherIcons'
-import { formatWeatherTime as formatTime, weatherNumber, weatherCoordinates, safeWeatherUrl, weatherForecastData, weatherDirection } from './weatherPresentation'
+import { formatWeatherTime as formatTime, weatherNumber, weatherCoordinates, weatherForecastData, weatherDirection } from './weatherPresentation'
 
 const props = defineProps<{
   location?: WeatherLocation | null

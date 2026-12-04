@@ -292,10 +292,8 @@ test('region entry belongs to resources and keeps the original component and are
   }
 })
 
-test('external attribution permits HTTP(S) and keeps an actual epoch zero timestamp', () => {
-  const { safeWeatherUrl, formatWeatherTime } = load(resolve(root, 'components/Weather/weatherPresentation.ts'))
-  assert.equal(safeWeatherUrl('https://developer.qweather.com/attribution.html'), true)
-  for (const value of ['javascript:alert(1)', 'data:text/html,hi', '/relative', 'not a url']) assert.equal(safeWeatherUrl(value), false)
+test('weather time preserves an actual epoch zero timestamp', () => {
+  const { formatWeatherTime } = load(resolve(root, 'components/Weather/weatherPresentation.ts'))
   assert.equal(formatWeatherTime(null), '—')
   assert.notEqual(formatWeatherTime(0), '—')
 })
