@@ -19,11 +19,11 @@ const renderer = vue.createRenderer({ createElement: () => ({ children: [] }), c
   insert: (child, parent) => parent.children?.push(child), remove: () => {}, setText: () => {}, setElementText: () => {},
   parentNode: () => null, nextSibling: () => null, patchProp: () => {} })
 function mount(points) {
-  const registrations = []
+  const registrations = [], listeners = []
   const descriptor = parse(readFileSync(resolve(root, 'views/resources/Region/MapTool/RegionMapCanvas.vue'), 'utf8')).descriptor
   const compiled = compileScript(descriptor, { id: 'interaction-check' })
   const component = load(compiled.content, {
-    vue, '@vueuse/core': { useResizeObserver() {} }, 'vue-i18n': { useI18n: () => ({ t: key => key, locale: vue.ref('zh') }) },
+    vue, '@vueuse/core': { useResizeObserver() {}, useEventListener: (...args) => listeners.push(args) }, 'vue-i18n': { useI18n: () => ({ t: key => key, locale: vue.ref('zh') }) },
     'ant-design-vue': { theme: { useToken: () => ({ token: vue.ref({}) }) } }, '@ant-design/icons-vue': {},
     '@jetlinks-web-core/components/AMapComponent': {}, '@jetlinks-web-core/components/Echarts': {},
     '@jetlinks-web-core/components': { i18nText: value => value }, 'echarts/core': { registerMap: (...args) => registrations.push(args), use() {} },
@@ -34,7 +34,7 @@ function mount(points) {
   const feature = id => ({ properties: { areaId: id, name: id }, geometry: { type: 'Polygon', coordinates: [[[0,0],[10,0],[0,10],[0,0]]] } })
   const view = vue.reactive({ scene: { area: { id: 'root', name: 'Root' }, boundary: { features: [feature('root')] }, children: { features: [feature('child')] } }, points, childrenVisible: true, hasMapKey: false, canOpenDetails: true })
   const app = renderer.createApp(component, { view, onViewport: value => emitted.push(value) }); app.mount({ children: [] })
-  return { state, emitted, view, registrations, unmount: () => app.unmount() }
+  return { state, emitted, view, registrations, listeners, unmount: () => app.unmount() }
 }
 
 function fakeChart(changes = [], actions = []) {
@@ -139,9 +139,44 @@ test('rapid zoom controls accumulate the destination and leave only one animatio
   t.after(() => Object.assign(globalThis, previous))
   const mounted = mount([]), chart = fakeChart()
   mounted.state.onChartReady(chart)
-  mounted.state.camera.zoomBy(2); mounted.state.camera.zoomBy(2)
+  mounted.state.camera.zoomBy(2)
+  const emitted = mounted.emitted.length
+  mounted.state.camera.pointerDown({ clientX: 10, clientY: 10 }); mounted.state.camera.pointerUp({ clientX: 10, clientY: 10 })
+  assert.equal(mounted.emitted.length, emitted, 'stationary control clicks do not publish an intermediate animated viewport')
+  mounted.state.camera.zoomBy(2)
   assert.equal(pending.size,1)
   const [id,callback] = [...pending][0]; pending.delete(id); callback(performance.now()+1000)
   assert.equal(chart.getOption().geo[0].zoom,4); assert.equal(pending.size,0)
+  mounted.unmount()
+})
+
+test('panning retains cluster membership and only publishes its final viewport after release', async () => {
+  const points = [point('a', 1), point('b', 4), point('c', 10)], mounted = mount(points), chart = fakeChart()
+  const offset = [0, 0]
+  chart.convertToPixel = (_context, value) => value.map((coordinate, index) => coordinate * 10 + offset[index])
+  mounted.state.onChartReady(chart); await vue.nextTick()
+  const clusters = mounted.state.clusters.value, emitted = mounted.emitted.length
+  mounted.state.camera.pointerDown({ clientX: 10, clientY: 10 })
+  for (const translation of [30, 75, -19]) {
+    offset[0] = translation; offset[1] = translation / 2
+    chart.setOption({ geo: { center: [translation, 0] } }); mounted.state.events.georoam()
+    assert.equal(mounted.state.clusters.value, clusters)
+    assert.deepEqual(helpers.clusterMapPoints(points, value => chart.convertToPixel({}, value)), clusters)
+    assert.equal(mounted.emitted.length, emitted)
+  }
+  const [events, release] = mounted.listeners[0]
+  assert.deepEqual(events, ['pointerup', 'pointercancel'])
+  release({ clientX: 1000, clientY: 1000 })
+  assert.equal(mounted.emitted.length, emitted + 1)
+  chart.setOption({ geo: { zoom: 2 } }); mounted.state.events.georoam()
+  assert.notEqual(mounted.state.clusters.value, clusters)
+  const scaled = mounted.state.clusters.value
+  chart.getWidth = () => 1000; mounted.state.camera.publish()
+  assert.notEqual(mounted.state.clusters.value, scaled)
+  mounted.state.camera.pointerDown({ clientX: 10, clientY: 10 })
+  const beforeCancel = mounted.emitted.length
+  mounted.state.events.georoam(); assert.equal(mounted.emitted.length, beforeCancel)
+  release({ type: 'pointercancel', clientX: 30, clientY: 10 })
+  assert.equal(mounted.emitted.length, beforeCancel + 1)
   mounted.unmount()
 })

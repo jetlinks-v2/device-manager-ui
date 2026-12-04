@@ -78,11 +78,13 @@ export function useRegionMapView(area: Ref<MapArea>, width: Ref<number>) {
     const key = [...value.bounds.map(coordinate => coordinate.toFixed(6)), Math.round(value.width), Math.round(value.height)].join(':')
     if (key === viewportKey) return
     viewportKey = key; stopObjects(); truncated.value = false; pointsFailed.value = false
-    pointsLoading.value = objectsVisible.value && !!shape.value
     if (viewportTimer) clearTimeout(viewportTimer)
-    points.value = points.value.filter(point => point.coordinates[0] >= value.bounds[0] && point.coordinates[0] <= value.bounds[2]
-      && point.coordinates[1] >= value.bounds[1] && point.coordinates[1] <= value.bounds[3])
-    viewportTimer = setTimeout(() => { viewportTimer = undefined; viewport.value = value; void loadObjects() }, 180)
+    viewportTimer = setTimeout(() => {
+      viewportTimer = undefined; viewport.value = value
+      points.value = points.value.filter(point => point.coordinates[0] >= value.bounds[0] && point.coordinates[0] <= value.bounds[2]
+        && point.coordinates[1] >= value.bounds[1] && point.coordinates[1] <= value.bounds[3])
+      void loadObjects()
+    }, 180)
   }
 
   async function geometry(row: MapArea & { properties?: { type?: string } }, signal: AbortSignal) {

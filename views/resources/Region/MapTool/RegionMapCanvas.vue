@@ -1,5 +1,5 @@
 <template>
-  <div ref="container" class="region-map-canvas" @pointerdown.capture="camera.pointerDown" @pointerup.capture="camera.pointerUp">
+  <div ref="container" class="region-map-canvas" @pointerdown.capture="camera.pointerDown">
     <AMapComponent v-if="view.hasMapKey" @init="onMapInit">
       <el-amap-polygon v-for="(polygon, index) in polygons" :key="`${polygon.id}:${index}`" :path="polygon.path"
         :stroke-color="token.colorTextTertiary" :stroke-weight="polygon.current ? 2 : 1"
@@ -50,7 +50,7 @@
 </template>
 <script setup lang="ts">
 import { computed, onBeforeUnmount, shallowRef, ref, useId, watch } from 'vue'
-import { useResizeObserver } from '@vueuse/core'
+import { useEventListener, useResizeObserver } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { theme } from 'ant-design-vue'
 import { AimOutlined, ArrowRightOutlined, CloseOutlined, DeploymentUnitOutlined, EnvironmentFilled, PlusOutlined, MinusOutlined, SearchOutlined } from '@ant-design/icons-vue'
@@ -71,10 +71,11 @@ interface MapView { scene: RegionMapScene; points: GeoMapPoint[]; childrenVisibl
 const props = defineProps<{ view: MapView }>()
 const emit = defineEmits<{ viewport: [view: MapViewport]; open: [point: GeoMapPoint] }>()
 const { t, locale } = useI18n(), { token } = theme.useToken()
-const container = ref<HTMLElement>(), selected = shallowRef<GeoMapPoint[]>([]), roam = ref(0)
+const container = ref<HTMLElement>(), selected = shallowRef<GeoMapPoint[]>([])
 const keyword = ref(''), page = ref(1), locatedId = ref<string>()
-const camera = useRegionMapCamera(() => { roam.value++ }, view => emit('viewport', view))
+const camera = useRegionMapCamera(view => emit('viewport', view))
 const { chart, onChartReady } = camera
+useEventListener(['pointerup', 'pointercancel'], camera.pointerUp, { capture: true })
 useResizeObserver(container, () => camera.publish())
 const mapName = `region-scene-${useId()}`
 const library = [GeoComponent, TooltipComponent, AriaComponent, ScatterChart]
@@ -94,7 +95,7 @@ watch(features, values => {
     properties: { ...feature.properties, name: String(feature.properties.areaId) } })) })
 }, { immediate: true })
 const clusters = computed(() => {
-  void roam.value
+  void camera.scale.value
   if (!chart.value) return []
   return clusterMapPoints(props.view.points, point => chart.value!.convertToPixel({ geoIndex: 0 }, point))
 })
@@ -151,7 +152,7 @@ function locate(point: GeoMapPoint) {
   if (index >= 0) instance.dispatchAction({ type: 'highlight', seriesId: 'objects', dataIndex: index })
 }
 const events = {
-  georoam: () => { closeSelection(); camera.roam() },
+  georoam: () => { closeSelection(); chart.value?.dispatchAction({ type: 'hideTip' }); camera.roam() },
   click: (value: unknown) => {
     const event = value as { name?: string; data?: MapPointCluster; componentType?: string }
     if (event.data?.points) selectPoints(event.data.points)

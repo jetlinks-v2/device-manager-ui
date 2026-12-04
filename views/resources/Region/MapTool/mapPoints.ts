@@ -34,13 +34,15 @@ export function mapClusterSize(count: number) {
   return count === 1 ? 22 : 24 + Math.min(12, Math.log2(count) * 2)
 }
 
-/** Screen-space cells keep the number of painted symbols proportional to the viewport. */
+/** Anchor screen-sized cells geographically so panning does not reshuffle their members. */
 export function clusterMapPoints(points: readonly GeoMapPoint[], project: (point: [number, number]) => number[], cellSize = 44) {
   const cells = new Map<string, MapPointCluster>()
+  const origin = project([0, 0])
+  if (!origin || !origin.every(Number.isFinite)) return []
   for (const point of points) {
     const pixel = project(point.coordinates)
     if (!pixel || !Number.isFinite(pixel[0]) || !Number.isFinite(pixel[1])) continue
-    const key = `${Math.floor(pixel[0] / cellSize)}:${Math.floor(pixel[1] / cellSize)}`
+    const key = `${Math.floor((pixel[0] - origin[0]) / cellSize)}:${Math.floor((pixel[1] - origin[1]) / cellSize)}`
     const cell = cells.get(key)
     if (cell) {
       const count = cell.points.length

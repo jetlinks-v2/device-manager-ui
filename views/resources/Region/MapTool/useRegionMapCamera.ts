@@ -13,16 +13,21 @@ export interface NativeMap {
   off(name: string, callback: () => void): void
 }
 
-export function useRegionMapCamera(changed: () => void, viewport: (view: MapViewport) => void) {
-  const chart = shallowRef<ECharts>(), native = shallowRef<NativeMap>()
+export function useRegionMapCamera(viewport: (view: MapViewport) => void) {
+  const chart = shallowRef<ECharts>(), native = shallowRef<NativeMap>(), scale = shallowRef('')
   let current: { center?: number[]; zoom?: number } = {}, frame: number | undefined
   let destinationZoom: number | undefined
   let disposed = false
   let down: [number, number] | undefined, dragged = false
-  const remember = () => { const geo = (chart.value?.getOption().geo as { center?: number[]; zoom?: number }[] | undefined)?.[0]; if (geo) current = { center: geo.center, zoom: geo.zoom } }
+  const remember = () => {
+    const instance = chart.value, geo = (instance?.getOption().geo as { center?: number[]; zoom?: number }[] | undefined)?.[0]
+    if (geo) current = { center: geo.center, zoom: geo.zoom }
+    scale.value = [current.zoom, instance?.getWidth(), instance?.getHeight()].join(':')
+  }
   function publish() {
     if (disposed) return
-    remember(); changed()
+    remember()
+    if (down) return
     const map = native.value, instance = chart.value
     let view: MapViewport | undefined
     if (map) {
@@ -66,7 +71,7 @@ export function useRegionMapCamera(changed: () => void, viewport: (view: MapView
     const startZoom = current.zoom || 1
     const apply = (progress: number) => {
       instance.setOption({ geo: { id: 'region', center: center.map((value, i) => startCenter[i] + (value - startCenter[i]) * progress), zoom: startZoom * (zoom / startZoom) ** progress } })
-      remember(); changed()
+      remember()
     }
     if (typeof requestAnimationFrame !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches) { apply(1); destinationZoom = undefined; publish(); return }
     const start = performance.now()
@@ -91,8 +96,13 @@ export function useRegionMapCamera(changed: () => void, viewport: (view: MapView
     else if (chart.value) move(coordinates, (chart.value.getOption().geo as { zoom?: number }[])[0]?.zoom || 1)
   }
   onBeforeUnmount(() => { disposed = true; cancel(); native.value?.off('moveend', publish); native.value?.off('zoomend', publish) })
-  return { chart, native, publish, roam, remember, snapshot: () => current, onChartReady, onMapInit, fitBounds, zoomBy, locate,
+  return { chart, native, scale, publish, roam, remember, snapshot: () => current, onChartReady, onMapInit, fitBounds, zoomBy, locate,
     pointerDown: (event: PointerEvent) => { down = [event.clientX, event.clientY]; dragged = false },
-    pointerUp: (event: PointerEvent) => { dragged = !!down && Math.hypot(event.clientX - down[0], event.clientY - down[1]) > 6; down = undefined },
+    pointerUp: (event: PointerEvent) => {
+      if (!down) return
+      const distance = Math.hypot(event.clientX - down[0], event.clientY - down[1])
+      dragged = distance > 6; down = undefined
+      if (distance) publish()
+    },
     wasDragged: () => dragged }
 }

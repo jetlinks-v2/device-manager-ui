@@ -120,6 +120,42 @@ test('bounded points and partial-stream failures remain visible without claiming
   mounted.unmount()
 })
 
+test('viewport bursts debounce boundary and device reads together and disposal cancels pending work', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const details = [], streams = [], child = { ...triangle.features[0], properties: { areaId: 'child', catalogLevel: 2 } }
+  const useView = hook({
+    getAreaMap: async id => {
+      if (id !== 'a') details.push(id)
+      return { success: true, result: { area: { id, name: id }, boundary: triangle,
+        children: { features: id === 'a' ? [child] : [] }, unavailable: [] } }
+    },
+    getGeoProvider: async () => ({ success: true, result: { supportsRangeSearch: false } }),
+    streamMapObjects: (_shape, signal, _batch, _complete, view) => new Promise(resolve => {
+      streams.push({ signal, view }); signal.addEventListener('abort', resolve, { once: true })
+    }),
+  })
+  const mounted = mount(() => useView(vue.ref({ id: 'a', name: 'A' }), vue.ref(800)))
+  try {
+    await flush()
+    mounted.state.updateViewport({ ...viewport, bounds: [0, 0, 10, 10] })
+    t.mock.timers.tick(100)
+    const last = { ...viewport, bounds: [0, 0, 9, 9] }
+    mounted.state.updateViewport(last)
+    t.mock.timers.tick(179); await flush()
+    assert.equal(details.length, 0); assert.equal(streams.length, 0)
+    t.mock.timers.tick(1); await flush()
+    assert.deepEqual(details, ['child']); assert.equal(streams.length, 1)
+    assert.deepEqual(streams[0].view, last)
+    mounted.state.updateViewport({ ...last, bounds: [...last.bounds] })
+    t.mock.timers.tick(200); await flush()
+    assert.equal(details.length, 1); assert.equal(streams.length, 1)
+    mounted.state.updateViewport({ ...viewport, bounds: [1, 1, 8, 8] })
+    assert.equal(streams[0].signal.aborted, true)
+  } finally { mounted.unmount() }
+  t.mock.timers.tick(1000); await flush()
+  assert.equal(details.length, 1); assert.equal(streams.length, 1)
+})
+
 test('screen clusters preserve distinct identities and polygon holes do not corrupt bounds', () => {
   const { clusterMapPoints, regionBounds } = load('views/resources/Region/MapTool/mapPoints.ts')
   const points = [0, 1, 100].map((lon, i) => ({ objectId: String(i), objectType: 'device', name: String(i), coordinates: [lon, 1] }))
