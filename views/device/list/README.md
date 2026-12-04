@@ -269,6 +269,14 @@
 
 风险与验证：部署类型由构建时的 `VITE_APP_ENVIRONMENT` 决定，私有化为空字符串，SaaS 为 `saas`；不能用 `!isSaaS` 代替，因为其他非 SaaS 环境也可能使用该构建。`node --test tests/unifiedDeviceTabs.test.mjs tests/deviceDetailContent.test.mjs` 共 11 项通过，覆盖私有化显示契约、SaaS 隐藏契约、隐藏 Provider 仍参与分类与直达，以及既有视频详情内容；`device-manager-ui` 与 `jetlinks-media-ui` 的 `git diff --check` 通过。未执行浏览器、完整 typecheck 或生产构建；生产环境需要重新发布对应部署类型的运行时前端资源。
 
+## 设备库模板选择弹窗
+
+`components/IotAddDeviceDrawer.vue` 的设备库模板选择步骤随筛选和卡片内容收缩；`components/IotAddDeviceDrawer.css` 不再为模板列表或空状态预留固定高度。视口较矮时，沿用设备导入弹窗的正文限高与滚动方式，页脚操作保持可见。模板卡片保留统一的最小高度，标签或接入信息换行时可随内容增高，避免压缩底部内距。产品选择、设备配置以及模板查询和分页参数不变。
+
+验证：本地 Edge 夹具使用真实模板列表、卡片和 Ant Modal，模拟模板数据；同等桌面条件下六张卡片到分页的间距从 120px 降至 16px，确认末页和空结果不会保留整页高度。1280×600、390×780 验证正文可滚动、分页可达且页脚在视口内。`node --test tests/iotAddDeviceStepNavigation.test.mjs tests/productCreatedGuide.test.mjs` 10 项通过，Vue SFC 编译和 `git diff --check` 通过。无独立 lint 脚本；未重新运行全量 typecheck、产物构建或在部署环境联调，完整构建命令为在运行时根目录执行 `pnpm --config.verify-deps-before-run=false build:modules device-manager-ui`。
+
+卡片内距复核：本地 Edge 使用含长说明、标签和接入信息换行的模板验证，桌面与窄屏卡片均保留 `--space-4`（16px）底部内距，同一行卡片保持对齐；窄屏分页及选择卡片后启用「下一步」通过。模板 SFC 编译和上述 10 项回归测试通过。
+
 ## 接入设备回退并保留表单
 
 首步按钮修正：`IotAddDeviceDrawer.vue` 的“上一步”显示条件已增加 `currentStep > 0`，仅在非编辑、非创建中的配置步骤显示；选择设备的第一步保留“取消”和“下一步”。已同步调整已有步骤导航检查，表单保留和返回逻辑沿用现有实现。

@@ -29,7 +29,6 @@ export type ProductItem = {
   i18nProtocolName?: string;
   state: number;
   transportProtocol: string;
-  features?: { id: string }[];
   describe?: string;
   i18nDescribe?: string;
   accessId?: string;
@@ -67,7 +66,7 @@ export type ConfigMetadata = {
   properties: ConfigProperty[];
 };
 
-export type MetadataType = 'events' | 'functions' | 'properties' | 'tags';
+export type { MetadataType, MetadataItem } from '@jetlinks-web-core/components/Metadata';
 
 export type DeviceMetadata = {
   events: Partial<EventMetadata>[];
@@ -75,8 +74,6 @@ export type DeviceMetadata = {
   functions: Partial<FunctionMetadata>[];
   tags: Partial<TagMetadata>[];
 };
-export type MetadataItem = Partial<EventMetadata | PropertyMetadata | FunctionMetadata> &
-  Record<string, any>;
 
 type EventMetadata = {
   id: string;

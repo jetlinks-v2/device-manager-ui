@@ -1,4 +1,5 @@
 <template>
+    <slot name="trigger" :open="showImport" :disabled="disabled">
     <j-permission-button
         type="primary"
         key="import"
@@ -17,6 +18,7 @@
       </template>
       {{ $t('Import.Import.317604-0') }}
     </j-permission-button>
+    </slot>
     <a-modal
         v-if="visible"
         open
