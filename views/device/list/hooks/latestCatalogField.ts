@@ -37,7 +37,6 @@ export function latestCatalogSchema(column: string, entry: ObjectCatalogEntry, t
     search: {
       type: selectable ? 'select' : isNumber ? 'number' : isDate ? 'date' : 'string',
       termTypeOptions: operations,
-      termOptions: ['exists', 'missing'].map(value => ({ value, label: t(`LatestValue.operator.${value}`) })),
       ...(selectable ? { options: schema.type === 'boolean'
         ? [{ value: true, label: t('LatestValue.true') }, { value: false, label: t('LatestValue.false') }]
         : (schema.elements || []).map(item => ({ value: item.value, label: item.text || String(item.value) })) } : {}),
@@ -49,11 +48,12 @@ export function latestCatalogSchema(column: string, entry: ObjectCatalogEntry, t
 export function createLatestCatalogField(t: Translate): ConditionFilterField {
   return { dataIndex: 'latestCatalog', title: t('LatestValue.title'), search: {
     type: 'string',
-    loadSuggestions: async (keyword, { signal }) => {
-      const entries = await objectCatalogApi.candidates({ pageIndex: 0, pageSize: 20, terms: [
+    loadSuggestions: async (keyword, { signal, pageIndex = 0 }) => {
+      const pageSize = 20
+      const entries = await objectCatalogApi.candidates({ pageIndex, pageSize, terms: [
         { column: 'thingType', termType: 'in', value: ['product', 'metric-template'] },
         { column: 'sourceKey', termType: 'notnull', value: 1 },
-        { column: 'keyword', termType: 'eq', value: keyword },
+        ...(keyword ? [{ column: 'keyword', termType: 'eq', value: keyword }] : []),
       ] }, signal)
       const candidates: ConditionFieldSuggestion[] = []
       const groups = new Set<string>()
@@ -74,7 +74,7 @@ export function createLatestCatalogField(t: Translate): ConditionFilterField {
         }
         add(`semantic.${entry.id}`)
       }
-      return candidates
+      return { items: candidates, hasMore: entries.length === pageSize }
     },
     resolveFields: async (columns, { signal }) => {
       const refs = columns.filter(column => column.startsWith('semantic.'))
