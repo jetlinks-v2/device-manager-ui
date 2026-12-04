@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 
 const root = resolve(import.meta.dirname, '..')
 const core = process.env.JETLINKS_WEB_CORE_SRC || resolve(root, '../../jetlinks-web-core/src')
-const result = await build({ stdin: { resolveDir: root, contents: `export * from './views/device/list/hooks/latestCatalogField'; export * from '${core}/components/ConditionFilter/utils'; export * from 'catalog-fixture'` },
+const result = await build({ stdin: { resolveDir: root, contents: `export * from './views/device/list/hooks/latestCatalogField'; export * from '${core}/components/ConditionFilter/utils'; export { getRecommendedConditionTermType } from '${core}/components/ConditionFilter/schema'; export { normalizeTermTypeOption } from '${core}/components/Search/Filter/setting'; export * from 'catalog-fixture'` },
   bundle: true, write: false, format: 'esm', platform: 'node', plugins: [{ name: 'catalog-boundaries', setup(plugin) {
     plugin.onResolve({ filter: /CatalogFieldHelp\.vue$/ }, () => ({ path: 'help', namespace: 'help' }))
     plugin.onLoad({ filter: /.*/, namespace: 'help' }, () => ({ contents: 'export default function CatalogFieldHelp() {}' }))
@@ -31,7 +31,7 @@ test('keyword discovery returns one comparable group and both explicit sources w
   api.respond({ status: 200, result: [entry('A', 'a'), entry('B', 'b')] })
   const field = api.createLatestCatalogField(t)
   const signal = new AbortController().signal
-  const candidates = await field.search.loadSuggestions('温度', { signal, terms: [], field })
+  const { items: candidates } = await field.search.loadSuggestions('温度', { signal, terms: [], field })
   assert.equal(candidates.length, 3)
   assert.equal(candidates[0].field.dataIndex, 'semantic.group.' + 'c'.repeat(64))
   assert.equal(candidates[0].title, '温度（不限产品） · ℃')
@@ -58,7 +58,7 @@ test('indicator fields keep stable references without merging distinct definitio
     id: key.repeat(64), semanticKey: '9'.repeat(64), metadata: { valueType: { type: 'long', unit: 's' } }, objectName: `设备状态时长 ${device}` })
   api.respond({ status: 200, result: [definition('a', 'd'), definition('c', 'e')] })
   const field = api.createLatestCatalogField(t)
-  const candidates = await field.search.loadSuggestions('离线时长', { signal: new AbortController().signal, terms: [], field })
+  const { items: candidates } = await field.search.loadSuggestions('离线时长', { signal: new AbortController().signal, terms: [], field })
   assert.equal(candidates.length, 2)
   assert.equal(candidates[0].key, 'semantic.' + 'd'.repeat(64))
   assert.equal(candidates[0].title, '近1小时离线时长 · s')
@@ -69,7 +69,7 @@ test('indicator fields keep stable references without merging distinct definitio
   const restored = await field.search.resolveFields([column], { signal: new AbortController().signal })
   assert.equal(restored[0].title, candidates[0].title)
   api.respond({ status: 200, result: [definition('a', 'd'), { ...definition('c', 'e'), semanticKey: '8'.repeat(64) }] })
-  const distinct = await field.search.loadSuggestions('离线时长', { signal: new AbortController().signal, terms: [], field })
+  const { items: distinct } = await field.search.loadSuggestions('离线时长', { signal: new AbortController().signal, terms: [], field })
   assert.equal(distinct.length, 2, 'different declared meanings are not merged by their display names')
   assert.equal(distinct[0].key, candidates[0].key, 'calculation meaning does not change the selected field reference')
 })
@@ -79,7 +79,7 @@ test('tag candidates reuse string conditions, route encoding and source help', a
     metadata: { valueType: { type: 'string' } } }
   api.respond({ status: 200, result: [value] })
   const field = api.createLatestCatalogField(t)
-  const [candidate] = await field.search.loadSuggestions('区域', { signal: new AbortController().signal, terms: [], field })
+  const { items: [candidate] } = await field.search.loadSuggestions('区域', { signal: new AbortController().signal, terms: [], field })
   assert.equal(candidate.description, '产品A · 设备标签')
   assert.equal(candidate.field.icon, 'TagOutlined')
   assert.equal(candidate.field.search.type, 'string')
@@ -107,11 +107,34 @@ test('batch restore uses stable references, language labels and boolean bottom v
   await assert.rejects(() => api.createLatestCatalogField(t).search.resolveFields([column], { signal: new AbortController().signal }))
 })
 
+test('catalog browsing is bounded, skips the empty keyword filter and continues without a count request', async () => {
+  const field = api.createLatestCatalogField(t)
+  const signal = new AbortController().signal
+  const first = Array.from({ length: 20 }, (_, index) => ({ ...entry('A', 'a'), id: `id-${index}` }))
+  api.respond({ status: 200, result: first })
+  const start = api.requests.length
+  const page = await field.search.loadSuggestions('', { signal, terms: [], field, pageIndex: 0 })
+  assert.equal(page.hasMore, true)
+  assert.equal(page.items.length, 21)
+  assert.equal(api.requests.at(-1)[1].terms.some(term => term.column === 'keyword'), false)
+  api.respond({ status: 200, result: [entry('B', 'b')] })
+  const last = await field.search.loadSuggestions('', { signal, terms: [], field, pageIndex: 1 })
+  assert.equal(last.hasMore, false)
+  assert.equal(api.requests.at(-1)[1].pageIndex, 1)
+  assert.equal(api.requests.at(-1)[1].pageSize, 20)
+  assert.equal(api.requests.length - start, 2)
+})
+
 test('catalog fields use common recommendations and expose numeric and date ranges with translations', () => {
   for (const type of ['double', 'long', 'date']) {
     const value = entry('A', 'a'); value.metadata.valueType = { type, unit: type === 'long' ? 's' : undefined }
     const field = api.latestCatalogSchema('semantic.' + value.id, value, t)
     assert.equal(field.search.defaultTermType, undefined)
+    const operators = (field.search.termOptions || field.search.termTypeOptions)
+      .map(option => api.normalizeTermTypeOption(typeof option === 'string' ? { value: option } : option))
+    assert.ok(operators.some(option => option.value === 'gt'))
+    assert.ok(operators.some(option => option.value === 'exists'))
+    assert.equal(api.getRecommendedConditionTermType(field, operators), type === 'date' ? 'btw' : 'gt')
     assert.ok(field.search.termTypeOptions.includes('btw'))
     assert.ok(field.search.termTypeOptions.includes('nbtw'))
     const terms = [{ column: field.dataIndex, termType: 'btw', value: [0, 30] }]
