@@ -78,12 +78,18 @@ function mount(setup) {
 const flush = async () => { for (let i = 0; i < 8; i++) { await Promise.resolve(); await vue.nextTick() } }
 const triangle = { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[0, 0], [10, 0], [0, 10], [0, 0]]] } }] }
 function hook(dependencies) {
-  return load('views/resources/Region/MapTool/useRegionMapView.ts', {
-    vue, '@device-manager-ui/api/geo/map': { ...api, ...dependencies }, '@device-manager-ui/api/geo/region': {},
+  const map = { ...api, ...dependencies }
+  const shared = { vue, '@device-manager-ui/api/geo/map': map,
     '@jetlinks-web-core/utils/concurrency-control': load('../../jetlinks-web-core/src/utils/concurrency-control.ts'),
     './regionGeoJson': load('views/resources/Region/MapTool/regionGeoJson.ts'),
+    './mapViewport': load('views/resources/Region/MapTool/mapViewport.ts', { './mapPoints': load('views/resources/Region/MapTool/mapPoints.ts') }) }
+  return load('views/resources/Region/MapTool/useRegionMapView.ts', {
+    ...shared, '@device-manager-ui/api/geo/region': {},
+    './useRegionMapLayers': load('views/resources/Region/MapTool/useRegionMapLayers.ts', shared),
   }).useRegionMapView
 }
+const viewport = { bounds: [-180,-90,180,90], width: 800, height: 500 }
+const settleViewport = async state => { state.updateViewport(viewport); await new Promise(resolve => setTimeout(resolve, 210)); await flush() }
 
 test('region changes cancel stale requests and object callbacks cannot overwrite a newer scene', async () => {
   const pending = [], streams = []
@@ -95,6 +101,8 @@ test('region changes cancel stale requests and object callbacks cannot overwrite
   assert.equal(pending[0].signal.aborted, true)
   const response = id => ({ success: true, result: { area: { id, name: id }, boundary: triangle, children: { features: [] }, unavailable: [] } })
   pending[1].resolve(response('new')); await flush()
+  assert.equal(streams.length, 0, 'wait for a real visible viewport before reading devices')
+  await settleViewport(mounted.state)
   pending[0].resolve(response('old')); await flush()
   assert.equal(mounted.state.scene.value.area.id, 'new'); assert.equal(mounted.state.points.value[0].objectId, 'new')
   mounted.unmount(); assert.equal(streams[0].signal.aborted, true)
@@ -107,7 +115,7 @@ test('bounded points and partial-stream failures remain visible without claiming
       batch(Array.from({ length: 3000 }, (_, index) => ({ objectId: String(index), objectType: 'device', coordinates: [1, 1], name: String(index) })))
     } })
   const mounted = mount(() => useView(vue.ref({ id: 'a', name: 'A' }), vue.ref(800)))
-  await flush()
+  await flush(); await settleViewport(mounted.state)
   assert.equal(mounted.state.points.value.length, 2000); assert.equal(mounted.state.pointsFailed.value, true)
   mounted.unmount()
 })
@@ -130,4 +138,19 @@ test('all map controls and bounded/partial states have Chinese, English and Japa
     const messages = JSON.parse(readFileSync(resolve(root, `locales/lang/${locale}.json`), 'utf8'))
     for (const key of keys) assert.ok(messages[key], `${locale}: ${key}`)
   }
+})
+
+test('device requests clip the exact region geometry without changing its scope or authorization filter', async () => {
+  const original = globalThis.fetch, shape = triangle.features[0].geometry
+  let body
+  globalThis.fetch = async (_url, options) => {
+    body = JSON.parse(options.body)
+    return new Response('event: complete\ndata: {"truncated":false}\n\n', { headers: { 'content-type': 'text/event-stream' } })
+  }
+  try {
+    await api.streamMapObjects(shape, new AbortController().signal, () => {}, () => {}, { bounds: [1,2,3,4], width: 800, height: 500 })
+    assert.deepEqual(body.shape.clip, { left: '1,4', right: '3,2' })
+    assert.deepEqual(body.shape.coordinates, shape.coordinates); assert.equal(shape.clip, undefined)
+    assert.equal(body.filter.paging, false); assert.equal(body.filter.terms[0].value, 'Point')
+  } finally { globalThis.fetch = original }
 })

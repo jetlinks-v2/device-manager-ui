@@ -3,6 +3,8 @@ import { getAreaMap, getGeoProvider, MAP_OBJECT_LIMIT, streamMapObjects, type Ge
 import { getBuiltinGeography, getRegion } from '@device-manager-ui/api/geo/region'
 import { ConcurrencyControl } from '@jetlinks-web-core/utils/concurrency-control'
 import { regionGeoJson, type RegionFeatureCollection } from './regionGeoJson'
+import { useRegionMapLayers } from './useRegionMapLayers'
+import type { MapViewport } from './mapViewport'
 
 export interface RegionMapScene {
   area: MapArea
@@ -19,8 +21,13 @@ export function useRegionMapView(area: Ref<MapArea>, width: Ref<number>) {
   const loading = ref(false), failed = ref(false), childrenVisible = ref(true), objectsVisible = ref(true)
   const pointsLoading = ref(false), pointsFailed = ref(false), truncated = ref(false), requiresUpdate = ref(false)
   const mismatched = ref(0), revision = ref(0)
+  const viewport = shallowRef<MapViewport>()
+  const layers = useRegionMapLayers(scene, viewport, childrenVisible)
+  const displayScene = computed(() => scene.value ? { ...scene.value, children: { type: 'FeatureCollection' as const, features: layers.features.value } } : undefined)
   let controller: AbortController | undefined, streamController: AbortController | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
+  let viewportTimer: ReturnType<typeof setTimeout> | undefined
+  let viewportKey = ''
   const locations = new Map<string, GeoMapPoint>()
   const features = new Map<string, RegionFeatureCollection | undefined>()
   const shape = computed(() => {
@@ -36,10 +43,12 @@ export function useRegionMapView(area: Ref<MapArea>, width: Ref<number>) {
     timer = undefined; pointsLoading.value = false
   }
   async function loadObjects() {
-    stopObjects(); locations.clear(); points.value = []; pointsFailed.value = false; truncated.value = false; mismatched.value = 0
+    stopObjects(); locations.clear(); pointsFailed.value = false; truncated.value = false; mismatched.value = 0
     requiresUpdate.value = false
-    if (!objectsVisible.value || !shape.value) return
+    if (!objectsVisible.value) { points.value = []; return }
+    if (!shape.value || !viewport.value) return
     const request = new AbortController(); streamController = request; pointsLoading.value = true
+    let received = false
     try {
       const provider = await getGeoProvider(request.signal)
       if (request.signal.aborted) return
@@ -47,6 +56,7 @@ export function useRegionMapView(area: Ref<MapArea>, width: Ref<number>) {
       if (typeof provider.result.supportsRangeSearch !== 'boolean') { requiresUpdate.value = true; return }
       await streamMapObjects(shape.value, request.signal, batch => {
         if (request.signal.aborted) return
+        received = true
         for (const point of batch) {
           if (point.coordinateSystem && point.coordinateSystem !== coordinateSystem.value) { mismatched.value++; continue }
           const key = `${point.objectType}:${point.objectId}`
@@ -56,12 +66,23 @@ export function useRegionMapView(area: Ref<MapArea>, width: Ref<number>) {
           }
         }
         if (!timer) timer = setTimeout(flush, 100)
-      }, limited => { if (!request.signal.aborted) truncated.value = limited })
+      }, limited => { if (!request.signal.aborted) truncated.value = limited }, viewport.value)
     } catch {
       if (!request.signal.aborted) pointsFailed.value = true
     } finally {
-      if (!request.signal.aborted) { if (timer) clearTimeout(timer); flush(); pointsLoading.value = false }
+      if (!request.signal.aborted) { if (timer) clearTimeout(timer); if (!pointsFailed.value || received) flush(); pointsLoading.value = false }
     }
+  }
+
+  function updateViewport(value: MapViewport) {
+    const key = [...value.bounds.map(coordinate => coordinate.toFixed(6)), Math.round(value.width), Math.round(value.height)].join(':')
+    if (key === viewportKey) return
+    viewportKey = key; stopObjects(); truncated.value = false; pointsFailed.value = false
+    pointsLoading.value = objectsVisible.value && !!shape.value
+    if (viewportTimer) clearTimeout(viewportTimer)
+    points.value = points.value.filter(point => point.coordinates[0] >= value.bounds[0] && point.coordinates[0] <= value.bounds[2]
+      && point.coordinates[1] >= value.bounds[1] && point.coordinates[1] <= value.bounds[3])
+    viewportTimer = setTimeout(() => { viewportTimer = undefined; viewport.value = value; void loadObjects() }, 180)
   }
 
   async function geometry(row: MapArea & { properties?: { type?: string } }, signal: AbortSignal) {
@@ -80,7 +101,8 @@ export function useRegionMapView(area: Ref<MapArea>, width: Ref<number>) {
         } catch (error) { if (status(error) !== 404) throw error }
       }
     }
-    return value?.features.map(feature => ({ ...feature, properties: { ...feature.properties, name: row.name, areaId: row.id, i18nMessages: row.i18nMessages } })) || []
+    return value?.features.map(feature => ({ ...feature, properties: { ...feature.properties, name: row.name, areaId: row.id, i18nMessages: row.i18nMessages,
+      expandable: row.builtin === false || row.properties?.type === 'custom' || (row.catalogLevel ?? (row as MapArea & { properties?: { catalogLevel?: number } }).properties?.catalogLevel ?? (row.level ?? 3) + 1) < 4 } })) || []
   }
 
   /** Rolling upgrades retain the original directory/geography endpoints, with bounded parallel reads. */
@@ -109,8 +131,11 @@ export function useRegionMapView(area: Ref<MapArea>, width: Ref<number>) {
 
   async function load() {
     controller?.abort(); stopObjects()
+    if (viewportTimer) clearTimeout(viewportTimer)
     const request = new AbortController(); controller = request
-    scene.value = undefined; points.value = []; loading.value = true; failed.value = false
+    const changed = scene.value?.area.id !== area.value.id
+    if (changed) { scene.value = undefined; viewport.value = undefined; viewportKey = ''; points.value = [] }
+    loading.value = true; failed.value = false
     try {
       let next: RegionMapScene
       try {
@@ -123,13 +148,13 @@ export function useRegionMapView(area: Ref<MapArea>, width: Ref<number>) {
         next = await legacyScene(request.signal)
       }
       if (request.signal.aborted) return
-      scene.value = next; revision.value++; void loadObjects()
+      scene.value = next; void loadObjects()
     } catch { if (!request.signal.aborted) failed.value = true }
     finally { if (!request.signal.aborted) loading.value = false }
   }
   watch(() => area.value.id, load, { immediate: true })
   watch(objectsVisible, loadObjects)
-  onBeforeUnmount(() => { controller?.abort(); stopObjects(); features.clear() })
-  return { scene, points, loading, failed, load, childrenVisible, objectsVisible, pointsLoading, pointsFailed, truncated, requiresUpdate,
-    mismatched, coordinateSystem, shape, revision, loadObjects }
+  onBeforeUnmount(() => { controller?.abort(); stopObjects(); if (viewportTimer) clearTimeout(viewportTimer); features.clear() })
+  return { scene: displayScene, points, loading, failed, load, childrenVisible, objectsVisible, pointsLoading, pointsFailed, truncated, requiresUpdate,
+    mismatched, coordinateSystem, shape, revision, loadObjects, updateViewport, layersLoading: layers.loading, layersFailed: layers.failed, layersLimited: layers.limited }
 }

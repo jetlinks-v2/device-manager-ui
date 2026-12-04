@@ -3,6 +3,9 @@ import { TOKEN_KEY } from '@jetlinks-web/constants'
 import { getToken } from '@jetlinks-web/utils'
 import { getBaseApi } from '@jetlinks-web-core/utils'
 
+export type MapBounds = [number, number, number, number]
+export interface MapViewport { bounds: MapBounds; width: number; height: number }
+
 export interface MapArea {
   id: string
   parentId?: string
@@ -76,11 +79,13 @@ export function geoMapPoints(payload: unknown): GeoMapPoint[] {
 }
 
 export async function streamMapObjects(shape: unknown, signal: AbortSignal,
-  onBatch: (points: GeoMapPoint[]) => void, onComplete: (truncated: boolean) => void) {
+  onBatch: (points: GeoMapPoint[]) => void, onComplete: (truncated: boolean) => void, viewport?: MapViewport) {
+  const bounds = viewport?.bounds
   const response = await fetch(`${getBaseApi()}/geo/object/device/_search/geo.json?limit=${MAP_OBJECT_LIMIT}`, {
     method: 'POST', signal, credentials: 'same-origin',
     headers: { Accept: 'text/event-stream', 'Content-Type': 'application/json', [TOKEN_KEY]: getToken() || '' },
-    body: JSON.stringify({ shape, filter: { paging: false, sorts: [{ name: 'timestamp', order: 'desc' }, { name: 'objectId', order: 'asc' }],
+    body: JSON.stringify({ shape: bounds ? { ...shape as object, clip: { left: `${bounds[0]},${bounds[3]}`, right: `${bounds[2]},${bounds[1]}` } } : shape,
+      filter: { paging: false, sorts: [{ name: 'timestamp', order: 'desc' }, { name: 'objectId', order: 'asc' }],
       terms: [{ column: 'shapeType', termType: 'eq', value: 'Point' }] } }),
   })
   if (!response.ok || !response.headers.get('content-type')?.includes('text/event-stream') || !response.body)

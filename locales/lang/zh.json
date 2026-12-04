@@ -10113,12 +10113,12 @@
   "Region.map.readOnly": "地区范围预览",
   "Region.map.source": "边界数据来源",
   "Region.map.parent": "返回上级地区",
-  "Region.map.children": "下级边界",
+  "Region.map.children": "自动边界",
   "Region.map.devices": "设备位置",
   "Region.map.fit": "回到当前范围",
   "Region.map.refresh": "刷新地图",
   "Region.map.loadingObjects": "正在加载位置 · 已显示 {count} 个",
-  "Region.map.objectCount": "已显示 {count} 个范围内设备",
+  "Region.map.objectCount": "当前视野已显示 {count} 个设备",
   "Region.map.limited": "已达 {count} 个显示上限，请缩小范围查看更多",
   "Region.map.requiresUpdate": "对象地图需要更新地理位置服务",
   "Region.map.missingBoundaries": "{count} 个下级地区暂无边界",
@@ -10188,5 +10188,10 @@
   "Region.weather.precipitationKind.snow": "雪",
   "Region.weather.precipitationKind.sleet": "雨夹雪",
   "Region.weather.precipitationKind.freezing-rain": "冻雨",
-  "Region.weather.precipitationKind.ice-pellets": "冰粒"
+  "Region.weather.precipitationKind.ice-pellets": "冰粒",
+  "Region.map.zoomIn": "放大地图",
+  "Region.map.zoomOut": "缩小地图",
+  "Region.map.loadingBoundaries": "正在加载边界细节",
+  "Region.map.boundariesLimited": "部分边界保留概况，放大后查看细节",
+  "Region.map.boundariesFailed": "边界更新失败，点击重试"
 }

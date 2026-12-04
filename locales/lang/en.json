@@ -10112,12 +10112,12 @@
   "Region.map.readOnly": "Region boundary preview",
   "Region.map.source": "Boundary data source",
   "Region.map.parent": "Back to parent region",
-  "Region.map.children": "Subregion boundaries",
+  "Region.map.children": "Adaptive boundaries",
   "Region.map.devices": "Device locations",
   "Region.map.fit": "Fit current region",
   "Region.map.refresh": "Refresh map",
   "Region.map.loadingObjects": "Loading locations · {count} displayed",
-  "Region.map.objectCount": "{count} devices displayed within this region",
+  "Region.map.objectCount": "{count} devices displayed in this view",
   "Region.map.limited": "Display limit of {count} reached. Narrow the region to see more.",
   "Region.map.requiresUpdate": "Update the location service to display objects",
   "Region.map.missingBoundaries": "Boundaries unavailable for {count} subregions",
@@ -10187,5 +10187,10 @@
   "Region.weather.precipitationKind.snow": "Snow",
   "Region.weather.precipitationKind.sleet": "Sleet",
   "Region.weather.precipitationKind.freezing-rain": "Freezing rain",
-  "Region.weather.precipitationKind.ice-pellets": "Ice pellets"
+  "Region.weather.precipitationKind.ice-pellets": "Ice pellets",
+  "Region.map.zoomIn": "Zoom in",
+  "Region.map.zoomOut": "Zoom out",
+  "Region.map.loadingBoundaries": "Loading boundary details",
+  "Region.map.boundariesLimited": "Some boundaries remain simplified. Zoom in for detail.",
+  "Region.map.boundariesFailed": "Boundary update failed. Retry"
 }

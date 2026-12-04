@@ -12,62 +12,91 @@ function load(source, dependencies = {}) {
   return module.exports
 }
 const helpers = load(readFileSync(resolve(root, 'views/resources/Region/MapTool/mapPoints.ts'), 'utf8'))
+const viewportHelpers = load(readFileSync(resolve(root, 'views/resources/Region/MapTool/mapViewport.ts'), 'utf8'), { './mapPoints': helpers })
+const cameraHelpers = load(readFileSync(resolve(root, 'views/resources/Region/MapTool/useRegionMapCamera.ts'), 'utf8'), { './mapViewport': viewportHelpers })
 const point = (objectId, x = 1, name = objectId) => ({ objectId, objectType: 'device', name, coordinates: [x, 2] })
 const renderer = vue.createRenderer({ createElement: () => ({ children: [] }), createText: text => ({ text }), createComment: () => ({}),
   insert: (child, parent) => parent.children?.push(child), remove: () => {}, setText: () => {}, setElementText: () => {},
   parentNode: () => null, nextSibling: () => null, patchProp: () => {} })
 function mount(points) {
+  const registrations = []
   const descriptor = parse(readFileSync(resolve(root, 'views/resources/Region/MapTool/RegionMapCanvas.vue'), 'utf8')).descriptor
   const compiled = compileScript(descriptor, { id: 'interaction-check' })
   const component = load(compiled.content, {
-    vue, 'vue-i18n': { useI18n: () => ({ t: key => key, locale: vue.ref('zh') }) },
+    vue, '@vueuse/core': { useResizeObserver() {} }, 'vue-i18n': { useI18n: () => ({ t: key => key, locale: vue.ref('zh') }) },
     'ant-design-vue': { theme: { useToken: () => ({ token: vue.ref({}) }) } }, '@ant-design/icons-vue': {},
     '@jetlinks-web-core/components/AMapComponent': {}, '@jetlinks-web-core/components/Echarts': {},
-    '@jetlinks-web-core/components': { i18nText: value => value }, 'echarts/core': { registerMap() {}, use() {} },
-    'echarts/charts': {}, 'echarts/components': {}, './mapPoints': helpers,
+    '@jetlinks-web-core/components': { i18nText: value => value }, 'echarts/core': { registerMap: (...args) => registrations.push(args), use() {} },
+    'echarts/charts': {}, 'echarts/components': {}, './mapPoints': helpers, './useRegionMapCamera': cameraHelpers,
   }).default
   const emitted = [], setup = component.setup; let state
   component.setup = (props, context) => { state = setup(props, context); return () => vue.h('div') }
   const feature = id => ({ properties: { areaId: id, name: id }, geometry: { type: 'Polygon', coordinates: [[[0,0],[10,0],[0,10],[0,0]]] } })
   const view = vue.reactive({ scene: { area: { id: 'root', name: 'Root' }, boundary: { features: [feature('root')] }, children: { features: [feature('child')] } }, points, childrenVisible: true, hasMapKey: false, canOpenDetails: true })
-  const app = renderer.createApp(component, { view, onNavigate: id => emitted.push(id) }); app.mount({ children: [] })
-  return { state, emitted, view, unmount: () => app.unmount() }
+  const app = renderer.createApp(component, { view, onViewport: value => emitted.push(value) }); app.mount({ children: [] })
+  return { state, emitted, view, registrations, unmount: () => app.unmount() }
 }
 
-test('boundary and device clicks select without navigation or camera changes', () => {
+function fakeChart(changes = [], actions = []) {
+  let geo = { zoom: 1, center: [0, 0] }
+  return { convertToPixel: (_context, value) => value.map(coordinate => coordinate * 10),
+    convertFromPixel: (_context, value) => value.map(coordinate => coordinate / 10),
+    getWidth: () => 800, getHeight: () => 500, getOption: () => ({ geo: [geo] }),
+    setOption: value => { changes.push(value); geo = { ...geo, ...value.geo } }, dispatchAction: value => actions.push(value) }
+}
+
+test('boundary clicks focus the map without changing the management region; drags do not click', () => {
   const points = [point('a'), point('b', 3)], mounted = mount(points), changes = []
-  mounted.state.onChartReady({ convertToPixel: (_context, value) => value, setOption: value => changes.push(value) })
+  mounted.state.onChartReady(fakeChart(changes))
   mounted.state.events.click({ componentType: 'geo', name: 'child' })
-  assert.equal(mounted.state.selectedRegion.value, 'child'); assert.deepEqual(mounted.emitted, [])
+  assert.deepEqual(changes[0].geo.center, [5, 5]); assert.equal(mounted.view.scene.area.id, 'root')
+  assert.equal(mounted.state.selected.value.length, 0)
+  mounted.state.camera.pointerDown({ clientX: 10, clientY: 10 }); mounted.state.camera.pointerUp({ clientX: 40, clientY: 10 })
+  mounted.state.events.click({ componentType: 'geo', name: 'child' })
+  assert.equal(changes.length, 1)
+  mounted.unmount()
+})
+
+test('device clusters expand first while coincident points expose the bounded device list', () => {
+  const points = [point('a'), point('b', 3)], mounted = mount(points), changes = []
+  mounted.state.onChartReady(fakeChart(changes))
   mounted.state.events.click({ data: { points } })
-  assert.equal(mounted.state.selected.value.length, 2); assert.equal(mounted.state.selectedRegion.value, undefined)
-  assert.deepEqual(changes, []); assert.deepEqual(mounted.emitted, [])
+  assert.equal(mounted.state.selected.value.length, 0); assert.deepEqual(changes[0].geo.center, [2, 2])
+  mounted.state.events.click({ data: { points: [point('same-A'), point('same-B')] } })
+  assert.equal(mounted.state.selected.value.length, 2); assert.equal(changes.length, 1)
   mounted.unmount()
 })
 
-test('native marker clicks share the same selection behavior and close clears both selections', () => {
-  const points = [point('a'), point('b', 3)], mounted = mount(points)
+test('native maps share focus, viewport emission and coincident selection and release their events', t => {
+  const previous = globalThis.AMap
+  globalThis.AMap = { LngLat: class { constructor(lng, lat) { this.lng = lng; this.lat = lat } }, Bounds: class { constructor(sw, ne) { this.sw = sw; this.ne = ne } } }
+  t.after(() => { globalThis.AMap = previous })
+  const points = [point('a'), point('b', 3)], mounted = mount(points), listeners = new Map(), changes = [], removed = []
+  const coord = (lng, lat) => ({ getLng: () => lng, getLat: () => lat })
+  mounted.state.onMapInit({ getZoom: () => 10, getSize: () => ({ width: 800, height: 500 }),
+    getBounds: () => ({ getSouthWest: () => coord(0,0), getNorthEast: () => coord(10,10) }),
+    on: (name, callback) => listeners.set(name, callback), off: (name, callback) => removed.push([name,callback]),
+    setBounds: bounds => changes.push(bounds), setZoomAndCenter() {} })
   mounted.state.onMarkerClick({ clusterData: points })
-  assert.equal(mounted.state.selected.value.length, 2); assert.equal(mounted.state.canExpand.value, true)
+  assert.equal(mounted.state.selected.value.length, 0); assert.equal(changes.length, 2)
+  mounted.state.onMarkerClick({ clusterData: [point('same-A'), point('same-B')] })
+  assert.equal(mounted.state.selected.value.length, 2)
+  listeners.get('moveend')(); assert.deepEqual(mounted.emitted[0].bounds, [0,0,10,10])
   mounted.state.closeSelection(); assert.equal(mounted.state.selected.value.length, 0)
-  mounted.state.selectRegion('child'); mounted.state.selectRegion('root')
-  assert.equal(mounted.state.selectedRegion.value, undefined); assert.deepEqual(mounted.emitted, [])
   mounted.unmount()
+  assert.deepEqual(removed.map(([name]) => name).sort(), ['moveend','zoomend'])
 })
 
-test('camera changes only on explicit expansion or device location', () => {
+test('device location keeps the selected identity and marks the source point', () => {
   const points = [point('a'), point('b', 3)], mounted = mount(points), changes = [], actions = []
-  mounted.state.onChartReady({ convertToPixel: (_context, value) => value.map(coordinate => coordinate * 10),
-    getWidth: () => 800, getHeight: () => 500, getOption: () => ({ geo: [{ zoom: 1 }] }),
-    setOption: value => changes.push(value), dispatchAction: value => actions.push(value) })
-  mounted.state.selectPoints(points); mounted.state.expandSelection()
-  assert.deepEqual(changes[0].geo.center, [2, 2]); assert.ok(changes[0].geo.zoom > 1)
-  mounted.state.locate(points[1]); assert.deepEqual(changes[1].geo.center, [3, 2]); assert.equal(mounted.state.locatedId.value, 'b')
-  assert.equal(actions.at(-1).type, 'highlight'); assert.deepEqual(mounted.emitted, [])
+  mounted.state.onChartReady(fakeChart(changes, actions))
+  mounted.state.selectPoints([points[1]])
+  mounted.state.locate(points[1]); assert.deepEqual(changes[0].geo.center, [3, 2]); assert.equal(mounted.state.locatedId.value, 'b')
+  assert.equal(actions.at(-1).type, 'highlight'); assert.equal(mounted.view.scene.area.id, 'root')
   mounted.unmount()
 })
 
-test('selection changes reset search, paging and located identity; layer closure removes stale devices', async () => {
+test('selection changes reset search, paging and located identity; data changes remove stale devices', async () => {
   const mounted = mount([point('a'), point('b')])
   mounted.state.selectPoints([point('a')]); mounted.state.keyword.value = 'other'; mounted.state.page.value = 4; mounted.state.locatedId.value = 'a'
   mounted.state.selectPoints([point('b')])
@@ -84,4 +113,35 @@ test('bounds, local name/ID search and symbol sizes retain source points and tre
   assert.equal(helpers.filterMapPoints(points, ''), points)
   assert.ok(helpers.mapClusterSize(100) > helpers.mapClusterSize(2)); assert.equal(helpers.mapClusterSize(100000), 36)
   assert.deepEqual(points[0].coordinates, [1, 2])
+})
+
+test('detail changes preserve camera and root frame; streaming point batches never register map geometry again', async () => {
+  const mounted = mount([point('a')]), chart = fakeChart()
+  mounted.state.onChartReady(chart)
+  chart.setOption({ geo: { center: [4,5], zoom: 8 } }); mounted.state.events.georoam()
+  mounted.view.scene = { ...mounted.view.scene, children: { features: [{ properties: { areaId: 'county', name: 'County' }, geometry: { type: 'Polygon', coordinates: [[[0,0],[1,0],[1,1],[0,0]]] } }] } }
+  await vue.nextTick()
+  const option = mounted.state.option.value, count = mounted.registrations.length
+  assert.deepEqual(option.geo.center, [4,5]); assert.equal(option.geo.zoom,8)
+  assert.deepEqual(option.geo.boundingCoords, [[0,10],[10,0]])
+  mounted.view.points = [point('a'),point('b')]; await vue.nextTick()
+  assert.equal(mounted.registrations.length,count); assert.equal(mounted.state.option.value,option)
+  mounted.unmount()
+})
+
+test('rapid zoom controls accumulate the destination and leave only one animation in flight', t => {
+  const previous = { requestAnimationFrame: globalThis.requestAnimationFrame, cancelAnimationFrame: globalThis.cancelAnimationFrame, matchMedia: globalThis.matchMedia }
+  let sequence = 0
+  const pending = new Map()
+  globalThis.requestAnimationFrame = callback => { pending.set(++sequence, callback); return sequence }
+  globalThis.cancelAnimationFrame = id => pending.delete(id)
+  globalThis.matchMedia = () => ({ matches: false })
+  t.after(() => Object.assign(globalThis, previous))
+  const mounted = mount([]), chart = fakeChart()
+  mounted.state.onChartReady(chart)
+  mounted.state.camera.zoomBy(2); mounted.state.camera.zoomBy(2)
+  assert.equal(pending.size,1)
+  const [id,callback] = [...pending][0]; pending.delete(id); callback(performance.now()+1000)
+  assert.equal(chart.getOption().geo[0].zoom,4); assert.equal(pending.size,0)
+  mounted.unmount()
 })

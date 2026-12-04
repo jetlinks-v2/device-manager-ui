@@ -9940,12 +9940,12 @@
   "Region.map.readOnly": "地区範囲のプレビュー",
   "Region.map.source": "境界データの取得元",
   "Region.map.parent": "上位地区に戻る",
-  "Region.map.children": "下位地区の境界",
+  "Region.map.children": "境界の自動表示",
   "Region.map.devices": "デバイスの位置",
   "Region.map.fit": "現在の範囲に合わせる",
   "Region.map.refresh": "地図を更新",
   "Region.map.loadingObjects": "位置を読み込み中 · {count} 件を表示",
-  "Region.map.objectCount": "範囲内のデバイス {count} 件を表示",
+  "Region.map.objectCount": "現在の表示範囲にデバイス {count} 件を表示",
   "Region.map.limited": "表示上限の {count} 件に達しました。範囲を絞ってください。",
   "Region.map.requiresUpdate": "オブジェクト表示には位置情報サービスの更新が必要です",
   "Region.map.missingBoundaries": "下位地区 {count} 件の境界がありません",
@@ -10015,5 +10015,10 @@
   "Region.weather.precipitationKind.snow": "雪",
   "Region.weather.precipitationKind.sleet": "みぞれ",
   "Region.weather.precipitationKind.freezing-rain": "着氷性の雨",
-  "Region.weather.precipitationKind.ice-pellets": "凍雨"
+  "Region.weather.precipitationKind.ice-pellets": "凍雨",
+  "Region.map.zoomIn": "地図を拡大",
+  "Region.map.zoomOut": "地図を縮小",
+  "Region.map.loadingBoundaries": "境界の詳細を読み込み中",
+  "Region.map.boundariesLimited": "一部の境界は概要表示です。拡大すると詳細を表示します。",
+  "Region.map.boundariesFailed": "境界の更新に失敗しました。再試行"
 }

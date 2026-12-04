@@ -1,29 +1,27 @@
 <template>
-  <div class="region-map-canvas">
+  <div ref="container" class="region-map-canvas" @pointerdown.capture="camera.pointerDown" @pointerup.capture="camera.pointerUp">
     <AMapComponent v-if="view.hasMapKey" @init="onMapInit">
       <el-amap-polygon v-for="(polygon, index) in polygons" :key="`${polygon.id}:${index}`" :path="polygon.path"
-        :stroke-color="polygon.id === selectedRegion ? token.colorPrimary : token.colorTextTertiary" :stroke-weight="polygon.current || polygon.id === selectedRegion ? 2 : 1"
-        :fill-color="polygon.id === selectedRegion ? token.colorPrimaryBg : token.colorBgLayout"
-        :fill-opacity="polygon.current ? 0 : 0.65" @click="selectRegion(polygon.id)" />
+        :stroke-color="token.colorTextTertiary" :stroke-weight="polygon.current ? 2 : 1"
+        :fill-color="token.colorBgLayout"
+        :fill-opacity="polygon.current || polygon.context ? 0 : 0.65" @click="selectRegion(polygon.id)" />
       <el-amap-marker-cluster v-if="view.points.length" :points="markers" :extra-options="markerOptions" @click="onMarkerClick" />
     </AMapComponent>
-    <Echarts v-else :option="option" :events="events" :library="library" @ready="onChartReady" />
+    <Echarts v-else :option="option" :data-option="dataOption" :events="events" :library="library" @ready="onChartReady" />
+    <div class="region-map-zoom">
+      <a-tooltip :title="t('Region.map.zoomIn')"><a-button :aria-label="t('Region.map.zoomIn')" @click="camera.zoomBy(2)"><PlusOutlined /></a-button></a-tooltip>
+      <a-tooltip :title="t('Region.map.zoomOut')"><a-button :aria-label="t('Region.map.zoomOut')" @click="camera.zoomBy(.5)"><MinusOutlined /></a-button></a-tooltip>
+    </div>
     <div v-if="view.points.length" class="region-map-legend">
       <span><span class="region-map-legend__cluster" />{{ t('Region.map.clusterLegend') }}</span>
       <span><EnvironmentFilled />{{ t('Region.map.pointLegend') }}</span>
     </div>
-    <aside v-if="selected.length || selectedRegionInfo" class="region-map-selection" :aria-labelledby="mapName + '-selection'" @pointerdown.stop @click.stop @wheel.stop @keydown.esc.stop="closeSelection">
+    <aside v-if="selected.length" class="region-map-selection" :aria-labelledby="mapName + '-selection'" @pointerdown.stop @click.stop @wheel.stop @keydown.esc.stop="closeSelection">
       <div class="region-map-selection__header">
-        <EnvironmentOutlined v-if="selectedRegionInfo" /><DeploymentUnitOutlined v-else />
-        <strong :id="mapName + '-selection'">{{ selectedRegionInfo ? names.get(selectedRegion!) : t('Region.map.objectsAtPoint', { count: selected.length }) }}</strong>
+        <DeploymentUnitOutlined />
+        <strong :id="mapName + '-selection'">{{ t('Region.map.objectsAtPoint', { count: selected.length }) }}</strong>
         <a-button type="text" size="small" :aria-label="t('Region.map.closeSelection')" @click="closeSelection"><CloseOutlined /></a-button>
       </div>
-      <template v-if="selectedRegionInfo">
-        <span class="region-map-selection__meta">{{ selectedRegionInfo.properties.code }}</span>
-        <a-button type="primary" block @click="emit('navigate', selectedRegion!)">{{ t('Region.map.enterRegion') }}<ArrowRightOutlined /></a-button>
-      </template>
-      <template v-else>
-      <a-button v-if="canExpand" class="region-map-expand" block @click="expandSelection"><ExpandOutlined />{{ t('Region.map.expandLocations') }}</a-button>
       <a-input v-if="selected.length > 1" v-model:value="keyword" allow-clear :placeholder="t('Region.map.searchDevices')" :aria-label="t('Region.map.searchDevices')">
         <template #prefix><SearchOutlined /></template>
       </a-input>
@@ -47,49 +45,51 @@
         <small>{{ t('Region.map.filteredCount', { count: filtered.length }) }}</small>
         <a-pagination v-if="filtered.length > 6" :current="page" :page-size="6" :total="filtered.length" simple size="small" :show-size-changer="false" @change="page = $event" />
       </div>
-      </template>
     </aside>
   </div>
 </template>
 <script setup lang="ts">
 import { computed, onBeforeUnmount, shallowRef, ref, useId, watch } from 'vue'
+import { useResizeObserver } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { theme } from 'ant-design-vue'
-import { AimOutlined, ArrowRightOutlined, CloseOutlined, DeploymentUnitOutlined, EnvironmentFilled, EnvironmentOutlined, ExpandOutlined, SearchOutlined } from '@ant-design/icons-vue'
+import { AimOutlined, ArrowRightOutlined, CloseOutlined, DeploymentUnitOutlined, EnvironmentFilled, PlusOutlined, MinusOutlined, SearchOutlined } from '@ant-design/icons-vue'
 import AMapComponent from '@jetlinks-web-core/components/AMapComponent'
 import Echarts from '@jetlinks-web-core/components/Echarts'
 import { i18nText } from '@jetlinks-web-core/components'
-import { registerMap, use, type ECharts } from 'echarts/core'
+import { registerMap, use } from 'echarts/core'
 import { ScatterChart } from 'echarts/charts'
 import { AriaComponent, GeoComponent, TooltipComponent } from 'echarts/components'
 import type { EChartsOption } from 'echarts'
 import type { GeoMapPoint } from '@device-manager-ui/api/geo/map'
 import type { RegionMapScene } from './useRegionMapView'
 import { clusterMapPoints, filterMapPoints, mapClusterSize, pointBounds, regionBounds, type MapPointCluster } from './mapPoints'
+import { useRegionMapCamera, type NativeMap } from './useRegionMapCamera'
+import type { MapViewport } from './mapViewport'
 
 interface MapView { scene: RegionMapScene; points: GeoMapPoint[]; childrenVisible: boolean; hasMapKey: boolean; canOpenDetails: boolean }
-interface NativeMap { setBounds(bounds: unknown): void; getZoom(): number; setZoomAndCenter(zoom: number, center: number[]): void }
 const props = defineProps<{ view: MapView }>()
-const emit = defineEmits<{ navigate: [id: string]; open: [point: GeoMapPoint] }>()
+const emit = defineEmits<{ viewport: [view: MapViewport]; open: [point: GeoMapPoint] }>()
 const { t, locale } = useI18n(), { token } = theme.useToken()
-const chart = shallowRef<ECharts>(), native = shallowRef<NativeMap>(), selected = shallowRef<GeoMapPoint[]>([]), roam = ref(0)
-const selectedRegion = ref<string>(), keyword = ref(''), page = ref(1), locatedId = ref<string>()
+const container = ref<HTMLElement>(), selected = shallowRef<GeoMapPoint[]>([]), roam = ref(0)
+const keyword = ref(''), page = ref(1), locatedId = ref<string>()
+const camera = useRegionMapCamera(() => { roam.value++ }, view => emit('viewport', view))
+const { chart, onChartReady } = camera
+useResizeObserver(container, () => camera.publish())
 const mapName = `region-scene-${useId()}`
 const library = [GeoComponent, TooltipComponent, AriaComponent, ScatterChart]
 use(library)
-const features = computed(() => [...props.view.scene.boundary.features, ...(props.view.childrenVisible ? props.view.scene.children.features : [])])
+const scene = computed(() => props.view.scene), childrenVisible = computed(() => props.view.childrenVisible)
+const features = computed(() => [...scene.value.boundary.features, ...(childrenVisible.value ? scene.value.children.features : [])])
 const names = computed(() => new Map(features.value.map(feature => [String(feature.properties.areaId), i18nText(String(feature.properties.name || ''),
   (feature.properties.i18nMessages as Record<string, Record<string, string>> | undefined)?.name, locale.value)])))
-const selectedRegionInfo = computed(() => features.value.find(feature => feature.properties.areaId === selectedRegion.value))
 const selectedIds = computed(() => new Set(selected.value.map(point => point.objectId)))
 const filtered = computed(() => filterMapPoints(selected.value, keyword.value))
 const paged = computed(() => filtered.value.slice((page.value - 1) * 6, page.value * 6))
-const selectionBounds = computed(() => pointBounds(selected.value))
-const canExpand = computed(() => { const bounds = selectionBounds.value; return bounds && (bounds[0] !== bounds[2] || bounds[1] !== bounds[3]) })
 watch(keyword, () => { page.value = 1 })
-watch(() => props.view.points, points => { if (!points.length) selected.value = [] })
+watch(() => props.view.points, points => { selected.value = selected.value.filter(point => points.some(value => value.objectId === point.objectId && value.objectType === point.objectType)) })
 watch(features, values => {
-  if (!values.some(feature => feature.properties.areaId === selectedRegion.value)) selectedRegion.value = undefined
+  camera.remember()
   registerMap(mapName, { type: 'FeatureCollection', features: values.map(feature => ({ ...feature,
     properties: { ...feature.properties, name: String(feature.properties.areaId) } })) })
 }, { immediate: true })
@@ -99,7 +99,7 @@ const clusters = computed(() => {
   return clusterMapPoints(props.view.points, point => chart.value!.convertToPixel({ geoIndex: 0 }, point))
 })
 const option = computed<EChartsOption>(() => ({
-  animation: false, aria: { enabled: true, label: { description: t('Region.map.boundary', { name: names.value.get(props.view.scene.area.id) || props.view.scene.area.name }) } },
+  animation: false, aria: { enabled: true, label: { description: t('Region.map.boundary', { name: names.value.get(scene.value.area.id) || scene.value.area.name }) } },
   tooltip: { trigger: 'item', renderMode: 'richText', confine: true,
     formatter: (value: unknown) => {
       const item = value as { name?: string; data?: MapPointCluster }
@@ -107,14 +107,17 @@ const option = computed<EChartsOption>(() => ({
         : names.value.get(item.name || '') || ''
     } },
   geo: { id: 'region', map: mapName, roam: true, selectedMode: false,
+    ...camera.snapshot(), scaleLimit: { min: 1, max: 4096 },
+    boundingCoords: rootBounds.value ? [[rootBounds.value[0], rootBounds.value[3]], [rootBounds.value[2], rootBounds.value[1]]] : undefined,
     label: { show: false }, itemStyle: { areaColor: token.value.colorFillQuaternary, borderColor: token.value.colorTextTertiary, borderWidth: 1 },
-    emphasis: { label: { show: true, formatter: value => names.value.get(value.name) || value.name, color: token.value.colorText },
+    tooltip: { show: true, formatter: (value: unknown) => names.value.get((value as { name?: string }).name || '') || '' },
+    emphasis: { label: { show: true, formatter: value => names.value.get(value.name) || '', color: token.value.colorText },
       itemStyle: { areaColor: token.value.colorPrimaryBg } },
-    regions: [{ name: props.view.scene.area.id, itemStyle: { areaColor: 'transparent', borderWidth: 2 } },
-      ...(selectedRegion.value ? [{ name: selectedRegion.value, itemStyle: { areaColor: token.value.colorPrimaryBg, borderColor: token.value.colorPrimary, borderWidth: 2 } }] : [])],
+    regions: [{ name: scene.value.area.id, itemStyle: { areaColor: 'transparent', borderWidth: 2 } },
+      ...features.value.filter(feature => feature.properties.context).map(feature => ({ name: String(feature.properties.areaId),
+        itemStyle: { areaColor: 'transparent', borderWidth: 1.5 } }))],
   },
-  series: [{ id: 'objects', type: 'scatter', coordinateSystem: 'geo', data: clusters.value.map(cluster => ({ ...cluster,
-      itemStyle: { opacity: !selected.value.length || cluster.points.some(point => selectedIds.value.has(point.objectId)) ? 1 : 0.35 } })),
+  series: [{ id: 'objects', type: 'scatter', coordinateSystem: 'geo', data: [],
     symbol: (_value: unknown, params: unknown) => (params as { data: MapPointCluster }).data.points.length > 1 ? 'circle' : 'pin',
     symbolSize: (_value: unknown, params: unknown) => mapClusterSize((params as { data: MapPointCluster }).data.points.length),
     label: { show: true, formatter: params => (params.data as unknown as MapPointCluster).points.length > 1
@@ -123,37 +126,32 @@ const option = computed<EChartsOption>(() => ({
     emphasis: { scale: 1.25 }, z: 10,
   }],
 }))
-function onChartReady(instance: ECharts) { chart.value = instance }
-function closeSelection() { selected.value = []; selectedRegion.value = undefined; locatedId.value = undefined }
+const rootBounds = computed(() => regionBounds(scene.value.boundary.features.length ? scene.value.boundary.features : scene.value.children.features))
+const dataOption = computed<EChartsOption>(() => ({ series: [{ id: 'objects', data: clusters.value.map(cluster => ({ ...cluster,
+  itemStyle: { opacity: !selected.value.length || cluster.points.some(point => selectedIds.value.has(point.objectId)) ? 1 : .35 } })) }] }))
+function closeSelection() { selected.value = []; locatedId.value = undefined }
 function selectPoints(points: GeoMapPoint[]) {
-  selectedRegion.value = undefined; selected.value = points; keyword.value = ''; page.value = 1; locatedId.value = undefined
+  if (camera.wasDragged()) return
+  const bounds = pointBounds(points)
+  if (points.length > 1 && bounds && camera.fitBounds(bounds)) { closeSelection(); return }
+  selected.value = points; keyword.value = ''; page.value = 1; locatedId.value = undefined
 }
 function selectRegion(id: string) {
-  closeSelection()
-  if (id !== props.view.scene.area.id) selectedRegion.value = id
-}
-function expandSelection() {
-  const bounds = selectionBounds.value, instance = chart.value
-  if (!bounds || !canExpand.value) return
-  if (native.value) { fitNative(selected.value.map(point => point.coordinates)); return }
-  if (!instance) return
-  const from = instance.convertToPixel({ geoIndex: 0 }, [bounds[0], bounds[1]]), to = instance.convertToPixel({ geoIndex: 0 }, [bounds[2], bounds[3]])
-  const scale = Math.min(instance.getWidth() * 0.75 / Math.max(1, Math.abs(to[0] - from[0])), instance.getHeight() * 0.75 / Math.max(1, Math.abs(to[1] - from[1])))
-  const zoom = (instance.getOption().geo as { zoom?: number }[])[0]?.zoom || 1
-  instance.setOption({ geo: { id: 'region', center: [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2], zoom: Math.min(64, zoom * scale) } }); roam.value++
+  if (camera.wasDragged() || id === props.view.scene.area.id) return
+  const feature = features.value.find(value => value.properties.areaId === id), bounds = feature && regionBounds([feature])
+  if (bounds) { closeSelection(); camera.fitBounds(bounds) }
 }
 function locate(point: GeoMapPoint) {
   locatedId.value = point.objectId
-  native.value?.setZoomAndCenter(Math.max(native.value.getZoom(), 15), point.coordinates)
+  camera.locate(point.coordinates)
   const instance = chart.value
   if (!instance) return
-  instance.setOption({ geo: { id: 'region', center: point.coordinates } }); roam.value++
   instance.dispatchAction({ type: 'downplay', seriesId: 'objects' })
   const index = clusters.value.findIndex(cluster => cluster.points.some(value => value.objectId === point.objectId))
   if (index >= 0) instance.dispatchAction({ type: 'highlight', seriesId: 'objects', dataIndex: index })
 }
 const events = {
-  georoam: () => { roam.value++ },
+  georoam: () => { closeSelection(); camera.roam() },
   click: (value: unknown) => {
     const event = value as { name?: string; data?: MapPointCluster; componentType?: string }
     if (event.data?.points) selectPoints(event.data.points)
@@ -162,7 +160,7 @@ const events = {
 }
 const polygons = computed(() => features.value.flatMap(feature => (feature.geometry.type === 'Polygon'
   ? [feature.geometry.coordinates] : feature.geometry.coordinates).map(path => ({ path, id: String(feature.properties.areaId),
-    current: feature.properties.areaId === props.view.scene.area.id }))))
+    current: feature.properties.areaId === props.view.scene.area.id, context: feature.properties.context === true }))))
 const markers = computed(() => props.view.points.map(point => ({ ...point, lnglat: [...point.coordinates] })))
 const markerOptions = {
   gridSize: 44, zoomOnClick: false,
@@ -177,15 +175,8 @@ const markerOptions = {
     const dot = document.createElement('span'); dot.className = 'region-map-point'; context.marker.setContent(dot)
   },
 }
-function fitNative(points: number[][]) {
-  if (!native.value || !points.length) return
-  const lng = points.map(point => point[0]), lat = points.map(point => point[1])
-  native.value.setBounds(new AMap.Bounds(new AMap.LngLat(Math.min(...lng), Math.min(...lat)), new AMap.LngLat(Math.max(...lng), Math.max(...lat))))
-}
 function onMapInit(instance: NativeMap) {
-  native.value = instance
-  const bounds = regionBounds(features.value)
-  if (bounds) fitNative([[bounds[0], bounds[1]], [bounds[2], bounds[3]]])
+  camera.onMapInit(instance, rootBounds.value)
 }
 function onMarkerClick(event: { clusterData: GeoMapPoint[]; marker: { getExtData(): GeoMapPoint } }) {
   const values = event.clusterData.length ? event.clusterData : [event.marker.getExtData()]
@@ -199,11 +190,10 @@ onBeforeUnmount(() => { registerMap(mapName, { type: 'FeatureCollection', featur
 .region-map-selection { position: absolute; right: 12px; top: 12px; width: min(300px, calc(100% - 24px)); max-height: calc(100% - 24px); display: flex; flex-direction: column; z-index: 20; padding: 10px 12px; border: 1px solid v-bind('token.colorBorderSecondary'); border-radius: 8px; background: v-bind('token.colorBgContainer'); box-shadow: v-bind('token.boxShadowSecondary'); }
 .region-map-selection__header { display: flex; align-items: center; gap: 8px; }
 .region-map-selection__header strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.region-map-selection__meta { display: block; margin-bottom: 12px; color: v-bind('token.colorTextSecondary'); }
 .region-map-results { min-height: 0; overflow: auto; }
 .region-map-selection__footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding-top: 8px; color: v-bind('token.colorTextSecondary'); }
 .region-map-selection > :not(.region-map-results) { flex-shrink: 0; }
-.region-map-expand { margin: 8px 0; }
+.region-map-zoom { position: absolute; left: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 4px; z-index: 10; }
 .region-map-object { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 4px; }
 .region-map-object__name { overflow-wrap: anywhere; font-weight: 500; }
 .region-map-object__actions { display: flex; align-items: center; justify-content: space-between; }
