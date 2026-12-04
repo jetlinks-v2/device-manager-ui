@@ -1,10 +1,7 @@
 import type { MetricTemplateStarter } from '@rule-engine-manager-ui/metric'
 import type { I18nMessages } from '@jetlinks-web-core/components/I18n/types'
 import { starterJapanese, starterJapaneseGroups } from './starterJapanese'
-import { counterCycleUsage } from './counterCycleUsage'
-import { healthObservationStarters } from './healthObservation'
-import { operationFailureStarter } from './operationFailures'
-import { monitoringStarters } from './monitoringStarters'
+import { scopeConnectivity } from './scopeConnectivity'
 import { processStarters } from './processStarters'
 import { signalQualityStarters } from './signalQualityStarters'
 import { industrialMonitoringStarters } from './industrialMonitoringStarters'
@@ -19,7 +16,7 @@ const declarations: MetricTemplateStarter[] = [
     "icon": "WifiOutlined",
     "template": {
       "id": "iot-communication-observation",
-      "version": "5",
+      "version": "6",
       "name": "通信状态与观测质量",
       "thingType": "device",
       "enabled": true,
@@ -27,7 +24,12 @@ const declarations: MetricTemplateStarter[] = [
         {
           "id": "connectionState",
           "name": "平台连接状态",
-          "semantics": {"semanticId": "urn:jetlinks:device:platform:online", "semanticTypes": ["observation"]},
+          "semantics": {
+            "semanticId": "urn:jetlinks:device:platform:online",
+            "semanticTypes": [
+              "observation"
+            ]
+          },
           "valueType": {
             "type": "enum",
             "valueType": {
@@ -53,7 +55,12 @@ const declarations: MetricTemplateStarter[] = [
         {
           "id": "lastCommunicationTime",
           "name": "最近会话通信时间",
-          "semantics": {"semanticId": "urn:jetlinks:device:platform:lastCommunicationTime", "semanticTypes": ["observation"]},
+          "semantics": {
+            "semanticId": "urn:jetlinks:device:platform:lastCommunicationTime",
+            "semanticTypes": [
+              "observation"
+            ]
+          },
           "valueType": {
             "type": "date"
           },
@@ -874,7 +881,7 @@ const declarations: MetricTemplateStarter[] = [
           "label": "近1小时离线时长",
           "unit": "s",
           "metricKind": "duration",
-          "persist": true,
+          "persist": false,
           "publish": true,
           "options": {
             "explain": false,
@@ -896,7 +903,7 @@ const declarations: MetricTemplateStarter[] = [
           "metricId": "windowDisconnectCount",
           "label": "近1小时确认掉线次数",
           "metricKind": "numeric",
-          "persist": true,
+          "persist": false,
           "publish": true,
           "options": {
             "explain": false,
@@ -939,7 +946,7 @@ const declarations: MetricTemplateStarter[] = [
           "label": "近1小时未知时长",
           "unit": "s",
           "metricKind": "duration",
-          "persist": true,
+          "persist": false,
           "publish": true,
           "options": {
             "explain": false,
@@ -962,7 +969,7 @@ const declarations: MetricTemplateStarter[] = [
           "label": "距最近会话通信",
           "unit": "s",
           "metricKind": "duration",
-          "persist": true,
+          "persist": false,
           "publish": true,
           "options": {
             "explain": false,
@@ -1164,7 +1171,7 @@ const declarations: MetricTemplateStarter[] = [
         "targetId": "example",
         "slot": "example",
         "templateId": "iot-communication-observation",
-        "templateVersion": "5",
+        "templateVersion": "6",
         "state": "disabled",
         "revision": 0,
         "inputMappings": {
@@ -1323,14 +1330,19 @@ const declarations: MetricTemplateStarter[] = [
     "icon": "WifiOutlined",
     "template": {
       "id": "iot-connection-duration",
-      "version": "4",
+      "version": "5",
       "name": "在线与离线时长",
       "enabled": true,
       "inputDefinitions": [
         {
           "id": "connectionState",
           "name": "在线状态",
-          "semantics": {"semanticId": "urn:jetlinks:device:platform:online", "semanticTypes": ["observation"]},
+          "semantics": {
+            "semanticId": "urn:jetlinks:device:platform:online",
+            "semanticTypes": [
+              "observation"
+            ]
+          },
           "valueType": {
             "type": "enum",
             "valueType": {
@@ -1673,42 +1685,42 @@ const declarations: MetricTemplateStarter[] = [
           "metricId": "onlineSeconds",
           "label": "本次在线时长",
           "unit": "s",
-          "persist": true,
+          "persist": false,
           "publish": true
         },
         {
           "metricId": "offlineSeconds",
           "label": "本次离线时长",
           "unit": "s",
-          "persist": true,
+          "persist": false,
           "publish": true
         },
         {
           "metricId": "onlineWindowSeconds",
           "label": "近1小时在线时长",
           "unit": "s",
-          "persist": true,
+          "persist": false,
           "publish": true
         },
         {
           "metricId": "offlineWindowSeconds",
           "label": "近1小时离线时长",
           "unit": "s",
-          "persist": true,
+          "persist": false,
           "publish": true
         },
         {
           "metricId": "unknownSeconds",
           "label": "未知时间",
           "unit": "s",
-          "persist": true,
+          "persist": false,
           "publish": true
         },
         {
           "metricId": "coveragePercent",
           "label": "时间覆盖率",
           "unit": "%",
-          "persist": true,
+          "persist": false,
           "publish": true
         }
       ],
@@ -1857,7 +1869,7 @@ const declarations: MetricTemplateStarter[] = [
         "targetType": "simulation",
         "targetId": "example",
         "templateId": "iot-connection-duration",
-        "templateVersion": "4",
+        "templateVersion": "5",
         "state": "disabled",
         "revision": 0,
         "parameters": {},
@@ -1938,7 +1950,7 @@ const declarations: MetricTemplateStarter[] = [
     "icon": "ClockCircleOutlined",
     "template": {
       "id": "iot-state-duration",
-      "version": "2",
+      "version": "3",
       "name": "状态持续时间",
       "enabled": true,
       "inputDefinitions": [
@@ -2333,47 +2345,47 @@ const declarations: MetricTemplateStarter[] = [
           "metricId": "stoppedSeconds",
           "label": "本次停机",
           "unit": "s",
-          "persist": true,
+          "persist": false,
           "publish": true
         },
         {
           "metricId": "runningSeconds",
           "label": "本次运行",
           "unit": "s",
-          "persist": true,
+          "persist": false,
           "publish": true
         },
         {
           "metricId": "activeSeconds",
           "label": "近1小时运行时长",
           "unit": "s",
-          "persist": true,
+          "persist": false,
           "publish": true
         },
         {
           "metricId": "startCount",
           "label": "启动次数",
-          "persist": true,
+          "persist": false,
           "publish": true
         },
         {
           "metricId": "stopCount",
           "label": "停止次数",
-          "persist": true,
+          "persist": false,
           "publish": true
         },
         {
           "metricId": "unknownSeconds",
           "label": "未知时间",
           "unit": "s",
-          "persist": true,
+          "persist": false,
           "publish": true
         },
         {
           "metricId": "coveragePercent",
           "label": "时间覆盖率",
           "unit": "%",
-          "persist": true,
+          "persist": false,
           "publish": true
         }
       ],
@@ -2530,7 +2542,7 @@ const declarations: MetricTemplateStarter[] = [
         "targetType": "simulation",
         "targetId": "example",
         "templateId": "iot-state-duration",
-        "templateVersion": "2",
+        "templateVersion": "3",
         "state": "disabled",
         "revision": 0,
         "parameters": {},
@@ -3569,448 +3581,10 @@ const declarations: MetricTemplateStarter[] = [
       "zh": "越限与变化",
       "en": "Limits and changes"
     }
-  },
-  {
-    "id": "scope-connectivity",
-    "name": "范围设备在线统计",
-    "description": "读取产品、分组或空间当前范围内的设备数量与在线率。",
-    "groupId": "scope",
-    "icon": "ClusterOutlined",
-    "template": {
-      "id": "iot-scope-connectivity",
-      "version": "2",
-      "name": "范围设备在线统计",
-      "enabled": true,
-      "inputDefinitions": [
-        {
-          "id": "deviceCount",
-          "name": "设备总数",
-          "valueType": {
-            "type": "long",
-            "min": 0
-          },
-          "maxAge": "PT10M"
-        },
-        {
-          "id": "onlineDeviceCount",
-          "name": "在线设备数",
-          "valueType": {
-            "type": "long",
-            "min": 0
-          },
-          "maxAge": "PT10M"
-        },
-        {
-          "id": "offlineDeviceCount",
-          "name": "离线设备数",
-          "valueType": {
-            "type": "long",
-            "min": 0
-          },
-          "maxAge": "PT10M"
-        }
-      ],
-      "definitions": [
-        {
-          "name": "设备总数",
-          "id": "deviceCountResult",
-          "type": "composite",
-          "dependsOn": [
-            "deviceCount"
-          ],
-          "window": {
-            "mode": "none",
-            "timeMode": "processing",
-            "emitPolicy": "onSchedule",
-            "emitInterval": "PT5M"
-          },
-          "expressionTree": {
-            "version": 1,
-            "root": {
-              "type": "reference",
-              "id": "deviceCount",
-              "path": []
-            }
-          },
-          "language": "spel"
-        },
-        {
-          "name": "在线设备数",
-          "id": "onlineDeviceCountResult",
-          "type": "composite",
-          "dependsOn": [
-            "onlineDeviceCount"
-          ],
-          "window": {
-            "mode": "none",
-            "timeMode": "processing",
-            "emitPolicy": "onSchedule",
-            "emitInterval": "PT5M"
-          },
-          "expressionTree": {
-            "version": 1,
-            "root": {
-              "type": "reference",
-              "id": "onlineDeviceCount",
-              "path": []
-            }
-          },
-          "language": "spel"
-        },
-        {
-          "name": "离线设备数",
-          "id": "offlineDeviceCountResult",
-          "type": "composite",
-          "dependsOn": [
-            "offlineDeviceCount"
-          ],
-          "window": {
-            "mode": "none",
-            "timeMode": "processing",
-            "emitPolicy": "onSchedule",
-            "emitInterval": "PT5M"
-          },
-          "expressionTree": {
-            "version": 1,
-            "root": {
-              "type": "reference",
-              "id": "offlineDeviceCount",
-              "path": []
-            }
-          },
-          "language": "spel"
-        },
-        {
-          "name": "设备在线率",
-          "id": "scopeOnlinePercent",
-          "type": "composite",
-          "dependsOn": [
-            "deviceCount",
-            "onlineDeviceCount"
-          ],
-          "window": {
-            "mode": "none",
-            "timeMode": "processing",
-            "emitPolicy": "onSchedule",
-            "emitInterval": "PT5M"
-          },
-          "expressionTree": {
-            "version": 1,
-            "root": {
-              "type": "binary",
-              "operator": "divide",
-              "left": {
-                "type": "binary",
-                "operator": "multiply",
-                "left": {
-                  "type": "reference",
-                  "id": "onlineDeviceCount",
-                  "path": []
-                },
-                "right": {
-                  "type": "literal",
-                  "valueType": "double",
-                  "value": "100.0"
-                }
-              },
-              "right": {
-                "type": "reference",
-                "id": "deviceCount",
-                "path": []
-              }
-            }
-          },
-          "language": "spel",
-          "applicabilityTree": {
-            "version": 1,
-            "root": {
-              "type": "binary",
-              "operator": "gt",
-              "left": {
-                "type": "reference",
-                "id": "deviceCount",
-                "path": []
-              },
-              "right": {
-                "type": "literal",
-                "valueType": "int",
-                "value": "0"
-              }
-            }
-          }
-        }
-      ],
-      "outputs": [
-        {
-          "metricId": "deviceCountResult",
-          "label": "设备总数",
-          "persist": true,
-          "publish": true
-        },
-        {
-          "metricId": "onlineDeviceCountResult",
-          "label": "在线设备数",
-          "persist": true,
-          "publish": true
-        },
-        {
-          "metricId": "offlineDeviceCountResult",
-          "label": "离线设备数",
-          "persist": true,
-          "publish": true
-        },
-        {
-          "metricId": "scopeOnlinePercent",
-          "label": "设备在线率",
-          "unit": "%",
-          "persist": true,
-          "publish": true
-        }
-      ],
-      "parameterDefinitions": [],
-      "parameters": {},
-      "options": {
-        "description": "读取产品、分组或空间当前范围内的设备数量与在线率。",
-        "notes": "使用当前对象内置数量，每5分钟更新。总数包含未激活设备，在线+离线可以小于总数；在线率=在线数/总数，总数为0不计算。范围与子级由绑定明确，不重建历史成员，也不等同生产开机率。",
-        "i18nMessages": {
-          "name": {
-            "zh": "范围设备在线统计",
-            "en": "Scope connectivity counts"
-          },
-          "description": {
-            "zh": "读取产品、分组或空间当前范围内的设备数量与在线率。",
-            "en": "Read current device counts and online ratio for a product, group or space."
-          },
-          "notes": {
-            "zh": "使用当前对象内置数量，每5分钟更新。总数包含未激活设备，在线+离线可以小于总数；在线率=在线数/总数，总数为0不计算。范围与子级由绑定明确，不重建历史成员，也不等同生产开机率。",
-            "en": "Use built-in counts of the current object, updated every five minutes. Total includes inactive devices, so online+offline may be less than total. Online ratio=online/total; zero total yields no ratio. Bind scope and descendants explicitly. This is not historical membership reconstruction or production uptime."
-          },
-          "input.deviceCount.name": {
-            "zh": "设备总数",
-            "en": "Total devices"
-          },
-          "input.onlineDeviceCount.name": {
-            "zh": "在线设备数",
-            "en": "Online devices"
-          },
-          "input.offlineDeviceCount.name": {
-            "zh": "离线设备数",
-            "en": "Offline devices"
-          },
-          "rule.deviceCountResult.name": {
-            "zh": "设备总数",
-            "en": "Total devices"
-          },
-          "rule.onlineDeviceCountResult.name": {
-            "zh": "在线设备数",
-            "en": "Online devices"
-          },
-          "rule.offlineDeviceCountResult.name": {
-            "zh": "离线设备数",
-            "en": "Offline devices"
-          },
-          "rule.scopeOnlinePercent.name": {
-            "zh": "设备在线率",
-            "en": "Device online rate"
-          },
-          "output.deviceCountResult.label": {
-            "zh": "设备总数",
-            "en": "Total devices"
-          },
-          "output.onlineDeviceCountResult.label": {
-            "zh": "在线设备数",
-            "en": "Online devices"
-          },
-          "output.offlineDeviceCountResult.label": {
-            "zh": "离线设备数",
-            "en": "Offline devices"
-          },
-          "output.scopeOnlinePercent.label": {
-            "zh": "设备在线率",
-            "en": "Device online rate"
-          }
-        },
-        "category": "scope",
-        "icon": "ClusterOutlined",
-        "authoring": {
-          "references": [
-            {
-              "kind": "observation",
-              "name": "通用观测或算术规则",
-              "description": "不宣称行业合规，示例参数需按实际配置。"
-            }
-          ]
-        }
-      }
-    },
-    "simulation": {
-      "configuration": {
-        "ownerType": "simulation",
-        "ownerId": "example",
-        "slot": "example",
-        "targetType": "simulation",
-        "targetId": "example",
-        "templateId": "iot-scope-connectivity",
-        "templateVersion": "2",
-        "state": "disabled",
-        "revision": 0,
-        "parameters": {},
-        "inputMappings": {
-          "deviceCount": {
-            "kind": "builtin",
-            "thingType": "deviceGroup",
-            "thingId": "example-line",
-            "id": "deviceCount"
-          },
-          "onlineDeviceCount": {
-            "kind": "builtin",
-            "thingType": "deviceGroup",
-            "thingId": "example-line",
-            "id": "onlineDeviceCount"
-          },
-          "offlineDeviceCount": {
-            "kind": "builtin",
-            "thingType": "deviceGroup",
-            "thingId": "example-line",
-            "id": "offlineDeviceCount"
-          }
-        }
-      },
-      "samples": [
-        {
-          "thingType": "deviceGroup",
-          "thingId": "example-line",
-          "metricId": "deviceCount",
-          "value": 10,
-          "eventTime": 1793491200000,
-          "ingestTime": 1793491200000,
-          "processTime": 1793491200000,
-          "quality": {
-            "valid": true
-          },
-          "sourceKind": "builtin"
-        },
-        {
-          "thingType": "deviceGroup",
-          "thingId": "example-line",
-          "metricId": "onlineDeviceCount",
-          "value": 8,
-          "eventTime": 1793491200000,
-          "ingestTime": 1793491200000,
-          "processTime": 1793491200000,
-          "quality": {
-            "valid": true
-          },
-          "sourceKind": "builtin"
-        },
-        {
-          "thingType": "deviceGroup",
-          "thingId": "example-line",
-          "metricId": "offlineDeviceCount",
-          "value": 1,
-          "eventTime": 1793491200000,
-          "ingestTime": 1793491200000,
-          "processTime": 1793491200000,
-          "quality": {
-            "valid": true
-          },
-          "sourceKind": "builtin"
-        },
-        {
-          "thingType": "deviceGroup",
-          "thingId": "example-line",
-          "metricId": "deviceCount",
-          "value": 10,
-          "eventTime": 1793491500000,
-          "ingestTime": 1793491500000,
-          "processTime": 1793491500000,
-          "quality": {
-            "valid": true
-          },
-          "sourceKind": "builtin"
-        },
-        {
-          "thingType": "deviceGroup",
-          "thingId": "example-line",
-          "metricId": "onlineDeviceCount",
-          "value": 7,
-          "eventTime": 1793491500000,
-          "ingestTime": 1793491500000,
-          "processTime": 1793491500000,
-          "quality": {
-            "valid": true
-          },
-          "sourceKind": "builtin"
-        },
-        {
-          "thingType": "deviceGroup",
-          "thingId": "example-line",
-          "metricId": "offlineDeviceCount",
-          "value": 2,
-          "eventTime": 1793491500000,
-          "ingestTime": 1793491500000,
-          "processTime": 1793491500000,
-          "quality": {
-            "valid": true
-          },
-          "sourceKind": "builtin"
-        },
-        {
-          "thingType": "deviceGroup",
-          "thingId": "example-line",
-          "metricId": "deviceCount",
-          "value": 10,
-          "eventTime": 1793491800000,
-          "ingestTime": 1793491800000,
-          "processTime": 1793491800000,
-          "quality": {
-            "valid": true
-          },
-          "sourceKind": "builtin"
-        },
-        {
-          "thingType": "deviceGroup",
-          "thingId": "example-line",
-          "metricId": "onlineDeviceCount",
-          "value": 6,
-          "eventTime": 1793491800000,
-          "ingestTime": 1793491800000,
-          "processTime": 1793491800000,
-          "quality": {
-            "valid": true
-          },
-          "sourceKind": "builtin"
-        },
-        {
-          "thingType": "deviceGroup",
-          "thingId": "example-line",
-          "metricId": "offlineDeviceCount",
-          "value": 3,
-          "eventTime": 1793491800000,
-          "ingestTime": 1793491800000,
-          "processTime": 1793491800000,
-          "quality": {
-            "valid": true
-          },
-          "sourceKind": "builtin"
-        }
-      ],
-      "endAt": 1793491800000
-    },
-    "providerName": "通用 IoT 模板",
-    "providerNameI18n": {
-      "zh": "通用 IoT 模板",
-      "en": "General IoT templates"
-    },
-    "groupName": "范围汇总",
-    "groupNameI18n": {
-      "zh": "范围汇总",
-      "en": "Scope summaries"
-    }
   }
 ]
 
-export const iotMetricStarters: MetricTemplateStarter[] = [...declarations, counterCycleUsage, ...healthObservationStarters, ...monitoringStarters, operationFailureStarter, ...processStarters, ...signalQualityStarters, ...industrialMonitoringStarters].map(item => {
+export const iotMetricStarters: MetricTemplateStarter[] = [...declarations, scopeConnectivity, ...processStarters, ...signalQualityStarters, ...industrialMonitoringStarters].map(item => {
   const messages = (item.template.options?.i18nMessages || {}) as I18nMessages
   return {
     ...item,
