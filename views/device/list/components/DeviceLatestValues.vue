@@ -54,11 +54,11 @@ const timeText = (time: number, full = false) => latestValueTimeText(time, local
 
 <style scoped>
 .device-latest-values { display:grid; gap:4px; min-width:0; }
-.device-latest-values__item { min-width:0; }
-.device-latest-values__reading { display:flex; align-items:baseline; justify-content:space-between; gap:12px; min-width:0; }
+.device-latest-values__item { display:grid; gap:2px; min-width:0; }
+.device-latest-values__reading { display:flex; align-items:baseline; gap:8px; min-width:0; }
 .device-latest-values__name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--color-jet-text-secondary); font-size:12px; }
 .device-latest-values__empty { color:var(--color-jet-text-secondary); font-size:12px; }
-.device-latest-values__time { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:4px 8px; width:100%; padding:0; border:0; background:none; color:var(--ant-color-text-secondary, #666); font:inherit; font-size:12px; text-align:right; cursor:pointer; }
+.device-latest-values__time { display:flex; flex-wrap:wrap; justify-self:start; gap:4px 8px; max-width:100%; padding:0; border:0; background:none; color:var(--ant-color-text-secondary, #666); font:inherit; font-size:12px; text-align:left; cursor:pointer; }
 .device-latest-values__time:hover { color:var(--ant-color-link); }
 .device-latest-values__time:focus-visible { outline:2px solid var(--ant-color-primary); outline-offset:2px; border-radius:2px; }
 .device-latest-values__expired { color:var(--ant-color-warning-text, #ad6800); }
