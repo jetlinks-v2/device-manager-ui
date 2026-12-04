@@ -68,5 +68,6 @@ export function deviceListColumns(model: UnifiedDeviceResultsModel, t: (key: str
   if (splitScope) columns.push({ title: t('UnifiedDeviceList.area'), key: 'area', width: 144 }, { title: t('UnifiedDeviceList.group'), key: 'group', width: 144 })
   else columns.push({ title: t(model.showArea ? 'UnifiedDeviceList.areaAndGroup' : 'UnifiedDeviceList.group'), key: 'scope', width: 184 })
   if (channel) columns.push({ title: t('UnifiedDeviceList.channel'), key: 'channel', width: 88 })
+  if (model.rows.some(row => row.latestValues !== undefined)) columns.push({ title: t('LatestValue.values'), key: 'latest', width: 240 })
   return columns
 }

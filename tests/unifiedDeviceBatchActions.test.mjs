@@ -51,7 +51,7 @@ test('state menu retains the existing action permission and confirmation owner',
 })
 
 test('counts all devices without applying category access-provider terms', () => {
-  assert.match(listSource, /countDevice_api\(\{\}\)\.then\(value => \['all', value\] as const\)/)
+  assert.match(listSource, /countDevice_api\(\{\}, undefined, controller.signal\)\.then\(value => \['all', value\] as const\)/)
   assert.doesNotMatch(listSource, /allTerms/)
 })
 
