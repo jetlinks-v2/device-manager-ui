@@ -7,7 +7,7 @@
         :fill-opacity="polygon.current || polygon.context ? 0 : 0.65" @click="selectRegion(polygon.id)" />
       <el-amap-marker-cluster v-if="view.points.length" :points="markers" :extra-options="markerOptions" @click="onMarkerClick" />
     </AMapComponent>
-    <Echarts v-else :option="option" :data-option="dataOption" :events="events" :library="library" @ready="onChartReady" />
+    <Echarts v-else renderer="svg" :option="option" :data-option="dataOption" :events="events" :library="library" @ready="onChartReady" />
     <div class="region-map-zoom">
       <a-tooltip :title="t('Region.map.zoomIn')"><a-button :aria-label="t('Region.map.zoomIn')" @click="camera.zoomBy(2)"><PlusOutlined /></a-button></a-tooltip>
       <a-tooltip :title="t('Region.map.zoomOut')"><a-button :aria-label="t('Region.map.zoomOut')" @click="camera.zoomBy(.5)"><MinusOutlined /></a-button></a-tooltip>
@@ -50,7 +50,7 @@
 </template>
 <script setup lang="ts">
 import { computed, onBeforeUnmount, shallowRef, ref, useId, watch } from 'vue'
-import { useEventListener, useResizeObserver } from '@vueuse/core'
+import { refDebounced, useEventListener, useResizeObserver } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { theme } from 'ant-design-vue'
 import { AimOutlined, ArrowRightOutlined, CloseOutlined, DeploymentUnitOutlined, EnvironmentFilled, PlusOutlined, MinusOutlined, SearchOutlined } from '@ant-design/icons-vue'
@@ -74,6 +74,7 @@ const { t, locale } = useI18n(), { token } = theme.useToken()
 const container = ref<HTMLElement>(), selected = shallowRef<GeoMapPoint[]>([])
 const keyword = ref(''), page = ref(1), locatedId = ref<string>()
 const camera = useRegionMapCamera(view => emit('viewport', view))
+const clusterScale = refDebounced(camera.scale, 180)
 const { chart, onChartReady } = camera
 useEventListener(['pointerup', 'pointercancel'], camera.pointerUp, { capture: true })
 useResizeObserver(container, () => camera.publish())
@@ -95,7 +96,7 @@ watch(features, values => {
     properties: { ...feature.properties, name: String(feature.properties.areaId) } })) })
 }, { immediate: true })
 const clusters = computed(() => {
-  void camera.scale.value
+  void clusterScale.value
   if (!chart.value) return []
   return clusterMapPoints(props.view.points, point => chart.value!.convertToPixel({ geoIndex: 0 }, point))
 })
@@ -130,7 +131,7 @@ const option = computed<EChartsOption>(() => ({
 const rootBounds = computed(() => regionBounds(scene.value.boundary.features.length ? scene.value.boundary.features : scene.value.children.features))
 const dataOption = computed<EChartsOption>(() => ({ series: [{ id: 'objects', data: clusters.value.map(cluster => ({ ...cluster,
   itemStyle: { opacity: !selected.value.length || cluster.points.some(point => selectedIds.value.has(point.objectId)) ? 1 : .35 } })) }] }))
-function closeSelection() { selected.value = []; locatedId.value = undefined }
+function closeSelection() { if (selected.value.length) selected.value = []; locatedId.value = undefined }
 function selectPoints(points: GeoMapPoint[]) {
   if (camera.wasDragged()) return
   const bounds = pointBounds(points)

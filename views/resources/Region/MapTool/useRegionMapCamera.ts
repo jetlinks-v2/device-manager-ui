@@ -1,6 +1,6 @@
 import { nextTick, onBeforeUnmount, shallowRef } from 'vue'
 import type { ECharts } from 'echarts/core'
-import { viewportFromCorners, type MapBounds, type MapViewport } from './mapViewport'
+import { viewportFromCorners, type MapViewport } from './mapViewport'
 
 interface LngLat { getLng(): number; getLat(): number }
 export interface NativeMap {
@@ -15,20 +15,21 @@ export interface NativeMap {
 
 export function useRegionMapCamera(viewport: (view: MapViewport) => void) {
   const chart = shallowRef<ECharts>(), native = shallowRef<NativeMap>(), scale = shallowRef('')
-  let current: { center?: number[]; zoom?: number } = {}, frame: number | undefined
-  let destinationZoom: number | undefined
-  let disposed = false
+  let current: { center?: number[]; zoom?: number } = {}
+  let settleTimer: ReturnType<typeof setTimeout> | undefined
+  let disposed = false, pendingViewport = false
   let down: [number, number] | undefined, dragged = false
   const remember = () => {
     const instance = chart.value, geo = (instance?.getOption().geo as { center?: number[]; zoom?: number }[] | undefined)?.[0]
     if (geo) current = { center: geo.center, zoom: geo.zoom }
-    scale.value = [current.zoom, instance?.getWidth(), instance?.getHeight()].join(':')
   }
   function publish() {
     if (disposed) return
     remember()
-    if (down) return
+    if (down) { pendingViewport = true; return }
+    pendingViewport = false
     const map = native.value, instance = chart.value
+    scale.value = [current.zoom, instance?.getWidth(), instance?.getHeight()].join(':')
     let view: MapViewport | undefined
     if (map) {
       const bounds = map.getBounds(), sw = bounds.getSouthWest(), ne = bounds.getNorthEast(), size = map.getSize()
@@ -37,7 +38,7 @@ export function useRegionMapCamera(viewport: (view: MapViewport) => void) {
       instance.convertFromPixel({ geoIndex: 0 }, [instance.getWidth(), instance.getHeight()]), instance.getWidth(), instance.getHeight())
     if (view) viewport(view)
   }
-  function cancel() { if (frame != null) cancelAnimationFrame(frame); frame = undefined; destinationZoom = undefined }
+  function cancel() { if (settleTimer != null) clearTimeout(settleTimer); settleTimer = undefined }
   function roam() { cancel(); publish() }
   function onChartReady(instance: ECharts) { chart.value = instance; void nextTick(publish) }
   function onMapInit(instance: NativeMap, bounds?: number[]) {
@@ -66,22 +67,13 @@ export function useRegionMapCamera(viewport: (view: MapViewport) => void) {
   function move(center: number[], zoom: number) {
     const instance = chart.value
     if (!instance) return
-    cancel(); remember(); destinationZoom = zoom
-    const startCenter = current.center || instance.convertFromPixel({ geoIndex: 0 }, [instance.getWidth() / 2, instance.getHeight() / 2])
-    const startZoom = current.zoom || 1
-    const apply = (progress: number) => {
-      instance.setOption({ geo: { id: 'region', center: center.map((value, i) => startCenter[i] + (value - startCenter[i]) * progress), zoom: startZoom * (zoom / startZoom) ** progress } })
-      remember()
-    }
-    if (typeof requestAnimationFrame !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches) { apply(1); destinationZoom = undefined; publish(); return }
-    const start = performance.now()
-    const tick = (now: number) => {
-      const progress = Math.min(1, (now - start) / 240)
-      apply(1 - (1 - progress) ** 3)
-      if (progress < 1) frame = requestAnimationFrame(tick)
-      else { frame = undefined; destinationZoom = undefined; publish() }
-    }
-    frame = requestAnimationFrame(tick)
+    cancel()
+    const duration = typeof requestAnimationFrame === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 240 : 0
+    instance.setOption({ animation: duration > 0, animationDuration: 0, animationDurationUpdate: duration,
+      animationEasingUpdate: 'cubicOut', geo: { id: 'region', center, zoom } })
+    remember()
+    if (duration) settleTimer = setTimeout(() => { settleTimer = undefined; publish() }, duration)
+    else publish()
   }
   function zoomBy(factor: number) {
     if (native.value) {
@@ -89,7 +81,7 @@ export function useRegionMapCamera(viewport: (view: MapViewport) => void) {
       native.value.setZoomAndCenter(Math.max(3, Math.min(20, native.value.getZoom() + Math.log2(factor))), [(sw.getLng() + ne.getLng()) / 2, (sw.getLat() + ne.getLat()) / 2]); return
     }
     const instance = chart.value
-    if (instance) move(instance.convertFromPixel({ geoIndex: 0 }, [instance.getWidth() / 2, instance.getHeight() / 2]), Math.max(1, Math.min(4096, (destinationZoom ?? (instance.getOption().geo as { zoom?: number }[])[0]?.zoom ?? 1) * factor)))
+    if (instance) move(instance.convertFromPixel({ geoIndex: 0 }, [instance.getWidth() / 2, instance.getHeight() / 2]), Math.max(1, Math.min(4096, ((instance.getOption().geo as { zoom?: number }[])[0]?.zoom ?? 1) * factor)))
   }
   function locate(coordinates: [number, number]) {
     if (native.value) native.value.setZoomAndCenter(Math.max(native.value.getZoom(), 15), coordinates)
@@ -102,7 +94,7 @@ export function useRegionMapCamera(viewport: (view: MapViewport) => void) {
       if (!down) return
       const distance = Math.hypot(event.clientX - down[0], event.clientY - down[1])
       dragged = distance > 6; down = undefined
-      if (distance) publish()
+      if (distance || pendingViewport) publish()
     },
     wasDragged: () => dragged }
 }

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import test from 'node:test'
 import { resolve } from 'node:path'
+import { refDebounced } from '@vueuse/core'
 
 const root = resolve(import.meta.dirname, '..'), require = createRequire(import.meta.url)
 const vue = require('vue'), { transformSync } = require('esbuild'), { parse, compileScript } = require('vue/compiler-sfc')
@@ -23,7 +24,7 @@ function mount(points) {
   const descriptor = parse(readFileSync(resolve(root, 'views/resources/Region/MapTool/RegionMapCanvas.vue'), 'utf8')).descriptor
   const compiled = compileScript(descriptor, { id: 'interaction-check' })
   const component = load(compiled.content, {
-    vue, '@vueuse/core': { useResizeObserver() {}, useEventListener: (...args) => listeners.push(args) }, 'vue-i18n': { useI18n: () => ({ t: key => key, locale: vue.ref('zh') }) },
+    vue, '@vueuse/core': { refDebounced, useResizeObserver() {}, useEventListener: (...args) => listeners.push(args) }, 'vue-i18n': { useI18n: () => ({ t: key => key, locale: vue.ref('zh') }) },
     'ant-design-vue': { theme: { useToken: () => ({ token: vue.ref({}) }) } }, '@ant-design/icons-vue': {},
     '@jetlinks-web-core/components/AMapComponent': {}, '@jetlinks-web-core/components/Echarts': {},
     '@jetlinks-web-core/components': { i18nText: value => value }, 'echarts/core': { registerMap: (...args) => registrations.push(args), use() {} },
@@ -129,38 +130,56 @@ test('detail changes preserve camera and root frame; streaming point batches nev
   mounted.unmount()
 })
 
-test('rapid zoom controls accumulate the destination and leave only one animation in flight', t => {
-  const previous = { requestAnimationFrame: globalThis.requestAnimationFrame, cancelAnimationFrame: globalThis.cancelAnimationFrame, matchMedia: globalThis.matchMedia }
-  let sequence = 0
-  const pending = new Map()
-  globalThis.requestAnimationFrame = callback => { pending.set(++sequence, callback); return sequence }
-  globalThis.cancelAnimationFrame = id => pending.delete(id)
+test('rapid native zoom writes once per click and publishes only the last completed target', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const previous = { requestAnimationFrame: globalThis.requestAnimationFrame, matchMedia: globalThis.matchMedia }
+  globalThis.requestAnimationFrame = () => { throw new Error('camera must not rebuild the chart every animation frame') }
   globalThis.matchMedia = () => ({ matches: false })
   t.after(() => Object.assign(globalThis, previous))
-  const mounted = mount([]), chart = fakeChart()
-  mounted.state.onChartReady(chart)
+  const changes = [], mounted = mount([]), chart = fakeChart(changes)
+  mounted.state.onChartReady(chart); await vue.nextTick()
   mounted.state.camera.zoomBy(2)
   const emitted = mounted.emitted.length
   mounted.state.camera.pointerDown({ clientX: 10, clientY: 10 }); mounted.state.camera.pointerUp({ clientX: 10, clientY: 10 })
   assert.equal(mounted.emitted.length, emitted, 'stationary control clicks do not publish an intermediate animated viewport')
   mounted.state.camera.zoomBy(2)
-  assert.equal(pending.size,1)
-  const [id,callback] = [...pending][0]; pending.delete(id); callback(performance.now()+1000)
-  assert.equal(chart.getOption().geo[0].zoom,4); assert.equal(pending.size,0)
+  assert.equal(changes.length, 2); assert.equal(changes[1].animationDurationUpdate, 240)
+  assert.equal(chart.getOption().geo[0].zoom, 4)
+  t.mock.timers.tick(239); assert.equal(mounted.emitted.length, emitted)
+  t.mock.timers.tick(1); assert.equal(mounted.emitted.length, emitted + 1)
+  mounted.state.camera.zoomBy(2); mounted.state.camera.pointerDown({ clientX: 10, clientY: 10 })
+  t.mock.timers.tick(240); assert.equal(mounted.emitted.length, emitted + 1)
+  mounted.state.camera.pointerUp({ clientX: 10, clientY: 10 })
+  assert.equal(mounted.emitted.length, emitted + 2, 'a target finishing while held is published on release')
+  mounted.state.camera.zoomBy(2); mounted.unmount()
+  t.mock.timers.tick(1000); assert.equal(mounted.emitted.length, emitted + 2)
+})
+
+test('reduced motion commits the native camera immediately', t => {
+  const previous = { requestAnimationFrame: globalThis.requestAnimationFrame, matchMedia: globalThis.matchMedia }
+  globalThis.requestAnimationFrame = () => {}; globalThis.matchMedia = () => ({ matches: true })
+  t.after(() => Object.assign(globalThis, previous))
+  const changes = [], mounted = mount([])
+  mounted.state.onChartReady(fakeChart(changes)); mounted.state.camera.zoomBy(2)
+  assert.equal(changes.length, 1); assert.equal(changes[0].animation, false)
+  assert.equal(changes[0].animationDurationUpdate, 0)
+  assert.equal(mounted.emitted.length, 1)
   mounted.unmount()
 })
 
-test('panning retains cluster membership and only publishes its final viewport after release', async () => {
+test('panning retains the data snapshot; scaling regroups only after settling', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   const points = [point('a', 1), point('b', 4), point('c', 10)], mounted = mount(points), chart = fakeChart()
   const offset = [0, 0]
   chart.convertToPixel = (_context, value) => value.map((coordinate, index) => coordinate * 10 + offset[index])
   mounted.state.onChartReady(chart); await vue.nextTick()
-  const clusters = mounted.state.clusters.value, emitted = mounted.emitted.length
+  const clusters = mounted.state.clusters.value, snapshot = mounted.state.dataOption.value, emitted = mounted.emitted.length
   mounted.state.camera.pointerDown({ clientX: 10, clientY: 10 })
   for (const translation of [30, 75, -19]) {
     offset[0] = translation; offset[1] = translation / 2
     chart.setOption({ geo: { center: [translation, 0] } }); mounted.state.events.georoam()
     assert.equal(mounted.state.clusters.value, clusters)
+    assert.equal(mounted.state.dataOption.value, snapshot)
     assert.deepEqual(helpers.clusterMapPoints(points, value => chart.convertToPixel({}, value)), clusters)
     assert.equal(mounted.emitted.length, emitted)
   }
@@ -169,9 +188,13 @@ test('panning retains cluster membership and only publishes its final viewport a
   release({ clientX: 1000, clientY: 1000 })
   assert.equal(mounted.emitted.length, emitted + 1)
   chart.setOption({ geo: { zoom: 2 } }); mounted.state.events.georoam()
+  await vue.nextTick(); t.mock.timers.tick(179)
+  assert.equal(mounted.state.clusters.value, clusters)
+  t.mock.timers.tick(1)
   assert.notEqual(mounted.state.clusters.value, clusters)
   const scaled = mounted.state.clusters.value
   chart.getWidth = () => 1000; mounted.state.camera.publish()
+  await vue.nextTick(); t.mock.timers.tick(180)
   assert.notEqual(mounted.state.clusters.value, scaled)
   mounted.state.camera.pointerDown({ clientX: 10, clientY: 10 })
   const beforeCancel = mounted.emitted.length
