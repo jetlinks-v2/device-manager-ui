@@ -9,20 +9,23 @@
         <template #prefix><AIcon type="SearchOutlined" /></template>
       </a-input>
     </template>
-    <a-skeleton v-if="treeLoading" class="directory-state" active />
-    <a-result v-else-if="treeFailed" status="warning" :title="$t('Region.weather.regionsUnavailable')">
+    <a-skeleton v-if="treeLoading && !treeData.length" class="directory-state" active />
+    <a-result v-else-if="treeFailed && !treeData.length" status="warning" :title="$t('Region.weather.regionsUnavailable')">
       <template #extra><a-button @click="handleSearch">{{ $t('Region.weather.retry') }}</a-button></template>
     </a-result>
     <template v-else>
+    <a-alert v-if="treeFailed" type="warning" :message="$t('Region.weather.regionsUnavailable')">
+      <template #action><a-button type="link" @click="handleSearch">{{ $t('Region.weather.retry') }}</a-button></template>
+    </a-alert>
     <a-alert v-if="detailFailed" type="warning" :message="$t('Region.layout.detailUnavailable')">
       <template #action><a-button type="link" @click="retrySelection">{{ $t('Region.weather.retry') }}</a-button></template>
     </a-alert>
-    <AutoTree ref="autoTreeRef" v-model:expanded-keys="treeExpandedKeys" class="region-tree" :virtual="true" block-node :show-line="{ showLeafIcon: false }"
-      :auto-expand-parent="!!searchValue?.trim()" :selected-keys="selectedKeys" :tree-data="filteredTreeData" :load-data="onLoadData" :draggable="hasPerm && !reordering && !searchValue?.trim()"
-      :field-names="{ key: 'id', title: 'name' }" @drop="onDrop" @select="areaSelect">
+    <AutoTree ref="autoTreeRef" v-model:expanded-keys="treeExpandedKeys" class="region-tree" :aria-busy="treeLoading" :virtual="true" block-node :show-line="treeLines"
+      :auto-expand-parent="!!searchValue?.trim()" :selected-keys="selectedKeys" :tree-data="filteredTreeData" :draggable="hasPerm && !reordering && !searchValue?.trim()"
+      :field-names="treeFields" @drop="onDrop" @select="areaSelect">
       <template #title="node">
         <span class="directory-row">
-        <a-typography-text class="directory-name" :ellipsis="{ tooltip: displayName(node) }" :content="displayName(node)" />
+        <span class="directory-name" :title="displayName(node)">{{ displayName(node) }}</span>
         <span class="directory-code">{{ node.code }}</span>
         <a-dropdown v-if="hasPerm || canAdd || canDelete" :trigger="['click']">
           <a-button type="text" size="small" :aria-label="$t('Region.layout.actions', { name: displayName(node) })" @click.stop @keydown.stop><AIcon type="MoreOutlined" /></a-button>
@@ -48,8 +51,10 @@ import { useRegionTree } from './useRegionTree'
 import { ref, nextTick } from 'vue'
 defineProps<{ compact?: boolean }>()
 const emit = defineEmits<{ (event: 'select', code?: string, node?: Record<string, any>): void; (event: 'close'): void; (event: 'loading', value: boolean): void }>()
-const { builtin, displayName, searchValue, filteredTreeData, treeExpandedKeys, detailFailed, retrySelection, reordering, onAdd, treeData, selectedKeys, onLoadData, onDrop, areaSelect, selectById, visible, mode, current, areaTree, onSave, onClose, openSave, hasPerm, canAdd, canDelete, onNodeAction, editSelected, treeLoading, treeFailed, handleSearch } = useRegionTree(emit)
+const { builtin, displayName, searchValue, filteredTreeData, treeExpandedKeys, detailFailed, retrySelection, reordering, onAdd, treeData, selectedKeys, onDrop, areaSelect, selectById, visible, mode, current, areaTree, onSave, onClose, openSave, hasPerm, canAdd, canDelete, onNodeAction, editSelected, treeLoading, treeFailed, handleSearch } = useRegionTree(emit)
 const autoTreeRef = ref<{ scrollTo(options: { key: string }): void }>()
+const treeFields = { key: 'id', title: 'name' }
+const treeLines = { showLeafIcon: false }
 async function navigateTo(id: string) {
   await selectById(id)
   await nextTick()
@@ -63,5 +68,5 @@ defineExpose({ openSave, editSelected, selectById: navigateTo })
 .directory-code { color: var(--ink-2); font-size: var(--fs-12); }
 .region-tree { flex: 1; min-height: 0; min-width: 0; }
 .directory-row { display: flex; align-items: center; gap: var(--space-1, 4px); min-width: 0; white-space: nowrap; }
-.directory-name { flex: 1; min-width: 0; margin: 0; }
+.directory-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 </style>

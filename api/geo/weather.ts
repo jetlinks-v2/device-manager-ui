@@ -1,15 +1,18 @@
 import { request } from '@jetlinks-web/core'
 
-import type { WeatherLocation, WeatherSnapshot } from '../../components/Weather/types'
+import type { WeatherLocation, WeatherSnapshot, EnvironmentProduct, SolarRadiationSnapshot, AirQualitySnapshot } from '../../components/Weather/types'
 export type { WeatherLocation, WeatherSample, WeatherSnapshot } from '../../components/Weather/types'
 
-export interface WeatherQuery { location?: string; longitude?: number; latitude?: number; exact?: boolean }
+export interface WeatherQuery { areaId?: string; location?: string; longitude?: number; latitude?: number; exact?: boolean }
 export interface WeatherCapabilities {
   enabled: boolean
   coordinateQueryEnabled: boolean
   nameQueryEnabled: boolean
   coordinateGridSize: number
   locations: WeatherLocation[]
+  products?: EnvironmentProduct[]
+  weatherProducts?: WeatherSnapshot['product'][]
+  providers?: Record<string, string>
 }
 export interface WeatherQueryResult { requestedLocation: WeatherLocation; queryBounds?: number[] | null; snapshot: WeatherSnapshot }
 
@@ -30,4 +33,6 @@ export const getWeatherLocations = (): Promise<WeatherResponse<WeatherLocation[]
 export const getWeatherCapabilities = (): Promise<WeatherResponse<WeatherCapabilities>> => request.get('/area/weather/capabilities', {}, { hiddenError: true })
 export const queryCurrentWeather = (query: WeatherQuery): Promise<WeatherResponse<WeatherQueryResult>> => request.post('/area/weather/current/_query', query)
 export const queryWeatherForecast = (query: WeatherQuery): Promise<WeatherResponse<WeatherQueryResult>> => request.post('/area/weather/forecast/_query', query)
-export const getAreaWeather = (id: string): Promise<WeatherResponse<AreaWeatherReport>> => request.get(`/area/${encodeURIComponent(id)}/weather`, {}, { hiddenError: true })
+export const getAreaWeather = (id: string, product?: WeatherSnapshot['product']): Promise<WeatherResponse<AreaWeatherReport>> => request.get(`/area/${encodeURIComponent(id)}/weather`, product ? { product } : {}, { hiddenError: true })
+export const querySolarRadiation = (query: WeatherQuery): Promise<WeatherResponse<SolarRadiationSnapshot>> => request.post('/area/weather/solar/_query', query, { hiddenError: true })
+export const queryAirQuality = (query: WeatherQuery & { forecast?: boolean }): Promise<WeatherResponse<AirQualitySnapshot>> => request.post('/area/weather/air-quality/_query', query, { hiddenError: true })

@@ -10,6 +10,13 @@ import { compileScript, parse } from 'vue/compiler-sfc'
 const require = createRequire(import.meta.url)
 const root = resolve(import.meta.dirname, '..')
 function load(filename, dependencies = {}) {
+  const regions = dependencies['@device-manager-ui/api/geo/region']
+  if (regions?.getRegionList && !regions.streamRegionList) regions.streamRegionList = async (query, batch, signal) => {
+    const response = await regions.getRegionList(query)
+    signal.throwIfAborted()
+    if (!response.success) throw Error('Regions unavailable')
+    batch(response.result || [])
+  }
   const { code } = transformSync(readFileSync(filename, 'utf8'), { loader: 'ts', format: 'cjs' })
   const module = { exports: {} }
   new Function('require', 'module', 'exports', code)(name => dependencies[name] || require(name), module, module.exports)
@@ -104,6 +111,7 @@ test('directory API selects basic columns and preserves detail and bounded parti
       get: async (...args) => { calls.push(['get', ...args]); return { success: true } },
       put: async (...args) => { calls.push(['put', ...args]); return { success: true } },
     } }, '@jetlinks-web-core/utils/concurrency-control': { ConcurrencyControl },
+    '@jetlinks-web-core/utils/ndjson-precision': {},
   })
   await api.getRegionList({ paging: false, terms: [{ column: 'parentId', value: 'root' }] })
   assert.equal(calls[0][1], '/area/_query/no-paging')
@@ -127,7 +135,7 @@ function regionDirectoryFixture(api, events = []) {
   return mount(() => useRegionTree((...args) => events.push(args)))
 }
 
-test('directory opens two levels with one basic query and does not wait for detail', async () => {
+test('directory streams all basic rows once, opens two levels and identifies terminal nodes without lazy requests', async () => {
   const queries = [], details = []
   const rows = [
     { id: 'province', name: 'Province', level: 1 },
@@ -141,10 +149,12 @@ test('directory opens two levels with one basic query and does not wait for deta
   await flush()
   assert.equal(mounted.state.treeLoading.value, false)
   assert.equal(queries.length, 1)
-  assert.deepEqual(queries[0].terms, [{ column: 'level', value: 3, termType: 'lte' }])
+  assert.equal(queries[0].terms, undefined)
   assert.deepEqual(mounted.state.expandedKeys.value, ['province', 'city'])
   assert.equal(mounted.state.treeData.value[0].children[0].children[0].id, 'county')
   assert.equal(mounted.state.treeData.value[0].children[0].children[0].children, undefined)
+  assert.equal(mounted.state.treeData.value[0].children[0].children[0].isLeaf, true)
+  assert.equal(mounted.state.onLoadData, undefined)
   await mounted.state.areaSelect(['province'], { node: rows[0] })
   assert.equal(details.length, 1, 'An already pending selection must not issue another request')
   details[0].resolve({ success: true, result: rows[0] }); await flush()
@@ -154,6 +164,28 @@ test('directory opens two levels with one basic query and does not wait for deta
   assert.equal(details.length, 2, 'An explicit reload must refresh the detail')
   mounted.unmount()
   details[1].resolve({ success: true, result: rows[0] }); await flush()
+})
+
+test('directory stages network chunks and commits once while refresh keeps the old tree and expansion stable', async () => {
+  const pending = []
+  const mounted = regionDirectoryFixture({
+    streamRegionList: (_query, batch, signal) => new Promise(resolve => pending.push({ batch, signal, resolve })),
+    getRegionDetail: async id => ({ success: true, result: { id, name: id } }),
+  })
+  const rootRow = { id: 'p', name: 'Province', level: 1 }, leaf = { id: 'c', parentId: 'p', name: 'County', level: 2 }
+  pending[0].batch([rootRow]); await flush()
+  assert.deepEqual(mounted.state.treeData.value, []); assert.equal(mounted.state.treeLoading.value, true)
+  pending[0].batch([leaf]); pending[0].resolve(); await flush()
+  assert.equal(mounted.state.treeData.value[0].children[0].isLeaf, true)
+  assert.equal(vue.isProxy(mounted.state.treeData.value[0]), false)
+  const previous = mounted.state.treeData.value
+  mounted.state.expandedKeys.value = []
+  const refresh = mounted.state.handleSearch()
+  pending[1].batch([rootRow, leaf]); await flush()
+  assert.equal(mounted.state.treeData.value, previous); assert.deepEqual(mounted.state.expandedKeys.value, [])
+  pending[1].resolve(); await refresh
+  assert.notEqual(mounted.state.treeData.value, previous); assert.deepEqual(mounted.state.expandedKeys.value, [])
+  mounted.state.handleSearch(); mounted.unmount(); assert.equal(pending[2].signal.aborted, true)
 })
 
 test('directory detail requests discard old responses and edit the complete entity', async () => {
@@ -373,6 +405,50 @@ test('switching region discards old results, expiry uses source deadline, and re
   mounted.unmount()
   pending[2].resolve({ success: true, result: { location: { id: 'late' } } }); await reload
   assert.equal(mounted.state.report.value, undefined)
+})
+
+test('environment products only read when active and failures preserve the selected products original data', async () => {
+  const calls = [], product = vue.ref('current'), active = vue.ref(false), area = vue.ref('area')
+  let fail = false
+  const { useAreaWeather } = load(resolve(root, 'views/resources/Region/weather/useAreaWeather.ts'), {
+    vue, '@vueuse/core': { useIntervalFn: () => ({}) },
+    '@device-manager-ui/api/geo/weather': {
+      getAreaWeather: async (id, selected) => { calls.push([id, selected]); return { success: true, result: { current: { receivedAt: 5, expiresAt: 10 } } } },
+      querySolarRadiation: async query => { calls.push(['solar', query]); return { success: !fail, result: { receivedAt: 8, expiresAt: 10, samples: [] } } },
+      queryAirQuality: async query => { calls.push(['air', query]); return { success: true, result: { receivedAt: 9, expiresAt: 10, samples: [] } } },
+    },
+  })
+  const mounted = mount(() => useAreaWeather(area, product, active))
+  await flush(); assert.deepEqual(calls, [])
+  active.value = true; await flush(); assert.deepEqual(calls, [['area', 'current']])
+  product.value = 'solarRadiation'; await flush(); assert.equal(mounted.state.solar.value.receivedAt, 8)
+  fail = true; await mounted.state.load(); assert.equal(mounted.state.failed.value, true); assert.equal(mounted.state.solar.value.receivedAt, 8)
+  product.value = 'airQualityForecast'; await flush(); assert.deepEqual(calls.at(-1), ['air', { areaId: 'area', forecast: true }])
+  active.value = false; await flush(); const count = calls.length
+  area.value = 'other'; await flush(); assert.equal(calls.length, count); assert.equal(mounted.state.air.value, undefined)
+  mounted.unmount()
+})
+
+test('the directory uses the shared NDJSON no-paging transport, basic fields, bounded batches and abort cleanup', async () => {
+  const { Subject } = require('rxjs'), source = new Subject(), calls = [], batches = []
+  const api = load(resolve(root, 'api/geo/region.ts'), {
+    '@jetlinks-web/core': { request: {} }, '@jetlinks-web-core/utils/concurrency-control': {},
+    '@jetlinks-web-core/utils/ndjson-precision': { postRuntimeNdJson: (...args) => { calls.push(args); return source } },
+  })
+  const controller = new AbortController()
+  const result = api.streamRegionList({ paging: true }, rows => batches.push(rows), controller.signal)
+  for (let index = 0; index < 129; index++) source.next({ id: String(index), name: 'Region', level: 1 })
+  assert.equal(batches.length, 1); assert.equal(batches[0].length, 128)
+  source.complete(); await result; assert.equal(batches[1].length, 1)
+  assert.equal(calls[0][0], '/area/_query/no-paging'); assert.equal(calls[0][1].paging, false)
+  assert.equal(calls[0][1].includes.includes('geoJson'), false); assert.equal(calls[0][1].includes.includes('properties'), false)
+  const other = new Subject()
+  const cancelled = load(resolve(root, 'api/geo/region.ts'), {
+    '@jetlinks-web/core': { request: {} }, '@jetlinks-web-core/utils/concurrency-control': {},
+    '@jetlinks-web-core/utils/ndjson-precision': { postRuntimeNdJson: () => other },
+  })
+  const aborter = new AbortController(), pending = cancelled.streamRegionList({}, () => assert.fail('No batch after cancellation'), aborter.signal)
+  aborter.abort(); await assert.rejects(pending, { name: 'AbortError' }); assert.equal(other.observed, false)
 })
 
 test('weather read failure has a recoverable state and absent binding stays empty', async () => {

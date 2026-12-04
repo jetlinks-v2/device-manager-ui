@@ -1,5 +1,37 @@
 import { request } from '@jetlinks-web/core';
 import { ConcurrencyControl } from '@jetlinks-web-core/utils/concurrency-control';
+import { postRuntimeNdJson } from '@jetlinks-web-core/utils/ndjson-precision';
+import { bufferTime, type Subscription } from 'rxjs';
+
+export interface RegionDirectoryRow { id: string; parentId?: string; name: string; code?: string; level: number; sortIndex?: number; i18nMessages?: Record<string, Record<string, string>> }
+const directoryFields = ['id', 'parentId', 'name', 'fullName', 'i18nMessages', 'code', 'sortIndex', 'level'];
+
+/** Reuse the original no-paging endpoint and platform auth/cancellation; batch transport rows before updating the tree. */
+export function streamRegionList(data: Record<string, unknown>, onBatch: (rows: RegionDirectoryRow[]) => void, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    signal.throwIfAborted();
+    let subscription: Subscription | undefined;
+    let finished = false;
+    const finish = (error?: unknown) => {
+      if (finished) return;
+      finished = true;
+      signal.removeEventListener('abort', abort); subscription?.unsubscribe();
+      if (error) reject(error); else resolve();
+    };
+    const abort = () => finish(new DOMException('Aborted', 'AbortError'));
+    signal.addEventListener('abort', abort, { once: true });
+    subscription = postRuntimeNdJson<RegionDirectoryRow>('/area/_query/no-paging', { ...data, paging: false, includes: directoryFields })
+      .pipe(bufferTime(50, undefined, 128)).subscribe({
+        next: rows => {
+          if (finished || signal.aborted || !rows.length) return;
+          if (rows.some(row => !row || typeof row.id !== 'string' || typeof row.name !== 'string' || typeof row.level !== 'number'))
+            return finish(new Error('Invalid region directory row'));
+          try { onBatch(rows); } catch (error) { finish(error); }
+        }, error: finish, complete: () => finish(),
+      });
+    if (finished) subscription.unsubscribe();
+  });
+}
 
 // 获取全部地区(树结构)
 export const getRegionTree = (data?: any): Promise<any> => request.post(`/area/_all/tree`, data);
@@ -35,7 +67,7 @@ export const getRegion = (data: any, signal?: AbortSignal): Promise<any> => requ
 
 /** Directory reads exclude geometry and business configuration; detail/edit reads use the original entity endpoint. */
 export const getRegionList = (data: Record<string, unknown>): Promise<any> => getRegion({
-  ...data, includes: ['id', 'parentId', 'name', 'fullName', 'i18nMessages', 'code', 'sortIndex', 'level'],
+  ...data, includes: directoryFields,
 });
 export const getRegionDetail = (id: string): Promise<any> => request.get(`/area/${encodeURIComponent(id)}`);
 

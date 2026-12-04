@@ -1,7 +1,7 @@
 <template>
   <div class="weather-view" :style="iconTheme">
     <p v-if="inheritedFrom" class="weather-inherited">{{ t('Region.weather.inheritedFrom', { name: inheritedFrom }) }}</p>
-    <section :aria-label="t('Region.weather.current')">
+    <section v-if="!product || product === 'current'" :aria-label="t('Region.weather.current')">
       <header class="weather-heading">
         <strong>{{ t('Region.weather.current') }}</strong>
         <a-tag v-if="currentExpired && current" color="warning">{{ t('Region.weather.expired') }}</a-tag>
@@ -19,12 +19,13 @@
           <div class="weather-measure"><WeatherIcon kind="humidity" /><div><b>{{ weatherNumber(sample.humidityPercent, 0) }}<small>%</small></b><span>{{ t('Region.weather.humidityLabel') }}</span></div></div>
           <div v-if="sample.accumulationMillis === 3_600_000" class="weather-measure"><WeatherIcon kind="precipitation" /><div><b>{{ weatherNumber(sample.precipitationMm, 2) }}<small>mm</small></b><span>{{ t('Region.weather.hourlyPrecipitation') }}</span></div></div>
           <div v-if="sample.precipitationMmPerHour != null" class="weather-measure"><WeatherIcon kind="intensity" /><div><b>{{ weatherNumber(sample.precipitationMmPerHour, 2) }}<small>mm/h</small></b><span>{{ t('Region.weather.intensityLabel') }}</span></div></div>
+          <div v-for="field in extraMeasures" :key="field.id" class="weather-measure"><component :is="field.icon" aria-hidden="true" /><div><b>{{ weatherNumber(field.value) }}<small>{{ field.unit }}</small></b><span>{{ t(`Region.weather.${field.id}`) }}</span></div></div>
         </div>
       </div>
       <a-empty v-else :description="t('Region.weather.noSnapshot')" :image="Empty.PRESENTED_IMAGE_SIMPLE" />
     </section>
 
-    <section :aria-label="t('Region.weather.forecast')">
+    <section v-if="!product || product === 'hourlyForecast'" :aria-label="t('Region.weather.forecast')">
       <header class="weather-heading">
         <LineChartOutlined class="weather-section-icon" aria-hidden="true" /><strong>{{ t('Region.weather.forecast') }}</strong>
         <a-tag v-if="forecastExpired && forecast" color="warning">{{ t('Region.weather.expired') }}</a-tag>
@@ -67,7 +68,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Empty, theme } from 'ant-design-vue'
-import { ClockCircleOutlined, LineChartOutlined } from '@ant-design/icons-vue'
+import { ClockCircleOutlined, LineChartOutlined, FlagOutlined, EyeOutlined, DashboardOutlined, CloudOutlined } from '@ant-design/icons-vue'
 import Echarts from '@jetlinks-web-core/components/Echarts'
 import { BarChart, LineChart } from 'echarts/charts'
 import { AriaComponent, GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
@@ -86,6 +87,7 @@ const props = defineProps<{
   currentExpired: boolean
   forecastExpired: boolean
   inheritedFrom?: string
+  product?: 'current' | 'hourlyForecast'
 }>()
 const { t } = useI18n(), { token } = theme.useToken()
 const iconTheme = computed(() => ({
@@ -99,6 +101,13 @@ const iconTheme = computed(() => ({
 }))
 const library = [LineChart, BarChart, GridComponent, TooltipComponent, LegendComponent, AriaComponent]
 const sample = computed(() => props.current?.samples[0])
+const extraMeasures = computed(() => [
+  { id: 'windSpeed', value: sample.value?.windSpeedMps, unit: 'm/s', icon: FlagOutlined },
+  { id: 'gust', value: sample.value?.windGustMps, unit: 'm/s', icon: FlagOutlined },
+  { id: 'visibility', value: sample.value?.visibilityM, unit: 'm', icon: EyeOutlined },
+  { id: 'pressure', value: sample.value?.seaLevelPressureHpa, unit: 'hPa', icon: DashboardOutlined },
+  { id: 'cloudCover', value: sample.value?.cloudCoverPercent, unit: '%', icon: CloudOutlined },
+].filter(field => field.value != null))
 const sources = computed(() => [props.current, props.forecast].filter((value): value is WeatherSnapshot => !!value))
 const data = computed(() => weatherForecastData(props.forecast?.samples ?? []))
 const option = computed<EChartsOption>(() => ({
