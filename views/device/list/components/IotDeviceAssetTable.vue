@@ -55,13 +55,7 @@
         </a-tooltip>
       </template>
       <template #latestValues="record">
-        <a-flex vertical :gap="4">
-          <span v-for="value in record.latestValues || []" :key="`${value.column}/${value.entryId}/${value.namespace}/${value.targetType}/${value.targetId}/${value.source.metadataId}${value.source.fieldPath}`">
-            {{ value.name }}: {{ value.value == null ? '—' : String(value.value) }}{{ value.unit || '' }}
-            <a-tag v-if="value.state === 'invalid'" color="warning">{{ $t('LatestValue.invalid') }}</a-tag>
-          </span>
-          <span v-if="!record.latestValues?.length">—</span>
-        </a-flex>
+        <DeviceLatestValues :values="record.latestValues || []" :now="now" />
       </template>
       <template #brandModel="record">
         <a-tooltip :title="brandModelFullText(record)">
@@ -139,6 +133,8 @@
 
 <script setup lang="ts">
 import CorePagination from '@jetlinks-web-core/components/CorePagination'
+import { useNow } from '@vueuse/core'
+import DeviceLatestValues from './DeviceLatestValues.vue'
 import { useI18n } from 'vue-i18n'
 import { parseIconValue } from '@jetlinks-web-core/components/IconValue'
 import IconBadge from '@jetlinks-web-core/components/IconBadge/index.vue'
@@ -146,6 +142,7 @@ import IconBadge from '@jetlinks-web-core/components/IconBadge/index.vue'
 import IotDeviceAssetActionPanel from './IotDeviceAssetActionPanel.vue'
 import { useIotDeviceAssetTableColumns } from './useIotDeviceAssetTableColumns'
 import type { IotDevice } from '../types'
+const now = useNow({ interval: 60000 })
 const { t: $t } = useI18n()
 const props = defineProps<{
   selectedCount: number
