@@ -10,6 +10,7 @@ import {
 } from '../traceListUtils'
 import { resolveLogLevelFromTracePayload } from '../traceLogLevel'
 import { compareTraceEvents } from '../traceOperationLabels'
+import { readTraceObservation, type TraceObservation } from '../../../../../../utils/deviceTraceObservation'
 
 export type TraceEventItem = {
   key: string
@@ -18,6 +19,7 @@ export type TraceEventItem = {
   /** 后端 TraceData.logLevel（如 INFO、WARN） */
   logLevel?: string
   operation?: string
+  observation?: TraceObservation
   /** 链路步骤开始时间（毫秒，与纳秒二选一或同时存在） */
   startTime?: number
   endTime?: number
@@ -230,6 +232,7 @@ function eventFingerprint(ev: TraceEventItem): string {
     String((ev as Record<string, unknown>).messageId ?? ''),
     ev.message || '',
     ev.detail || '',
+    JSON.stringify(ev.observation || {}),
   ].join('|')
   const span = firstNonEmptyString([ev.spanId, (ev as Record<string, unknown>).span_id])
   // 优先用 spanId 约束唯一性；缺失时退回内容指纹
@@ -297,6 +300,7 @@ function buildEventItem(payload: TraceEventItem): TraceEventItem {
     ...payload,
     key: payload.key || randomString(),
     detail: detailText,
+    observation: readTraceObservation(payload.detail, payload.observation),
     ...(messageId ? { messageId } : {}),
     ...(resolvedMessage ? { message: resolvedMessage } : {}),
     ...(resolvedLevel ? { logLevel: resolvedLevel } : {}),
