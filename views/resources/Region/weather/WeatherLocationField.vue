@@ -32,9 +32,9 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { SelectOption } from '@jetlinks-web-core/components'
-import type { WeatherLocation, WeatherQuery } from '@device-manager-ui/api/geo/weather'
-const props = defineProps<{ value?: string; query?: WeatherQuery; coordinateEnabled: boolean; nameLookupEnabled?: boolean; locations: WeatherLocation[]; loading: boolean; failed: boolean }>()
-const emit = defineEmits<{ 'update:value': [value: string | undefined]; 'update:query': [value: WeatherQuery | undefined]; retry: [] }>()
+import type { WeatherLocation, GeoLocationQuery } from '@device-manager-ui/api/geo/weather'
+const props = defineProps<{ value?: string; query?: GeoLocationQuery; coordinateEnabled: boolean; nameLookupEnabled?: boolean; locations: WeatherLocation[]; loading: boolean; failed: boolean }>()
+const emit = defineEmits<{ 'update:value': [value: string | undefined]; 'update:query': [value: GeoLocationQuery | undefined]; retry: [] }>()
 const { t } = useI18n()
 const onChange = (value: string | undefined) => { emit('update:query', undefined); emit('update:value', value) }
 const setMode = (mode: string) => {
