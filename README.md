@@ -4,13 +4,27 @@
 
 物联告警菜单的数据权限由 `baseMenu.json` 声明，`iot` 和 `app` 两个入口的 `assetTypes` 均需包含 `user`，以支持通知对象的用户资产授权。更新定义后需同步已保存的菜单，并在角色或应用授权中配置用户资产范围；设备的“自己创建的”权限不会自动限制用户列表。验收时使用受限账号核对 `/user/detail/_query` 返回的通知对象范围，JSON 配置检查不能替代部署后的权限验证。
 
-## 产品和设备的网关查询权限
+## 设备与接入组件的数据权限
 
-产品列表（`device/Product`）和设备列表（`iot-user-device-list`）在 `baseMenu.json` 声明 `deviceGateway` 数据权限，并在菜单级授予 `device-gateway:query`。产品查询接入信息和设备库匹配已有网关使用这些权限，不需要开通「接入组件」管理菜单，也不从这两项声明授予网关编辑、删除或启停权限。
+`baseMenu.json` 按菜单及按钮已有的功能权限声明后端实际校验的资产类型。功能权限决定能做什么，数据权限决定能访问哪些数据；声明资产类型不会新增任何接口操作权限。
 
-更新运行时菜单定义后，在 SaaS 运营端「区域管理 → 服务配置 → 绑定菜单」中将「设备接入网关」设为「全部数据」，保留产品、设备等其他资产的原有范围，再对已有测试项目执行「同步到订阅」。菜单声明只让该资产类型可配置，不会自动为既有项目授予全部数据。验收时以未开通网关管理菜单的项目身份检查产品接入查询、设备库创建设备及运营端加入项目，并确认项目未获得网关管理权限。
+| 菜单 | 数据权限声明 |
+| --- | --- |
+| 产品列表（`device/Product`） | 产品、产品分类、设备接入网关、网络组件、协议、证书、设备（证书供资源包导入使用） |
+| 设备列表（`iot-user-device-list`） | 保留已有声明，包含设备接入网关和产品；设备库的已安装检查使用产品资产权限 |
+| 网络组件（`link/Type`） | 网络组件、证书 |
+| 设备接入网关（`link/AccessConfig`） | 设备接入网关、网络组件、协议、证书、OPC UA 客户端、GB28181 级联平台 |
+| 协议管理（`link/Protocol`）、证书管理（`link/Certificate`） | 各自声明协议、证书 |
+| 仪表盘（`link/DashBoard`） | 网络组件 |
 
-在本模块执行 `node --test tests/deviceMenuPermissionInitialization.test.mjs tests/resourcePackageMenuPermissions.test.mjs tests/deviceListAlarmConfigPermission.test.mjs tests/saasProductInteraction.test.mjs`，37 项通过，包含菜单定义编译和查询权限边界。未运行全量类型检查或生产构建；实际项目授权仍需按上述步骤验收。
+产品列表和设备列表自身保留 `device-gateway:query`，无需开通网关管理菜单即可配置网关查询的数据范围。插件接口不校验对应的资产类型，接入组件父级仅用于分组，两者均不增加数据权限声明。
+
+更新运行时菜单定义后，需通过菜单初始化同步已有菜单；声明不会自动修改已有授权：
+
+- 私有化：在角色授权中为实际启用的菜单配置相应资产范围，用普通账号核对网络组件查询、产品接入配置和设备库创建设备。
+- SaaS：在运营端「区域管理 → 服务配置 → 绑定菜单」中仅将应共享的接入资产设为「全部数据」，保留产品、设备等原有范围，然后对既有项目执行「同步到订阅」。用未开通网关管理菜单的项目验收设备库创建设备和运营端加入项目，确认未获得网关管理权限。
+
+本地菜单回归：`node --test tests/deviceMenuPermissionInitialization.test.mjs tests/resourcePackageMenuPermissions.test.mjs tests/deviceListAlarmConfigPermission.test.mjs tests/saasProductInteraction.test.mjs`。定向回归 43 项通过，菜单及按钮的功能权限与修改前一致。未运行全量 lint、类型检查或生产构建，实际角色与项目的授权范围需在部署后验收。
 
 ## 物联告警按钮权限
 
