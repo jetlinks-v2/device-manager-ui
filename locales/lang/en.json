@@ -1,7 +1,8 @@
 {
   "GeoEnvironment.refresh": "Refresh environmental data",
   "GeoEnvironment.chooseLocation": "Choose location",
-  "GeoEnvironment.chooseHint": "Choose a specific location to view environmental data",
+  "GeoEnvironment.queryLocation": "Query location",
+  "GeoEnvironment.chooseHint": "Select a specific region in the directory to view environmental data",
   "GeoEnvironment.region": "Region",
   "GeoEnvironment.configuredLocation": "Configured location",
   "GeoEnvironment.placeName": "Place name",

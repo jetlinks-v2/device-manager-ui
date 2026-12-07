@@ -148,14 +148,44 @@ test('location input exposes only permitted modes and uses explicit confirmation
   const component = load('components/GeoLocationPicker/index.vue', { vue, 'vue-i18n': { useI18n: () => ({ t: key => key }) },
     '@ant-design/icons-vue': {}, '@jetlinks-web-core/components': {} }).default
   const mounted = mount(() => component.setup(props, { expose() {}, emit: (...args) => events.push(args) }))
-  assert.deepEqual(mounted.state.modes.value.map(item => item.value), ['area'])
+  assert.deepEqual(mounted.state.modes.value.map(item => item.value), [])
   props.coordinateEnabled = true
-  assert.deepEqual(mounted.state.modes.value.map(item => item.value), ['area', 'name', 'coordinates'])
+  assert.deepEqual(mounted.state.modes.value.map(item => item.value), ['name', 'coordinates'])
   mounted.state.mode.value = 'name'; mounted.state.name.value = ' 保定 '; mounted.state.context.value = ' 河北省 '
   mounted.state.onEnter({ isComposing: true }); assert.equal(events.length, 0)
   mounted.state.confirm(); assert.deepEqual(events[0], ['select', { name: '保定', administrativeContext: '河北省' }])
   mounted.state.mode.value = 'coordinates'; mounted.state.longitude.value = 0; mounted.state.latitude.value = 0
   assert.equal(mounted.state.valid.value, true); mounted.state.confirm()
   assert.deepEqual(events[1], ['select', { longitude: 0, latitude: 0, exact: false }])
+  mounted.unmount()
+})
+
+test('temporary location input defaults to an available mode and closes when capabilities disappear', async () => {
+  const events = [], props = vue.reactive({ query: { areaId: 'country' }, coordinateEnabled: false, nameEnabled: true,
+    locations: [{ id: 'fixed', name: 'Configured point' }] })
+  const component = load('components/GeoLocationPicker/index.vue', { vue, 'vue-i18n': { useI18n: () => ({ t: key => key }) },
+    '@ant-design/icons-vue': {}, '@jetlinks-web-core/components': {} }).default
+  const mounted = mount(() => component.setup(props, { expose() {}, emit: (...args) => events.push(args) }))
+  mounted.state.open.value = true; await flush()
+  assert.equal(mounted.state.mode.value, 'location')
+  assert.deepEqual(events, [])
+  mounted.state.open.value = false; await flush()
+  assert.deepEqual(props.query, { areaId: 'country' })
+  assert.deepEqual(events, [])
+  mounted.state.open.value = true; await flush()
+  mounted.state.selectConfigured('fixed')
+  assert.deepEqual(events, [['select', { location: 'fixed' }]])
+  assert.deepEqual(props.query, { areaId: 'country' })
+  mounted.state.open.value = true; await flush()
+  props.locations = []; await flush()
+  assert.equal(mounted.state.open.value, false)
+  assert.deepEqual(mounted.state.modes.value, [])
+  props.coordinateEnabled = true; await flush()
+  mounted.state.open.value = true; await flush()
+  assert.equal(mounted.state.mode.value, 'name')
+  assert.equal(mounted.state.valid.value, false)
+  mounted.state.name.value = ' Beijing '; mounted.state.confirm()
+  assert.deepEqual(events.at(-1), ['select', { name: 'Beijing', administrativeContext: undefined }])
+  assert.deepEqual(props.query, { areaId: 'country' })
   mounted.unmount()
 })
