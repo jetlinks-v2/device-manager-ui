@@ -26,8 +26,8 @@
           "i18nMessages": {
             "name": {
               "zh_CN": "设备管理",
-              "en_US": "devices",
-              "en": "devices",
+              "en_US": "Devices",
+              "en": "Devices",
               "ja": "デバイス管理",
               "ja_JP": "デバイス管理"
             }
