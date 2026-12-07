@@ -10,6 +10,7 @@ import { testIpv4_6 } from '@jetlinks-web-core/utils/validate';
 import { useI18n } from 'vue-i18n';
 import { useTabSaveSuccessBack } from '@jetlinks-web-core/hooks';
 import { useValidateInfosBlur } from '@device-manager-ui/hooks/useValidateInfosBlur';
+import { normalizeGb28181StrictSource } from './gb28181SourcePolicy';
 export const editorProps = {
     provider: {
         type: Object,
@@ -35,6 +36,7 @@ export function useGb28181Editor(props: Readonly<ExtractPropTypes<typeof editorP
         domain: string | undefined;
         sipId: string | number | undefined;
         shareCluster: boolean;
+        strictSource: boolean;
         hostPort: {
             port: string | undefined;
             host: string | undefined;
@@ -64,6 +66,7 @@ export function useGb28181Editor(props: Readonly<ExtractPropTypes<typeof editorP
         domain: undefined,
         sipId: undefined,
         shareCluster: true,
+        strictSource: false,
         hostPort: {
             port: undefined,
             host: '0.0.0.0',
@@ -346,7 +349,8 @@ export function useGb28181Editor(props: Readonly<ExtractPropTypes<typeof editorP
             formData.value = { name, bizKey: props.data.bizKey || '', description };
             formState.value = {
                 ...formState.value,
-                ...props.data.configuration
+                ...props.data.configuration,
+                strictSource: normalizeGb28181StrictSource(configuration?.strictSource)
             };
             if (!configuration?.shareCluster) {
                 dynamicValidateForm.cluster = configuration.cluster;

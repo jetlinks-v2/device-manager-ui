@@ -49,6 +49,7 @@
       </a-form-item>
     </div>
 
+    <Gb28181SourcePolicy v-model="formState.strictSource" />
     <a-form-item
       name="shareCluster"
       :rules="[
@@ -169,6 +170,7 @@
   </a-form>
 </template>
 <script setup lang="ts">
+import Gb28181SourcePolicy from './Gb28181SourcePolicy.vue';
 import type { useGb28181Editor } from './useGb28181Editor';
 const viewProps = defineProps<{
     editor: ReturnType<typeof useGb28181Editor>;

@@ -5,7 +5,7 @@ const vm = require('node:vm')
 const assert = require('node:assert/strict')
 const { createRequire } = require('node:module')
 const root = path.resolve(__dirname, '../..')
-const workspaceRequire = createRequire(path.resolve(root, '../../package.json'))
+const workspaceRequire = createRequire(path.join(root, 'package.json'))
 const Vue = workspaceRequire('vue')
 const esbuild = workspaceRequire('esbuild')
 const zh = require('../../locales/lang/zh.json')
@@ -58,9 +58,10 @@ async function main() {
     }
     if (provider === 'gb28181-2016') {
       const signal = sections.find(item => item.key === 'signal')
-      assert.equal(signal.rows[2].value, options.independent ? '独立配置' : '共享配置')
+      assert.equal(signal.rows.find(row => row.label === t('GatewayEditor.cluster')).value, options.independent ? '独立配置' : '共享配置')
+      assert.equal(signal.rows.find(row => row.label === t('Media.GB28181.sourceMode')).value, '兼容模式')
       if (options.independent) assert(sections.find(item => item.key === 'cluster-0').rows.some(row => row.value === '0.0.0.0 : 0'))
-      else assert.equal(signal.rows[4].value, '未配置')
+      else assert.equal(signal.rows.find(row => row.label === t('components.SixthKind.707842-5')).value, '未配置')
     }
     if (provider === 'composite-device-gateway') {
       assert.deepEqual(copy(sections.slice(1).map(item => item.tag)), ['MQTT通道 A', 'HTTP通道 B', '插件通道 C'])

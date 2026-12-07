@@ -1,4 +1,5 @@
 import dayjs from 'dayjs'
+import { gb28181SourceModeKey } from '../components/Media/gb28181SourcePolicy'
 import { getI18nText } from '../../../../utils/i18n'
 import { agentProviders, cloudProviders, pluginProviders } from './types'
 import type { GatewayOutlineModel, NamedResource, OutlineRow, OutlineSection, OutlineTranslate } from './types'
@@ -58,6 +59,7 @@ function resourceSections(model: GatewayOutlineModel, t: OutlineTranslate): Outl
   if (provider === 'gb28181-2016') {
     const shared = objectOf(config.hostPort)
     const rows = [row('components.SixthKind.707842-3', config.domain), row('GatewayOutline.sipId', config.sipId),
+      row('Media.GB28181.sourceMode', t(gb28181SourceModeKey(config.strictSource))),
       row('GatewayEditor.cluster', typeof config.shareCluster === 'boolean' ? t(config.shareCluster ? 'GatewayEditor.shared' : 'GatewayEditor.independent') : undefined)]
     if (config.shareCluster !== false) rows.push(
       row('components.SixthKind.707842-4', address(shared.host ?? config.host, shared.port ?? config.port)),

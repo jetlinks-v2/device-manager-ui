@@ -1,4 +1,9 @@
 {
+  "Media.GB28181.sourceMode": "来源校验模式",
+  "Media.GB28181.sourceCompatible": "兼容模式",
+  "Media.GB28181.sourceStrict": "严格模式",
+  "Media.GB28181.sourceCompatibleHelp": "对本网关下的国标设备生效，保存后重载网关应用。允许已认证设备通过合法心跳更新通信地址，适配 NAT 和动态公网。心跳不重复密码认证，仍存在身份冒用风险。",
+  "Media.GB28181.sourceStrictHelp": "对本网关下的国标设备生效，保存后重载网关应用。来源 IP、端口、传输协议和国标身份必须匹配注册绑定；地址变化后需要重新认证注册。",
   "GeoEnvironment.refresh": "刷新环境数据",
   "GeoEnvironment.chooseLocation": "选择地点",
   "GeoEnvironment.queryLocation": "查询地点",

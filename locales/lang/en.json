@@ -1,4 +1,9 @@
 {
+  "Media.GB28181.sourceMode": "Source validation mode",
+  "Media.GB28181.sourceCompatible": "Compatibility mode",
+  "Media.GB28181.sourceStrict": "Strict mode",
+  "Media.GB28181.sourceCompatibleHelp": "Applies to GB28181 devices on this gateway. Reload the gateway after saving to apply changes. Valid heartbeats from authenticated devices may update the communication address for NAT and dynamic public IPs. Heartbeats do not repeat password authentication, so identity spoofing remains possible.",
+  "Media.GB28181.sourceStrictHelp": "Applies to GB28181 devices on this gateway. Reload the gateway after saving to apply changes. The source IP, port, transport and GB28181 identity must match the registration binding. Address changes require authenticated re-registration.",
   "GeoEnvironment.refresh": "Refresh environmental data",
   "GeoEnvironment.chooseLocation": "Choose location",
   "GeoEnvironment.queryLocation": "Query location",
