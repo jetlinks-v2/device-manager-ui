@@ -77,6 +77,7 @@ export default {
       }
     ]
   },
+  deviceGroup: { typeId: 'deviceGroup', fields: [] },
   product: {
     typeId: 'product',
     queries: { deviceSummary: { nodeField: 'deviceCount', icon: 'HddOutlined' } },

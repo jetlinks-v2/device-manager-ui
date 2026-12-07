@@ -1,4 +1,5 @@
 import { computed, onActivated, onDeactivated, onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue'
+import { useDashboardObject } from '@jetlinks-web-core/components/DashBoardCanvas/object-context'
 import { createDeviceDetailContext, useDeviceDetailContext } from './context'
 import { settingsOf, type DeviceDetailInfo, type DeviceDetailKind, type OverviewSummary, type RecentAlarmRecord } from '../shared'
 import { loadSummary } from '../services/summary'
@@ -12,8 +13,10 @@ type Data = OverviewSummary | RecentAlarmRecord[] | PropertySnapshot
 export function useDeviceDetailWidget(kind: DeviceDetailKind, info: Readonly<Ref<DeviceDetailInfo | undefined>>, isEdit: Readonly<Ref<boolean>>) {
   const config = computed(() => settingsOf(kind, info.value))
   const host = useDeviceDetailContext()
-  const context = host ?? createDeviceDetailContext(computed(() => config.value.deviceId))
-  const deviceId = computed(() => host ? host.deviceId.value : config.value.deviceId)
+  const object = useDashboardObject()
+  const deviceId = computed(() => host?.deviceId.value ?? (config.value.deviceId ||
+    (object?.value?.type === 'device' ? object.value.id : '')))
+  const context = host ?? createDeviceDetailContext(deviceId, undefined, object)
   const active = ref(true), data = shallowRef<Data>(), loading = ref(false), error = ref(false)
   const key = computed(() => JSON.stringify([context.scope.value, deviceId.value,
     kind === 'RecentAlarms' ? ['alarms', config.value.limit] : kind === 'Properties' ? 'properties' : 'summary']))
