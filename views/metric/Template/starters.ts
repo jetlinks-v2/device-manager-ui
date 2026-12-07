@@ -2,6 +2,8 @@ import type { MetricTemplateStarter } from '@rule-engine-manager-ui/metric'
 import type { I18nMessages } from '@jetlinks-web-core/components/I18n/types'
 import { starterJapanese, starterJapaneseGroups } from './starterJapanese'
 import { scopeConnectivity } from './scopeConnectivity'
+import { gatewayOperationalHealth } from './gatewayOperationalHealthStarter'
+import { collectionPointReportingHealth } from './collectionPointReportingHealth'
 import { processStarters } from './processStarters'
 import { signalQualityStarters } from './signalQualityStarters'
 import { industrialMonitoringStarters } from './industrialMonitoringStarters'
@@ -3584,7 +3586,12 @@ const declarations: MetricTemplateStarter[] = [
   }
 ]
 
-export const iotMetricStarters: MetricTemplateStarter[] = [...declarations, scopeConnectivity, ...processStarters, ...signalQualityStarters, ...industrialMonitoringStarters].map(item => {
+const gatewayOperationalStarter = gatewayOperationalHealth(
+  declarations.find(item => item.id === 'communication-observation')!.template,
+  declarations.find(item => item.id === 'connection-duration')!.template,
+)
+
+export const iotMetricStarters: MetricTemplateStarter[] = [...declarations, scopeConnectivity, gatewayOperationalStarter, collectionPointReportingHealth, ...processStarters, ...signalQualityStarters, ...industrialMonitoringStarters].map(item => {
   const messages = (item.template.options?.i18nMessages || {}) as I18nMessages
   return {
     ...item,
@@ -3592,7 +3599,7 @@ export const iotMetricStarters: MetricTemplateStarter[] = [...declarations, scop
     providerNameI18n: {...item.providerNameI18n,ja:'汎用 IoT テンプレート'},
     groupNameI18n: {...item.groupNameI18n,ja:starterJapaneseGroups[item.groupId || '']},
     template: {...item.template,options:{...item.template.options,i18nMessages:Object.fromEntries(
-      Object.entries(messages).map(([key,text])=>[key,{...text,ja:starterJapanese[item.id]?.[key]}]),
+      Object.entries(messages).map(([key,text])=>[key,{...text,ja:starterJapanese[item.id]?.[key] ?? text.ja}]),
     )}},
   }
 })
