@@ -11,10 +11,10 @@
       <a-skeleton v-if="currentLoading && !sample" active />
       <div v-else-if="sample" class="weather-current">
         <div class="weather-condition">
-          <WeatherIcon class="weather-condition-icon" :kind="weatherIconKind(current?.source, sample.conditionCode)" />
+          <WeatherIcon class="weather-condition-icon" :kind="weatherIconKind(sample.condition?.value, sample.daylight)" />
           <div class="weather-reading">
             <span class="weather-temperature">{{ weatherNumber(sample.temperatureC) }}<small>°C</small></span>
-            <span class="weather-condition-label">{{ sample.condition || t('Region.weather.conditionUnknown') }}</span>
+            <span class="weather-condition-label">{{ sample.condition?.text || t('Region.weather.conditionUnknown') }}</span>
           </div>
         </div>
         <div class="weather-measures weather-primary-measures">

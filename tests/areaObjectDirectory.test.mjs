@@ -16,4 +16,8 @@ test('the owning region directory performs one authorized tree read using only b
   assert.equal(result, rows); assert.equal(calls.length, 1); assert.equal(calls[0].paging, false)
   assert.ok(calls[0].includes.includes('parentId')); assert.ok(calls[0].includes.includes('i18nMessages'))
   assert.ok(!calls[0].includes.includes('geoJson')); assert.ok(!calls[0].includes.includes('properties'))
+  const subtitle = module.exports.default.area.directorySubtitle
+  assert.equal(subtitle({ id: 'private-id', name: '鼓楼区', fullName: '中国江苏省南京市鼓楼区', code: '320106' }), '中国江苏省南京市鼓楼区')
+  assert.equal(subtitle({ id: 'private-id', name: '中国', fullName: '中国', code: '100000' }), '100000')
+  assert.equal(subtitle({ id: 'private-id', name: 'Custom' }), undefined)
 })

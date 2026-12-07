@@ -6,13 +6,17 @@ export interface WeatherLocation {
   coverage?: string
 }
 
+export type WeatherCondition = 'clear' | 'partlyCloudy' | 'cloudy' | 'overcast' | 'rain' | 'rainShowers'
+  | 'thunderstorm' | 'thunderstormWithHail' | 'freezingRain' | 'snow' | 'snowShowers' | 'sleet'
+  | 'mist' | 'fog' | 'haze' | 'blowingSand' | 'dust' | 'sandstorm' | 'hot' | 'cold' | 'unknown'
+
 export interface WeatherSample {
   validTime: number
   observedAt?: number | null
   intervalStart?: number | null
   intervalEnd?: number | null
-  condition?: string | null
-  conditionCode?: string | null
+  condition?: { value: WeatherCondition; text: string } | null
+  daylight?: boolean | null
   temperatureC?: number | null
   humidityPercent?: number | null
   precipitationMm?: number | null
