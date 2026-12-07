@@ -43,7 +43,7 @@ function confirm() {
   <a-popover v-model:open="open" trigger="click" placement="bottomRight" :destroy-tooltip-on-hide="true">
     <template #content>
       <div v-if="open" class="geo-location-picker" @keydown.esc.stop="open = false">
-        <a-select v-model:value="mode" :options="modes" :aria-label="t('GeoEnvironment.locationType')" option-label-prop="label">
+        <a-select v-if="modes.length > 1" v-model:value="mode" :options="modes" :aria-label="t('GeoEnvironment.locationType')" option-label-prop="label">
           <template #option="option"><SelectOption :label="option.label" :icon="option.icon" /></template>
         </a-select>
         <ObjectReferenceSelect v-if="mode === 'area'" :reference="{ targetType: 'area' }" :value="query?.areaId" :label="t('GeoEnvironment.region')" required
