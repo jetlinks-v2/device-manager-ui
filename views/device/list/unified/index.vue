@@ -76,7 +76,7 @@
             <template v-if="!toolbarDocked && !batchMode">
               <PanelCollapseButton v-if="collapsed" :collapsed="true" :aria-controls="startId" @toggle="toggleScope" />
               <strong class="unified-device-list__range-summary">{{ scopeTitle }}</strong>
-              <span class="unified-device-list__result-total"><SkeletonText v-if="!list.hasLoaded.value && loading" :width="60" /><template v-else-if="list.hasLoaded.value">{{ t('UnifiedDeviceList.totalCount', { count: total }) }}</template></span>
+              <span class="unified-device-list__result-total"><SkeletonText v-if="list.statusCountsLoading.value" :width="60" /><template v-else-if="total !== undefined">{{ t('UnifiedDeviceList.totalCount', { count: total }) }}</template></span>
               <a-button type="text" :loading="loading" :aria-label="t('UnifiedDeviceList.refresh')" @click="refresh"><template #icon><AIcon type="ReloadOutlined" /></template></a-button>
             </template>
             <a-flex v-if="batchMode" wrap="wrap" :gap="8" class="unified-device-list__batch">

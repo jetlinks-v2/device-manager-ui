@@ -20,6 +20,7 @@ import {
 import type { ProjectArea } from '@device-manager-ui/modules/defaults/types'
 import { mergeDeviceBoundAreas } from './iotAreaTreeOptions'
 import { buildDeviceScopeTerms } from './iotDeviceScopeTerms'
+import { createLatestCatalogField } from './latestCatalogField'
 
 import type { IotDevice, IotDeviceConnectionStatus } from '../types'
 
@@ -269,11 +270,12 @@ export function useIotDeviceAssetFilters(
         },
       },
     },
+    createLatestCatalogField($t),
   ])
   const commonFilterFields = computed(() => [
     'name', 'id', 'deviceType', 'accessProvider', 'productManufacturer', 'productModel', 'status',
     ...(spaceAreaSupported.value === false ? [] : ['areaId']),
-    'groupId', 'productId', 'healthScore',
+    'groupId', 'productId', 'healthScore', 'latestCatalog',
   ])
 
   function collectAreaScopeIds(areaId: string): string[] {

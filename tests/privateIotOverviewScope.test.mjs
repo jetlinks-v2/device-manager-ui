@@ -4,7 +4,10 @@ import {fileURLToPath} from 'node:url'
 import path from 'node:path'
 import test from 'node:test'
 const require=createRequire(import.meta.url), {build}=require('esbuild'), root=fileURLToPath(new URL('../',import.meta.url))
-const {outputFiles}=await build({stdin:{contents:`export {getIotDeviceScopeTerms} from './deviceListProvider.ts'; export {buildOverviewDeviceTerms} from '../authentication-manager-ui/api/overview.ts'`,resolveDir:root,loader:'ts'},bundle:true,write:false,format:'cjs',platform:'node',packages:'external',plugins:[{name:'stub',setup(b){
+globalThis.window = { btoa, atob }
+const modulesRoot=process.env.JETLINKS_RUNTIME_MODULES_DIR || path.dirname(root.replace(/\/$/,''))
+const overview=path.join(modulesRoot,'authentication-manager-ui/api/overview.ts')
+const {outputFiles}=await build({stdin:{contents:`export {getIotDeviceScopeTerms} from './deviceListProvider.ts'; export {buildOverviewDeviceTerms} from ${JSON.stringify(overview)}`,resolveDir:root,loader:'ts'},bundle:true,write:false,format:'cjs',platform:'node',packages:'external',plugins:[{name:'stub',setup(b){
  b.onResolve({filter:/^@jetlinks-web\/core$/},()=>({path:'core',namespace:'stub'})); b.onResolve({filter:/^@jetlinks-web-core\/locales$/},()=>({path:'locale',namespace:'stub'})); b.onLoad({filter:/.*/,namespace:'stub'},()=>({contents:'export default {}; export const request={}',loader:'js'}))
 }}]})
 const mod={exports:{}};Function('module','exports','require',outputFiles[0].text)(mod,mod.exports,require)
@@ -22,19 +25,28 @@ test('legacy device links resolve to all in both editions and preserve gateway',
   const route=vue.reactive({path:'/resources/devices/list',query:type?{type}:{}}), seen=[]
   const scope=vue.effectScope(), mod={exports:{}}
   const mocks={
+   '@jetlinks-web/utils':{getToken:()=> 'test-session'},
    'vue':vue,'vue-router':{useRoute:()=>route,useRouter:()=>({replace:()=>{}})},'vue-i18n':{useI18n:()=>({t:k=>k})},
    '@jetlinks-web-core/store':{useMenuStore:()=>({hasMenu:()=>true})},'@jetlinks-web-core/utils/deployment':{isPrivateDeployment:()=>isPrivate},
    '@jetlinks-web-core/utils/module-registry':{moduleRegistry:{getAllModuleIds:()=>['edge'],getResource:()=>({gateway:{id:'gateway',menuCode:'gateway',order:20,label:()=> 'gateway',terms:()=>[{column:'gateway'}]}})}},
-   '../../../../api/device':{countDevice_api:async (_q,terms)=>{seen.push(terms);return 0},queryDevicePage_api:async (_q,terms)=>{seen.push(terms);return {data:[],total:0}}},
+   '../../../../api/device':{countDevice_api:async (_q,terms)=>{seen.push(terms);return 0},aggregateDevices_api:async (_q,terms)=>{seen.push(terms);return []},queryDeviceRows_api:async (_q,terms)=>{seen.push(terms);return []}},
    '../../../../api/device-library':{queryDeviceLibraryProductFilterOptions_api:async()=>[]},'../../../../api/deviceGroup':{queryRuntimeDevices_api:async()=>({data:[]})},
    '../hooks/useSupportedDeviceListProviders':{useSupportedDeviceListProviders:providers=>providers},
    '../hooks/useIotDeviceRouting':{isIotDeviceListEntry:()=>false,getIotDeviceListMenuCode:()=> 'iot-user-device-list',resolveIotProjectId:()=>'',buildIotDeviceDetailPath:()=>''},
    '../../../../deviceListProvider':{getIotDeviceScopeTerms:modScope},
    '../../../../deviceScope':{useDeviceScope:(base)=>({terms:vue.computed(()=>[]),scopeType:vue.ref('space'),scopeId:vue.ref(''),sidebarProps:vue.ref({areas:[],groups:[]}),ensureReady:async()=>{}})},
    '@jetlinks-web-core/components/ConditionFilter':{decodeConditionFilterQuery:()=>[],encodeConditionFilterQuery:()=>''},
-   '../../../../deviceListFilter':{getDeviceListFilterFields:()=>[],getDeviceListSearchTerms:()=>[]},
+   '../../../../deviceListFilter':{getDeviceListCommonFilterFields:()=>[],getDeviceListFilterFields:()=>[],getDeviceListSearchTerms:()=>[]},
   }
-  Function('require','module','exports',code)(id=>mocks[id]??require(id),mod,mod.exports)
+  const load=(id,from)=>{
+   if(mocks[id]) return mocks[id]
+   if(!id.startsWith('.')) return require(id)
+   const source=path.resolve(path.dirname(from),id)+'.ts', child={exports:{}}
+   const compiled=transformSync(fs.readFileSync(source,'utf8'),{loader:'ts',format:'cjs'}).code
+   Function('require','module','exports',compiled)(next=>load(next,source),child,child.exports)
+   return child.exports
+  }
+  Function('require','module','exports',code)(id=>load(id,filename),mod,mod.exports)
   const view=scope.run(()=>mod.exports.useUnifiedDeviceList()); return {view,seen,scope}
  }
  function modScope(){return mod.exports.getIotDeviceScopeTerms()}

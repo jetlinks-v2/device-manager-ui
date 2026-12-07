@@ -8,7 +8,7 @@ import * as vue from 'vue'
 import { compileScript, parse } from 'vue/compiler-sfc'
 
 const root = resolve(import.meta.dirname, '..')
-const core = resolve(root, '../../jetlinks-web-core/src').replaceAll('\\', '/')
+const core = (process.env.JETLINKS_WEB_CORE_SRC || resolve(root, '../../jetlinks-web-core/src')).replaceAll('\\', '/')
 const require = createRequire(import.meta.url)
 const vueGlobals = Object.fromEntries(Object.entries(vue).filter(([key]) => key !== 'default' && /^[A-Za-z_$][\w$]*$/.test(key)))
 
@@ -19,6 +19,8 @@ async function loadList(environment) {
     bundle: true, write: false, platform: 'node', format: 'esm',
     define: { 'import.meta.env.VITE_APP_ENVIRONMENT': JSON.stringify(environment) },
     plugins: [{ name: 'list-boundaries', setup(plugin) {
+      plugin.onResolve({ filter: /latestCatalogField$/ }, () => ({ path: resolve(root, 'views/device/list/hooks/latestCatalogField.ts') }))
+      plugin.onResolve({ filter: /^@jetlinks-web-core\/api\/relation-objects$/ }, () => ({ path: resolve(core, 'api/relation-objects.ts') }))
       plugin.onResolve({ filter: /^vue$/ }, () => ({ path: import.meta.resolve('vue'), external: true }))
       plugin.onResolve({ filter: /^@jetlinks-web-core\/components\/ConditionFilter$/ }, () => ({ path: 'condition-filter', namespace: 'list-test' }))
       plugin.onResolve({ filter: /^@jetlinks-web-core\/components\/AssetOwnershipCondition$/ }, () => ({ path: resolve(core, 'components/AssetOwnershipCondition/field.ts') }))
@@ -59,7 +61,8 @@ async function loadList(environment) {
         export const useDeviceScope = () => ({sidebarProps:sidebar,terms:ref([]),scopeType:ref('area'),scopeId:ref(''),ensureReady:async()=>{}});
         export const queryDeviceLibraryProductFilterOptions_api = async () => {await catalogReady;return catalog.value};
         export const countDevice_api = async query => {countCalls.push(query);return 0};
-        export const queryDevicePage_api = async () => ({data:[{id:'d1',name:'设备',productId:'p1',productName:'风扇产品'}],total:1});
+        export const queryDeviceRows_api = async () => ([{id:'d1',name:'设备',productId:'p1',productName:'风扇产品'}]);
+        export const aggregateDevices_api = async query => {countCalls.push(query.filter);return [{state:'online',total:1}]};
         export const queryRuntimeDevices_api = async () => ({data:[]});
         export const queryNoPagingPost = async data => {productCalls.push(data);return {result:[{id:'p1',name:'风扇产品'}]}};
         export const queryDeviceProductById_api = async id => ({id,name:'风扇产品'});
@@ -118,7 +121,6 @@ async function mountList(environment) {
   let list
   const app = renderer.createApp({setup:()=>{
     list=api.useUnifiedDeviceList()
-    vue.watch(list.tableParams, () => { void list.tableRequest({pageIndex:0,pageSize:12}) }, {deep:true,immediate:true})
     return ()=>vue.h(Filter,{fields:list.filterFields.value,modelValue:list.searchTerms.value})
   }})
   app.mount({children:[]})
@@ -147,7 +149,7 @@ test('advanced state, organization ownership, shortcuts and share URLs use the s
       'changing URL conditions must preserve the resolved ownership labels')
     const shared = h.api.route.query.q
     const contains = (terms, column) => terms.some(term => term.column === column || term.terms && contains(term.terms,column))
-    assert.equal(contains(h.api.countCalls.at(-1).terms.slice(0,-1),'state'), false, 'state counts retain the other filters')
+    assert.equal(contains(h.api.countCalls.at(-1).terms,'state'), false, 'grouped state counts retain the other filters')
     assert.ok(JSON.stringify(h.list.filterTerms.value).includes('org-1'))
     assert.equal(h.list.filterTerms.value.at(-1).value, 'offline')
     h.list.changeStatus('offline')

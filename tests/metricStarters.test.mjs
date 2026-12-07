@@ -8,7 +8,7 @@ const { captureTemplateExample } = await loadMetricTestModule('../../rule-engine
 const { structureMetricTemplate } = await loadMetricTestModule('../../rule-engine-manager-ui/components/Metric/template/structureExpressions.ts')
 
 test('default references cover IoT capabilities without domain-specific decisions or invented scores',()=>{
-  assert.deepEqual(starters.map(item=>item.id),['communication-observation','connection-duration','state-duration','sample-mean','counter-usage','persistent-limit','measurement-difference','scope-connectivity','counter-cycle-usage','condition-deviation-observation','trend-threshold-observation','fixed-reference-drift','paired-signal-observation','sensor-flat-observation','operation-failures','power-energy','time-weighted-temperature','pressure-variation','response-latency','vibration-amplitude','rapid-temperature-rise','level-volume-calibration','level-spike-filter','pressure-stable-segment','temperature-hysteresis','load-compensated-temperature','specific-energy-deviation','actuator-response-degradation'])
+  assert.deepEqual(starters.map(item=>item.id),['communication-observation','connection-duration','state-duration','sample-mean','counter-usage','persistent-limit','measurement-difference','scope-connectivity','power-energy','time-weighted-temperature','pressure-variation','response-latency','rapid-temperature-rise','level-spike-filter','temperature-hysteresis','specific-energy-deviation','actuator-response-degradation'])
   assert.deepEqual([...new Set(starters.map(item=>item.groupId))].sort(),['condition','connectivity','energy','scope','state','statistics'])
   assert.ok(!JSON.stringify(starters).includes('linkQualityScore'))
   assert.ok(!JSON.stringify(starters).includes('fireReview'))
@@ -62,7 +62,7 @@ test('references explain observation boundaries, parameter examples and a verifi
 test('connection references explicitly version event-maintained history without upgrading saved bindings',()=>{
   for (const id of ['communication-observation','connection-duration']) {
     const {template,simulation}=starters.find(item=>item.id===id)
-    assert.equal(template.version,id === 'communication-observation' ? '5' : '4')
+    assert.equal(template.version,id === 'communication-observation' ? '6' : '5')
     assert.equal(simulation.configuration.templateVersion,template.version)
     assert.equal(template.inputDefinitions.find(item=>item.id==='connectionState').historyReconciliation,'PT5M')
   }
@@ -85,6 +85,7 @@ test('communication state declares server intervals instead of drawing calculati
   assert.equal(communication.stateTracking.maxNoData,connection.stateTracking.maxNoData)
   assert.equal(communication.stateTracking.maxNoData,'PT2M')
   assert.equal(template.outputs.find(item=>item.metricId==='communicationState').persist,true)
+  assert.equal(template.outputs.find(item=>item.metricId==='windowOfflineSeconds').persist,false)
 })
 
 test('connection examples use platform state facts and scope summaries do not require a device target',()=>{
@@ -93,22 +94,28 @@ test('connection examples use platform state facts and scope summaries do not re
   assert.ok(connection.simulation.samples.every(item=>item.metricId==='$online' && item.quality.attributes.stateSince===item.eventTime))
   const scope=starters.find(item=>item.id==='scope-connectivity')
   assert.equal(scope.template.thingType,undefined)
-  assert.equal(scope.template.version,'2')
+  assert.equal(scope.template.version,'3')
+  assert.deepEqual(scope.template.inputDefinitions.map(input=>input.id),['summary'])
+  assert.deepEqual(scope.template.inputDefinitions[0].valueType.properties.map(field=>field.id),['total','online','offline','notActive','unknown'])
+  assert.deepEqual(scope.template.outputs.filter(output=>output.persist).map(output=>output.metricId),['onlineRatio'])
   assert.ok(!connection.template.options.notes.includes('显示至少持续'))
   const communication=starters.find(item=>item.id==='communication-observation').template
   assert.ok(communication.outputs.every(output=>!!output.valueType),'declared read aggregation must include its scalar type')
 })
 
-test('meter replacement reference declares ordinary sources and backend calculation instead of guessing a reset',()=>{
-  const {template,simulation}=starters.find(item=>item.id==='counter-cycle-usage')
-  assert.equal(template.thingType,undefined)
-  assert.deepEqual(template.inputDefinitions.map(input=>input.valueType.type),['double','string'])
-  assert.ok(template.inputDefinitions.every(input=>!input.semantics?.semanticId && input.presence!=='optional'))
-  const {parameters}=template.definitions[0].calculator
-  assert.equal(parameters.contextInput,'cycle')
-  assert.equal(parameters.identityChange,'rebase')
-  assert.equal(parameters.negativeDelta,'reject')
-  assert.equal(parameters.negativeTolerance,0.05)
-  assert.ok(simulation.samples.some(sample=>sample.metricId==='cycle' && sample.value==='meter-B'))
-  assert.ok(template.options.authoring.references.every(reference=>reference.url?.startsWith('https://')))
+test('默认参考不再依赖额外业务事实、标定曲线或原始波形；现场阈值可以按实例调整',()=>{
+  for(const {template,simulation} of starters) {
+    assert.ok(template.inputDefinitions.every(input=>!['expectedChange','cycle','mode','acceleration','load'].includes(input.id)))
+    assert.ok(Object.values(simulation.configuration.inputMappings).every(mapping=>mapping.kind==='property'))
+    assert.ok(template.definitions.every(rule=>rule.calculator?.provider!=='calibration'))
+    assert.equal(simulation.configuration.templateVersion,template.version)
+  }
+  for(const id of ['rapid-temperature-rise','temperature-hysteresis','specific-energy-deviation']) {
+    const {template}=starters.find(item=>item.id===id)
+    assert.equal(template.version,'2')
+    const ids=template.parameterDefinitions.map(parameter=>parameter.id)
+    const conditions=JSON.stringify(template.definitions.filter(rule=>rule.temporalCondition).map(rule=>rule.temporalCondition))
+    for(const parameter of ids.slice(-2))assert.ok(conditions.includes(`"${parameter}"`))
+    assert.ok(template.parameterDefinitions.every(parameter=>parameter.expands.editable))
+  }
 })
