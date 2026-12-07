@@ -25,7 +25,8 @@
             <div v-show="!detailLoading && activeTab === 'map' && (selectedArea || regionState.treeMask)" class="region-map-content">
               <Map ref="mapRef" :area="selectedArea" :select-code="selectCode" :geo-json="selectedArea?.geoJson" :area-name="selectedAreaName" :builtin="selectedArea?.builtin === true" @navigate="treeRef?.selectById($event)" />
             </div>
-            <AreaWeatherPane v-if="weatherVisited && selectedArea" v-show="!detailLoading && activeTab === 'weather'" :key="selectedArea.id + ':' + selectedArea.weatherConfigKey" :area-id="selectedArea.id" :active="!detailLoading && activeTab === 'weather'" :products="environmentProducts" :weather-products="weatherProducts" />
+            <AreaWeatherPane v-if="weatherVisited && selectedArea" v-show="!detailLoading && activeTab === 'weather'" :key="selectedArea.id + ':' + selectedArea.weatherConfigKey" :area-id="selectedArea.id" :active="!detailLoading && activeTab === 'weather'" :products="environmentProducts" :weather-products="weatherProducts"
+              :area-name="selectedAreaName" :locations="weatherLocationOptions" :coordinate-enabled="coordinateQueryEnabled" :name-enabled="nameQueryEnabled" />
           </SplitterPane>
         </template>
       </ResponsiveSplitter>
@@ -39,7 +40,7 @@ import Map from './MapTool/map.vue'
 import AreaWeatherPane from './weather/AreaWeatherPane.vue'
 import { useRegionWorkspace } from './useRegionWorkspace'
 defineOptions({ name: 'RegionMange' })
-const { selectCode, selectedArea, selectedAreaName, detailLoading, activeTab, weatherVisited, tabs, mapRef, treeRef, regionState, onSelect, close, environmentProducts, weatherProducts } = useRegionWorkspace()
+const { selectCode, selectedArea, selectedAreaName, detailLoading, activeTab, weatherVisited, tabs, mapRef, treeRef, regionState, onSelect, close, environmentProducts, weatherProducts, weatherLocationOptions, coordinateQueryEnabled, nameQueryEnabled } = useRegionWorkspace()
 </script>
 <style scoped>
 .region-directory { position: relative; height: 100%; min-height: 0; }
