@@ -1,5 +1,5 @@
 import { onScopeDispose, ref, type Ref } from 'vue'
-import { queryDevicePage_api, type DeviceQueryTerm } from '../../../../api/device'
+import { queryDeviceRows_api, type DeviceQueryTerm } from '../../../../api/device'
 import { queryRuntimeDevices_api } from '../../../../api/deviceGroup'
 import type { DeviceListProvider, UnifiedDevice } from '../../../../deviceListProvider'
 
@@ -7,9 +7,9 @@ export const deviceListBatchSize = 50
 export type DeviceDetailState = 'loading' | 'ready' | 'error'
 export type DeviceListRuntimeState = { state: DeviceDetailState; connectedAt?: number; lastActivityAt?: number }
 type QueryContext = { type: string; provider?: DeviceListProvider; terms: DeviceQueryTerm[]; baseTerms: DeviceQueryTerm[] }
-export type DeviceRowsSnapshot = { rows: UnifiedDevice[]; total: number; nextPage: number; hasMore: boolean; details: Record<string, DeviceDetailState>; runtime: Record<string, DeviceListRuntimeState> }
+export type DeviceRowsSnapshot = { rows: UnifiedDevice[]; nextPage: number; cursor?: string; hasMore: boolean; details: Record<string, DeviceDetailState>; runtime: Record<string, DeviceListRuntimeState> }
 
-/** 页码仅作为有界批次传输；列表、追加与字段补齐共享同一个查询生命周期。 */
+/** 有界游标批次与精确统计解耦；列表、追加与字段补齐共享同一个查询生命周期。 */
 export function useUnifiedDeviceRows(options: {
   rows: Ref<UnifiedDevice[]>
   prepare: () => Promise<void>
@@ -17,11 +17,14 @@ export function useUnifiedDeviceRows(options: {
   classify: (device: UnifiedDevice) => string
   onRows: (rows: UnifiedDevice[]) => void
   errorMessage: () => string
+  total?: Readonly<Ref<number | undefined>>
 }) {
-  const total = ref(0), loading = ref(false), loadingMore = ref(false), hasMore = ref(true), hasLoaded = ref(false)
+  const total = options.total ?? ref<number>(), loading = ref(false), loadingMore = ref(false), hasMore = ref(true), hasLoaded = ref(false)
   const error = ref(''), appendError = ref(''), details = ref<Record<string, DeviceDetailState>>({}), revision = ref(0)
   const runtime = ref<Record<string, DeviceListRuntimeState>>({})
   let generation = 0, nextPage = 0, detailRunning = false, visibleRevision = 0
+  let listController: AbortController | undefined
+  let cursor: string | undefined
   let pendingDetail: (() => Promise<void>) | undefined, detailController: AbortController | undefined
   const message = (reason: unknown) => reason instanceof Error ? reason.message : options.errorMessage()
   const timestamp = (value?: number | null) => value && Number.isSafeInteger(value) && value > 0 && value <= 8640000000000000 ? value : undefined
@@ -74,38 +77,41 @@ export function useUnifiedDeviceRows(options: {
     } finally { if (owner === generation) detailRunning = false }
   }
 
-  async function batch(page: number, context: QueryContext) {
-    const result = await queryDevicePage_api({ pageIndex: page, pageSize: deviceListBatchSize, terms: context.terms,
-      sorts: [{ name: 'createTime', order: 'desc' }, { name: 'id', order: 'asc' }] }, context.baseTerms)
-    const data = result.data.map(row => {
+  async function batch(page: number, context: QueryContext, after?: string) {
+    const result = await queryDeviceRows_api({ pageIndex: page, pageSize: deviceListBatchSize + 1, terms: context.terms,
+      context: after ? { deviceDirectoryCursor: after } : undefined,
+      sorts: [{ name: 'createTime', order: 'desc' }, { name: 'id', order: 'asc' }] }, context.baseTerms, listController?.signal)
+    const data = result.slice(0, deviceListBatchSize).map(row => {
       const device = { ...row, category: '' } as UnifiedDevice
       device.category = options.classify(device)
       return device
     })
-    return { data, total: result.total }
+    const more = result.length > deviceListBatchSize, next = data.at(-1)?.directoryCursor
+    if (more && (!next || next === after)) throw new Error(options.errorMessage())
+    return { data, more, cursor: next }
   }
 
   async function reload(retain = false) {
+    listController?.abort(); listController = new AbortController()
     const version = ++generation, pages = retain ? Math.max(1, nextPage) : 1
     detailController?.abort(); pendingDetail = undefined; detailRunning = false; visibleRevision++
     loading.value = true; loadingMore.value = false; error.value = ''; appendError.value = ''
     if (!retain) {
-      options.rows.value = []; total.value = 0; nextPage = 0; hasMore.value = true; hasLoaded.value = false
+      options.rows.value = []; cursor = undefined; nextPage = 0; hasMore.value = true; hasLoaded.value = false
       details.value = {}; runtime.value = {}; revision.value++
     }
     try {
       await options.prepare()
       if (version !== generation) return
       const context = options.context(), refreshed = new Map<string, UnifiedDevice>()
-      let resultTotal = 0, more = true, loadedPages = 0
+      let more = true, loadedPages = 0, nextCursor: string | undefined
       for (let page = 0; page < pages && more; page++) {
-        const result = await batch(page, context)
+        const result = await batch(page, context, nextCursor)
         if (version !== generation) return
         result.data.forEach(row => refreshed.set(row.id, row))
-        resultTotal = result.total; loadedPages = page + 1
-        more = result.data.length === deviceListBatchSize && loadedPages * deviceListBatchSize < resultTotal
+        loadedPages = page + 1; nextCursor = result.cursor; more = result.more
       }
-      options.rows.value = [...refreshed.values()]; total.value = resultTotal; nextPage = loadedPages; hasMore.value = more
+      options.rows.value = [...refreshed.values()]; cursor = nextCursor; nextPage = loadedPages; hasMore.value = more
       hasLoaded.value = true; details.value = {}; options.onRows(options.rows.value)
       runtime.value = {}
     } catch (reason) {
@@ -123,14 +129,14 @@ export function useUnifiedDeviceRows(options: {
     const version = generation, context = options.context(), page = nextPage
     loadingMore.value = true; appendError.value = ''
     try {
-      const result = await batch(page, context)
+      const result = await batch(page, context, cursor)
       if (version !== generation) return
       const seen = new Set(options.rows.value.map(row => row.id)), added = result.data.filter(row => {
         if (seen.has(row.id)) return false
         seen.add(row.id); return true
       })
-      options.rows.value = [...options.rows.value, ...added]; total.value = result.total; nextPage++
-      hasMore.value = result.data.length === deviceListBatchSize && nextPage * deviceListBatchSize < result.total
+      options.rows.value = [...options.rows.value, ...added]; cursor = result.cursor; nextPage++
+      hasMore.value = result.more
       options.onRows(added)
     } catch (reason) { if (version === generation) appendError.value = message(reason) }
     finally { if (version === generation) loadingMore.value = false }
@@ -160,14 +166,14 @@ export function useUnifiedDeviceRows(options: {
     else visibleTimer = setTimeout(load, 160)
   }
   function snapshot(): DeviceRowsSnapshot {
-    return { rows: options.rows.value, total: total.value, nextPage, hasMore: hasMore.value, details: details.value, runtime: runtime.value }
+    return { rows: options.rows.value, nextPage, cursor, hasMore: hasMore.value, details: details.value, runtime: runtime.value }
   }
   function restore(value: DeviceRowsSnapshot) {
-    options.rows.value = value.rows; total.value = value.total; nextPage = value.nextPage; hasMore.value = value.hasMore
+    options.rows.value = value.rows; cursor = value.cursor; nextPage = value.nextPage; hasMore.value = value.hasMore
     details.value = value.details; hasLoaded.value = true; error.value = ''; appendError.value = ''; revision.value++
     runtime.value = value.runtime
     options.onRows(value.rows)
   }
-  onScopeDispose(() => { generation++; detailController?.abort(); pendingDetail = undefined; clearTimeout(visibleTimer) })
+  onScopeDispose(() => { generation++; listController?.abort(); detailController?.abort(); pendingDetail = undefined; clearTimeout(visibleTimer) })
   return { total, loading, loadingMore, hasMore, hasLoaded, error, appendError, details, runtime, revision, reload, loadMore, retryDetails, updateVisible, snapshot, restore }
 }

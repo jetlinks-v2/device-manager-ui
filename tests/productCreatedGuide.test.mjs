@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
+import ts from 'typescript'
+import { createMemoryHistory, createRouter } from 'vue-router'
 
 const hookSource = await readFile(new URL('../views/device/Product/hooks/useProductCreatedGuide.ts', import.meta.url), 'utf8')
 const dialogSource = await readFile(new URL('../views/device/Product/DialogTips/index.vue', import.meta.url), 'utf8')
 const detailSource = await readFile(new URL('../views/device/Product/Detail/index.vue', import.meta.url), 'utf8')
+const navigationSource = await readFile(new URL('../views/device/Product/Detail/hooks/useProductDetailNavigation.ts', import.meta.url), 'utf8')
 const saveSource = await readFile(new URL('../views/device/Product/Save/index.vue', import.meta.url), 'utf8')
 
 test('keeps product onboarding in the current tab until the user skips or selects a device handoff', () => {
@@ -34,10 +37,10 @@ test('shows every onboarding step and explains disabled prerequisites', () => {
 
 test('only prompts from the explicit newly-created-product detail flow', () => {
   assert.match(detailSource, /route\.query\.onboarding === 'product-created'/)
-  assert.match(detailSource, /const activeTab = ref<ProductDetailTabKey>\(route\.query\.tab === 'Metadata' \? 'Metadata' : 'Device'\)/)
+  assert.match(navigationSource, /const activeTab = ref<ProductDetailTabKey>\(route\.query\.tab === 'Metadata' \? 'Metadata' : 'Device'\)/)
   assert.match(detailSource, /v-if="tabs\[activeTab\] && productStore\.current\?\.id"/)
   assert.match(detailSource, /syncActiveTab\(route\.query\.tab \?\? routerParams\.params\?\.value\.tab\)/)
-  assert.match(detailSource, /watch\(\(\) => route\.query\.tab, \(tab\) => \{[\s\S]*syncActiveTab\(tab\)/)
+  assert.match(detailSource, /watch\(\s*\(\) => route\.query\.tab,\s*\(tab\) => \{[\s\S]*syncActiveTab\(tab\)/)
   assert.match(detailSource, /EventEmitter\.subscribe\(\['ProductAccessConfigured'\]/)
   assert.match(detailSource, /EventEmitter\.subscribe\(\['MetadataChanged'\]/)
 })
@@ -47,13 +50,65 @@ test('confirms product enablement before the guide invokes the enable API', () =
   assert.match(saveSource, /const handleEnableCreatedProduct = \(\) => \{[\s\S]*Modal\.confirm\([\s\S]*onOk: async \(\) => \{[\s\S]*await enableCreatedProduct\(\)/)
 })
 
-test('guided device creation enables the new device before opening its access configuration', async () => {
+test('only the product onboarding confirmation invokes the enable-and-open action', async () => {
   const actionsSource = await readFile(new URL('../views/device/list/unified/useUnifiedDeviceActions.ts', import.meta.url), 'utf8')
-  const listSource = await readFile(new URL('../views/device/list/unified/index.vue', import.meta.url), 'utf8')
+  const workspaceSource = await readFile(new URL('../views/device/list/unified/useUnifiedDeviceWorkspace.ts', import.meta.url), 'utf8')
   assert.match(actionsSource, /productOnboardingDeviceCreation\.value = onboarding === 'product-created'/)
-  assert.match(actionsSource, /await deployDevice_api\(deviceId\)[\s\S]*buildIotDeviceDetailPath\(projectId\.value, deviceId, \{ tab: 'access', sub: 'connection' \}, route\)/)
-  assert.match(listSource, /productOnboardingDeviceCreation\.value && payload\?\.deviceId/)
-  assert.match(listSource, /IotDeviceList\.onboarding\.enableDevice\.title/)
+  assert.match(workspaceSource, /await enableOnboardedDeviceAndOpenAccess\(payload\)/)
+  assert.match(workspaceSource, /productOnboardingDeviceCreation\.value && payload\?\.deviceId/)
+  assert.match(workspaceSource, /IotDeviceList\.onboarding\.enableDevice\.title/)
+})
+
+test('guided creation enables the device before navigating to its access page', async () => {
+  const actionsSource = await readFile(new URL('../views/device/list/unified/useUnifiedDeviceActions.ts', import.meta.url), 'utf8')
+  const routingSource = await readFile(new URL('../views/device/list/hooks/useIotDeviceRouting.ts', import.meta.url), 'utf8')
+  const transpile = source => ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+  }).outputText
+  const routing = {}
+  new Function('require', 'exports', transpile(routingSource))(() => ({}), routing)
+  const action = actionsSource.match(/  async function enableOnboardedDeviceAndOpenAccess\([\s\S]+?\n  \}/)?.[0]
+  assert.ok(action)
+  const path = '/resources/devices/list'
+  const component = {}
+  const gateway = {
+    id: 'gateway', detailRoute: 'iot-user-device-list/GatewayDetail', detailParam: 'gatewayId',
+    matches: device => ['agent-device-gateway', 'agent-media-device-gateway'].includes(device.accessProvider),
+  }
+  const router = createRouter({ history: createMemoryHistory(), routes: [
+    { path, component },
+    { path: `${path}/Detail/:id`, component },
+    { path: `${path}/:gatewayId`, name: gateway.detailRoute, component },
+  ] })
+  await router.push(path)
+  const events = []
+  const navigate = new Function(
+    'deployDevice_api', 'refresh', 'providerOf', 'menu', 'router', 'buildIotDeviceDetailPath', 'projectId', 'route',
+    `${transpile(action)}; return enableOnboardedDeviceAndOpenAccess`,
+  )(
+    async id => { events.push(`enable:${id}`) },
+    () => events.push('refresh'),
+    device => device.category === gateway.id ? gateway : undefined,
+    { jumpPage: (name, options) => router.push({ name, ...options }) },
+    router, routing.buildIotDeviceDetailPath, { value: 'project' }, router.currentRoute.value,
+  )
+
+  const edgePath = `${path}/new-device?type=gateway&tab=access`
+  const devicePath = `${path}/Detail/new-device?tab=access&sub=connection`
+  for (const [accessProvider, deviceType, expectedPath] of [
+    ['agent-device-gateway', 'gateway', edgePath],
+    ['agent-media-device-gateway', 'gateway', edgePath],
+    ['mqtt-server-gateway', 'gateway', devicePath],
+    [undefined, 'device', devicePath],
+  ]) {
+    await router.push(path)
+    events.length = 0
+    const removeGuard = router.beforeEach(() => { events.push('navigate') })
+    await navigate({ deviceId: 'new-device', device: { accessProvider }, deviceType })
+    removeGuard()
+    assert.deepEqual(events, ['enable:new-device', 'refresh', 'navigate'])
+    assert.equal(router.currentRoute.value.fullPath, expectedPath)
+  }
 })
 
 test('guided batch import waits for the dialog and selected product before advancing', async () => {

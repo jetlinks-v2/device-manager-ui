@@ -11,10 +11,10 @@ const has = (codes: string[], action: string) => useAuthStore().hasPermission(co
 const deviceMenu = () => deviceCodes.find(code => useMenuStore().hasMenu(code) && has([code], 'view'))
 const navigator = (type: 'device' | 'product' | 'deviceGroup') => defineComponent({
   name: `Metric${type}Navigator`, props: { selectedId: String }, emits: ['select'],
-  setup: (props, { emit }) => () => h(MetricObjectNavigator, { selectedId: props.selectedId, tree: type === 'deviceGroup',
+  setup: (props, { emit, slots }) => () => h(MetricObjectNavigator, { selectedId: props.selectedId, tree: type === 'deviceGroup',
     query: (keyword, page, exactId, signal) => type === 'deviceGroup' ? queryMetricGroupTree(signal) : queryMetricOwnerPage(type, keyword, page, exactId, signal),
     onSelect: (selection, origin) => emit('select', selection, origin),
-  }),
+  }, slots),
 })
 
 export default {

@@ -29,6 +29,7 @@
         "marked": "^14.1.4",
         "resize-observer-polyfill": "^1.5.1",
         "vue-clipboard3": "^2.0.0",
-        "vue-echarts": "^7.0.3"
+        "vue-echarts": "^7.0.3",
+        "vue-draggable-plus": "0.6.1"
     }
 }

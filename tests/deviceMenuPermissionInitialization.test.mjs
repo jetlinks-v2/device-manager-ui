@@ -33,3 +33,18 @@ test('device mutation and import/export permissions remain on operation buttons'
     assert.ok(!actions(button, 'device-product')?.includes('save'), id)
   }
 })
+
+for (const id of ['8ddbb67de5f65514105d47b448bfd70e', 'access-center-device-list']) {
+  test(`${menus.get(id).code} exposes gateway data scope and grants only gateway query at menu level`, () => {
+    const menu = menus.get(id)
+    assert.equal(menu.accessSupport.value, 'support')
+    assert.ok(menu.assetTypes.includes('deviceGateway'))
+    assert.deepEqual(actions(menu, 'device-gateway'), ['query'])
+  })
+}
+
+test('gateway data scope can be configured without the gateway management menu', () => {
+  const gatewayManagement = [...menus.values()].find(menu => menu.code === 'link/AccessConfig')
+  assert.equal(gatewayManagement.accessSupport.value, 'unsupported')
+  assert.ok(!gatewayManagement.assetTypes?.includes('deviceGateway'))
+})

@@ -11,7 +11,7 @@ import { effectScope, nextTick, reactive, ref, watch } from 'vue'
 import ts from 'typescript'
 
 const moduleRoot = fileURLToPath(new URL('../', import.meta.url))
-const coreRoot = fileURLToPath(new URL('../../../jetlinks-web-core/src/', import.meta.url)).replaceAll('\\', '/')
+const coreRoot = (process.env.JETLINKS_WEB_CORE_SRC || fileURLToPath(new URL('../../../jetlinks-web-core/src/', import.meta.url))).replaceAll('\\', '/').replace(/\/?$/, '/')
 const messages = JSON.parse(await readFile(new URL('../locales/lang/zh.json', import.meta.url), 'utf8'))
 
 async function loadDeployment(environment, { community = false, hasDepartmentMenu = true } = {}) {
@@ -30,6 +30,7 @@ async function loadDeployment(environment, { community = false, hasDepartmentMen
     plugins: [{
       name: 'device-search-boundaries',
       setup(plugin) {
+        plugin.onResolve({ filter: /^@jetlinks-web-core\/api\/relation-objects$/ }, () => ({ path: `${coreRoot}api/relation-objects.ts` }))
         plugin.onResolve({ filter: /^vue$/ }, () => ({ path: import.meta.resolve('vue'), external: true }))
         plugin.onResolve({ filter: /^@jetlinks-web-core\/components\/ConditionFilter$/ }, () => ({ path: 'condition-filter', namespace: 'search-fixture' }))
         plugin.onResolve({ filter: /^@jetlinks-web-core\/components\/AssetOwnershipCondition$/ }, () => ({ path: `${coreRoot}components/AssetOwnershipCondition/field.ts` }))
@@ -81,7 +82,7 @@ test('SaaS exposes common inexpensive fields and keeps distinct device types and
   ]
   const fields = api.getDeviceListFilterFields([], [], products)
   assert.deepEqual(fields.map(field => field.dataIndex), ['name', 'id', 'deviceType', 'accessProvider', 'productId',
-    'state', 'createTime', 'parentId', 'classifiedId', 'accessId', 'assetOwnership'])
+    'state', 'createTime', 'parentId', 'classifiedId', 'accessId', 'assetOwnership', 'latestCatalog'])
   assert.equal(api.calls.length, 0, 'creating fields must not query any directory or access context')
   const deviceType = fields.find(field => field.dataIndex === 'deviceType').search
   assert.equal(deviceType.type, 'select')
@@ -99,13 +100,13 @@ test('private keeps legacy fields while common fields are available in every dep
   const api = await loadDeployment('')
   const fields = api.getDeviceListFilterFields()
   assert.deepEqual(fields.map(field => field.dataIndex), [
-    'id', 'name', 'productId', 'state', 'createTime', 'parentId', 'classifiedId', 'accessId', 'assetOwnership', 'deviceType', 'id$dim-assets', 'id$dev-tag', 'description',
+    'id', 'name', 'productId', 'state', 'createTime', 'parentId', 'classifiedId', 'accessId', 'assetOwnership', 'deviceType', 'id$dim-assets', 'id$dev-tag', 'description', 'latestCatalog',
   ])
   assert.equal(fields.find(field => field.dataIndex === 'id').search.defaultTermType, 'eq')
   assert.equal(fields.find(field => field.dataIndex === 'createTime').search.type, 'date')
   assert.equal(fields.find(field => field.dataIndex === 'classifiedId').search.type, 'treeSelect')
   assert.deepEqual(fields.find(field => field.dataIndex === 'state').search.options.map(option => option.value), ['notActive', 'offline', 'online'])
-  assert.equal((await loadDeployment('cloud')).getDeviceListFilterFields().length, 11)
+  assert.equal((await loadDeployment('cloud')).getDeviceListFilterFields().length, 12)
 })
 
 test('organization filtering follows the private edition and menu boundaries', async () => {

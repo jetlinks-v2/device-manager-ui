@@ -61,6 +61,7 @@ export function useMappingProperties(
       propName: p.name,
       propId: p.id,
       label: p.name,
+      description: p.description?.trim(),
       dataType: p.valueType?.type
     }))
   )

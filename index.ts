@@ -27,6 +27,8 @@ const getAsyncRoutesMap = () => {
   modules['link/AccessConfig'] = () => import('./views/link/AccessConfig/GatewayWorkspace.vue')
   modules['iot-user/link/AccessConfig'] = modules['link/AccessConfig']
   modules['link/AccessConfig/Detail'] = modules['link/AccessConfig']
+  // 保留已有地区菜单与按钮权限使用的页面标识。
+  modules['system/Region'] = () => import('./views/resources/Region/index.vue')
   return modules
 }
 
@@ -136,9 +138,14 @@ const getComponents = () => ({})
  * 不需要把开关写进 `baseMenu.json` 再重新初始化菜单。
  */
 const getContentPanelOverrides = () => ({
+  'system/Region': { padding: 0 },
   'iot-user-device-list': { padding: 0 },
   'iot-user/device/list': { padding: 0 },
   'device/list': { padding: 0 },
+  'device/Product': { padding: 0, bordered: true },
+  'iot-user/device/Product': { padding: 0, bordered: true },
+  'device/Product/Detail': { padding: 0, bordered: true },
+  'iot-user/device/Product/Detail': { padding: 0, bordered: true },
   'iot-user-device-list/Detail': { padding: 0, bordered: true },
   'iot-user/device/list/Detail': { padding: 0, bordered: true },
   'device/list/Detail': { padding: 0, bordered: true },

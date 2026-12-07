@@ -19,7 +19,7 @@
       <slot name="extra" :isFullscreen="isFullscreen" :fullScreenToggle="toggle"/>
     </div>
     <div ref="tableViewport" class="metadata-edit-table">
-      <div class="metadata-edit-table-header" style="height: 50px" :style="{paddingRight: scrollWidth + 'px'}">
+      <div class="metadata-edit-table-header" style="height:var(--metadata-table-header-height,50px)" :style="{paddingRight: scrollWidth + 'px'}">
         <Header
           :columns="myColumns"
           :style="{width: tableStyle.width}"

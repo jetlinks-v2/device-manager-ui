@@ -61,7 +61,7 @@
                 :template="template"
                 :selected="template.id === selectedTemplateKey"
                 :disabled="isTemplateDisabled(template)"
-                fixed-height
+                class="add-device-library__template-card"
                 @select="$emit('select-template', $event)"
               />
             </template>

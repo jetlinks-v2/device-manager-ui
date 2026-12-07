@@ -8,13 +8,19 @@ SaaS 复用产品列表与详情，产品由运营端设备库通过既有设备
 
 这些约束用于前端交互，不增加后端 API 权限限制；根路径后台与私有化产品配置沿用原有权限行为，设备物模型仍按编辑权限开放。SaaS 页面路由由运行时仓库映射到本模块的产品列表与详情，需要配套发布。
 
+## 新建产品引导
+
+创建设备后，在引导弹窗确认启用时，`views/device/list/unified/useUnifiedDeviceActions.ts` 复用设备列表的分类 Provider：边缘节点打开专用详情的「设备接入」并携带 `type=gateway`，普通设备（含非边缘网关）仍进入原有接入配置。仅影响新建产品引导的确认跳转，不改变设备创建、启用接口或普通新增流程。
+
+验证：引导、接入步骤与统一列表操作的 16 项测试通过，包含两类边缘节点、非边缘网关和普通设备的路由行为；修改文件的 SFC/TS 编译与 `git diff --check` 通过。无独立 lint 脚本；`node node_modules/vue-tsc/bin/vue-tsc.js --noEmit --pretty false -p modules/device-manager-ui/tsconfig.json` 仍有工作区类型诊断，本次改动行无诊断。额外的 `gatewayProductCreateFilter.test.mjs` 有一项既有断言未适配 `create/import` 守卫。未跑产物构建（运行时根目录 `pnpm --config.verify-deps-before-run=false build:modules device-manager-ui`），未在私有化实机创建设备验收。
+
 ## 产品详情配置
 
 规则配置界面与设备详情保持一致：`Detail/components/ProductAlarmConfigTab.vue` 复用 `PropertyRulesPanel` 的 `presentation="detail"`，展示已配置属性卡、配置数量和添加属性入口，规则在卡片内直接编辑、保存与撤销。仅切换现有展示参数，继续使用产品作用域、产品编辑权限与原保存接口；产品规则仍按产品范围生效。
 
 验证：Node 22.18.0 下 `node modules/device-manager-ui/scripts/test-alarm-workspace.mjs` 244/244 通过，产品入口 SFC 脚本/模板编译与 `git diff --check` 通过；运行时根目录执行 `pnpm --config.verify-deps-before-run=false build:modules device-manager-ui` 构建通过，保留既有资源路径、循环分块、输出选项和大包警告。9200 实页刷新确认已保存产品规则直接显示配置控件、配置数量及添加入口，保留产品作用域说明；本次未写入真实规则。模块和工作区无独立 lint 脚本；`node node_modules/vue-tsc/bin/vue-tsc.js --noEmit --pretty false -p modules/device-manager-ui/tsconfig.json` 未通过，报告 1731 条工作区诊断，例如未修改的 `jetlinks-web-core/src/api/account/center.ts` TS2347，本次修改的产品入口文件无诊断。
 
-详情操作按编辑、启用/禁用、删除排列；接入、物模型和数据解析沿用统一页签、配置弹窗及调试面板。产品解析在右上角直接保存，不要求先调试；解析类型切换、重新加载和未保存提示与设备保持一致。重新加载恢复已保存配置、清空调试结果并保留模拟输入，应用内离开时才确认未保存内容。
+详情资料采用字段就近编辑，关联设备与管理入口位于右侧；启停、删除和导出遵循权限及状态条件。接入、物模型、数据处理和运维按任务分组，具体交互见[产品管理布局](management-layout.md)。产品解析可直接保存，不要求先调试；脚本、JSON 和后端注册的 Modbus 映射保留各自编辑方式。重新加载恢复已保存配置、清空调试结果并保留模拟输入，应用内离开时确认未保存内容。
 
 物模型分组在左侧管理。产品拥有的分组可新增、编辑和删除；设备继承后保持只读，设备自建分组独立管理。插件设备文件导入的模板和导入操作使用相同插件控制器，模板中的设备 ID 表示第三方设备 ID；普通设备继续使用标准模板与导入接口。
 
@@ -106,6 +112,10 @@ SaaS 复用产品列表与详情，产品由运营端设备库通过既有设备
 - 验证：本地详情页热更新确认删除按钮位于编辑与启停按钮之间；当前已启用产品的删除按钮禁用，符合列表页限制。源码通过 `git diff --check`；交付时使用 `--module-name device-manager-ui` 的生产构建通过（9,621 个模块）。仍未覆盖确认删除后的真实接口调用与跳转。
 
 ## 条件筛选查询参数
+
+产品列表分页只调用 `POST /device-product/detail/_query`（`services/productListRequest.ts`），从同一响应获取厂商、型号、对应的多语言显示值和设备数量，不再按当前页 ID 补查。保留原筛选、分页和请求取消逻辑。发布运行时前端前，先确保后端 `ProductDetail` 已返回这些字段；未配置厂商或型号时沿用页面原有空值占位。
+
+单接口验证：在本模块执行 `node --test tests/productListRequest.test.mjs tests/productListDeviceCount.test.mjs tests/saasProductInteraction.test.mjs`，33 项通过，覆盖单次请求、请求取消及产品列表行为。后端 `ProductDetailTest` 3 项通过。无独立 lint 脚本；在运行时根目录执行 `node node_modules/vue-tsc/bin/vue-tsc.js --noEmit --pretty false -p modules/device-manager-ui/tsconfig.json`，全量类型检查仍报工作区诊断，本次修改的请求文件无诊断。未跑产物构建（`pnpm build:modules device-manager-ui`）；部署后在浏览器 Network 核对每次分页只请求一次详情接口且厂商、型号正常显示。
 
 产品列表 `views/device/Product/index.vue` 直接使用 `ConditionFilter` 的 `change` 事件输出的 `filter`；“包含”和“不包含”的查询值由组件统一补齐 `%` 并转义，页面不再调用 `buildQueryFilter` 重复转换。既有条件分组与产品字段转换仍由页面处理。
 

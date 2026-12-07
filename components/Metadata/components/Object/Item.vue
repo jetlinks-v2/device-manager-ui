@@ -7,18 +7,26 @@ import {
   FileParams, IntegerParams, ObjectParams,
   StringParams, TypeSelect
 } from "../../index";
-import {isObject} from "lodash-es";
+import {isEqual, cloneDeep} from "lodash-es";
+import { handlePureRecord } from '../../utils';
 import { useI18n } from 'vue-i18n';
+import InputEditable from '@jetlinks-web-core/components/Editable/InputEditable.vue'
+import { I18nTextEditable } from '@jetlinks-web-core/components/I18n'
+import { computed, ref, watch } from 'vue'
+import InlineFields from './InlineFields.vue'
+import { objectFieldRules } from './rules'
 
 defineOptions({ name: 'ObjectItem' })
 
 const { t: $t, locale } = useI18n();
 
 const props = defineProps({
+  inline: { type: Boolean, default: false },
+  purpose: { type:String, default:'fields' },
   value: {
-    type: Object,
+    type: Array,
     default: () => {
-      return {};
+      return [];
     },
   },
   placement: {
@@ -36,38 +44,17 @@ const props = defineProps({
 });
 
 const tableRef = ref();
+const inlineRef = ref();
 const dataSource = ref([]);
+const emit = defineEmits(['update:value','select']);
+const cleanRows = () => dataSource.value.map(item => handlePureRecord(cloneDeep(item)));
+watch(dataSource, () => {
+  if (props.inline) return;
+  const value = cleanRows();
+  if (!isEqual(value, props.value)) emit('update:value', value);
+}, { deep: true });
 
-const validatorConfig = (value, _isObject = false) => {
-  if (!value) {
-    return Promise.resolve();
-  }
-
-  if (value.type === 'enum' && !value.elements?.length) {
-    return Promise.reject($t('Object.index.371533-3'));
-  }
-  if (value.type === 'array' && !value.elementType?.type) {
-    return Promise.reject($t('Object.index.371533-4'));
-  }
-
-  if (value.type === 'object' && !value.properties?.length) {
-    return Promise.reject($t('Object.index.371533-4'));
-  }
-
-  if (value.type === 'date' && !value.format) {
-    return Promise.reject($t('Object.index.371533-5'));
-  }
-
-  if (
-    value.type === 'file' &&
-    (!value.bodyType ||
-      (isObject(value.bodyType) && !Object.keys(value.bodyType).length))
-  ) {
-    return Promise.reject($t('Object.index.371533-6'));
-  }
-
-  return Promise.resolve();
-};
+const rules = objectFieldRules(() => dataSource.value, $t);
 
 const defaultColumns = [
   {
@@ -75,33 +62,7 @@ const defaultColumns = [
     dataIndex: 'id',
     form: {
       required: true,
-      rules: [
-        {
-          asyncValidator(_, value, ...setting) {
-            if (value) {
-              const option = setting[2];
-
-              const isSome = dataSource.value.some((item) => {
-                return (
-                  item.__dataIndex !== option.index &&
-                  item.id === value
-                );
-              });
-
-              if (isSome) {
-                return Promise.reject($t('Object.index.371533-8'));
-              }
-              return Promise.resolve();
-            }
-            return Promise.reject($t('Object.index.371533-0'));
-          },
-        },
-        { max: 64, message: $t('Object.index.371533-9') },
-        {
-          pattern: /^[a-zA-Z0-9_]+$/,
-          message: $t('Object.index.371533-10'),
-        },
-      ],
+      rules: rules.id,
     },
   },
   {
@@ -109,13 +70,7 @@ const defaultColumns = [
     dataIndex: 'name',
     form: {
       required: true,
-      rules: [
-        {
-          required: true,
-          message: $t('Object.index.371533-1'),
-        },
-        { max: 64, message: $t('Object.index.371533-9') },
-      ],
+      rules: rules.name,
     },
   },
   props.type === 'functions'
@@ -131,16 +86,7 @@ const defaultColumns = [
     width: 240,
     form: {
       required: true,
-      rules: [
-        {
-          validator(_, value) {
-            if (!value?.type) {
-              return Promise.reject($t('Object.index.371533-14'));
-            }
-            return validatorConfig(value, true);
-          },
-        },
-      ],
+      rules: rules.valueType,
     },
   },
 ];
@@ -155,6 +101,7 @@ const myColumns = computed(() => {
     },
   ];
 });
+const tableMinWidth = computed(() => myColumns.value.reduce((width, column) => width + (column.width || 180), 66));
 
 const deleteItem = (index) => {
   dataSource.value.splice(index, 1);
@@ -174,8 +121,10 @@ const addItem = () => {
 };
 
 watch(
-  () => JSON.stringify(props.value || []),
-  (val) => {
+  () => [props.inline, JSON.stringify(props.value || [])],
+  ([inline, val]) => {
+    if (inline) return;
+    if (isEqual(JSON.parse(val), cleanRows())) return;
     dataSource.value = JSON.parse(val).map(item => {
       item = {
         expands: { required: false, },
@@ -188,28 +137,38 @@ watch(
 );
 
 const validateFn = () => {
-  return tableRef.value.validate();
+  return props.inline ? inlineRef.value.validate() : tableRef.value.validate();
 };
 
 defineExpose({
-  validate: validateFn
+  validate: validateFn,
+  add:()=>inlineRef.value?.add(),
+  editAt:index=>inlineRef.value?.editAt(index),
+  editPath:(path,placement,focus)=>inlineRef.value?.editPath(path,placement,focus),
+  configurePath:(path,trigger)=>inlineRef.value?.configurePath(path,trigger),
+  addPath:path=>inlineRef.value?.addPath(path),
 })
 
 </script>
 
 <template>
-  <div>
+  <InlineFields v-if="inline" ref="inlineRef" :value="value" :type="type" :level="level" :purpose="purpose==='inputs'?'inputs':'fields'" @update:value="emit('update:value',$event)" @select="emit('select',$event)" />
+  <div v-else class="metadata-object-editor">
+    <div :style="{ minWidth: `${tableMinWidth}px` }">
     <EditTable
+      v-show="dataSource.length"
       ref="tableRef"
       :validateRowKey="true"
       :columns="myColumns"
       :dataSource="dataSource"
       :pagination="false"
-      :height="200"
+      :cell-height="40"
+      :height="Math.min(200,Math.max(1,dataSource.length)*40)"
     >
       <template #id="{ record, index }">
         <EditTableFormItem :name="[index, 'id']">
-          <a-input
+          <InputEditable v-if="inline" mode="form" v-model:value="record.id" trigger="text" :max-length="64" :label="$t('Object.index.371533-0')" :placeholder="$t('Object.index.371533-0')" :text-style="{width:'100%'}" />
+          <a-input v-else
             v-model:value="record.id"
             :placeholder="$t('Object.index.371533-0')"
           />
@@ -217,7 +176,8 @@ defineExpose({
       </template>
       <template #name="{ record, index }">
         <EditTableFormItem :name="[index, 'name']">
-          <a-input
+          <I18nTextEditable v-if="inline" mode="form" v-model:value="record.name" v-model:i18n-messages="record.expands.i18nMessages" field="name" :label="$t('Object.index.371533-1')" :i18n-max-length="64" :text-style="{width:'100%'}" />
+          <a-input v-else
             v-model:value="record.name"
             :placeholder="$t('Object.index.371533-1')"
           />
@@ -225,6 +185,7 @@ defineExpose({
       </template>
       <template #expands="{ record }">
         <BooleanSelect
+          :inline="inline"
           v-model:value="record.expands.required"
         />
       </template>
@@ -238,6 +199,7 @@ defineExpose({
                                   "
           >
             <TypeSelect
+              :inline="inline"
               v-model:value="record.valueType"
               style="flex: 1 1 0; min-width: 0"
               :filter="level <= 2 ? [] : ['object', 'array']"
@@ -311,6 +273,7 @@ defineExpose({
         </a-button>
       </template>
     </EditTable>
+    </div>
     <a-button style="width: 100%; margin-top: 4px" @click="addItem">
       <template #icon><AIcon type="PlusOutlined" /></template>
       {{ $t('Object.index.371533-2') }}
@@ -319,5 +282,5 @@ defineExpose({
 </template>
 
 <style scoped lang="less">
-
+.metadata-object-editor {min-width:0;overflow-x:auto}
 </style>

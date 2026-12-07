@@ -25,11 +25,28 @@ const selection = id => ({ access: gateway(id), metadata: schema(id, 'shared') }
 const stateUtils = load('accessState.ts')
 const i18n = { useI18n: () => ({ t: key => key }) }
 
+test('parameter actions appear only after editing and cancellation restores the reading state', async t => {
+  const f = fixture(t)
+  await settle()
+  assert.equal(f.state.parametersEditing.value, false)
+  let opened = 0, resets = 0
+  f.state.formRef.value = { edit() { opened++ }, reset() { resets++ } }
+  f.state.editParameters()
+  assert.equal(opened, 1)
+  assert.equal(f.state.parametersEditing.value, true)
+  f.state.updateParameters({ B: 'edited' })
+  await f.state.cancelParameters()
+  assert.equal(f.state.parametersEditing.value, false)
+  assert.equal(f.state.formData.data.B, 'old-B')
+  assert.equal(resets, 1)
+})
+
 function fixture(t, options = {}) {
   const calls = []
   const store = vue.reactive({
     current: { id: 'product-1', name: 'Product', state: 0, count: 0, accessId: 'B', messageProtocol: 'protocol-B', metadata: JSON.stringify(model('B')), configuration: { B: 'old-B', shared: 'keep', global: { enabled: false } }, storePolicy: 'none', ...options.product },
     detail: { id: 'product-1' }, tabActiveKey: 'Device',
+    setCurrent(value) { this.current = value },
     async getDetail(id) { calls.push(['detail', id]) },
   })
   const productApi = {
@@ -38,18 +55,27 @@ function fixture(t, options = {}) {
     productGuide: async () => ok({ content: 'skip' }), productGuideSave() {},
     updateDevice: async data => { calls.push(['patch', data]); return ok(data) },
     modify: async (id, data) => { calls.push(['put', id, data]); return ok(data) }, ...options.productApi,
+    saveProductStorePolicy: options.productApi?.saveProductStorePolicy || (async (id, value) => { calls.push(['policy', id, value]); return ok({}) }),
   }
   const pluginApi = { getPluginData: async () => ok({}), getProductByPluginId: async () => ok([]), savePluginData: async (...args) => { calls.push(['plugin', ...args]); return ok({}) }, ...options.pluginApi }
   const service = load('accessService.ts', { '../../../../../api/product': productApi, '../../../../../api/link/plugin': pluginApi })
+  const storage = load('hooks/useProductStoragePolicy.ts', {
+    '../../../../../../store/product': { useProductStore: () => store }, '../../../../../../api/product': productApi,
+    '@jetlinks-web-core/store': { useAuthStore: () => ({ hasPermission: () => options.permission !== false }) },
+    '@jetlinks-web-core/utils/project-runtime': { isProjectRuntime: () => !!options.project }, '@jetlinks-web-core/utils/deployment': { isPrivateDeployment: () => false },
+    '@jetlinks-web-core/components/Editable/useSaveFeedback': { useSaveFeedback: () => ({ feedback: vue.ref(''), minimumFeedback: async () => {}, resetFeedback() {}, markSaved() {} }) }, 'vue-i18n': i18n,
+  })
   const hook = load('hooks/useProductDeviceAccess.ts', {
     '../../../../../../store/product': { useProductStore: () => store },
     '../../../../../../api/product': productApi, '../../../../../../api/link/plugin': pluginApi,
     '../../../../../../api/link/accessConfig': { detail: async () => ok({ channelId: 'driver' }), getCompositeProviderDetail: async data => ok(data), ...options.gatewayApi },
-    '@jetlinks-web-core/store': { useAuthStore: () => ({ hasPermission: () => true }) },
+    '@jetlinks-web-core/store': { useAuthStore: () => ({ hasPermission: () => options.permission !== false }) },
+    '@jetlinks-web-core/utils/project-runtime': { isProjectRuntime: () => !!options.project }, '@jetlinks-web-core/utils/deployment': { isPrivateDeployment: () => false },
     '@jetlinks-web-core/hooks': { useTabSaveSuccessBack: () => ({ onBack: async () => false }) },
     '@jetlinks-web/utils': { EventEmitter: { emit() {} }, onlyMessage() {} },
     'vue-i18n': i18n, 'driver.js': { default: class { defineSteps() {} start() {} } }, 'driver.js/dist/driver.min.css': {},
     '../util': { steps: [], steps1: [] }, '../accessState': stateUtils, '../accessService': service,
+    './useProductStoragePolicy': storage,
   })
   const scope = vue.effectScope()
   const state = scope.run(() => hook.useProductDeviceAccess())
@@ -190,13 +216,14 @@ test('configuration request exceptions release confirmation loading', async t =>
   f.state.handleClick(gateway('A')); await assert.rejects(f.state.submitData(), /offline/); assert.equal(f.state.loading.value, false)
 })
 
-test('save uses one immutable selection and new storage policy for both requests', async t => {
+test('save uses one immutable selection and preserves protocol parameter names for both requests', async t => {
   const patch = deferred(), f = fixture(t, { productApi: { updateDevice: async data => { f.calls.push(['patch', data]); return patch.promise } } }); await settle()
   const snapshot = { id: 'product-1', product: f.store.current, access: gateway('A'), metadata: model('A'), values: { A: { value: 'A' }, storePolicy: 'new-policy' } }
   const save = f.service.saveProductAccess(snapshot, JSON.stringify(model('A')))
   snapshot.access.id = 'B'; snapshot.values.A.value = 'B'; patch.resolve(ok({})); await save
-  assert.equal(f.calls[0][1].accessId, 'A'); assert.equal(f.calls[0][1].storePolicy, 'new-policy')
-  assert.equal(f.calls[1][2].configuration.A.value, 'A'); assert.equal(f.calls[1][2].storePolicy, 'new-policy')
+  assert.equal(f.calls[0][1].accessId, 'A'); assert.equal(f.calls[0][1].configuration.storePolicy, 'new-policy')
+  assert.equal(f.calls[1][2].configuration.A.value, 'A'); assert.equal(f.calls[1][2].configuration.storePolicy, 'new-policy')
+  assert.equal(Object.hasOwn(f.calls[0][1], 'storePolicy'), false); assert.equal(Object.hasOwn(f.calls[1][2], 'storePolicy'), false)
 })
 
 test('failed first save stops configuration and plugin writes', async t => {
@@ -221,6 +248,7 @@ for (const mode of ['cover', 'intersection', 'union', 'ignore']) {
     assert.deepEqual(saved.properties.map(item => item.id), expected)
     assert.equal(saved.properties[0].name, mode === 'ignore' ? 'B' : 'A')
     assert.equal(f.calls[0][1].accessId, 'A')
+    assert.equal(f.calls[0][1].name, f.store.current.name)
   })
 }
 
@@ -245,14 +273,124 @@ test('cover validation and network errors release loading for retry', async t =>
 })
 
 
-test('new product direct save uses A configuration and storage policy without opening cover', async t => {
+test('new product direct save keeps the independent storage draft out of parameter writes', async t => {
   const f = fixture(t, { product: { metadata: '', accessId: undefined, configuration: {} } }); await settle()
   await f.state.checkAccess(selection('A')); f.state.formData.data.A = 'new'; f.state.form.storePolicy = 'selected'
   await f.state.submitDevice()
   assert.equal(f.state.metadataVisible.value, false)
   assert.equal(f.calls[0][1].accessId, 'A'); assert.equal(f.calls[0][1].configuration.A, 'new')
-  assert.equal(f.calls[0][1].storePolicy, 'selected'); assert.deepEqual(JSON.parse(f.calls[0][1].metadata), model('A'))
-  assert.equal(f.calls[1][2].storePolicy, 'selected'); assert.equal(f.state.submitLoading.value, false)
+  assert.equal(Object.hasOwn(f.calls[0][1], 'storePolicy'), false); assert.deepEqual(JSON.parse(f.calls[0][1].metadata), model('A'))
+  assert.equal(Object.hasOwn(f.calls[1][2], 'storePolicy'), false); assert.equal(f.state.form.storePolicy, 'selected'); assert.equal(f.state.submitLoading.value, false)
+})
+
+test('saving access parameters supplies the required product name only to the PATCH request', async t => {
+  const requests = []
+  const api = load('../../../../../api/product.ts', {
+    '@jetlinks-web/core': {
+      request: {
+        patch: async (url, body) => {
+          if (!body.name?.trim()) throw new Error('产品名称不能为空')
+          requests.push(['patch', url, body]); return ok(true)
+        },
+        put: async (url, body) => { requests.push(['put', url, body]); return ok(true) },
+      },
+      createNdJson: () => ({}), ndJson: {},
+    },
+    '@jetlinks-web-core/utils/comm': { getBaseApi: () => '/api' },
+  })
+  const f = fixture(t, {
+    product: { name: '采集产品', describe: '产品说明' },
+    productApi: { updateDevice: api.updateDevice, modify: api.modify },
+  }); await settle()
+  f.state.updateParameters({ B: 'changed' })
+  await f.state.submitDevice()
+  assert.equal(requests.length, 2)
+  const [method, url, payload] = requests[0]
+  assert.equal(method, 'patch'); assert.equal(url, '/device-product')
+  assert.equal(payload.name, '采集产品'); assert.equal(payload.configuration.B, 'changed')
+  assert.equal(Object.hasOwn(payload, 'describe'), false)
+  assert.equal(Object.hasOwn(payload, 'storePolicy'), false)
+  assert.deepEqual(requests[1], ['put', '/device-product/product-1', { id: 'product-1', configuration: payload.configuration }])
+  assert.equal(f.store.current.configuration.B, 'changed')
+})
+
+test('all composite pending field drafts are merged after validation', async t => {
+  const f = fixture(t); await settle()
+  f.state.formRef.value = [{ validate: async () => ({ channelA: 'A' }) }, { validate: async () => ({ channelB: 'B' }) }]
+  await f.state.submitDevice()
+  assert.equal(f.calls[0][1].configuration.channelA, 'A')
+  assert.equal(f.calls[0][1].configuration.channelB, 'B')
+  assert.equal(f.state.metadataVisible.value, false)
+})
+
+test('protocol documents retain Markdown source for the shared preview renderer', async t => {
+  const document = '## 接入说明\n\n**认证**\n\n| 字段 | 示例 |\n| --- | --- |\n| ID | `<device-id>` |\n\n```json\n{"online":true}\n```'
+  const f = fixture(t, { productApi: { queryList: async () => ok({ data: [gateway('B', { transportDetail: { document } })] }) } })
+  await settle()
+  assert.equal(f.state.protocolDocument.value, document)
+})
+
+test('an inherited policy is not shown as none and can be explicitly disabled', async t => {
+  const f = fixture(t, { product: { storePolicy: null } }); await settle()
+  assert.equal(f.state.form.storePolicy, undefined)
+  assert.equal(f.state.storage.groups.value[0].fields[0].displayValue, 'Product.access.defaultPolicy')
+  assert.equal(f.state.storage.presentation.value.icon, 'LinkOutlined')
+  assert.equal(f.state.storage.groups.value[0].fields[0].hint, 'Product.access.policyInheritedHint')
+  assert.equal(f.calls.length, 0)
+  f.state.storage.change('storePolicy', 'none')
+  assert.equal((await f.state.storage.save('storePolicy', 'none')).ok, true)
+  assert.deepEqual(f.calls, [['policy', 'product-1', 'none']])
+  assert.equal(f.store.current.storePolicy, 'none')
+  assert.equal(f.state.storage.groups.value[0].fields[0].displayValue, 'None')
+  assert.equal(f.state.storage.presentation.value.icon, 'StopOutlined')
+  assert.equal(f.state.storage.groups.value[0].fields[0].hint, 'Product.access.help.notStored.text')
+})
+
+test('storage confirmation uses the real API adapter to update one existing product without creation validation', async t => {
+  const requests = []
+  const api = load('../../../../../api/product.ts', {
+    '@jetlinks-web/core': {
+      request: {
+        put: async (url, body) => { requests.push(['put', url, body]); return ok(true) },
+        patch: async () => { throw new Error('产品名称不能为空') },
+      },
+      createNdJson: () => ({}), ndJson: {},
+    },
+    '@jetlinks-web-core/utils/comm': { getBaseApi: () => '/api' },
+  })
+  const f = fixture(t, { product: { storePolicy: undefined }, productApi: { saveProductStorePolicy: api.saveProductStorePolicy } })
+  await settle()
+  f.state.storage.change('storePolicy', 'none')
+  assert.deepEqual(await f.state.storage.save('storePolicy', 'none'), { ok: true })
+  assert.deepEqual(requests, [['put', '/device-product/product-1', { storePolicy: 'none' }]])
+  assert.equal(f.store.current.name, 'Product')
+  assert.equal(f.store.current.storePolicy, 'none')
+})
+
+test('storage failures retain the draft and a retry only patches the policy', async t => {
+  let fails = true
+  const f = fixture(t, { productApi: { getStoragList: async () => ok([{ id: 'none', name: 'None' }, { id: 'policy-2', name: 'Policy 2' }]), saveProductStorePolicy: async (id, value) => { f.calls.push(['policy', id, value]); return fails ? { success: false } : ok({}) } } }); await settle()
+  f.state.storage.change('storePolicy', 'policy-2')
+  assert.equal((await f.state.storage.save('storePolicy', 'policy-2')).ok, false)
+  assert.equal(f.state.form.storePolicy, 'policy-2'); assert.equal(f.store.current.storePolicy, 'none')
+  fails = false
+  assert.equal((await f.state.storage.save('storePolicy', 'policy-2')).ok, true)
+  assert.equal(f.store.current.storePolicy, 'policy-2')
+  assert.equal(f.state.storage.presentation.value.icon, 'DatabaseOutlined')
+  assert.equal(f.state.storage.groups.value[0].fields[0].hint, 'Product.access.policyConfiguredHint')
+  assert.equal(f.calls.every(([kind]) => kind === 'policy'), true)
+})
+
+test('storage callbacks cannot write without permission or update a newly selected product', async t => {
+  const denied = fixture(t, { permission: false }); await settle()
+  assert.equal((await denied.state.storage.save('storePolicy', 'none')).ok, false)
+  assert.equal(denied.calls.length, 0)
+  const response = deferred()
+  const f = fixture(t, { productApi: { getStoragList: async () => ok([{ id: 'policy-2', name: 'Policy 2' }]), saveProductStorePolicy: () => response.promise } }); await settle()
+  const save = f.state.storage.save('storePolicy', 'policy-2')
+  f.store.current = { ...f.store.current, id: 'product-2', storePolicy: 'none' }
+  response.resolve(ok({})); await save
+  assert.equal(f.store.current.storePolicy, 'none')
 })
 
 test('direct save failure stops refresh and resets loading', async t => {

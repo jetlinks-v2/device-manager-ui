@@ -35,21 +35,22 @@ export const validateArray = (item: Record<string, any>): boolean => {
         return false
     }
 
-    return handleValidate(valueType.elementType.type, valueType.elementType)
+    return handleValidate(valueType.elementType.type, {valueType: valueType.elementType})
 }
 
 export const validateObject = (item: Record<string, any>): boolean => {
     const { valueType } = item
-    return valueType.properties?.length ? valueType.properties.every(item => {
+    const properties = valueType.properties ?? []
+    return Array.isArray(properties) && properties.every(item => {
 
-        if(!item.id || !item.name || !item.valueType.type) {
+        if(!item.id || !item.name || !item.valueType?.type) {
             console.log('validateArray - error', item)
             return false
         }
 
         return handleValidate(item.valueType.type, item)
 
-    }) : false
+    })
 }
 
 export const validateMap = {

@@ -2,6 +2,7 @@ import { ref, type Ref } from 'vue'
 import { map } from 'rxjs/operators'
 import { wsClient } from '@jetlinks-web/core'
 import { randomString } from '@jetlinks-web/utils'
+import { readTraceObservation, type TraceObservation } from '../../../../../utils/deviceTraceObservation'
 
 export type IotTraceEventItem = {
   key: string
@@ -9,6 +10,7 @@ export type IotTraceEventItem = {
   type?: string
   logLevel?: string
   operation?: string
+  observation?: TraceObservation
   startTime?: number
   endTime?: number
   startTimeNano?: string | number | bigint
@@ -234,6 +236,7 @@ function eventFingerprint(ev: IotTraceEventItem): string {
     String((ev as Record<string, unknown>).messageId ?? ''),
     ev.message || '',
     ev.detail || '',
+    JSON.stringify(ev.observation || {}),
   ].join('|')
   const span = firstNonEmptyString([ev.spanId, (ev as Record<string, unknown>).span_id])
   return span ? `${span}|${core}` : core
@@ -413,6 +416,7 @@ function buildEventItem(payload: IotTraceEventItem): IotTraceEventItem {
     ...payload,
     key: payload.key || randomString(),
     detail: detailText,
+    observation: readTraceObservation(payload.detail, payload.observation),
     ...(messageId ? { messageId } : {}),
     ...(resolvedMessage ? { message: resolvedMessage } : {}),
     ...(resolvedLevel ? { logLevel: resolvedLevel } : {}),

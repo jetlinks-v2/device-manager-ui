@@ -10,8 +10,8 @@ const source = readFileSync(new URL('../views/device/list/unified/useUnifiedDevi
 const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
 const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b }); return { promise, resolve, reject } }
 const flush = async () => { for (let i = 0; i < 4; i++) { await new Promise(resolve => setImmediate(resolve)); await vue.nextTick() } }
-const device = id => ({ id: String(id), name: String(id), productId: 'p', connectionStatus: 'online' })
-const page = (start, length = 50, total = 120) => ({ data: Array.from({ length }, (_, i) => device(start + i)), total })
+const device = id => ({ id: String(id), name: String(id), directoryCursor: `cursor-${id}`, productId: 'p', connectionStatus: 'online' })
+const page = (start, length = 50) => Array.from({ length: length === 50 ? 51 : length }, (_, i) => device(start + i))
 
 test('a changed visible window aborts the old transport before admitting the new one', async t => {
   const requests = []
@@ -54,10 +54,11 @@ function setup(t, query, enrich = async () => [], activity = async params => ({ 
   const provider = { id: 'device', enrich: async (data, signal) => { runtimeCalls.push(data); return enrich(data, signal) } }
   const context = { value: { type: 'device', provider, terms: [], baseTerms: [] } }
   new Function('require', 'exports', 'setTimeout', 'clearTimeout', code)(id => ({
-    '../../../../api/device': { queryDevicePage_api: async (...args) => { calls.push(args); return query(...args) } },
+    '../../../../api/device': { queryDeviceRows_api: async (...args) => { calls.push(args); return query(...args) } },
     '../../../../api/deviceGroup': { queryRuntimeDevices_api: async (...args) => { activityCalls.push(args); return activity(...args) } },
   })[id] || require(id), exports, callback => { const timer = { active: true }; queueMicrotask(() => timer.active && callback()); return timer }, timer => { if (timer) timer.active = false })
   const list = scope.run(() => exports.useUnifiedDeviceRows({ rows, prepare: async () => {}, context: () => context.value,
+    total: vue.ref(120),
     classify: () => context.value.type === 'all' ? 'device' : context.value.type, onRows() {}, errorMessage: () => 'failed',
   }))
   t.after(() => scope.stop())
@@ -73,7 +74,7 @@ test('first batch appears before optional provider enrichment', async t => {
   assert.equal(list.total.value, 120)
   assert.equal(list.details.value['0'], 'loading')
   assert.deepEqual(list.calls[0][0].sorts, [{ name: 'createTime', order: 'desc' }, { name: 'id', order: 'asc' }])
-  assert.equal(list.calls[0][0].pageSize, 50)
+  assert.equal(list.calls[0][0].pageSize, 51)
   detail.resolve([{ ...device(0), channelNumber: 123 }]); await flush()
   assert.equal(list.rows.value[0].channelNumber, 123)
   assert.equal(list.details.value['0'], 'ready')
@@ -214,7 +215,7 @@ test('refresh retains the visible collection while bounded batches rebuild its l
   waiting.resolve(page(0)); await reload
   assert.equal(list.rows.value.length, 100)
   assert.equal(list.revision.value, revision)
-  assert.deepEqual(list.calls.slice(-2).map(([params]) => [params.pageIndex, params.pageSize]), [[0, 50], [1, 50]])
+  assert.deepEqual(list.calls.slice(-2).map(([params]) => [params.pageIndex, params.pageSize]), [[0, 51], [1, 51]])
 })
 
 test('a disposed list discards the pending batch', async t => {
