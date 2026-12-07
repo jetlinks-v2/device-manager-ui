@@ -313,15 +313,16 @@ test('weather presentation preserves missing values, source order and hourly acc
   assert.equal(samples[0].validTime, 3)
 })
 
-test('weather artwork uses source-qualified condition codes and keeps unknown conditions neutral', () => {
+test('weather artwork uses platform enum values and independent daylight without provider codes', () => {
   const { weatherIconKind } = load(resolve(root, 'components/Weather/weatherIcons.ts'))
-  const cases = { '100': 'sun', '150': 'moon', '104': 'cloud', '102': 'partlyCloudy', '153': 'cloudyNight',
-    '305': 'rain', '313': 'rain', '302': 'thunder', '400': 'snow', '405': 'sleet', '501': 'fog', '515': 'fog',
-    '502': 'haze', '504': 'dust', '900': 'hot', '901': 'cold', '999': 'unknown' }
-  for (const [code, kind] of Object.entries(cases)) assert.equal(weatherIconKind('qweather', code), kind)
-  for (const code of [null, undefined, '', 'rain', '雾', '501<script>', '599']) assert.equal(weatherIconKind('qweather', code), 'unknown')
-  assert.equal(weatherIconKind('another-source', '100'), 'unknown')
-  assert.equal(weatherIconKind(undefined, '501'), 'unknown')
+  const cases = { clear: 'sun', overcast: 'cloud', cloudy: 'cloud', partlyCloudy: 'partlyCloudy', rain: 'rain', rainShowers: 'rain',
+    freezingRain: 'rain', thunderstorm: 'thunder', thunderstormWithHail: 'thunder', snow: 'snow', snowShowers: 'snow', sleet: 'sleet',
+    mist: 'fog', fog: 'fog', haze: 'haze', blowingSand: 'dust', dust: 'dust', sandstorm: 'dust', hot: 'hot', cold: 'cold', unknown: 'unknown' }
+  for (const [value, kind] of Object.entries(cases)) assert.equal(weatherIconKind(value), kind)
+  assert.equal(weatherIconKind('clear', false), 'moon')
+  assert.equal(weatherIconKind('partlyCloudy', false), 'cloudyNight')
+  assert.equal(weatherIconKind('cloudy', false), 'cloudyNight')
+  for (const code of [null, undefined, '', '104', 'qweather', '雾', '501<script>', 'future']) assert.equal(weatherIconKind(code), 'unknown')
 })
 
 test('current weather localizes source directions and precipitation without losing zero degrees or unknown descriptions', () => {
