@@ -1,7 +1,8 @@
 {
   "GeoEnvironment.refresh": "刷新环境数据",
   "GeoEnvironment.chooseLocation": "选择地点",
-  "GeoEnvironment.chooseHint": "选择具体地点查看环境数据",
+  "GeoEnvironment.queryLocation": "查询地点",
+  "GeoEnvironment.chooseHint": "从左侧目录选择具体地区查看环境数据",
   "GeoEnvironment.region": "地区",
   "GeoEnvironment.configuredLocation": "已配置地点",
   "GeoEnvironment.placeName": "地点名称",

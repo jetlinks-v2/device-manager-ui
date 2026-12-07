@@ -1,7 +1,8 @@
 {
   "GeoEnvironment.refresh": "環境データを更新",
   "GeoEnvironment.chooseLocation": "地点を選択",
-  "GeoEnvironment.chooseHint": "環境データを表示する地点を選択してください",
+  "GeoEnvironment.queryLocation": "地点を検索",
+  "GeoEnvironment.chooseHint": "左の地域一覧から具体的な地域を選択してください",
   "GeoEnvironment.region": "地域",
   "GeoEnvironment.configuredLocation": "設定済み地点",
   "GeoEnvironment.placeName": "地名",
