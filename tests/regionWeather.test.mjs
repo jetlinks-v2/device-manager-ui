@@ -313,15 +313,16 @@ test('weather presentation preserves missing values, source order and hourly acc
   assert.equal(samples[0].validTime, 3)
 })
 
-test('weather artwork uses source-qualified condition codes and keeps unknown conditions neutral', () => {
+test('weather artwork uses platform enum values and independent daylight without provider codes', () => {
   const { weatherIconKind } = load(resolve(root, 'components/Weather/weatherIcons.ts'))
-  const cases = { '100': 'sun', '150': 'moon', '104': 'cloud', '102': 'partlyCloudy', '153': 'cloudyNight',
-    '305': 'rain', '313': 'rain', '302': 'thunder', '400': 'snow', '405': 'sleet', '501': 'fog', '515': 'fog',
-    '502': 'haze', '504': 'dust', '900': 'hot', '901': 'cold', '999': 'unknown' }
-  for (const [code, kind] of Object.entries(cases)) assert.equal(weatherIconKind('qweather', code), kind)
-  for (const code of [null, undefined, '', 'rain', '雾', '501<script>', '599']) assert.equal(weatherIconKind('qweather', code), 'unknown')
-  assert.equal(weatherIconKind('another-source', '100'), 'unknown')
-  assert.equal(weatherIconKind(undefined, '501'), 'unknown')
+  const cases = { clear: 'sun', overcast: 'cloud', cloudy: 'cloud', partlyCloudy: 'partlyCloudy', rain: 'rain', rainShowers: 'rain',
+    freezingRain: 'rain', thunderstorm: 'thunder', thunderstormWithHail: 'thunder', snow: 'snow', snowShowers: 'snow', sleet: 'sleet',
+    mist: 'fog', fog: 'fog', haze: 'haze', blowingSand: 'dust', dust: 'dust', sandstorm: 'dust', hot: 'hot', cold: 'cold', unknown: 'unknown' }
+  for (const [value, kind] of Object.entries(cases)) assert.equal(weatherIconKind(value), kind)
+  assert.equal(weatherIconKind('clear', false), 'moon')
+  assert.equal(weatherIconKind('partlyCloudy', false), 'cloudyNight')
+  assert.equal(weatherIconKind('cloudy', false), 'cloudyNight')
+  for (const code of [null, undefined, '', '104', 'qweather', '雾', '501<script>', 'future']) assert.equal(weatherIconKind(code), 'unknown')
 })
 
 test('current weather localizes source directions and precipitation without losing zero degrees or unknown descriptions', () => {
@@ -416,14 +417,14 @@ test('turning off built-in child synchronization keeps the save contract boolean
 
 test('switching region discards old results, expiry uses source deadline, and reload stays a snapshot read', async () => {
   const pending = []
-  const { useAreaWeather } = load(resolve(root, 'views/resources/Region/weather/useAreaWeather.ts'), {
+  const { useEnvironmentData } = load(resolve(root, 'hooks/useEnvironmentData.ts'), {
     vue, '@vueuse/core': { useIntervalFn: () => ({}) },
     '@device-manager-ui/api/geo/weather': { getAreaWeather: id => new Promise(resolve => pending.push({ id, resolve })) },
   })
-  const area = vue.ref('first')
-  const mounted = mount(() => useAreaWeather(area))
+  const area = vue.ref({ areaId: 'first' })
+  const mounted = mount(() => useEnvironmentData(area))
   assert.equal(mounted.state.loading.value, true)
-  area.value = 'second'; await flush()
+  area.value = { areaId: 'second' }; await flush()
   pending[1].resolve({ success: true, result: { location: { id: 'second' }, current: { expiresAt: 1 }, forecast: { expiresAt: Date.now() + 60_000 } } })
   await flush()
   assert.equal(mounted.state.report.value.location.id, 'second')
@@ -439,9 +440,9 @@ test('switching region discards old results, expiry uses source deadline, and re
 })
 
 test('environment products only read when active and failures preserve the selected products original data', async () => {
-  const calls = [], product = vue.ref('current'), active = vue.ref(false), area = vue.ref('area')
+  const calls = [], product = vue.ref('current'), active = vue.ref(false), area = vue.ref({ areaId: 'area' })
   let fail = false
-  const { useAreaWeather } = load(resolve(root, 'views/resources/Region/weather/useAreaWeather.ts'), {
+  const { useEnvironmentData } = load(resolve(root, 'hooks/useEnvironmentData.ts'), {
     vue, '@vueuse/core': { useIntervalFn: () => ({}) },
     '@device-manager-ui/api/geo/weather': {
       getAreaWeather: async (id, selected) => { calls.push([id, selected]); return { success: true, result: { current: { receivedAt: 5, expiresAt: 10 } } } },
@@ -449,20 +450,20 @@ test('environment products only read when active and failures preserve the selec
       queryAirQuality: async query => { calls.push(['air', query]); return { success: true, result: { receivedAt: 9, expiresAt: 10, samples: [] } } },
     },
   })
-  const mounted = mount(() => useAreaWeather(area, product, active))
+  const mounted = mount(() => useEnvironmentData(area, product, active))
   await flush(); assert.deepEqual(calls, [])
   active.value = true; await flush(); assert.deepEqual(calls, [['area', 'current']])
   product.value = 'solarRadiation'; await flush(); assert.equal(mounted.state.solar.value.receivedAt, 8)
   fail = true; await mounted.state.load(); assert.equal(mounted.state.failed.value, true); assert.equal(mounted.state.solar.value.receivedAt, 8)
   product.value = 'airQualityForecast'; await flush(); assert.deepEqual(calls.at(-1), ['air', { areaId: 'area', forecast: true }])
   active.value = false; await flush(); const count = calls.length
-  area.value = 'other'; await flush(); assert.equal(calls.length, count); assert.equal(mounted.state.air.value, undefined)
+  area.value = { areaId: 'other' }; await flush(); assert.equal(calls.length, count); assert.equal(mounted.state.air.value, undefined)
   mounted.unmount()
 })
 
 test('weather overview reads visible current and forecast independently and keeps hidden products idle', async () => {
   const pending = [], calls = []
-  const weather = load(resolve(root, 'views/resources/Region/weather/useAreaWeather.ts'), {
+  const weather = load(resolve(root, 'hooks/useEnvironmentData.ts'), {
     vue, '@vueuse/core': { useIntervalFn: () => ({}) },
     '@device-manager-ui/api/geo/weather': {
       getAreaWeather: (id, product) => new Promise(resolve => { calls.push(product); pending.push({ product, resolve }) }),
@@ -474,7 +475,10 @@ test('weather overview reads visible current and forecast independently and keep
   const { code } = transformSync(script, { loader: 'ts', format: 'cjs' }), module = { exports: {} }
   const dependencies = {
     vue, 'vue-i18n': { useI18n: () => ({ t: key => key }) }, '@ant-design/icons-vue': {},
-    './useAreaWeather': weather, '@device-manager-ui/components/Weather': {}, '@device-manager-ui/components/Weather/EnvironmentView.vue': {},
+    '@device-manager-ui/hooks/useEnvironmentData': weather,
+    '@device-manager-ui/hooks/useGeoLocation': load(resolve(root, 'hooks/useGeoLocation.ts'), { vue,
+      '@device-manager-ui/api/geo/weather': { resolveGeoLocation: async () => ({ success: true, result: { name: 'Area', longitude: 0, latitude: 0 } }) } }),
+    '@device-manager-ui/components/GeoLocationPicker/index.vue': {}, '@device-manager-ui/components/Weather': {}, '@device-manager-ui/components/Weather/EnvironmentView.vue': {},
     '@jetlinks-web-core/components': {}, '@device-manager-ui/components/Weather/weatherPresentation': {},
   }
   new Function('require', 'module', 'exports', code)(name => dependencies[name] || require(name), module, module.exports)
@@ -526,11 +530,11 @@ test('the directory uses the shared NDJSON no-paging transport, basic fields, bo
 
 test('weather read failure has a recoverable state and absent binding stays empty', async () => {
   let failed = true
-  const { useAreaWeather } = load(resolve(root, 'views/resources/Region/weather/useAreaWeather.ts'), {
+  const { useEnvironmentData } = load(resolve(root, 'hooks/useEnvironmentData.ts'), {
     vue, '@vueuse/core': { useIntervalFn: () => ({}) },
     '@device-manager-ui/api/geo/weather': { getAreaWeather: async () => ({ success: !failed, result: {} }) },
   })
-  const mounted = mount(() => useAreaWeather(vue.ref('area')))
+  const mounted = mount(() => useEnvironmentData(vue.ref({ areaId: 'area' })))
   await flush()
   assert.equal(mounted.state.failed.value, true)
   failed = false; await mounted.state.load()

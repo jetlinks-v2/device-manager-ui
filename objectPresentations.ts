@@ -47,6 +47,7 @@ export default {
   area: {
     typeId: 'area',
     fields: [],
+    directorySubtitle: row => row.fullName && row.fullName !== row.name ? String(row.fullName) : row.code ? String(row.code) : undefined,
     directory: {
       mode: 'tree',
       load: async () => {

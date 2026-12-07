@@ -116,5 +116,7 @@ export function useRegionWorkspace() {
   function mapInit() {
     mapRef.value?.init()
   }
-  return { selectCode, selectedArea, selectedAreaName, detailLoading, activeTab, weatherVisited, tabs, mapRef, treeRef, regionState, onSelect, close, environmentProducts: weatherLocations.products, weatherProducts: weatherLocations.weatherProducts }
+  return { selectCode, selectedArea, selectedAreaName, detailLoading, activeTab, weatherVisited, tabs, mapRef, treeRef, regionState, onSelect, close,
+    environmentProducts: weatherLocations.products, weatherProducts: weatherLocations.weatherProducts, weatherLocationOptions: weatherLocations.locations,
+    coordinateQueryEnabled: weatherLocations.coordinateQueryEnabled, nameQueryEnabled: weatherLocations.nameQueryEnabled }
 }
