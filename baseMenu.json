@@ -634,8 +634,7 @@
                 {
                   "permission": "device-group",
                   "actions": [
-                    "query",
-                    "save"
+                    "query"
                   ]
                 },
                 {
@@ -1093,6 +1092,66 @@
                               "actions": [
                                   "query",
                                   "save"
+                              ]
+                          }
+                      ]
+                  },
+                  {
+                      "id": "group-add",
+                      "name": "新增分组",
+                      "i18nMessages": {
+                          "zh_CN": "新增分组",
+                          "en_US": "Add Group",
+                          "en": "Add Group",
+                          "ja": "グループを追加",
+                          "ja_JP": "グループを追加"
+                      },
+                      "permissions": [
+                          {
+                              "permission": "device-group",
+                              "actions": [
+                                  "query",
+                                  "save"
+                              ]
+                          }
+                      ]
+                  },
+                  {
+                      "id": "group-update",
+                      "name": "编辑分组",
+                      "i18nMessages": {
+                          "zh_CN": "编辑分组",
+                          "en_US": "Edit Group",
+                          "en": "Edit Group",
+                          "ja": "グループを編集",
+                          "ja_JP": "グループを編集"
+                      },
+                      "permissions": [
+                          {
+                              "permission": "device-group",
+                              "actions": [
+                                  "query",
+                                  "save"
+                              ]
+                          }
+                      ]
+                  },
+                  {
+                      "id": "group-delete",
+                      "name": "删除分组",
+                      "i18nMessages": {
+                          "zh_CN": "删除分组",
+                          "en_US": "Delete Group",
+                          "en": "Delete Group",
+                          "ja": "グループを削除",
+                          "ja_JP": "グループを削除"
+                      },
+                      "permissions": [
+                          {
+                              "permission": "device-group",
+                              "actions": [
+                                  "query",
+                                  "delete"
                               ]
                           }
                       ]

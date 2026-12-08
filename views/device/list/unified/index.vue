@@ -20,7 +20,17 @@
     <EqualHeightColumns class="unified-device-list__layout" :left-width="scopeCollapsed ? '2.5rem' : '15rem'" right-width="1fr">
 		    <template #left>
 			    <a-spin v-if="!scopeCollapsed" :spinning="scopeLoading" wrapper-class-name="unified-device-list__scope">
-				    <IotDeviceScopeSidebar v-bind="sidebarProps" @change="handleScopeChange" @create-group="openCreateGroup" @create-child-group="openCreateChildGroup" @edit-group="openEditGroup" @delete-group="confirmDeleteGroup" />
+				    <IotDeviceScopeSidebar
+				      v-bind="sidebarProps"
+				      :can-add-group="canAddGroup"
+				      :can-update-group="canUpdateGroup"
+				      :can-delete-group="canDeleteGroup"
+				      @change="handleScopeChange"
+				      @create-group="openCreateGroup"
+				      @create-child-group="openCreateChildGroup"
+				      @edit-group="openEditGroup"
+				      @delete-group="confirmDeleteGroup"
+				    />
 			    </a-spin>
 <!--			    <a-button :class="['unified-device-list__scope-toggle', { 'is-collapsed': scopeCollapsed }]" type="text" :aria-label="scopeCollapsed ? '展开设备范围' : '收起设备范围'" @click="scopeCollapsed = !scopeCollapsed"><AIcon :type="scopeCollapsed ? 'RightOutlined' : 'LeftOutlined'" /></a-button>-->
 		    </template>
@@ -402,7 +412,7 @@ function handleDeviceImportSaved() {
   deviceImportOpen.value = false
   refresh()
 }
-const { deleteGroup, groupDialogError, groupDialogMode, groupDialogOpen, groupEditing, groupSaving, openCreateChildGroup, openCreateGroup, openEditGroup, saveGroup } = useIotDeviceGroupManagement({
+const { canAddGroup, canUpdateGroup, canDeleteGroup, deleteGroup, groupDialogError, groupDialogMode, groupDialogOpen, groupEditing, groupSaving, openCreateChildGroup, openCreateGroup, openEditGroup, saveGroup } = useIotDeviceGroupManagement({
   getActiveScope: () => ({ type: scope.scopeType.value, id: scope.scopeId.value }), reloadGroups: scope.reloadGroups, changeScope: handleScopeChange,
 })
 
@@ -418,7 +428,10 @@ function openCreateDrawer() {
   return true
 }
 useHomeAgentFeatureEntry(DEVICE_ONBOARDING_CAPABILITY_ID, openCreateDrawer)
-function confirmDeleteGroup(group: DeviceGroup) { Modal.confirm({ title: t('IotDeviceList.scope.deleteGroup'), onOk: () => deleteGroup(group) }) }
+function confirmDeleteGroup(group: DeviceGroup) {
+  if (!canDeleteGroup.value) return
+  Modal.confirm({ title: t('IotDeviceList.scope.deleteGroup'), onOk: () => deleteGroup(group) })
+}
 // 这组三个快捷筛选允许重复点击当前项清除，不能改用不可再次点击的单选分段控件。
 const statusTones: Record<string, 'success' | 'error' | 'default'> = { online: 'success', offline: 'error', disabled: 'default' }
 const statusOptions = computed(() => ['online', 'offline', 'disabled'].map(value => ({

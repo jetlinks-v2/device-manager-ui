@@ -1,12 +1,15 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { onlyMessage } from '@jetlinks-web/utils'
 import i18n from '@jetlinks-web-core/locales'
+import { useAuthStore } from '@jetlinks-web-core/store'
 import {
   createDeviceGroup_api,
   deleteDeviceGroup_api,
   updateDeviceGroup_api,
   type DeviceGroup,
 } from '@device-manager-ui/api/deviceGroup'
+import { getIotDeviceListMenuCode } from './useIotDeviceRouting'
 
 type ScopeChange = { type: 'area' | 'group'; id: string }
 type GroupDialogMode = 'create' | 'createChild' | 'edit'
@@ -21,6 +24,18 @@ const $t = i18n.global.t
 
 /** Keeps the group tree and the device-list scope filter in sync after a group mutation. */
 export function useIotDeviceGroupManagement(options: IotDeviceGroupManagementOptions) {
+  const route = useRoute()
+  const authStore = useAuthStore()
+  const deviceMenuCode = computed(() => getIotDeviceListMenuCode(route))
+  // 仅按设备列表独立分组按钮授权判定，避免设备自身增删改或菜单查询越权操作分组。
+  const hasGroupPermission = (action: 'group-add' | 'group-update' | 'group-delete') => {
+    const menuCodes = new Set([deviceMenuCode.value, 'iot-user-device-list'])
+    return [...menuCodes].some((menuCode) => authStore.hasPermission(`${menuCode}:${action}`))
+  }
+  const canAddGroup = computed(() => hasGroupPermission('group-add'))
+  const canUpdateGroup = computed(() => hasGroupPermission('group-update'))
+  const canDeleteGroup = computed(() => hasGroupPermission('group-delete'))
+
   const groupDialogOpen = ref(false)
   const groupDialogMode = ref<GroupDialogMode>('create')
   const groupEditing = ref<DeviceGroup | null>(null)
@@ -28,6 +43,7 @@ export function useIotDeviceGroupManagement(options: IotDeviceGroupManagementOpt
   const groupDialogError = ref('')
 
   function openCreateGroup() {
+    if (!canAddGroup.value) return
     groupDialogMode.value = 'create'
     groupEditing.value = null
     groupDialogError.value = ''
@@ -35,6 +51,7 @@ export function useIotDeviceGroupManagement(options: IotDeviceGroupManagementOpt
   }
 
   function openCreateChildGroup(group: DeviceGroup) {
+    if (!canAddGroup.value) return
     groupDialogMode.value = 'createChild'
     groupEditing.value = group
     groupDialogError.value = ''
@@ -42,6 +59,7 @@ export function useIotDeviceGroupManagement(options: IotDeviceGroupManagementOpt
   }
 
   function openEditGroup(group: DeviceGroup) {
+    if (!canUpdateGroup.value) return
     groupDialogMode.value = 'edit'
     groupEditing.value = group
     groupDialogError.value = ''
@@ -49,12 +67,14 @@ export function useIotDeviceGroupManagement(options: IotDeviceGroupManagementOpt
   }
 
   async function saveGroup(name: string) {
+    const editing = groupEditing.value
+    const isEdit = groupDialogMode.value === 'edit'
+    if (isEdit && (!editing || !canUpdateGroup.value)) return
+    if (!isEdit && !canAddGroup.value) return
     groupSaving.value = true
     groupDialogError.value = ''
     try {
-      const editing = groupEditing.value
-      const isEdit = groupDialogMode.value === 'edit' && editing
-      const saved = isEdit
+      const saved = isEdit && editing
         ? await updateDeviceGroup_api({
           id: editing.id,
           code: editing.key || editing.id,
@@ -82,6 +102,7 @@ export function useIotDeviceGroupManagement(options: IotDeviceGroupManagementOpt
   }
 
   async function deleteGroup(group: DeviceGroup) {
+    if (!canDeleteGroup.value) return
     try {
       await deleteDeviceGroup_api(group.id)
       await options.reloadGroups()
@@ -96,6 +117,9 @@ export function useIotDeviceGroupManagement(options: IotDeviceGroupManagementOpt
   }
 
   return {
+    canAddGroup,
+    canUpdateGroup,
+    canDeleteGroup,
     deleteGroup,
     groupDialogError,
     groupDialogMode,

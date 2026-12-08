@@ -15,6 +15,9 @@ type Scope = { type: 'area' | 'group'; id: string }
 export interface IotDeviceScopeSidebarProps {
   // 仅消费范围筛选的页面可关闭管理入口；设备页默认保留分组操作。
   showGroupActions?: boolean
+  canAddGroup?: boolean
+  canUpdateGroup?: boolean
+  canDeleteGroup?: boolean
   showArea?: boolean
   activeType: Scope['type']
   activeId: string

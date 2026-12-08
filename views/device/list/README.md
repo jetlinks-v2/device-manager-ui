@@ -390,3 +390,15 @@ SaaS 与私有化概览、资源中心的普通设备入口直接进入“全部
 状态列标题使用 `list.status` 说明在线、离线和禁用状态，与批量同步状态入口分别配置。
 
 文档帮助整批验证：状态列、概览消息、关键属性、近期告警、通信调试、设备告警/无效数据、网关事件和批量操作点位已启动注册。浏览器确认同步状态帮助显示在菜单上方，点击设备告警问号不切换页面。设备模块生产构建通过；本批 31 份 SFC 和修改的 TS/JSON/差异检查通过，core 帮助与页签溢出回归 30/30。此前完整 vue-tsc 有 1740 项工作区诊断，新增存储选项与 segmented 插槽的两项诊断已修正；本模块完整类型检查尚未重跑，可在运行时根目录执行 `pnpm exec vue-tsc --noEmit -p modules/device-manager-ui/tsconfig.json`；无独立 lint。本次六模块联合构建通过（1 分 14 秒），设备接入/地图 26 项、详情/批量操作 31 项、告警 200 项回归均通过；66 个注册点位三语标签键检查通过，公式点位补齐日文标签。联合构建使用当前本地工作区，仍需干净检出的 CI 与未覆盖入口的实机验收。
+
+## 设备分组按钮权限
+
+- 目标与方案（已确认）：为设备列表左侧分组栏的新增分组（含新增子分组）、编辑分组和删除分组补齐独立按钮权限控制（`group-add` / `group-update` / `group-delete`），对齐产品列表分类树 `ProductCategoryTree.vue` 的 `category-*` 模式；无权限时隐藏对应按钮和节点菜单项，且全部无权限时隐藏节点「…」操作入口。
+- 影响范围与 owning module：仅修改 `runtime-ui/modules/device-manager-ui` 的 `baseMenu.json`、`views/device/list/hooks/useIotDeviceGroupManagement.ts`、`views/device/list/hooks/useIotDeviceScopeSidebar.ts`、`views/device/list/components/IotDeviceScopeSidebar.vue`、`views/device/list/unified/index.vue`、`views/device/list/components/IotDeviceAssetListView.vue` 及定向权限测试；不修改后端接口、运营端 `ui/`、设备自身的增删改及批量分配分组权限，以及仅消费只读范围树的跨模块页面（如 `edge-master-ui` 的 `showGroupActions=false`）。
+- 菜单权限边界：`iot-user-device-list` 菜单级 `device-group` 权限收敛为仅 `query`，移除菜单级 `save`；新增 `group-add`（`device-group: query, save`）、`group-update`（`device-group: query, save`）、`group-delete`（`device-group: query, delete`）三个独立按钮；保留设备 `add` / `update` 按钮原有 `device-group` 权限以支持设备创建/编辑及批量分配分组。已有部署环境需重新初始化菜单并为角色勾选对应分组按钮后生效。
+- 验证结果：
+  - 定向权限与菜单回归：`node --test runtime-ui/modules/device-manager-ui/tests/deviceGroupPermissions.test.mjs runtime-ui/modules/device-manager-ui/tests/deviceMenuPermissionInitialization.test.mjs runtime-ui/modules/device-manager-ui/tests/unifiedDeviceBatchActions.test.mjs runtime-ui/modules/device-manager-ui/tests/unifiedDeviceAlgorithmPermissions.test.mjs runtime-ui/modules/device-manager-ui/tests/deviceDetailPermissions.test.mjs runtime-ui/modules/device-manager-ui/tests/deviceListAlarmConfigPermission.test.mjs runtime-ui/modules/device-manager-ui/tests/resourcePackageMenuPermissions.test.mjs` 40/40 通过，覆盖 `baseMenu.json` 菜单级 `device-group` 仅 `query`、三个独立按钮的多语言与接口权限声明、真实 `filterMenuByPermission` 过滤、无关权限/菜单别名拦截、弹窗打开后撤销授权的提交拦截、`/iot-center/device/list` 入口兼容及三个修改 SFC 的脚本/模板编译。
+  - 生产构建：`cd runtime-ui/jetlinks-web-core && node --max-old-space-size=8192 --max-semi-space-size=64 ../node_modules/vite/bin/vite.js build --outDir /tmp/device-group-permissions-build -- --module-name device-manager-ui` 通过（27.58s，仅保留既有 Baseline 数据、资源路径与大 chunk 警告）。
+  - 类型与差异检查：`node runtime-ui/node_modules/vue-tsc/bin/vue-tsc.js -p runtime-ui/modules/device-manager-ui/tsconfig.json --noEmit --pretty false` 仍有模块既有基线诊断，本次改动的 `useIotDeviceGroupManagement.ts`、`useIotDeviceScopeSidebar.ts`、`IotDeviceScopeSidebar.vue`、`IotDeviceAssetListView.vue` 无诊断，`unified/index.vue` 仅保留既有 3 项（`deviceScope.ts` `activeType: string`、156 行 `scope` 插槽隐式 `any`、跨模块 `@edge-master-ui` 类型导入），无新增诊断；工作区无独立 lint 脚本；`git -C runtime-ui/modules/device-manager-ui diff --check` 通过。
+  - 待验证项：已有环境重新初始化菜单并配置角色按钮后，需在浏览器中实测不同权限组合（仅查看、仅新增、仅编辑、仅删除、全部拥有）的按钮显隐与实际接口调用。
+  - Commit / PR：pending

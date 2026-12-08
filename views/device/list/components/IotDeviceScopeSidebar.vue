@@ -36,8 +36,8 @@
             <IotTreeNodeRow
               :count="countValue(node.count)"
               :count-tooltip="$t('IotDeviceList.scope.deviceCountTip', { count: countValue(node.count) })"
-              :show-action="Boolean(node.group && showGroupActions !== false)"
-              :reserve-action-space="scopeType === 'group' && showGroupActions !== false"
+              :show-action="Boolean(node.group && hasGroupActions)"
+              :reserve-action-space="scopeType === 'group' && hasGroupActions"
               :action-aria-label="$t('IotDeviceList.scope.groupActions', { name: node.group?.name })"
             >
               <template #icon>
@@ -45,20 +45,20 @@
               </template>
               <template #label>{{ node.title }}</template>
               <template #action>
-                <template v-if="node.group && showGroupActions !== false">
-                  <a-menu-item @click="$emit('create-group')">
+                <template v-if="node.group && hasGroupActions">
+                  <a-menu-item v-if="canCreateGroup" @click="$emit('create-group')">
                     <AIcon type="PlusOutlined" aria-hidden="true" />
                     {{ $t('IotDeviceList.scope.createGroup') }}
                   </a-menu-item>
-                  <a-menu-item @click="$emit('create-child-group', node.group)">
+                  <a-menu-item v-if="canCreateGroup" @click="$emit('create-child-group', node.group)">
                     <AIcon type="PlusOutlined" aria-hidden="true" />
                     {{ $t('IotDeviceList.scope.createChildGroup') }}
                   </a-menu-item>
-                  <a-menu-item @click="$emit('edit-group', node.group)">
+                  <a-menu-item v-if="canEditGroup" @click="$emit('edit-group', node.group)">
                     <AIcon type="EditOutlined" aria-hidden="true" />
                     {{ $t('IotDeviceList.scope.editGroup') }}
                   </a-menu-item>
-                  <a-menu-item danger @click="$emit('delete-group', node.group)">
+                  <a-menu-item v-if="canRemoveGroup" danger @click="$emit('delete-group', node.group)">
                     <AIcon type="DeleteOutlined" aria-hidden="true" />
                     {{ $t('IotDeviceList.scope.deleteGroup') }}
                   </a-menu-item>
@@ -69,7 +69,7 @@
         </AutoTree>
         <CloudEmpty v-else :description="$t('IotDeviceList.scope.noMatches')" />
       </div>
-      <a-button v-if="scopeType === 'group' && showGroupActions !== false" class="iot-device-scope__create-group" block @click="$emit('create-group')">
+      <a-button v-if="scopeType === 'group' && canCreateGroup" class="iot-device-scope__create-group" block @click="$emit('create-group')">
         <template #icon><AIcon type="PlusOutlined" /></template>
         {{ $t('IotDeviceList.scope.createGroup') }}
       </a-button>
@@ -78,6 +78,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { DeviceGroup } from '@device-manager-ui/api/deviceGroup'
 import IotTreeNodeRow from '@device-manager-ui/components/IotTreeNodeRow.vue'
 import { useIotDeviceScopeSidebar } from '../hooks/useIotDeviceScopeSidebar'
@@ -85,6 +86,9 @@ import { useIotDeviceScopeSidebar } from '../hooks/useIotDeviceScopeSidebar'
 interface IotDeviceScopeSidebarProps {
   // 仅消费范围筛选的页面可关闭管理入口；设备页默认保留分组操作。
   showGroupActions?: boolean
+  canAddGroup?: boolean
+  canUpdateGroup?: boolean
+  canDeleteGroup?: boolean
   // 未装配空间服务时隐藏区域范围，避免生成依赖 space-bind term 的查询。
   showArea?: boolean
   activeType: 'area' | 'group'
@@ -100,6 +104,9 @@ interface IotDeviceScopeSidebarProps {
 
 const props = withDefaults(defineProps<IotDeviceScopeSidebarProps>(), {
   showGroupActions: true,
+  canAddGroup: false,
+  canUpdateGroup: false,
+  canDeleteGroup: false,
   showArea: true,
 })
 const emit = defineEmits<{
@@ -109,6 +116,10 @@ const emit = defineEmits<{
   (event: 'edit-group', group: DeviceGroup): void
   (event: 'delete-group', group: DeviceGroup): void
 }>()
+const canCreateGroup = computed(() => props.showGroupActions !== false && props.canAddGroup)
+const canEditGroup = computed(() => props.showGroupActions !== false && props.canUpdateGroup)
+const canRemoveGroup = computed(() => props.showGroupActions !== false && props.canDeleteGroup)
+const hasGroupActions = computed(() => canCreateGroup.value || canEditGroup.value || canRemoveGroup.value)
 const { scopeType, scopeOptions, searchKeyword, searchPlaceholder, filteredTreeData, treeKey, expandAll, selectedKeys, onSelect, countValue } =
   useIotDeviceScopeSidebar(props, (scope) => emit('change', scope))
 </script>

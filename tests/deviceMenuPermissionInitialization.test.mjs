@@ -12,6 +12,9 @@ for (const id of ['access-center-device-list', 'iot-device-alarm', 'alarm-center
     const menu = menus.get(id)
     assert.deepEqual(actions(menu, 'device-instance'), ['query'])
     assert.deepEqual(actions(menu, 'device-product'), ['query'])
+    if (id === 'access-center-device-list') {
+      assert.deepEqual(actions(menu, 'device-group'), ['query'])
+    }
   })
 }
 
