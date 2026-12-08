@@ -61,7 +61,7 @@
                             :contentList="[
                                 {
                                     text: $t('Certificate.index.646549-1'),
-                                    value: slotProps.type?.text,
+                                    value: formatCertificateStandard(slotProps.type),
                                 },
                                 {
                                     text: $t('Certificate.index.646549-4'),
@@ -71,7 +71,7 @@
                         />
                     </template>
                     <template #type="slotProps">
-                        <span>{{ slotProps.type.text }}</span>
+                        <span>{{ formatCertificateStandard(slotProps.type) }}</span>
                     </template>
                     <template #action="slotProps">
                         <a-space :size="16">
@@ -116,6 +116,11 @@ import { link } from '../../../assets';
 defineOptions({ name: 'CertificatePage' })
 
 const { t: $t } = useI18n();
+const formatCertificateStandard = (type: { value?: string; text?: string } | string | undefined) => {
+    const val = typeof type === 'string' ? type : type?.value;
+    if (val === 'common') return $t('Certificate.index.646549-2');
+    return (typeof type === 'object' ? type?.text : type) || '-';
+};
 const menuStory = useMenuStore();
 const tableRef = ref<Record<string, any>>({});
 const params = ref<Record<string, any>>({});

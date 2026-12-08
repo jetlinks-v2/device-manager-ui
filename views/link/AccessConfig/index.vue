@@ -171,7 +171,7 @@
                                     <template v-else>
                                         <a-row class="card-item-content-box">
                                             <a-col :span="24" class="card-item-content-text">
-                                                <span>点击查看子网关配置信息</span>
+                                                <span>{{ $t('AccessConfig.index.viewSubGateway') }}</span>
                                             </a-col>
                                         </a-row>
                                     </template>

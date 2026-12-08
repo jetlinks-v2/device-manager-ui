@@ -38,7 +38,7 @@
 			    <div ref="tablePanel" class="unified-device-list__panel">
 				    <a-flex align="center" justify="space-between" wrap="wrap" :gap="12" class="unified-device-list__filters">
 					    <IotDeviceAssetSearchBar v-model:filter-terms="searchTerms" :filter-fields="filterFields" :common-filter-fields="commonFilterFields" @search="search" />
-					    <RegistryComponent page-code="unified-device-list" code="toolbar-actions" :active-type="activeType" @saved="refresh" is="a-space" :size="12" class="unified-device-list__toolbar-actions">
+					    <RegistryComponent page-code="unified-device-list" code="toolbar-actions" :active-type="activeType" @saved="refresh" is="a-space" :size="12" wrap class="unified-device-list__toolbar-actions">
 					    <a-button-group role="group" :aria-label="t('IotDeviceList.filter.status')">
 					      <a-button
 					        v-for="option in statusOptions"
@@ -153,7 +153,7 @@
 							    <template v-else-if="columnKey === 'lastReportTime'"><span class="unified-device-list__time">{{ formatTableTime(record.lastReportTime) }}</span></template>
 						    <template v-else-if="columnKey === 'scope'">
 								    <div>{{ formatAreaName(record) }}</div>
-								    <small>{{ record.groupBindings?.map(group => group.name).join('、') || record.groupName || '—' }}</small>
+								    <small>{{ record.groupBindings?.map(group => group.name).join(listSeparator) || record.groupName || '—' }}</small>
 							    </template>
 							    <template v-else-if="columnKey === 'channel'">{{ record.channelNumber ?? '—' }}</template>
 							    <template v-else-if="columnKey === 'monitor'">
@@ -265,7 +265,8 @@ import { DEVICE_ONBOARDING_CAPABILITY_ID } from '@device-manager-ui/agentCapabil
 import DeviceImport from '../../Instance/Import/modal.vue'
 import DeviceExport from '../../Instance/Export/index.vue'
 import { isSaaS } from '@jetlinks-web-core/utils/consts'
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const listSeparator = computed(() => String(locale.value || '').toLowerCase().startsWith('en') ? ', ' : '、')
 const route = useRoute()
 const guideProjectId = computed(() => resolveIotProjectId(route, ''))
 const deviceMenuCode = computed(() => getIotDeviceListMenuCode(route))
@@ -303,7 +304,7 @@ function formatAreaName(record: { areaBindings?: Array<{ area?: string }>; area?
   return boundAreas || (isEmptyArea ? t('IotDeviceList.scope.unboundArea') : record.area)
 }
 function formatGroupName(record: { groupBindings?: Array<{ name?: string }>; groupName?: string }) {
-  return record.groupBindings?.map(group => group.name).filter(Boolean).join('、')
+  return record.groupBindings?.map(group => group.name).filter(Boolean).join(listSeparator.value)
     || record.groupName
     || t('IotDeviceList.scope.unassignedGroup')
 }
@@ -496,9 +497,9 @@ const [DefineEmptyCreateAction2, EmptyCreateButtonAction2] = createReusableTempl
   background-color: color-mix(in srgb, var(--info-bg) 25%, var(--bg-trans-8));
 }
 .unified-device-list__filters, .unified-device-list__batch { flex-shrink: 0; }
-.unified-device-list__filters { align-items: center; flex-wrap: nowrap; }
-.unified-device-list__filters > .device-asset-search { flex: 1 1 auto; width: auto; min-width: 0; }
-.unified-device-list__toolbar-actions { flex-shrink: 0; margin-inline-start: auto; gap: 8px; }
+.unified-device-list__filters { align-items: center; flex-wrap: wrap; }
+.unified-device-list__filters > .device-asset-search { flex: 1 1 220px; width: auto; min-width: 220px; }
+.unified-device-list__toolbar-actions { flex: 0 1 auto; flex-wrap: wrap; max-width: 100%; margin-inline-start: auto; gap: 8px; }
 .unified-device-list__action-divider { margin: 0 2px; height: 24px; opacity: .45; }
 .unified-device-list__category { flex-shrink: 0; margin-inline-end: 0; color: var(--ink-3); white-space: nowrap; }
 .unified-device-list__table { flex: 1; min-height: 0; overflow: hidden; }

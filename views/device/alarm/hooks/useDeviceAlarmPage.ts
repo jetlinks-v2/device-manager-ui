@@ -101,10 +101,20 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
     }))
   }
 
+  const defaultAlarmLevelLabels = new Set(['超紧急', '紧急', '严重', '一般', '提醒', 'Severity'])
+
   async function loadAlarmLevels() {
     if (levelLoaded.value) return
+    const defaults = new Map(createDefaultLevelOptions(t).map((item) => [item.value, item.label]))
     const levels = await queryDefaultAlarmLevels().catch(() => [])
-    if (levels.length) levelOptions.value = levels
+    if (levels.length) {
+      levelOptions.value = levels.map((item) => ({
+        ...item,
+        label: defaultAlarmLevelLabels.has(String(item.label || '').trim())
+          ? (defaults.get(item.value) || item.label)
+          : item.label,
+      }))
+    }
     levelLoaded.value = true
   }
 
