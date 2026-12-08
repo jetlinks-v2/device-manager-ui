@@ -10,7 +10,7 @@ export function getDeviceListColumnLayout(
   showSpace: boolean,
   showChannel: boolean,
 ) {
-  const fixed = { selection: 32, status: 90, time: 180, action: 90, monitor: 220, channel: 100 }
+  const fixed = { selection: 32, status: 140, time: 180, action: 90, monitor: 220, channel: 100 }
   const fixedWidth = fixed.selection + fixed.status + fixed.action
     + (type === 'all' ? fixed.time * 2 : 0)
     + (type === 'gateway' ? fixed.monitor : 0)

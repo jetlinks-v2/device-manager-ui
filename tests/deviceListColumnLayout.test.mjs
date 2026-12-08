@@ -53,7 +53,7 @@ test('desktop widths fill the table for each category while names and brands sta
 test('time, status, actions and monitoring never shrink or stretch with the window', () => {
   for (const width of [600, 960, 1340, 1920, 3200]) {
     const layout = getDeviceListColumnLayout(width, 'gateway', true, true)
-    assert.deepEqual([layout.time, layout.status, layout.action, layout.monitor, layout.channel], [180, 90, 90, 220, 100])
+    assert.deepEqual([layout.time, layout.status, layout.action, layout.monitor, layout.channel], [180, 140, 90, 220, 100])
   }
 })
 
@@ -81,12 +81,12 @@ test('container and sidebar resizing use the body width after its real scrollbar
   assert(layout.value.name >= originalName)
   measuredWidth = 800
   observeResize()
-  assert.equal(layout.value.tableWidth, 1222)
+  assert.equal(layout.value.tableWidth, 1272)
   type.value = 'gateway'
-  assert.equal(layout.value.tableWidth, 1182)
+  assert.equal(layout.value.tableWidth, 1232)
   channel.value = false
-  assert.equal(layout.value.tableWidth, 1082)
+  assert.equal(layout.value.tableWidth, 1132)
   space.value = false
-  assert.equal(layout.value.tableWidth, 1062)
+  assert.equal(layout.value.tableWidth, 1112)
   scope.stop()
 })

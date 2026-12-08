@@ -346,7 +346,7 @@ const columns = [
         title: $t('AccessConfig.index.764793-4'),
         dataIndex: 'state',
         key: 'state',
-        width: 100,
+        width: 130,
         search: {
             type: 'select',
             options: [

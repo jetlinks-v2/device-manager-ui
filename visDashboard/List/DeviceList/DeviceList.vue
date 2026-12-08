@@ -89,7 +89,7 @@ const columns = computed(() => {
       title: '在线状态',
       dataIndex: 'online',
       key: 'onlineStatus',
-      width: 120
+      width: 130
     })
   }
 

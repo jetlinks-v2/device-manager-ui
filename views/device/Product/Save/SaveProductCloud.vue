@@ -127,7 +127,7 @@ const columns = computed(() => {
       dataIndex: 'state',
       title: '状态',
       scopedSlots: true,
-      width: 80,
+      width: 130,
     },
     {
       dataIndex: "accessProvider",

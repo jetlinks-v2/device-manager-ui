@@ -20,8 +20,8 @@ const declaration = name => productAst.statements.filter(ts.isVariableStatement)
 
 test('product list prioritizes names and keeps device count and type readable at the desktop baseline', () => {
   const layout = getProductListColumnLayout(1340)
-  assert.deepEqual([layout.name, layout.category, layout.brand], [440, 180, 220])
-  assert.deepEqual([layout.deviceCount, layout.state, layout.deviceType, layout.action], [130, 90, 170, 110])
+  assert.deepEqual([layout.name, layout.category, layout.brand], [417, 173, 210])
+  assert.deepEqual([layout.deviceCount, layout.state, layout.deviceType, layout.action], [130, 130, 170, 110])
 })
 
 test('product widths fill different containers without shrinking fixed business columns', () => {
@@ -30,13 +30,13 @@ test('product widths fill different containers without shrinking fixed business 
     assert.equal(layout.tableWidth, width)
     assert.equal(layout.name + layout.category + layout.brand + layout.deviceCount + layout.state + layout.deviceType + layout.action, width)
     assert(layout.name > layout.brand && layout.brand > layout.category)
-    assert.deepEqual([layout.deviceCount, layout.state, layout.deviceType, layout.action], [130, 90, 170, 110])
+    assert.deepEqual([layout.deviceCount, layout.state, layout.deviceType, layout.action], [130, 130, 170, 110])
   }
 })
 
 test('narrow product tables retain minimum content widths and scroll horizontally', () => {
   const layout = getProductListColumnLayout(800)
-  assert.equal(layout.tableWidth, 1100)
+  assert.equal(layout.tableWidth, 1140)
   assert.deepEqual([layout.name, layout.category, layout.brand], [300, 140, 160])
 })
 
