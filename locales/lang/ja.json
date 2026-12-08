@@ -1,4 +1,9 @@
 {
+  "Media.GB28181.sourceMode": "送信元検証モード",
+  "Media.GB28181.sourceCompatible": "互換モード",
+  "Media.GB28181.sourceStrict": "厳格モード",
+  "Media.GB28181.sourceCompatibleHelp": "このゲートウェイの国標デバイスに適用します。保存後にゲートウェイを再読み込みして反映してください。認証済みデバイスの有効なハートビートによる通信先の更新を許可し、NAT と動的グローバル IP に対応します。ハートビートでパスワードを再認証しないため、なりすましのリスクは残ります。",
+  "Media.GB28181.sourceStrictHelp": "このゲートウェイの国標デバイスに適用します。保存後にゲートウェイを再読み込みして反映してください。送信元 IP、ポート、転送プロトコル、国標 ID が登録情報と一致する必要があります。通信先が変わった場合は認証付きの再登録が必要です。",
   "GeoEnvironment.refresh": "環境データを更新",
   "GeoEnvironment.chooseLocation": "地点を選択",
   "GeoEnvironment.queryLocation": "地点を検索",

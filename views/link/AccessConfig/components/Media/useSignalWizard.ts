@@ -1,5 +1,6 @@
 import type { useGb28181Editor } from './useGb28181Editor'
 import { basicGatewayStep, useGatewayWizard } from '../useGatewayWizard'
+import { gb28181SourceModeKey } from './gb28181SourcePolicy'
 
 export function useSignalWizard(editor: ReturnType<typeof useGb28181Editor>) {
   const { $t: t, current, formData, formState, props } = editor
@@ -11,6 +12,7 @@ export function useSignalWizard(editor: ReturnType<typeof useGb28181Editor>) {
       complete: Boolean(formState.value.domain && formState.value.sipId), rows: [
         { label: t('Media.GB28181.666483-1'), value: formState.value.domain },
         { label: 'SIP ID', value: formState.value.sipId },
+        { label: t('Media.GB28181.sourceMode'), value: t(gb28181SourceModeKey(formState.value.strictSource)) },
         { label: t('GatewayEditor.cluster'), value: t(formState.value.shareCluster ? 'GatewayEditor.shared' : 'GatewayEditor.independent') },
         { label: t('GatewayEditor.publicAddress'), value: formState.value.shareCluster
           ? formatPublicAddress(formState.value.hostPort.publicHost, formState.value.hostPort.publicPort)

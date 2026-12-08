@@ -37,6 +37,7 @@
                     </a-form-item>
                 </a-col>
             </a-row>
+            <Gb28181SourcePolicy v-model="formState.strictSource" />
             <div class="form-item1">
                 <a-row :gutter="[24, 24]">
                     <a-col :span="6">
@@ -95,6 +96,7 @@
 </template>
 
 <script setup>
+import Gb28181SourcePolicy from '@device-manager-ui/views/link/AccessConfig/components/Media/Gb28181SourcePolicy.vue';
 import { getResourcesCurrent } from '@device-manager-ui/api/link/accessConfig';
 import { defineExpose } from 'vue';
 const formRef = ref()
@@ -111,6 +113,7 @@ let formState = ref({
     domain: undefined,
     sipId: undefined,
     shareCluster: true,
+    strictSource: false,
     hostPort: {
         port: undefined,
         host: '0.0.0.0',
