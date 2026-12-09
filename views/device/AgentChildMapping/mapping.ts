@@ -10,16 +10,29 @@ export interface PropertyRule {
   others?: { mappingType?: string; sourceDeviceId?: string }
 }
 export interface CatalogItem {
-  id: string; name: string; provider?: string
-  collectorId?: string; collectorName?: string; channelId?: string; channelName?: string
-  pointKey?: string; pointNumber?: number; collectorNumber?: number; interval?: number
+  id: string
+  name: string
+  provider?: string
+  collectorId?: string
+  collectorName?: string
+  channelId?: string
+  channelName?: string
+  pointKey?: string
+  pointNumber?: number
+  collectorNumber?: number
+  interval?: number
   accessModes?: (string | { value: string; text?: string })[]
 }
-export interface CatalogPage { data: CatalogItem[]; total: number }
+export interface CatalogPage {
+  data: CatalogItem[]
+  total: number
+}
 export type CatalogKind = 'gateway' | 'channel' | 'collector' | 'point'
 const catalogFields: Record<CatalogKind, string[]> = {
-  gateway: ['id', 'name'], channel: ['id', 'name', 'provider', 'collectorNumber'],
-  collector: ['id', 'name', 'channelId', 'channelName', 'provider', 'pointNumber'], point: ['id', 'name', 'pointKey', 'collectorId'],
+  gateway: ['id', 'name'],
+  channel: ['id', 'name', 'provider', 'collectorNumber'],
+  collector: ['id', 'name', 'channelId', 'channelName', 'provider', 'pointNumber'],
+  point: ['id', 'name', 'pointKey', 'collectorId']
 }
 export const reportType = 'collectorReportMapping'
 
@@ -29,12 +42,16 @@ function result<T>(response: { success: boolean; result: T; message?: string }):
 }
 export async function readProperties(deviceId: string): Promise<PropertyRule[]> {
   const rows: PropertyRule[] = result(await getMetadataMapById('device', deviceId))
-  return rows.filter(row => row.metadataType === 'property')
+  return rows.filter((row) => row.metadataType === 'property')
 }
 export function binding(propertyId: string, gatewayId: string, pointId: string) {
   // 上报地址是点位实体 ID；pointKey 仅供用户区分同名点位。
-  return { metadataType: 'property' as const, metadataId: propertyId, originalId: pointId,
-    others: { mappingType: reportType, sourceDeviceId: gatewayId } }
+  return {
+    metadataType: 'property' as const,
+    metadataId: propertyId,
+    originalId: pointId,
+    others: { mappingType: reportType, sourceDeviceId: gatewayId }
+  }
 }
 export type Binding = ReturnType<typeof binding>
 export function unbinding(metadataId: string) {
@@ -45,14 +62,29 @@ export async function saveBindings(deviceId: string, changes: (Binding | Unbindi
   result(await metadataMapById('device', deviceId, changes))
 }
 export function sameSource(rule: PropertyRule | undefined, change: Pick<PropertyRule, 'originalId' | 'others'>) {
-  return !!rule?.customMapping && rule.originalId === change.originalId && rule.others?.mappingType === change.others?.mappingType
-    && rule.others?.sourceDeviceId === change.others?.sourceDeviceId
+  return (
+    !!rule?.customMapping &&
+    rule.originalId === change.originalId &&
+    rule.others?.mappingType === change.others?.mappingType &&
+    rule.others?.sourceDeviceId === change.others?.sourceDeviceId
+  )
 }
 
-export async function catalog(kind: CatalogKind, gateway: string, collector: string, pageIndex: number, pageSize: number,
-                              filter: ConditionFilterTerm[] = [], includes = catalogFields[kind]): Promise<CatalogPage> {
+export async function catalog(
+  kind: CatalogKind,
+  gateway: string,
+  collector: string,
+  pageIndex: number,
+  pageSize: number,
+  filter: ConditionFilterTerm[] = [],
+  includes = catalogFields[kind]
+): Promise<CatalogPage> {
   const terms: ConditionFilterTerm[] = []
-  if (kind === 'gateway') terms.push({ column: 'productId$product-info', value: [{ column: 'accessProvider', value: 'agent-device-gateway' }] })
+  if (kind === 'gateway')
+    terms.push({
+      column: 'productId$product-info',
+      value: [{ column: 'accessProvider', value: 'agent-device-gateway' }]
+    })
   if (kind === 'point' && collector) terms.push({ column: 'collectorId', value: collector })
   // 搜索条件中的 OR 只能在已选择的网关和采集器内生效。
   if (filter.length) terms.push({ terms: filter })
@@ -63,14 +95,16 @@ export async function catalog(kind: CatalogKind, gateway: string, collector: str
 
 /** 分批按名称查所选采集器，并读完每组的全部页；不能把当前页的第一个同名点判成唯一。 */
 export async function matchingPoints(gateway: string, collector: string, rows: PropertyRule[], active: () => boolean) {
-  const names = [...new Set(rows.flatMap(row => !row.customMapping && row.metadataName ? [row.metadataName] : []))]
+  const names = [...new Set(rows.flatMap((row) => (!row.customMapping && row.metadataName ? [row.metadataName] : [])))]
   const byName = new Map<string, CatalogItem[]>()
   const seen = new Set<string>()
   const size = 100
   for (let start = 0; start < names.length && active(); start += size) {
     const group = names.slice(start, start + size)
     for (let page = 0; active(); page++) {
-      const { data, total } = await catalog('point', gateway, collector, page, size, [{ column: 'name', termType: 'in', value: group }])
+      const { data, total } = await catalog('point', gateway, collector, page, size, [
+        { column: 'name', termType: 'in', value: group }
+      ])
       for (const point of data) {
         if (point.collectorId !== collector || !group.includes(point.name) || seen.has(point.id)) continue
         seen.add(point.id)
@@ -86,10 +120,18 @@ export async function matchingPoints(gateway: string, collector: string, rows: P
 }
 
 /** 同名点排在整个点表前面，而非仅在当前页置顶。其余点位仍用原目录分页，不拉全表。 */
-export function rankedPointPages(gateway: string, collector: string, name: string, size: number, terms: ConditionFilterTerm[]) {
-  const query = (same: boolean, page: number) => catalog('point', gateway, collector, page, size, [
-    ...(terms.length ? [{ terms }] : []), { column: 'name', termType: same ? 'eq' : 'not', value: name },
-  ])
+export function rankedPointPages(
+  gateway: string,
+  collector: string,
+  name: string,
+  size: number,
+  terms: ConditionFilterTerm[]
+) {
+  const query = (same: boolean, page: number) =>
+    catalog('point', gateway, collector, page, size, [
+      ...(terms.length ? [{ terms }] : []),
+      { column: 'name', termType: same ? 'eq' : 'not', value: name }
+    ])
   let first: CatalogPage | undefined
   return async (page: number): Promise<CatalogPage> => {
     first ??= await query(true, 0)

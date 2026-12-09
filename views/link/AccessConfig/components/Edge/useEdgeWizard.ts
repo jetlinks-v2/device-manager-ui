@@ -17,7 +17,7 @@ export function useEdgeWizard(editor: ReturnType<typeof useEdgeEditor>) {
           { label: t('GatewayEditor.description'), value: network?.description, block: true },
         ] })
       return [...steps, { id: -1, title: t('GatewayEditor.protocol'), complete: true, builtin: true,
-        rows: [{ label: t('GatewayEditor.protocolName'), value: editor.protocolId.value }],
+        rows: [{ label: t('GatewayEditor.protocolName'), value: editor.protocolId.value }]
       }]
     }, validate: async id => {
       if (id === 1) { await editor.formRef.value?.validate(); return }

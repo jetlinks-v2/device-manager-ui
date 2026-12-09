@@ -167,7 +167,17 @@ const props = defineProps(editorProps);
 const editor = useEdgeEditor(props);
 const wizard = useEdgeWizard(editor);
 const {
-  update, descriptionList, ProtocolMapping, emptyCreateSearch, $t, view, id, loading, type, channel, protocolId,
+  update,
+  descriptionList,
+  ProtocolMapping,
+  emptyCreateSearch,
+  $t,
+  view,
+  id,
+  loading,
+  type,
+  channel,
+  protocolId,
   formState, formRef, current, stepCurrent, steps, networkCurrent, networkList, allNetworkList, onFinish,
   checkedChange, getColor, networkSearch, saveData, addNetwork, next, prev, addressesTip, DefineEmptyCreate,
   EmptyCreateButton

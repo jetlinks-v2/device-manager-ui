@@ -95,7 +95,7 @@ test('metrics coexist with capability-based mapping and collector gateway tabs',
 })
 
 test('only an Agent child using the collector report feature exposes the source mapping workspace', () => {
-  const tab = mappingProviders.find(item => item.key === 'metadata-mapping')
+  const tab = mappingProviders.find((item) => item.key === 'metadata-mapping')
   const child = { id: 'child', accessProvider: 'edge-child-device', features: [{ id: 'collectorReportMapping' }] }
   assert.equal(tab.matches(child), true)
   assert.equal(tab.props(child).device, child)
