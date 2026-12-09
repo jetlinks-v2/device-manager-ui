@@ -636,6 +636,12 @@
               ],
               "permissions": [
                 {
+                  "permission": "device-mapping",
+                  "actions": [
+                    "query"
+                  ]
+                },
+                {
                   "permission": "device-instance",
                   "actions": [
                     "query"
@@ -923,6 +929,12 @@
                       },
                       "permissions": [
                           {
+                            "permission": "device-mapping",
+                            "actions": [
+                              "save"
+                            ]
+                          },
+                          {
                               "permission": "device-instance",
                               "actions": [
                                   "save"
@@ -992,6 +1004,12 @@
                           "ja_JP": "表示"
                       },
                       "permissions": [
+                          {
+                            "permission": "device-mapping",
+                            "actions": [
+                              "query"
+                            ]
+                          },
                           {
                               "permission": "device-instance",
                               "actions": [

@@ -94,6 +94,16 @@ test('metrics coexist with capability-based mapping and collector gateway tabs',
   assert.deepEqual(keys({ ...collector, features: supported.features }), ['MetadataMap', 'GateWay', 'metrics'])
 })
 
+test('only an Agent child using the collector report feature exposes the source mapping workspace', () => {
+  const tab = mappingProviders.find(item => item.key === 'metadata-mapping')
+  const child = { id: 'child', accessProvider: 'edge-child-device', features: [{ id: 'collectorReportMapping' }] }
+  assert.equal(tab.matches(child), true)
+  assert.equal(tab.props(child).device, child)
+  assert.equal(tab.matches({ ...child, accessProvider: 'agent-device-gateway' }), false)
+  assert.equal(tab.matches({ ...child, features: [] }), false)
+  assert.equal(normalizeDeviceDetailTab(tab.key, selectDeviceDetailTabs(child, mappingProviders)), tab.key)
+})
+
 test('mapping deep links restore on load and fall back after switching to an unsupported device', () => {
   const device = ref(null)
   const tabs = computed(() => selectDeviceDetailTabs(device.value, mappingProviders))
