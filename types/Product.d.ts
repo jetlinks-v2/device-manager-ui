@@ -1,4 +1,4 @@
-import type { BaseItem, State } from '@jetlinks-web-core/utils/typings';
+import type { AlarmConfigFields, AlarmStateValue } from '@jetlinks-web-core/types/alarm';
 
 type DeviceType = {
     text: string;
@@ -137,15 +137,15 @@ type AlarmRule = {
     properties: Record<string, unknown>[];
     shakeLimit: Record<string, unknown>;
     triggers: Record<string, unknown>[];
-} & BaseItem;
+} & AlarmConfigFields;
 
 type AlarmSetting = {
-    state: State;
+    state: AlarmStateValue;
     createTime: number;
     target: string;
     targetId: string;
     alarmRule: AlarmRule[];
-} & BaseItem;
+} & AlarmConfigFields;
 
 type AlarmRecord = {
     id: string;

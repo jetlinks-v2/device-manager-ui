@@ -182,12 +182,13 @@ import { category, getProviders, queryGatewayList, queryProductId, addProduct } 
 import { device } from '../../../../assets'
 import { onlyMessage, accessConfigTypeFilter } from '@jetlinks-web-core/utils/comm'
 import { isInput } from '@device-manager-ui/utils/utils'
-import type { TemplateItem } from '../../Template/typings'
 import type { Rule } from 'ant-design-vue/es/form'
 import { accessType } from '../../data'
 import { useI18n } from 'vue-i18n'
 
 const { t: $t } = useI18n()
+
+type TemplateItem = { id: string }
 
 type Emit = {
   (e: 'success'): void
