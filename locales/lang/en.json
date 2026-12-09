@@ -9310,5 +9310,8 @@
   "DeviceAlarm.notification.workTargetSearch.org": "Search and select departments",
   "DeviceAlarm.notification.workTargetSearch.role": "Search and select tags",
   "AccessConfig.index.viewSubGateway": "Click to view sub-gateway configuration",
-  "device-manager-ui.index.106686-1": "Quick Add"
+  "device-manager-ui.index.106686-1": "Quick Add",
+  "DeviceRelationship.RelationshipEditModal.selectRelation": "Please select {name}",
+  "DeviceRelationship.TreeList.collapse": "Collapse",
+  "DeviceRelationship.TreeList.expand": "Expand"
 }

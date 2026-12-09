@@ -176,7 +176,7 @@ const handleOk = async () => {
       }
     }))
     if(res.success) {
-      onlyMessage('操作成功')
+      onlyMessage(t('Product.index.660348-27'))
     }
     emit('save', {
       checkedKeys: checkedKeys.value,

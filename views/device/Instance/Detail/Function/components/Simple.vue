@@ -14,7 +14,7 @@
             :destroyInactiveTabPane="true"
         >
             <template #leftExtra>
-                <a-input-search v-model:value="serchName" allow-clear placeholder="请输入名称"></a-input-search>
+                <a-input-search v-model:value="serchName" allow-clear :placeholder="$t('Base.Base.640395-10')"></a-input-search>
             </template>
             <a-tab-pane v-for="func in filteredFunctions" :key="func.id">
                 <template #tab>
@@ -30,7 +30,7 @@
                 <a-row :gutter="30">
                     <a-col :span="15">
                         <div class="description">
-                            <span class="description-title">说明</span>
+                            <span class="description-title">{{ $t('BasicInfo.indev.028379-7') }}</span>
                             <j-ellipsis style="width: 80%;">{{ func.description || '--' }}</j-ellipsis>
                         </div>
                         <a-form :ref="(el) => setRefMap(el, func)" :model="func">

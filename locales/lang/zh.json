@@ -9310,5 +9310,8 @@
   "DeviceAlarm.notification.workTarget.role": "标签",
   "DeviceAlarm.notification.workTargetSearch.org": "搜索并选择部门",
   "DeviceAlarm.notification.workTargetSearch.role": "搜索并选择标签",
-  "AccessConfig.index.viewSubGateway": "点击查看子网关配置信息"
+  "AccessConfig.index.viewSubGateway": "点击查看子网关配置信息",
+  "DeviceRelationship.RelationshipEditModal.selectRelation": "请选择{name}",
+  "DeviceRelationship.TreeList.collapse": "收起",
+  "DeviceRelationship.TreeList.expand": "展开"
 }

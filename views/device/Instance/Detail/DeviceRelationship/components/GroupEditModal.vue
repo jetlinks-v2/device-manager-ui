@@ -1,7 +1,7 @@
 <template>
   <a-modal
       :open="true"
-      title="编辑分组"
+      :title="$t('DeviceRelationship.GroupEditModal.445123-0')"
       width="1200px"
       @cancel="handleCancel"
       @ok="handleOk"
@@ -14,13 +14,13 @@
           <div class="info-section">
             <div class="info-item">
               <AIcon type="InfoCircleOutlined" class="anticon"/>
-              <span>各节点选择彼此独立，勾选某一节点，不会联动其子节点或父节点</span>
+              <span>{{ $t('DeviceRelationship.GroupEditModal.445123-1') }}</span>
             </div>
           </div>
           <div class="section-header">
             <a-input
                 v-model:value="searchText"
-                placeholder="请输入"
+                :placeholder="$t('DeviceRelationship.GroupEditModal.445123-2')"
             >
               <template #suffix>
                 <AIcon type="SearchOutlined"/>
@@ -43,7 +43,7 @@
         </div>
 
         <div class="right-section">
-          <div class="section-title">已选分组</div>
+          <div class="section-title">{{ $t('DeviceRelationship.GroupEditModal.445123-3') }}</div>
           <div class="selected-items">
             <div
                 v-for="item in selectedGroups"
@@ -72,6 +72,9 @@
 
 <script lang="ts" setup>
 import {ref, reactive, computed, watch} from 'vue'
+import { useI18n } from 'vue-i18n'
+
+const { t: $t } = useI18n()
 
 const emit = defineEmits(['close', 'save'])
 
@@ -81,12 +84,12 @@ const checkedKeys = ref<string[]>(['1'])
 const batchActions = ref<string[]>(['view', 'edit'])
 const enableBatchActions = ref(true)
 
-const actionOptions = [
-  {label: '查看', value: 'view'},
-  {label: '编辑', value: 'edit'},
-  {label: '删除', value: 'delete'},
-  {label: '共享', value: 'share'}
-]
+const actionOptions = computed(() => [
+  {label: $t('DeviceRelationship.index.710824-8'), value: 'view'},
+  {label: $t('DeviceRelationship.index.710824-9'), value: 'edit'},
+  {label: $t('DeviceRelationship.index.710824-10'), value: 'delete'},
+  {label: $t('DeviceRelationship.index.710824-11'), value: 'share'}
+])
 
 const organizationTree = ref([
   {

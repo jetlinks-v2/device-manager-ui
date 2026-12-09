@@ -18,7 +18,7 @@
           showSearch
           mode='multiple'
           v-model:value='modelRef[item.relation]'
-          :placeholder='`请选择${item.relationName}`'
+          :placeholder="$t('DeviceRelationship.RelationshipEditModal.selectRelation', { name: item.relationName })"
         >
           <a-select-option
             :value='item.value'

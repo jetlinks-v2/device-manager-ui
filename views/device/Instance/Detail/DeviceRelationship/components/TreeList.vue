@@ -9,7 +9,7 @@
             <a-radio-button value="tree">{{ t('DeviceRelationship.TreeList.234567-0') }}</a-radio-button>
             <a-radio-button value="flat">{{ t('DeviceRelationship.TreeList.234567-1') }}</a-radio-button>
           </a-radio-group>
-          <a-tooltip :title="expandAll ? '收起' : '展开'">
+          <a-tooltip :title="t(expandAll ? 'DeviceRelationship.TreeList.collapse' : 'DeviceRelationship.TreeList.expand')">
             <AIcon v-if="currentView === 'tree'" :type="expandAll ? 'MenuFoldOutlined' : 'MenuUnfoldOutlined'" class="list-icon" @click="handleExpandAll"/>
           </a-tooltip>
         </div>
