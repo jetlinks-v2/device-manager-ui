@@ -5,8 +5,11 @@ import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
 import type { ObjectCatalogEntry } from '@jetlinks-web-core/api/relation-objects'
 import { useCatalogFieldSources } from '../hooks/useCatalogFieldSources'
 
-const props = defineProps<{ column: string; entry: ObjectCatalogEntry }>()
+const props = defineProps<{ column: string; entry: ObjectCatalogEntry; stateLabel?: string }>()
 const { t } = useI18n()
+const intent = computed(() => props.stateLabel === undefined
+  ? t('LatestValue.intent.currentValue', { field: props.entry.i18nName || props.entry.name })
+  : t('LatestValue.help.durationIntent', { state: props.stateLabel }))
 const { sources, loading, error, hasMore, loaded, loadMore } = useCatalogFieldSources(props.column, props.entry)
 const grouped = computed(() => props.column.startsWith('semantic.group.'))
 const multiple = computed(() => grouped.value && (sources.value.length > 1 || hasMore.value))
@@ -26,6 +29,12 @@ onMounted(() => { if (grouped.value) void loadMore() })
 
 <template>
   <div class="catalog-field-help">
+    <p class="catalog-field-help__intent">{{ intent }}</p>
+    <template v-if="stateLabel !== undefined">
+      <p class="catalog-field-help__hint">{{ t('LatestValue.help.durationMeaning') }}</p>
+      <p class="catalog-field-help__hint">{{ t('LatestValue.help.durationExample', { state: stateLabel }) }}</p>
+    </template>
+    <p v-else class="catalog-field-help__hint">{{ t('LatestValue.help.sameRecord') }}</p>
     <component :is="multiple ? 'details' : 'section'" v-for="source in sources" :key="source.id" class="catalog-field-help__source" @toggle="(event: Event) => toggle(source.id, event)">
       <component :is="multiple ? 'summary' : 'h4'" class="catalog-field-help__title">{{ source.objectName || source.i18nName || source.name }}</component>
       <template v-if="!multiple || expanded.has(source.id)">
@@ -41,6 +50,7 @@ onMounted(() => { if (grouped.value) void loadMore() })
 
 <style scoped>
 .catalog-field-help { display: grid; gap: 8px; }
+.catalog-field-help__intent { margin: 0; }
 .catalog-field-help__hint { margin: 0; color: var(--ant-color-text-secondary, #666); font-size: 12px; }
 .catalog-field-help__title { margin: 0 0 8px; font-size: inherit; font-weight: 500; }
 .catalog-field-help__source > summary { cursor: pointer; padding: 4px 0; }

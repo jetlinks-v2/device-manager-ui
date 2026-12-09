@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import ObjectMemberValue from '@jetlinks-web-core/components/ObjectOverview/ObjectMemberValue.vue'
 import type { LatestPageValue } from '@device-manager-ui/api/deviceLatestData'
 import { latestValueTime, latestValueTimeText } from './latestValueTime'
+import { durationText } from '@jetlinks-web-core/components/ConditionFilter/duration'
 
 const props = defineProps<{ values: LatestPageValue[]; now: Date }>()
 const { t, locale } = useI18n()
@@ -21,12 +22,14 @@ const timeText = (time: number, full = false) => latestValueTimeText(time, local
         <a-tag v-if="reading.state === 'invalid'" color="warning">{{ t('LatestValue.invalid') }}</a-tag>
         <span v-else-if="reading.value == null">{{ t('LatestValue.nullValue') }}</span>
         <ObjectMemberValue v-else :value="reading.value" :metadata="{ id: reading.source.metadataId, name: reading.name, valueType: reading.valueType }" compact />
+        <span v-if="reading.durationMillis != null">{{ durationText(reading.durationMillis, t) }}</span>
       </div>
       <a-popover :trigger="['hover', 'focus', 'click']">
         <template #content>
           <dl class="device-latest-values__facts">
             <dt>{{ t(time.evaluated ? 'LatestValue.time.evaluation' : 'LatestValue.time.data') }}</dt>
             <dd>{{ time.timestamp === undefined ? t('LatestValue.time.unknown') : timeText(time.timestamp, true) }}</dd>
+            <template v-if="reading.valueSince != null"><dt>{{ t('LatestValue.valueSince') }}</dt><dd>{{ timeText(reading.valueSince, true) }}</dd></template>
             <template v-if="time.window"><dt>{{ t('LatestValue.time.window') }}</dt><dd>{{ timeText(time.window[0], true) }} — {{ timeText(time.window[1], true) }}</dd></template>
             <template v-if="time.inputs"><dt>{{ t('LatestValue.time.inputs') }}</dt><dd>{{ timeText(time.inputs[0], true) }} — {{ timeText(time.inputs[1], true) }}</dd></template>
             <template v-if="time.validUntil !== undefined"><dt>{{ t('LatestValue.time.validUntil') }}</dt><dd>{{ timeText(time.validUntil, true) }}</dd></template>

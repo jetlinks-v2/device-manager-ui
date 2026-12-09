@@ -43,7 +43,7 @@ async function loadDeployment(environment, { community = false, hasDepartmentMen
         plugin.onResolve({ filter: /^@jetlinks-web-core\/utils\/utils$/ }, () => ({ path: 'edition', namespace: 'search-fixture' }))
         plugin.onResolve({ filter: /^@jetlinks-web\/utils$/ }, () => ({ path: 'random', namespace: 'search-fixture' }))
         plugin.onResolve({ filter: /^(\.\/api\/(device|product|category)|search-fixtures)$/ }, () => ({ path: 'api', namespace: 'search-fixture' }))
-        plugin.onResolve({ filter: /(?:TagSearch|index)\.vue$/ }, () => ({ path: 'tag-editor', namespace: 'search-fixture' }))
+        plugin.onResolve({ filter: /(?:TagSearch|CatalogFieldHelp|index)\.vue$/ }, () => ({ path: 'tag-editor', namespace: 'search-fixture' }))
         plugin.onLoad({ filter: /.*/, namespace: 'search-fixture' }, ({ path }) => ({ contents: {
           locales: `const messages = ${JSON.stringify(messages)}; export default {global: {t: key => messages[key] || key}}`,
           user: 'export const useUserStore = () => ({userInfo:{id:"current-user"}})',
@@ -94,6 +94,27 @@ test('SaaS exposes common inexpensive fields and keeps distinct device types and
   assert.deepEqual(await fields[4].search.optionPanel.loadSelectedOptions(['p1', 'retired']), [
     { label: '产品一', value: 'p1' }, { label: '历史产品', value: 'retired' },
   ])
+})
+
+test('the real device query adapter expands state duration without waiting for a catalog schema', async () => {
+  for (const environment of ['saas', '']) {
+    const api = await loadDeployment(environment)
+    const base = `semantic.${'a'.repeat(64)}`
+    const alias = `${base}.duration.false`
+    const q = api.encodeConditionFilterQuery([
+      { column: alias, termType: 'gte', value: 0 },
+      { column: 'name', termType: 'eq', value: 'plant', type: 'or' },
+    ], [])
+    const terms = api.getDeviceListSearchTerms(q)
+    assert.equal(terms[0].column, base)
+    assert.equal(terms[0].termType, 'latest')
+    assert.deepEqual(terms[0].value.map(({ column, termType, value }) => ({ column, termType, value })), [
+      { column: 'value', termType: 'eq', value: false }, { column: 'duration', termType: 'gte', value: 0 },
+    ])
+    assert.equal(terms[1].type, 'or')
+    assert.equal(terms[1].value, 'plant')
+    assert.equal(api.calls.length, 0, 'no asynchronous metadata or instance lookup is necessary to retain the fixed-state constraint')
+  }
 })
 
 test('private keeps legacy fields while common fields are available in every deployment', async () => {

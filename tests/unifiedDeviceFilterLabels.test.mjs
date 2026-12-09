@@ -15,11 +15,13 @@ const vueGlobals = Object.fromEntries(Object.entries(vue).filter(([key]) => key 
 // 保留列表编排、字段定义、路由编解码及筛选 SFC，只替换网络、宿主路由与非本次测试的子面板。
 async function loadList(environment) {
   const result = await build({
-    stdin: { resolveDir: root, contents: `export { useUnifiedDeviceList } from './views/device/list/unified/useUnifiedDeviceList'; export * from 'list-fixture'; export {getDeviceListFilterFields} from './deviceListFilter'; export { encodeConditionFilterQuery } from '${core}/components/ConditionFilter/utils.ts'` },
+    stdin: { resolveDir: root, contents: `export { useUnifiedDeviceList } from './views/device/list/unified/useUnifiedDeviceList'; export * from 'list-fixture'; export {getDeviceListFilterFields} from './deviceListFilter'; export { encodeConditionFilterQuery, decodeConditionFilterQuery } from '${core}/components/ConditionFilter/utils.ts'; export { stateDurationColumn } from './views/device/list/hooks/latestStateDuration'` },
     bundle: true, write: false, platform: 'node', format: 'esm',
     define: { 'import.meta.env.VITE_APP_ENVIRONMENT': JSON.stringify(environment) },
     plugins: [{ name: 'list-boundaries', setup(plugin) {
       plugin.onResolve({ filter: /latestCatalogField$/ }, () => ({ path: resolve(root, 'views/device/list/hooks/latestCatalogField.ts') }))
+      plugin.onResolve({ filter: /latestStateDuration$/ }, () => ({ path: resolve(root, 'views/device/list/hooks/latestStateDuration.ts') }))
+      plugin.onResolve({ filter: /\/api\/deviceQueryTerms$/ }, () => ({ path: resolve(root, 'api/deviceQueryTerms.ts') }))
       plugin.onResolve({ filter: /^@jetlinks-web-core\/api\/relation-objects$/ }, () => ({ path: resolve(core, 'api/relation-objects.ts') }))
       plugin.onResolve({ filter: /^vue$/ }, () => ({ path: import.meta.resolve('vue'), external: true }))
       plugin.onResolve({ filter: /^@jetlinks-web-core\/components\/ConditionFilter$/ }, () => ({ path: 'condition-filter', namespace: 'list-test' }))
@@ -112,11 +114,11 @@ const renderer = vue.createRenderer({
 })
 const settle = async () => {for(let i=0;i<12;i++) await vue.nextTick()}
 
-async function mountList(environment) {
+async function mountList(environment, initialTerms = [{column:'productId',termType:'eq',value:'p1'}]) {
   globalThis.window = {setTimeout,clearTimeout,btoa,atob}
   globalThis.document = {activeElement:null}
   const api = await loadList(environment)
-  api.route.query.q = api.encodeConditionFilterQuery([{column:'productId',termType:'eq',value:'p1'}],api.getDeviceListFilterFields())
+  api.route.query.q = api.encodeConditionFilterQuery(initialTerms,api.getDeviceListFilterFields())
   const Filter = loadFilter()
   let list
   const app = renderer.createApp({setup:()=>{
@@ -214,4 +216,71 @@ test('SaaS product choices still update when the installed product catalog loads
     assert.ok(options.some(option=>option.value==='p2'&&option.label==='新产品'))
     assert.equal(h.label(),'风扇产品')
   } finally {h.stop()}
+})
+
+test('the real unified host shares canonical state duration while retaining raw text and outer OR', async () => {
+  for (const environment of ['saas', '']) {
+    const h = await mountList(environment)
+    try {
+      const base = `semantic.${'a'.repeat(64)}`
+      const alias = h.api.stateDurationColumn(base, 'offline')
+      h.list.searchTerms.value = [
+        { column: 'name', termType: 'like', value: 'pump%west' },
+        { column: alias, termType: 'gt', value: 86400000, type: 'or' },
+      ]
+      h.list.search()
+      await settle()
+      const wire = h.api.decodeConditionFilterQuery(h.api.route.query.q, [])
+      assert.equal(wire[0].value, 'pump%west', 'URL text remains in editing form rather than escaped query form')
+      assert.equal(wire[1].column, base)
+      assert.equal(wire[1].termType, 'latest')
+      assert.equal(wire[1].type, 'or')
+      assert.deepEqual(wire[1].value.map(({ column, termType, value }) => ({ column, termType, value })), [
+        { column: 'value', termType: 'eq', value: 'offline' },
+        { column: 'duration', termType: 'gt', value: 86400000 },
+      ])
+      assert.equal(h.list.searchTerms.value[1].column, alias, 'the route watcher restores the concise editing field')
+      assert.equal(h.list.searchTerms.value[0].value, 'pump%west')
+      const conditions = h.list.filterTerms.value[0].terms
+      assert.equal(conditions[1].column, base, 'actual directory and count conditions retain the canonical source')
+      assert.equal(conditions[1].type, 'or')
+      assert.equal(conditions[0].value, '%pump\\%west%', 'text escapes exactly once when querying')
+      const shared = h.api.route.query.q
+      h.api.route.query.q = undefined
+      await settle()
+      h.api.route.query.q = shared
+      await settle()
+      assert.equal(h.list.searchTerms.value[1].column, alias)
+      assert.equal(h.list.searchTerms.value[1].value, 86400000)
+    } finally { h.stop() }
+  }
+})
+
+test('cold canonical links keep complex predicates and shortcut status rewrites canonicalize legacy aliases', async () => {
+  const base = `semantic.${'a'.repeat(64)}`
+  const canonical = { column: base, termType: 'latest', value: [
+    { column: 'value', termType: 'eq', value: false },
+    { column: 'duration', termType: 'gte', value: 0, type: 'and' },
+  ] }
+  const complex = { ...canonical, type: 'or', value: [...canonical.value,
+    { column: 'timestamp', termType: 'gt', value: 0, type: 'and' }] }
+  const h = await mountList('saas', [canonical, complex])
+  try {
+    const alias = h.api.stateDurationColumn(base, false)
+    assert.equal(h.list.searchTerms.value[0].column, alias)
+    assert.equal(h.list.searchTerms.value[0].value, 0)
+    assert.equal(h.list.searchTerms.value[1].column, base)
+    assert.equal(h.list.searchTerms.value[1].value.length, 3)
+    h.api.route.query.q = h.api.encodeConditionFilterQuery([{ column: alias, termType: 'gte', value: 0 }], [])
+    await settle()
+    h.list.changeStatus('online')
+    await settle()
+    const [wire] = h.api.decodeConditionFilterQuery(h.api.route.query.q, [])
+    assert.equal(wire.column, base)
+    assert.equal(wire.termType, 'latest')
+    assert.equal(wire.value[0].value, false)
+    assert.equal(wire.value[1].value, 0)
+    assert.equal(h.list.status.value, 'online')
+    assert.equal(h.list.searchTerms.value[0].column, alias)
+  } finally { h.stop() }
 })
