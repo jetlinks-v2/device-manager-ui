@@ -78,7 +78,7 @@ export default {
     agentChildMapping: {
       key: 'metadata-mapping', label: () => i18n.global.t('Detail.index.957187-25'), icon: 'NodeIndexOutlined', order: 65,
       matches: device => device.accessProvider === 'edge-child-device' && !!device.features?.some(feature => feature.id === 'collectorReportMapping'),
-      component: defineAsyncComponent(() => import('./views/device/AgentChildMapping/index.vue')),
+      component: defineAsyncComponent(() => import('./views/device/AgentChildMapping/AgentChildMappingTab.vue')),
       props: device => ({ device }),
     } satisfies DeviceDetailTabProvider,
     metrics: { key: 'metrics', label: () => i18n.global.t('DeviceMetrics.title'), icon: 'LineChartOutlined', order: 60,
