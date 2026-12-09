@@ -226,6 +226,7 @@
           <div v-else-if="type === 'events'">
             <ObjectParams v-model:value="record.valueType.properties" :level="2">
               <a-button
+                class="metadata-config-btn"
                 type="primary"
                 :disabled="record.expands?.isProduct"
                 :danger="!record.valueType.properties?.length && record.id"
@@ -290,7 +291,11 @@
       <template #inputs="{ record, index }">
         <EditTableFormItem :name="[index, 'inputs']" @change="metadataChange">
           <ObjectParams v-model:value="record.inputs" :type="type" :level="2">
-            <a-button type="primary" :disabled="record.expands?.isProduct">
+            <a-button
+              class="metadata-config-btn"
+              type="primary"
+              :disabled="record.expands?.isProduct"
+            >
               <template #icon>
                 <AIcon
                   type="EditOutlined"
@@ -936,6 +941,13 @@ const onTypeChange = (index) => {
   flex-wrap: nowrap;
   gap: var(--space-1);
   white-space: nowrap;
+}
+
+.metadata-config-btn {
+  max-width: 100%;
+  padding-inline: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .extra-header {

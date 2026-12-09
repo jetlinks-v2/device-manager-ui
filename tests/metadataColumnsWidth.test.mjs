@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import test from 'node:test'
+import { compileTemplate, parse } from 'vue/compiler-sfc'
 import { handleColumnsWidth } from '../components/Metadata/utils.ts'
 
 const serial = { dataIndex: '__serial', width: 66, minWidth: 66 }
@@ -50,4 +52,52 @@ test('input columns are not mutated, so later resizes still treat identifier and
   const widened = byKey(handleColumnsWidth(input, 1200))
   assert.equal(widened.valueType.width, 260)
   assert.ok(widened.id.width > 200)
+})
+
+const englishFunctionColumns = () => [
+  serial,
+  { dataIndex: 'id' },
+  { dataIndex: 'name' },
+  { dataIndex: 'async', width: 110, minWidth: 90 },
+  { dataIndex: 'inputs', width: 144, minWidth: 144 },
+  { dataIndex: 'output', width: 200, minWidth: 150 },
+  { dataIndex: 'other', width: 160, minWidth: 124 },
+  { dataIndex: 'description', width: 220, minWidth: 110 },
+]
+
+test('English function table preserves inputs button width so it does not overlap output select', () => {
+  for (const width of [887, 960, 1200]) {
+    const columns = handleColumnsWidth(englishFunctionColumns(), width)
+    const result = byKey(columns)
+    assert.equal(result.inputs.width, 144, `inputs width at ${width}`)
+    assert.ok(result.output.width >= 150, `output width at ${width}`)
+    assert.equal(result.output.left, result.inputs.left + result.inputs.width)
+    assert.equal(total(columns), width)
+  }
+})
+
+test('metadata columns define safe minWidth and Base.vue caps configure button width inside cell', async () => {
+  const columnsSource = await readFile(
+    new URL('../views/device/components/Metadata/Base/columns.tsx', import.meta.url),
+    'utf8',
+  )
+  assert.doesNotMatch(columnsSource, /i18n\.global\.locale\s*===\s*'zh'/)
+  assert.match(columnsSource, /dataIndex:\s*'inputs'[\s\S]*?width:\s*isZh \? 120 : 144,[\s\S]*?minWidth:\s*isZh \? 110 : 144,/)
+
+  const baseSource = await readFile(
+    new URL('../views/device/components/Metadata/Base/Base.vue', import.meta.url),
+    'utf8',
+  )
+  const { descriptor, errors } = parse(baseSource, { filename: 'Metadata/Base/Base.vue' })
+  assert.deepEqual(errors, [])
+  const templateResult = compileTemplate({
+    id: 'metadata-base',
+    filename: 'Metadata/Base/Base.vue',
+    source: descriptor.template.content,
+  })
+  assert.deepEqual(templateResult.errors, [])
+  const buttonMatches = descriptor.template.content.match(/class="metadata-config-btn"/g) || []
+  assert.equal(buttonMatches.length, 2)
+  const styles = descriptor.styles.map(block => block.content).join('\n')
+  assert.match(styles, /\.metadata-config-btn\s*\{[^}]*max-width:\s*100%;/s)
 })

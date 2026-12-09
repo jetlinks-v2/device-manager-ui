@@ -77,92 +77,65 @@
                             </template>
                             <template #content>
                                 <div class="card-item-content">
-                                    <j-ellipsis style="width: calc(100% - 100px)">
+                                    <j-ellipsis class="card-title-ellipsis">
                                         <span class="card-title">
                                             {{ getI18nText(slotProps, 'name') }}
                                         </span>
                                     </j-ellipsis>
                                     <template v-if="slotProps.provider !== 'composite-device-gateway'">
-                                        <a-row class="card-item-content-box">
+                                        <a-row class="card-item-content-box" :gutter="12">
                                             <a-col
-                                                :span="12"
+                                                :span="slotProps.protocolDetail ? 12 : 24"
                                                 v-if="slotProps.channelInfo"
                                                 class="card-item-content-text"
                                             >
-                                                <j-ellipsis
-                                                    style="
-                                                        width: calc(100% - 100px);
-                                                    "
-                                                >
-                                                    <div
-                                                        class="card-item-content-text-title"
-                                                    >
-                                                        {{
-                                                            slotProps.channelInfo
-                                                                .name
-                                                        }}
-                                                    </div>
+                                                <j-ellipsis class="card-item-content-text-title">
+                                                    {{ slotProps.channelInfo.name }}
                                                 </j-ellipsis>
-                                                <j-ellipsis
-                                                    style="
-                                                        width: calc(100% - 10px);
-                                                        display: flex;
-                                                        margin-top: 4px;
-                                                    "
-                                                    v-if="
-                                                        slotProps.channelInfo
-                                                            .addresses
-                                                    "
+                                                <div
+                                                    v-if="slotProps.channelInfo.addresses?.length"
+                                                    class="card-item-address"
                                                 >
                                                     <a-badge
-                                                        :status="
-                                                            getStatus(slotProps)
-                                                        "
+                                                        class="card-item-address__badge"
+                                                        :status="getStatus(slotProps)"
                                                     />
                                                     <a-tooltip placement="top" :title="addressesTip(slotProps.channelInfo.addresses)">
-                                                        <div
-                                                            v-for="i in (slotProps.channelInfo.addresses || []).slice(0, 1)"
-                                                            :key="i.address"
-                                                            class="item"
-                                                        >
-                                                        <span>{{ i.address }}</span>
-                                                        <span v-if="(slotProps.channelInfo.addresses || []).length > 1">
-                                                            {{
-                                                            $t("components.FifthKind.409083-0", [slotProps.channelInfo.addresses.length])
-                                                            }}
-                                                        </span>
+                                                        <div class="item card-item-address__text">
+                                                            <span>{{ slotProps.channelInfo.addresses[0]?.address }}</span>
+                                                            <span v-if="slotProps.channelInfo.addresses.length > 1">
+                                                                {{
+                                                                    $t("components.FifthKind.409083-0", [slotProps.channelInfo.addresses.length])
+                                                                }}
+                                                            </span>
                                                         </div>
                                                     </a-tooltip>
-                                                </j-ellipsis>
+                                                </div>
                                             </a-col>
                                             <a-col
-                                                :span="12"
+                                                :span="slotProps.channelInfo ? 12 : 24"
                                                 v-if="slotProps.protocolDetail"
                                                 class="card-item-content-text"
                                             >
-                                                <div
-                                                    class="card-item-content-text-title"
-                                                >
+                                                <div class="card-item-content-text-title">
                                                     {{ $t('AccessConfig.index.764793-1') }}
                                                 </div>
                                                 <j-ellipsis
-                                                    style="width: calc(100% - 10px)"
-                                                    :lineClamp="2"
+                                                    class="card-item-protocol-name"
+                                                    :lineClamp="1"
                                                 >
-                                                    <div>
-                                                        {{
-                                                            getI18nText(
-                                                                slotProps.protocolDetail,
-                                                                'name',
-                                                            )
-                                                        }}
-                                                    </div>
+                                                    {{
+                                                        getI18nText(
+                                                            slotProps.protocolDetail,
+                                                            'name',
+                                                        )
+                                                    }}
                                                 </j-ellipsis>
                                             </a-col>
                                         </a-row>
                                         <a-row class="card-item-content-description">
                                             <a-col :span="24">
-                                                <j-ellipsis :lineClamp="2" style="width: calc(100% - 10px)">
+                                                <j-ellipsis :lineClamp="2" class="card-item-description-text">
                                                     {{ getDescription(slotProps) }}
                                                 </j-ellipsis>
                                             </a-col>
@@ -554,34 +527,84 @@ const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
 }
 
 .card-item-content {
-    height: 120px;
+    min-height: 120px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
+    gap: 8px;
 
-    .card-title {
+    .card-title-ellipsis {
+        flex-shrink: 0;
+        width: 100%;
         font-size: 18px;
         font-weight: 800;
-        line-height: 22px;
+        line-height: 24px;
+    }
+
+    .card-title {
+        font-size: inherit;
+        font-weight: inherit;
+        line-height: inherit;
     }
 
     .card-item-content-box {
+        flex-shrink: 0;
+
+        .card-item-content-text {
+            min-width: 0;
+        }
+
         .card-item-content-text-title {
+            width: 100%;
             font-style: normal;
             font-weight: 400;
             font-size: 12px;
+            line-height: 18px;
             color: rgba(0, 0, 0, 0.75);
             opacity: 0.75;
         }
+
+        .card-item-address {
+            display: flex;
+            align-items: center;
+            min-width: 0;
+            margin-top: 4px;
+            line-height: 20px;
+        }
+
+        .card-item-address__badge {
+            flex: none;
+            display: inline-flex;
+            align-items: center;
+
+            :deep(.ant-badge-status-dot) {
+                top: 0;
+            }
+        }
+
+        .card-item-address__text {
+            flex: 1;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .card-item-protocol-name {
+            width: 100%;
+            margin-top: 4px;
+            line-height: 20px;
+        }
     }
     .card-item-content-description {
-        // font-style: normal;
+        flex-shrink: 0;
         font-size: 12px;
-        // line-height: 20px;
+        line-height: 18px;
         color: #666666;
-        // overflow: hidden; //超出的文本隐藏
-        // text-overflow: ellipsis; //溢出用省略号显示
-        // white-space: nowrap; //溢出不换行
+
+        .card-item-description-text {
+            width: 100%;
+        }
     }
 }
 
