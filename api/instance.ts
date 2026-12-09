@@ -536,6 +536,9 @@ export const queryCollectorNoPaging = (data: any) => request.post(`/data-collect
  */
 export const queryPointNoPaging = (data: any) => request.post(`/data-collect/point/_query/no-paging`, data)
 
+export const gatewayCatalog = (gatewayId: string, kind: 'point'|'collector'|'channel', data: object) =>
+  request.post(`/edge/device/${gatewayId}/_/data-collect/${kind}/_query`, data)
+
 /**
  * 查询映射列表
  * @param thingType
@@ -734,9 +737,9 @@ export const getDeviceNumber = (data?:any) => request.post<number>('/device-inst
  */
 export const importDeviceByPlugin = (productId: string, data: any[]) => request.post(`/device/instance/plugin/${productId}/import`, data)
 
-export const metadataMapById = (type: 'device' | 'product', productId: string, data: any[]) => request.patch(`/device/metadata/mapping/${type}/${productId}`, data)
+export const metadataMapById = (type: 'device' | 'product', productId: string, data: any[]) => request.patch(`/device/metadata/mapping/${type}/${encodeURIComponent(productId)}`, data)
 
-export const getMetadataMapById = (type: 'device' | 'product', productId: string) => request.get(`/device/metadata/mapping/${type}/${productId}`)
+export const getMetadataMapById = (type: 'device' | 'product', productId: string) => request.get(`/device/metadata/mapping/${type}/${encodeURIComponent(productId)}`)
 
 export const getInkingDevices = (data: string[],accessId:any) => request.post(`/plugin/mapping/device/${accessId}/_all`, data)
 
