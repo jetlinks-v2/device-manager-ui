@@ -270,6 +270,8 @@ export const useColumns = (dataSource: Ref<MetadataItem[]>, type?: MetadataType,
       //   }
       // },
       width: 260,
+      // 窄屏下可压缩的下限，让出空间给标识/名称输入框
+      minWidth: 180,
     },
     {
       title: i18n.global.t('Base.columns.448718-22'),
@@ -310,7 +312,8 @@ export const useColumns = (dataSource: Ref<MetadataItem[]>, type?: MetadataType,
       //     })
       //   }
       // },
-      width: 220
+      width: 220,
+      minWidth: 150,
     },
     // {
     //   title: '属性分组',
@@ -321,6 +324,7 @@ export const useColumns = (dataSource: Ref<MetadataItem[]>, type?: MetadataType,
       title: i18n.global.t('Base.columns.448718-25'),
       dataIndex: 'other',
       width: i18n.global.locale.value === 'zh' ? 110 : 170,
+      minWidth: 110,
     },
   ]);
 

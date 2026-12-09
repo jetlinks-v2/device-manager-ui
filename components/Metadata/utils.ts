@@ -59,60 +59,63 @@ export const handlePureRecord = (record: Record<string, any>) => {
 
 
 
+// 未设置 width 的弹性列（如标识、名称）最小宽度，保证输入框可用
+export const FLEX_COLUMN_MIN_WIDTH = 120
+// 固定列未声明 minWidth 时，空间不足最多压缩到原宽度的比例
+export const FIXED_COLUMN_SHRINK_RATIO = 0.7
+
+/**
+ * 计算列宽与定位，返回新的列对象，不修改入参（否则首次计算出的宽度会被当作固定宽度沿用）。
+ * 1. 空间充足：固定列保持 width，剩余空间平分给弹性列；
+ * 2. 空间不足：先保证弹性列达到 minWidth（默认 120），再按各固定列可压缩量（width - minWidth）等比压缩固定列；
+ * 3. 固定列全部压到下限仍不足时，剩余空间平分给弹性列。
+ */
 export const handleColumnsWidth = (columns: any[], warpWidth: number): any[] => {
+    const available = Math.max(0, Math.floor(Number(warpWidth) || 0))
+    const isFlex = (item: any) => !item.width
+    const flexMinWidth = (item: any) => item.minWidth ?? FLEX_COLUMN_MIN_WIDTH
+    const fixedMinWidth = (item: any) => Math.min(item.width, item.minWidth ?? Math.round(item.width * FIXED_COLUMN_SHRINK_RATIO))
 
-    let newColumns = [...columns]
-    let noWidthLen = 0 // 没有width属性的长度
-    let hasWidthCount = 0 // 有width属性的合计
-    let average = 0 // 每个column宽度
-    let parseAverage = 0 // 取整宽度
-    let decimalCount = 0 // 收集每个取整后的小数
-    let lastNoWidthIndex : number | undefined = undefined // 最后一个没有width属性的位置
+    let fixedTotal = 0
+    let flexMinTotal = 0
+    let shrinkCapacity = 0
+    let flexCount = 0
 
-    newColumns.forEach(item => {
-        if (item.width) {
-            hasWidthCount += item.width
+    columns.forEach(item => {
+        if (isFlex(item)) {
+            flexCount += 1
+            flexMinTotal += flexMinWidth(item)
         } else {
-            noWidthLen += 1
+            fixedTotal += item.width
+            shrinkCapacity += item.width - fixedMinWidth(item)
         }
     })
 
-    if (noWidthLen) {
-        average = (warpWidth - hasWidthCount) / noWidthLen // 剩余平分分配宽度
-        parseAverage = Math.trunc(average)
-        decimalCount = (average - parseAverage) * noWidthLen
+    const shortage = Math.max(0, fixedTotal + flexMinTotal - available)
+    const shrinkRatio = shrinkCapacity > 0 ? Math.min(1, shortage / shrinkCapacity) : 0
+
+    const widths: number[] = columns.map(item => isFlex(item)
+        ? 0
+        : Math.round(item.width - (item.width - fixedMinWidth(item)) * shrinkRatio))
+
+    if (flexCount) {
+        const fixedUsed = widths.reduce((sum, width) => sum + width, 0)
+        const flexSpace = Math.max(0, available - fixedUsed)
+        const average = Math.floor(flexSpace / flexCount)
+        let lastFlexIndex = -1
+        columns.forEach((item, index) => {
+            if (isFlex(item)) {
+                widths[index] = average
+                lastFlexIndex = index
+            }
+        })
+        widths[lastFlexIndex] += flexSpace - average * flexCount
     }
 
-    newColumns.forEach((item, index) => {
-        if (!item.width) {
-            lastNoWidthIndex = index
-        }
+    let left = 0
+    return columns.map((item, index) => {
+        const column = { ...item, width: widths[index], left }
+        left += widths[index]
+        return column
     })
-
-    return newColumns.map((item, index) => {
-        let _width = item.width
-        let left = 0
-
-        if (!item.width) {
-            _width = parseAverage
-        }
-
-        if (index === lastNoWidthIndex) {
-            _width = Math.trunc(decimalCount) + parseAverage
-        }
-
-        if (index !== 0) {
-            left = newColumns[index - 1].width + newColumns[index - 1].left
-        }
-
-
-        item.width = _width
-        item.left = left
-        // prev.push({
-        //     ...next,
-        //     width: _width,
-        //     left
-        // })
-        return item
-    }, [])
 }
