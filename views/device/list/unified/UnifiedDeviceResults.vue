@@ -81,7 +81,7 @@
             <DeviceLatestValues v-else-if="column.key === 'latest'" :values="record.latestValues || []" :now="now" />
             <Product v-else-if="column.key === 'product'" :record="record" />
             <Access v-else-if="column.key === 'access'" :record="record" />
-            <a-typography-text v-else-if="column.key === 'manufacturer' || column.key === 'model'" :ellipsis="{ tooltip: true }" :type="!record[column.key === 'manufacturer' ? 'productManufacturer' : 'productModel'] ? 'secondary' : undefined">{{ record[column.key === 'manufacturer' ? 'productManufacturer' : 'productModel'] || t('UnifiedDeviceList.notConfigured') }}</a-typography-text>
+            <a-typography-text v-else-if="column.key === 'manufacturer' || column.key === 'model'" :ellipsis="{ tooltip: true }" :type="!record[column.key === 'manufacturer' ? 'productManufacturer' : 'productModel'] ? 'secondary' : undefined" :content="record[column.key === 'manufacturer' ? 'productManufacturer' : 'productModel'] || t('UnifiedDeviceList.notConfigured')" />
             <Scope v-else-if="column.key === 'scope'" :record="record" />
             <ScopeItem v-else-if="column.key === 'area' || column.key === 'group'" :record="record" :kind="column.key === 'area' ? 'area' : 'group'" />
             <component v-else-if="column.key === 'monitor' && model.monitorCell" :is="model.monitorCell" :snapshot="model.monitorMetrics[record.id]" />
