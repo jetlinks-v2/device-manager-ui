@@ -21,6 +21,7 @@ async function loadList(environment) {
     plugins: [{ name: 'list-boundaries', setup(plugin) {
       plugin.onResolve({ filter: /latestCatalogField$/ }, () => ({ path: resolve(root, 'views/device/list/hooks/latestCatalogField.ts') }))
       plugin.onResolve({ filter: /latestStateDuration$/ }, () => ({ path: resolve(root, 'views/device/list/hooks/latestStateDuration.ts') }))
+      plugin.onResolve({ filter: /latestQueryTerms$/ }, () => ({ path: resolve(root, 'views/device/list/hooks/latestQueryTerms.ts') }))
       plugin.onResolve({ filter: /\/api\/deviceQueryTerms$/ }, () => ({ path: resolve(root, 'api/deviceQueryTerms.ts') }))
       plugin.onResolve({ filter: /^@jetlinks-web-core\/api\/relation-objects$/ }, () => ({ path: resolve(core, 'api/relation-objects.ts') }))
       plugin.onResolve({ filter: /^vue$/ }, () => ({ path: import.meta.resolve('vue'), external: true }))

@@ -17,7 +17,7 @@ const messages = JSON.parse(await readFile(new URL('../locales/lang/zh.json', im
 async function loadDeployment(environment, { community = false, hasDepartmentMenu = true } = {}) {
   const result = await build({
     stdin: {
-      contents: `export * from './deviceListFilter.ts'; export * from '${coreRoot}components/ConditionFilter/utils.ts'; export { findOptionPathByValue } from '${coreRoot}components/ConditionFilter/option-display.ts'; export { calls } from 'search-fixtures'`,
+      contents: `export * from './deviceListFilter.ts'; export * from './views/device/list/hooks/latestQueryTerms.ts'; export { latestCatalogSchema } from './views/device/list/hooks/latestCatalogField.ts'; export * from '${coreRoot}components/ConditionFilter/utils.ts'; export { findOptionPathByValue } from '${coreRoot}components/ConditionFilter/option-display.ts'; export { calls } from 'search-fixtures'`,
       resolveDir: moduleRoot,
       loader: 'ts',
     },
@@ -307,4 +307,65 @@ test('the reused tag editor replays more than three tags, emits its value and re
   } finally {
     scope.stop()
   }
+})
+
+
+test('cold latest subconditions normalize once without dynamic metadata and keep a single row witness', async () => {
+  for (const environment of ['saas', '']) {
+    const api = await loadDeployment(environment)
+    const base = `semantic.${'a'.repeat(64)}`
+    const raw = [{ column: base, termType: 'latest', value: [
+      { terms: [
+        { column: 'value', termType: 'like', value: String.raw`north%\unit` },
+        { column: 'value', termType: 'nlike', value: String.raw`drop%\path`, type: 'or' },
+      ] },
+      { column: 'timestamp', termType: 'notnull', type: 'and' },
+      { column: 'valueSince', termType: 'isnull', type: 'or' },
+      { column: 'duration', termType: 'gte', value: 0, type: 'and' },
+      { column: 'value', termType: 'eq', value: false, type: 'or' },
+    ] }, { column: 'name', termType: 'eq', value: 'plant', type: 'or' }]
+    const original = structuredClone(raw)
+    const q = api.encodeConditionFilterQuery(raw, [])
+    let restored = api.decodeConditionFilterQuery(q, [])
+    for (let round = 0; round < 3; round++) {
+      const shared = api.encodeConditionFilterQuery(restored, [])
+      const terms = api.getDeviceListSearchTerms(shared)
+      assert.equal(terms.length, 2)
+      assert.equal(terms[0].column, base)
+      assert.equal(terms[0].termType, 'latest')
+      assert.deepEqual(terms[0].value, [
+        { terms: [
+          { column: 'value', termType: 'like', value: String.raw`%north\%\\unit%` },
+          { column: 'value', termType: 'nlike', value: String.raw`%drop\%\\path%`, type: 'or' },
+        ] },
+        { column: 'timestamp', termType: 'notnull', value: 1, type: 'and' },
+        { column: 'valueSince', termType: 'isnull', value: 1, type: 'or' },
+        { column: 'duration', termType: 'gte', value: 0, type: 'and' },
+        { column: 'value', termType: 'eq', value: false, type: 'or' },
+      ])
+      assert.equal(terms[1].type, 'or')
+      restored = api.decodeConditionFilterQuery(shared, [])
+      assert.equal(restored[0].value[0].terms[0].value, String.raw`north%\unit`)
+    }
+    assert.deepEqual(raw, original)
+    assert.equal(api.calls.length, 0, 'query preparation never loads dynamic fields or devices')
+  }
+})
+
+test('resolved latest schemas and cold schemas produce the same once-normalized condition', async () => {
+  const api = await loadDeployment('saas')
+  const base = `semantic.${'b'.repeat(64)}`
+  const field = api.latestCatalogSchema(base, { id: 'b'.repeat(64), thingType: 'product', thingId: 'product',
+    name: 'Property', memberType: 'property', metadata: { valueType: { type: 'string' }, expands: { valueSemantics: 'state' } } }, key => key)
+  const raw = [{ column: base, termType: 'latest', value: [
+    { column: 'value', termType: 'like', value: String.raw`north%\unit` },
+    { column: 'timestamp', termType: 'notnull', type: 'and' },
+  ] }]
+  const resolved = api.buildDeviceLatestQueryTerms(raw, [field])
+  assert.deepEqual(resolved, api.buildDeviceLatestQueryTerms(raw, []))
+  assert.deepEqual(resolved, api.buildDeviceLatestQueryTerms(raw, [{ dataIndex: base, title: 'Unresolved', search: { type: 'string', nestedTermType: 'latest', nestedFields: [] } }]))
+  assert.deepEqual(resolved, api.buildQueryFilter(raw, [field]).terms)
+  assert.equal(resolved[0].value[0].value, String.raw`%north\%\\unit%`)
+  assert.equal(raw[0].value[0].value, String.raw`north%\unit`)
+  assert.equal(api.calls.length, 0)
 })

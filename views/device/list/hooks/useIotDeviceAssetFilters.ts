@@ -2,7 +2,6 @@ import { computed, ref, type ComputedRef, type Ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { LocationQueryRaw, RouteLocationNormalizedLoaded, Router } from 'vue-router'
 import {
-  buildQueryFilter,
   decodeConditionFilterQuery,
   encodeConditionFilterQuery,
   type ConditionFilterField,
@@ -22,6 +21,7 @@ import { mergeDeviceBoundAreas } from './iotAreaTreeOptions'
 import { buildDeviceScopeTerms } from './iotDeviceScopeTerms'
 import { createLatestCatalogField } from './latestCatalogField'
 import { collapseStateDurationTerms, expandStateDurationTerms } from './latestStateDuration'
+import { buildDeviceLatestQueryTerms } from './latestQueryTerms'
 
 import type { IotDevice, IotDeviceConnectionStatus } from '../types'
 
@@ -415,8 +415,7 @@ export function useIotDeviceAssetFilters(
   }
 
   function buildDeviceQueryTerms() {
-    const filter = buildQueryFilter(submittedTerms.value, filterFields.value)
-    const terms = (expandStateDurationTerms(filter.terms) as DeviceQueryTerm[])
+    const terms = (buildDeviceLatestQueryTerms(submittedTerms.value, filterFields.value) as DeviceQueryTerm[])
       .map(normalizeDeviceQueryTerm)
       .filter((item): item is DeviceQueryTerm => Boolean(item))
     if (scopeType.value !== 'area' || spaceAreaSupported.value === true) terms.push(...buildDeviceScopeTerms(
