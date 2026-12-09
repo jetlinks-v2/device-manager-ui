@@ -11,7 +11,8 @@ import { parse, compileScript, compileStyleAsync } from 'vue/compiler-sfc'
 const require = createRequire(import.meta.url)
 const root = fileURLToPath(new URL('../', import.meta.url))
 const group = path.join(root, 'visDashboard/SystemMonitor')
-const locales = Object.fromEntries(['zh', 'en'].map(locale => [locale, JSON.parse(readFileSync(path.join(root, 'locales/lang', locale + '.json'), 'utf8'))]))
+const locales = Object.fromEntries(['zh', 'en', 'ja'].map(locale => [locale, JSON.parse(readFileSync(path.join(root, 'locales/lang', locale + '.json'), 'utf8'))]))
+const compiledStyles = new Map()
 const built = await build({
   stdin: { contents: `
     export { default as View } from ${JSON.stringify(path.join(group, 'RealtimeResources/RealtimeResources.vue'))};
@@ -34,6 +35,7 @@ const built = await build({
         const source = style.src ? readFileSync(path.resolve(path.dirname(args.path), style.src), 'utf8') : style.content
         const result = await compileStyleAsync({ source, filename: args.path, id: args.path, scoped: !!style.scoped, preprocessLang: style.lang })
         assert.deepEqual(result.errors, [], args.path)
+        compiledStyles.set(path.basename(args.path), (compiledStyles.get(path.basename(args.path)) ?? '') + '\n' + result.code)
       }
       const compiled = compileScript(descriptor, { id: args.path, inlineTemplate: true })
       // The production app auto-imports computed for the pre-existing health badge.
@@ -100,8 +102,8 @@ const sample = (id, cpu, memory, connections) => ({
   },
 })
 
-test('production view renders the seven explicit columns, real capacities and zero values in both languages', async t => {
-  for (const locale of ['zh', 'en']) await t.test(locale, async t => {
+test('production view renders the seven explicit columns, real capacities and zero values in supported locales', async t => {
+  for (const locale of ['zh', 'en', 'ja']) await t.test(locale, async t => {
     const f = fixture(t, locale)
     await f.sample([sample('rule-engine-service:7300', 0, 20, 0)])
     const headings = f.all(el => el.type === 'th').map(el => textOf(el).trim())
@@ -226,4 +228,18 @@ test('node name sort also cycles back to its original order', async t => {
   await f.click('服务节点')
   assert.equal(f.first(el => el.type === 'th' && textOf(el).trim() === '服务节点').props['aria-sort'], 'none')
   assert.equal(f.all(el => el.type === 'button' && hasClass(el, 'is-sorted')).length, 0)
+})
+
+test('action column reserves fixed width for localized collapse labels like Japanese', async t => {
+  const f = fixture(t, 'ja')
+  await f.sample([sample('business-service:8400', 0.3, 11.4, 163)])
+  await f.click(f.translate('components.RealtimeResource.expandNode', ['business-service:8400']))
+  const actionButton = f.first(el => el.type === 'button' && textOf(el).trim() === '折りたたむ')
+  assert.equal(textOf(actionButton).trim(), '折りたたむ')
+  const css = compiledStyles.get('RealtimeResources.vue') ?? ''
+  const actionColWidth = /\.realtime-resource__action-col[^{]*\{[^}]*width:\s*(\d+)px/.exec(css)
+  assert.ok(actionColWidth && Number(actionColWidth[1]) >= 88, `Expected action column fixed width >= 88px, got: ${actionColWidth?.[0]}`)
+  assert.match(css, /\.realtime-resource__identity-col[^{]*\{[^}]*width:\s*auto/)
+  assert.match(css, /\.realtime-resource__action\[[^{]*\{[^}]*text-align:\s*right/)
+  assert.match(css, /\.realtime-resource__action\[[^{]*\{[^}]*white-space:\s*nowrap/)
 })

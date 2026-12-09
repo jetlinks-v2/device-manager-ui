@@ -4,10 +4,10 @@
 }
 .realtime-resource__table-wrap { flex: 1; min-height: 0; overflow: auto; }
 .realtime-resource__table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
-.realtime-resource__identity-col { width: 22%; }
+.realtime-resource__identity-col { width: auto; }
 .realtime-resource__percent-col, .realtime-resource__count-col { width: 10%; }
 .realtime-resource__usage-col { width: 14%; }
-.realtime-resource__action-col { width: 6%; }
+.realtime-resource__action-col { width: 92px; }
 .realtime-resource__table th, .realtime-resource__table td { box-sizing: border-box; }
 .realtime-resource__table th {
   position: sticky; top: 0; z-index: 2; height: 36px; padding: 7px 10px 9px;
@@ -39,7 +39,7 @@
 .realtime-resource__metric { text-align: right; font-variant-numeric: tabular-nums; }
 .realtime-resource__value { font-size: 14px; line-height: 20px; white-space: nowrap; }
 .realtime-resource__value.is-unavailable { color: var(--ink-3, #86909c); font-size: 12px; }
-.realtime-resource__action { text-align: center; }
+.realtime-resource__action { text-align: right; white-space: nowrap; }
 .realtime-resource__action :deep(.ant-btn) { padding-inline: 0; font-size: 12px; color: var(--primary-color, #1677ff); }
 .realtime-resource__detail-row > td { padding: 0 0 10px; border-bottom: 1px solid var(--line, #f0f0f0); }
 .realtime-resource__note { flex: none; padding-top: 10px; color: var(--ink-3, #86909c); font-size: 12px; line-height: 18px; }
@@ -58,7 +58,6 @@
   .realtime-resource__row:hover, .realtime-resource__row.is-expanded { background: var(--primary-1, #e6f4ff); }
   .realtime-resource__row:hover td, .realtime-resource__row.is-expanded td { background: transparent; }
   .realtime-resource__identity, .realtime-resource__action { grid-column: 1 / -1; }
-  .realtime-resource__action { text-align: right; }
   .realtime-resource__mobile-label { display: block; margin-bottom: 5px; font-size: 12px; line-height: 18px; text-align: left; color: var(--ink-3, #86909c); }
   .realtime-resource__detail-row, .realtime-resource__detail-row > td { display: block; }
   .realtime-resource__actions { flex-wrap: wrap; }
