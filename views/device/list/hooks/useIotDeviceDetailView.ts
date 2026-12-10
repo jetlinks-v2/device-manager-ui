@@ -13,7 +13,6 @@ import {
 } from '@device-manager-ui/api/device'
 import { DEVICE_CATEGORY_META } from './useDeviceLibraryMeta'
 import { getObjectTypeIcon } from '@jetlinks-web-core/components/IconValue/objectTypeIcons'
-import { useIotDeviceParentLink } from './useIotDeviceParentLink'
 import { useDeviceLibrary } from './useDeviceLibrary'
 import { useIotDataAccessRefresh } from './useIotDataAccessRefresh'
 import { buildIotDeviceHealthPath, buildIotDeviceListPath, resolveIotProjectId } from './useIotDeviceRouting'
@@ -71,7 +70,7 @@ import { normalizeDeviceDetailTab, type DeviceDetailTab } from './deviceDetailTa
 import type { UnwrapRef } from 'vue'
 import { useInstanceStore } from '@device-manager-ui/store/instance'
 import type { DeviceInstance } from '@device-manager-ui/views/device/Instance/typings'
-import { collectOverviewPropertyKeys, isKeyMetricProperty } from '@device-manager-ui/utils/deviceThingModel'
+import { collectOverviewPropertyKeys, isKeyMetricProperty, selectOverviewProperties } from '@device-manager-ui/utils/deviceThingModel'
 
 /** 嵌入面板由宿主提供设备定义与权限，保存后通知宿主更新。 */
 export interface IotDeviceDetailViewProps {
@@ -685,6 +684,8 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
         name: template?.name || point.name,
         identifier: point.key,
         value: serializeRealtimePropertyValue(point.value),
+        rawValue: realtimePropertyValues.value[point.key]?.value,
+        hasValue: Object.prototype.hasOwnProperty.call(realtimePropertyValues.value[point.key] || {}, 'value'),
         unit: formatPropertyUnit(template?.valueType ?? point.unit),
         dataType: numeric ? 'number' : valueType,
         valueType: template?.valueType,
@@ -698,6 +699,9 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
         description: template?.description ?? template?.desc ?? point.hint,
         tone: point.status,
         expands: template?.expands,
+        sourceSemanticTypes: Array.isArray(template?.sourceSemanticTypes)
+          ? template.sourceSemanticTypes.filter((item: unknown): item is string => typeof item === 'string')
+          : undefined,
         metricEnabled: ['number', 'string', 'boolean', 'enum'].includes(numeric ? 'number' : template?.kind === 'status' ? 'enum' : template?.kind ?? 'string'),
         focused: isKeyMetricProperty(template),
       }
@@ -753,8 +757,12 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
   const activeRealtimePropertyKeySignature = computed(() => activeRealtimePropertyKeys.value.join(','))
 
   const overviewRealtimeProperties = computed(() => {
-    const keys = new Set(overviewRealtimePropertyKeys.value.map((item) => item.toLowerCase()))
-    return realtimeProperties.value.filter((item) => keys.has(item.identifier.toLowerCase()))
+    const rows = new Map(realtimeProperties.value.map(item => [item.identifier.toLowerCase(), item]))
+    return selectOverviewProperties(device.value?.thingModelMetadata)
+      .map(({ property }) => property.id || property.property || property.key || property.name)
+      .filter(Boolean)
+      .map(key => rows.get(String(key).toLowerCase()))
+      .filter((item): item is RealtimePropertyRow => !!item)
   })
 
   const filteredRealtimeProperties = computed(() => {
@@ -1242,7 +1250,7 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
       ...value,
       property,
       formatValue: nextValue,
-      value: nextValue,
+      value: value.value,
       timeString: nextTime,
     }
   }

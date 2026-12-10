@@ -1,16 +1,16 @@
 import { computed, onActivated, onDeactivated, onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue'
 import { useDashboardObject } from '@jetlinks-web-core/components/DashBoardCanvas/object-context'
 import { createDeviceDetailContext, useDeviceDetailContext } from './context'
-import { settingsOf, type DeviceDetailInfo, type DeviceDetailKind, type OverviewSummary, type RecentAlarmRecord } from '../shared'
+import { settingsOf, type AlarmOverview, type DeviceDetailInfo, type DeviceDetailKind, type OverviewSummary, type SummaryRange } from '../shared'
 import { loadSummary } from '../services/summary'
-import { loadAlarms } from '../services/alarms'
+import { loadAlarmOverview } from '../services/alarms'
 import { loadProperties, mergeProperty, subscribeDeviceProperties, type PropertySnapshot } from '../services/properties'
 import { previewSummary, previewProperties, previewAlarms } from '../services/preview'
 
-type Data = OverviewSummary | RecentAlarmRecord[] | PropertySnapshot
+type Data = OverviewSummary | AlarmOverview | PropertySnapshot
 
 /** 同一宿主按设备和数据源复用请求；切换设备、停用或卸载立即解除旧消费者。 */
-export function useDeviceDetailWidget(kind: DeviceDetailKind, info: Readonly<Ref<DeviceDetailInfo | undefined>>, isEdit: Readonly<Ref<boolean>>) {
+export function useDeviceDetailWidget(kind: DeviceDetailKind, info: Readonly<Ref<DeviceDetailInfo | undefined>>, isEdit: Readonly<Ref<boolean>>, range?: Readonly<Ref<SummaryRange | undefined>>) {
   const config = computed(() => settingsOf(kind, info.value))
   const host = useDeviceDetailContext()
   const object = useDashboardObject()
@@ -19,13 +19,16 @@ export function useDeviceDetailWidget(kind: DeviceDetailKind, info: Readonly<Ref
   const context = host ?? createDeviceDetailContext(deviceId, undefined, object)
   const active = ref(true), data = shallowRef<Data>(), loading = ref(false), error = ref(false)
   const key = computed(() => JSON.stringify([context.scope.value, deviceId.value,
-    kind === 'RecentAlarms' ? ['alarms', config.value.limit] : kind === 'Properties' ? 'properties' : 'summary']))
+    kind === 'RecentAlarms' ? ['alarms', config.value.limit] : kind === 'Properties' ? 'properties'
+      : range?.value ? ['summary', range.value] : 'summary']))
   const summary = computed(() => data.value as OverviewSummary | undefined)
-  const alarms = computed(() => kind === 'RecentAlarms' ? data.value as RecentAlarmRecord[] ?? [] : [])
+  const alarmOverview = computed<AlarmOverview>(() => kind === 'RecentAlarms'
+    ? data.value as AlarmOverview ?? { current: [], recent: [] }
+    : { current: [], recent: [] })
   const properties = computed(() => {
     if (kind !== 'Properties') return []
     if (isEdit.value) return previewProperties()
-    if (host?.properties) return host.properties.value.filter(item => item.focused)
+    if (host?.properties) return host.properties.value
     return (data.value as PropertySnapshot | undefined)?.rows ?? []
   })
   let stop = () => {}, stopRealtime = () => {}, epoch = 0
@@ -35,13 +38,13 @@ export function useDeviceDetailWidget(kind: DeviceDetailKind, info: Readonly<Ref
     if (!active.value) return
     if (isEdit.value) {
       data.value = kind === 'Properties' ? { productId: '', rows: previewProperties() }
-        : kind === 'RecentAlarms' ? previewAlarms() : previewSummary()
+        : kind === 'RecentAlarms' ? { current: [], currentTotal: 0, recent: previewAlarms() } : previewSummary(range?.value)
       return
     }
     if (!deviceId.value || (kind === 'Properties' && host?.properties)) return
     const version = epoch, id = deviceId.value, limit = config.value.limit
     const load = kind === 'Properties' ? () => loadProperties(id)
-      : kind === 'RecentAlarms' ? () => loadAlarms(id, limit) : () => loadSummary(id)
+      : kind === 'RecentAlarms' ? () => loadAlarmOverview(id, limit) : () => loadSummary(id, range?.value)
     stop = context.pool.subscribe<Data>(key.value, config.value.refreshSeconds, load, result => {
       if (version !== epoch) return
       data.value = result.data; error.value = result.error; loading.value = result.loading
@@ -71,5 +74,5 @@ export function useDeviceDetailWidget(kind: DeviceDetailKind, info: Readonly<Ref
   onDeactivated(() => { active.value = false })
   onScopeDispose(() => { ++epoch; stop(); stopRealtime() })
   const retry = () => context.pool.refresh(key.value)
-  return { config, deviceId, identity: key, summary, alarms, properties, loading, error, retry }
+  return { config, deviceId, identity: key, summary, alarmOverview, properties, loading, error, retry }
 }

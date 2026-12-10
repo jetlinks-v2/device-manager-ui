@@ -80,12 +80,13 @@ const renderer = vue.createRenderer({
   remove(node) { const siblings = node?.parent?.children; if (siblings) { const index = siblings.indexOf(node); if (index >= 0) siblings.splice(index, 1) } },
   insert(node, parent, anchor) { parent.children ??= []; const previous = node.parent?.children; if (previous) { const i = previous.indexOf(node); if (i >= 0) previous.splice(i, 1) } node.parent = parent; const at = anchor ? parent.children.indexOf(anchor) : -1; if (at >= 0) parent.children.splice(at, 0, node); else parent.children.push(node) },
 })
-function mount(context, consumers, { host = true, object, deviceId = 'standalone' } = {}) {
-  const states = {}, edits = {}, infos = {}
+function mount(context, consumers, { host = true, object, deviceId = 'standalone', range } = {}) {
+  const states = {}, edits = {}, infos = {}, ranges = {}
   const children = consumers.map((kind, index) => ({ setup() {
     edits[index] = vue.ref(false)
     infos[index] = vue.ref({ componentProps: { [context.lib.typeOf(kind)]: { deviceId, refreshSeconds: 0 } } })
-    states[index] = context.lib.useDeviceDetailWidget(kind, infos[index], edits[index])
+    ranges[index] = vue.ref(range)
+    states[index] = context.lib.useDeviceDetailWidget(kind, infos[index], edits[index], ranges[index])
     return () => null
   } }))
   const app = renderer.createApp({ setup() {
@@ -94,7 +95,7 @@ function mount(context, consumers, { host = true, object, deviceId = 'standalone
     return () => children.map(child => vue.h(child))
   } })
   app.mount({ children: [] })
-  return { states, edits, infos, stop: () => app.unmount() }
+  return { states, edits, infos, ranges, stop: () => app.unmount() }
 }
 
 test('seven independent entries satisfy the real core discovery export contract', async () => {
@@ -109,13 +110,63 @@ test('seven independent entries satisfy the real core discovery export contract'
   }
 })
 
-test('all viewport defaults have seven visible cells without overlap or empty horizontal space', async () => {
+test('device overview is a reusable object page and keeps the detail tab as a thin adapter', () => {
+  const page = readFileSync(path.join(root, 'objectPages.ts'), 'utf8')
+  const host = readFileSync(path.join(root, 'components/DeviceOverview/DeviceOverview.vue'), 'utf8')
+  const detail = readFileSync(path.join(root, 'views/device/list/components/device-detail/IotDeviceOverviewTab.vue'), 'utf8')
+  assert.match(page, /'device:overview'/)
+  assert.match(page, /objectTypes: \['device'\]/)
+  assert.match(page, /default: true/)
+  assert.match(host, /props\.active && !props\.preview \? props\.deviceId : ''/)
+  assert.match(host, /scroll-mode="page"/)
+  assert.match(detail, /<DeviceOverview :device-id="device\.id" :properties="properties" \/>/)
+  assert.doesNotMatch(detail, /useDeviceDetailDashboard/)
+})
+
+test('property snapshots retain typed raw values beside their legacy display text', async () => {
   const { lib } = await fixture()
-  for (const width of [360, 640, 899, 900, 1600]) {
+  const rows = [{ id: 'mode', identifier: 'mode', name: 'Mode', value: '--', dataType: 'enum', accessMode: 'none', writable: false, updatedAt: '--', groupId: '__default__', groupName: '', description: '', tone: 'stale' }]
+  lib.mergeProperty(rows, { property: 'mode', value: false, formatValue: 'Closed', timestamp: 1 })
+  assert.equal(rows[0].value, 'Closed')
+  assert.equal(rows[0].rawValue, false)
+  assert.equal(rows[0].hasValue, true)
+  lib.mergeProperty(rows, { property: 'mode', formatValue: 'Unavailable', timestamp: 2 })
+  assert.equal(rows[0].value, 'Unavailable')
+  assert.equal(rows[0].hasValue, false)
+  assert.equal(rows[0].rawValue, undefined, 'a format-only update cannot retime the previous raw sample')
+
+  const caseSensitive = [
+    { ...rows[0], id: 'A', identifier: 'A', value: '--' },
+    { ...rows[0], id: 'a', identifier: 'a', value: '--' },
+  ]
+  lib.mergeProperty(caseSensitive, { property: 'a', value: 1, timestamp: 3 })
+  assert.equal(caseSensitive[0].value, '--')
+  assert.equal(caseSensitive[1].value, '1')
+  const legacy = [{ ...rows[0], id: 'Temperature', identifier: 'Temperature', value: '--' }]
+  lib.mergeProperty(legacy, { property: 'temperature', value: 2, timestamp: 4 })
+  assert.equal(legacy[0].value, '2', 'case-insensitive fallback remains available only for one candidate')
+  const ambiguous = [{ ...rows[0], id: 'Foo', value: '--' }, { ...rows[0], id: 'fOO', value: '--' }]
+  lib.mergeProperty(ambiguous, { property: 'foo', value: 3, timestamp: 5 })
+  assert.deepEqual(ambiguous.map(item => item.value), ['--', '--'])
+})
+
+test('all viewport defaults prioritize device data and current issues before communication and lifetime totals', async () => {
+  const { lib } = await fixture()
+  for (const width of [360, 639, 640, 839, 840, 899, 900, 1600]) {
     const layout = lib.buildDeviceDetailLayout(width).map(({ kind, grid }) => ({ kind, ...lib.normalizeGridItem(grid, 24) }))
     assert.equal(layout.length, 7)
+    assert.deepEqual(layout.map(item => item.kind), ['Properties', 'RecentAlarms', 'Upstream', 'Downstream', 'Traffic', 'MessageTrend', 'ActiveDuration'])
     for (const a of layout) for (const b of layout) if (a !== b) assert.ok(!(a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y))
     for (let y = 0; y < Math.max(...layout.map(i => i.y + i.h)); y++) assert.equal(layout.filter(i => i.y <= y && i.y + i.h > y).reduce((n, i) => n + i.w, 0), 24)
+    const [properties, alarms, upstream, downstream, traffic, trend, lifetime] = layout
+    assert.equal(trend.x, 0); assert.equal(trend.w, 24)
+    assert.equal(properties.y, 0)
+    assert.ok(upstream.y >= alarms.y + alarms.h)
+    assert.ok(trend.y >= traffic.y + traffic.h)
+    assert.ok(lifetime.y >= trend.y + trend.h)
+    assert.equal(lifetime.w, 24)
+    if (width >= 640) { assert.equal(properties.x, 0); assert.equal(alarms.x, 12); assert.equal(properties.y, alarms.y) }
+    else { assert.equal(properties.x, 0); assert.equal(alarms.x, 0); assert.ok(alarms.y > properties.y) }
   }
 })
 
@@ -123,12 +174,12 @@ test('five metrics consumers share one summary; host property data needs no seco
   const context = await fixture(), view = mount(context, kinds)
   await tick()
   assert.equal(context.calls.filter(([kind]) => kind === 'summary').length, 1)
-  assert.equal(context.calls.filter(([kind]) => kind === 'alarms').length, 1)
+  assert.equal(context.calls.filter(([kind]) => kind === 'alarms').length, 2)
   assert.equal(context.calls.filter(([kind]) => kind === 'levels').length, 1)
   assert.equal(context.calls.some(([kind]) => ['detail', 'properties'].includes(kind)), false)
   for (const state of Object.values(view.states)) assert.equal(state.error.value, false)
   context.properties.value = [{ id: 't', focused: true, value: '0' }, { id: 'hidden', focused: false }]
-  assert.equal(view.states[5].properties.value.length, 1)
+  assert.equal(view.states[5].properties.value.length, 2, 'host overview rows already include group fallbacks')
   view.stop()
 })
 
@@ -191,19 +242,20 @@ test('preview and missing device make no requests and preview does not open prop
   for (const edit of Object.values(view.edits)) edit.value = true
   await tick(); assert.equal(context.calls.length, 0)
   assert.equal(view.states[0].summary.value.upstream.total > 0, true)
-  assert.equal(view.states[5].properties.value.length, 1)
+  assert.equal(view.states[5].properties.value.length >= 3, true)
+  assert.equal(view.states[5].properties.value.filter(row => row.groupId === 'environment' && row.valueType?.unit === '℃').length, 2)
   assert.equal(context.subscriptions.length, 0)
   view.stop()
 })
 
-test('standalone properties load only focused definitions, preserve zero and subscribe once for repeated updates', async () => {
+test('standalone properties load selected definitions, preserve zero and subscribe once for repeated updates', async () => {
   const context = await fixture()
   context.api.getDeviceDetail = async () => ({ result: { productId: 'P', productMetadata: { properties: [
     { id: 'temperature', name: 'Temperature', valueType: { type: 'double', unit: { symbol: '℃' } }, expands: { isKeyMetric: true } }, { id: 'hidden' },
   ] } } })
   context.api.queryDashboard = async () => ({ result: [{ data: { value: { property: 'temperature', value: 0 }, timestamp: 1 } }] })
   const view = mount(context, ['Properties'], { host: false })
-  await tick(); assert.equal(view.states[0].properties.value.length, 1)
+  await tick(); assert.equal(view.states[0].properties.value.length, 2)
   assert.equal(view.states[0].properties.value[0].value, '0')
   assert.equal(view.states[0].properties.value[0].unit, '℃')
   assert.equal(context.subscriptions.length, 1)
@@ -223,6 +275,53 @@ test('alarm query preserves source device and maps enum levels without duplicate
   assert.deepEqual(query.terms[0].terms, [{ column: 'sourceId', value: 'device-A', termType: 'eq' }, { column: 'targetType', value: 'device', termType: 'eq' }])
 })
 
+test('alarm overview keeps current warning state, pagination total, history and failures distinct', async () => {
+  const context = await fixture()
+  context.api.queryAlarmByDevice = async query => {
+    context.calls.push(['alarms', query])
+    const current = query.terms[0].terms.some(term => term.column === 'state' && term.value === 'warning')
+    return current
+      ? { result: { total: 9, data: [{ id: 'current', alarmName: 'CPU', alarmTime: 1000, state: { value: 'warning' }, level: 1 }] } }
+      : { result: { total: 1, data: [{ id: 'history', alarmName: 'Memory', alarmTime: 1000, handleTime: 2000, state: { value: 'normal' }, level: 1 }] } }
+  }
+  const overview = await context.lib.loadAlarmOverview('device-A', 4)
+  assert.equal(overview.currentTotal, 9, 'pagination total must not be inferred from the limited current rows')
+  assert.deepEqual(overview.current.map(item => item.id), ['current'])
+  assert.deepEqual(overview.recent.map(item => item.id), ['history'])
+  const [currentQuery, historyQuery] = context.calls.filter(([kind]) => kind === 'alarms').map(([, query]) => query)
+  assert.deepEqual(currentQuery.terms[0].terms, [
+    { column: 'sourceId', value: 'device-A', termType: 'eq' },
+    { column: 'targetType', value: 'device', termType: 'eq' },
+    { column: 'state', value: 'warning', termType: 'eq' },
+  ])
+  assert.equal(historyQuery.terms[0].terms.some(term => term.column === 'state'), false)
+
+  context.api.queryAlarmByDevice = async query => query.terms[0].terms.some(term => term.column === 'state')
+    ? { result: { total: 0, data: [] } }
+    : { result: { data: [{ id: 'history', alarmName: 'Memory', alarmTime: 1000, handleTime: 2000, state: { value: 'normal' }, level: 1 }] } }
+  const noCurrent = await context.lib.loadAlarmOverview('device-A', 4)
+  assert.equal(noCurrent.currentTotal, 0)
+  assert.deepEqual(noCurrent.current, [])
+  assert.deepEqual(noCurrent.recent.map(item => item.id), ['history'])
+
+  const currentPage = Array.from({ length: 4 }, (_, index) => ({ id: `current-${index}`, alarmName: 'CPU', alarmTime: 1000, state: { value: 'warning' }, level: 1 }))
+  context.api.queryAlarmByDevice = async query => query.terms[0].terms.some(term => term.column === 'state')
+    ? { result: { data: currentPage } }
+    : { result: { data: [] } }
+  const unknownTotal = await context.lib.loadAlarmOverview('device-A', 4)
+  assert.equal(unknownTotal.current.length, 4)
+  assert.equal(unknownTotal.currentTotal, undefined, 'the current page size is not a total')
+  context.api.queryAlarmByDevice = async query => query.terms[0].terms.some(term => term.column === 'state')
+    ? { result: { total: null, data: currentPage } }
+    : { result: { data: [] } }
+  assert.equal((await context.lib.loadAlarmOverview('device-A', 4)).currentTotal, undefined, 'null total is unknown, not zero')
+
+  context.api.queryAlarmByDevice = async query => query.terms[0].terms.some(term => term.column === 'state')
+    ? { success: false, message: 'forbidden' }
+    : { result: { data: [] } }
+  await assert.rejects(() => context.lib.loadAlarmOverview('device-A', 4), /Device detail query failed/)
+})
+
 test('summary request keeps natural day, device filter, zero and existing duration data', async () => {
   const { lib } = await fixture()
   const query = lib.buildSummaryParams('device-A', require('dayjs')('2026-10-22T12:00:00'))
@@ -232,6 +331,58 @@ test('summary request keeps natural day, device filter, zero and existing durati
   assert.equal(lib.normalizeSummary({ result: { ...zero(), activeDuration: { total: 9425400000 } } }).activeDuration.total, 9425400000)
   assert.throws(() => lib.normalizeSummary({ success: false, result: zero() }))
   assert.throws(() => lib.normalizeSummary({ result: {} }))
+})
+
+test('communication summary ranges use rolling windows and preserve the legacy natural-day request', async () => {
+  const context = await fixture(), { lib } = context
+  const now = require('dayjs')('2026-10-22T12:34:56.789')
+  const numericRange = range => {
+    const query = lib.buildSummaryParams('device-A', now, range)
+    return { ...query, from: Number(query.groupByTime.from.split('.')[0]), to: Number(query.groupByTime.to.split('.')[0]) }
+  }
+  const hour = numericRange('1h')
+  assert.equal(hour.groupByTime.interval, '1m'); assert.equal(hour.limit, 60)
+  assert.equal(require('dayjs')(hour.from).second(), 0)
+  assert(hour.to >= hour.from + 59 * 60 * 1000 && hour.to < hour.from + 60 * 60 * 1000)
+  const day = numericRange('24h')
+  assert.equal(day.groupByTime.interval, '1h'); assert.equal(day.limit, 24)
+  assert.equal(require('dayjs')(day.from).minute(), 0)
+  assert.equal(require('dayjs')(day.from).second(), 0)
+  assert(day.to >= day.from + 23 * 60 * 60 * 1000 && day.to < day.from + 24 * 60 * 60 * 1000)
+  const week = numericRange('7d')
+  assert.equal(week.groupByTime.interval, '1d'); assert.equal(week.limit, 7)
+  assert.equal(require('dayjs')(week.from).hour(), 0)
+  assert.equal(require('dayjs')(week.from).minute(), 0)
+  assert(week.to >= week.from + 6 * 24 * 60 * 60 * 1000 && week.to < week.from + 7 * 24 * 60 * 60 * 1000)
+  const legacy = lib.buildSummaryParams('device-A', now)
+  assert.equal(legacy.groupByTime.interval, '1h'); assert.equal(legacy.limit, 24)
+  assert.equal(Number(legacy.groupByTime.to.split('.')[0]) - Number(legacy.groupByTime.from.split('.')[0]), 86400000 - 1)
+
+  await lib.loadSummary('device-A', '7d')
+  const [, request] = context.calls.find(([kind]) => kind === 'summary')
+  assert.equal(request.limit, 7)
+})
+
+test('communication range owns its pooled summary identity and isolates range switches', async () => {
+  const context = await fixture(), pending = []
+  context.api.queryOverviewSummary = query => {
+    const item = deferred()
+    pending.push({ query, ...item })
+    return item.promise
+  }
+  const mounted = mount(context, ['MessageTrend'], { range: '24h' })
+  await tick()
+  const firstIdentity = mounted.states[0].identity.value
+  assert.equal(pending[0].query.limit, 24)
+  mounted.ranges[0].value = '7d'
+  await tick()
+  assert.notEqual(mounted.states[0].identity.value, firstIdentity)
+  assert.equal(pending[1].query.limit, 7)
+  pending[0].resolve({ result: zero() }); await tick()
+  assert.equal(mounted.states[0].summary.value, undefined, 'late prior-range data cannot overwrite the active range')
+  pending[1].resolve({ result: zero() }); await tick()
+  assert.equal(mounted.states[0].summary.value?.window?.range, '7d')
+  mounted.stop()
 })
 
 test('last consumer releases polling and ignores pending results after teardown', async () => {

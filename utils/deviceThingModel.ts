@@ -62,6 +62,7 @@ export function resolveEffectiveDeviceThingModel(input: {
 /** 新写入只认 expands.isKeyMetric；读取时兼容已存在的等价历史标记。 */
 export function isKeyMetricProperty(property: Record<string, any> | undefined | null): boolean {
   const expands = property?.expands ?? property ?? {}
+  if (Object.prototype.hasOwnProperty.call(expands.presentation ?? {}, 'primary')) return expands.presentation.primary === true
   return [
     expands.focus,
     expands.focused,
@@ -74,14 +75,38 @@ export function isKeyMetricProperty(property: Record<string, any> | undefined | 
   ].some((value) => value === true || value === 'true' || value === 1 || value === '1')
 }
 
-/** 概览和实时订阅只使用明确标记的有效物模型属性，不回退到遥测或模板 mock 数据。 */
+function propertyKey(property: Record<string, any>): string | undefined {
+  const value = property.id || property.property || property.key || property.name
+  return value === undefined || value === null || value === '' ? undefined : String(value)
+}
+
+/** 每组保留全部重点属性，并用声明顺序的普通属性补足两个代表项。 */
+export function selectOverviewProperties(metadata: unknown): Array<{ property: Record<string, any>; primary: boolean }> {
+  const groups = new Map<string, Array<{ property: Record<string, any>; primary: boolean }>>()
+  const seen = new Set<string>()
+  for (const property of normalizeDeviceThingModelMetadata(metadata).properties) {
+    const key = propertyKey(property)
+    if (!key) continue
+    if (seen.has(key)) continue
+    seen.add(key)
+    const groupId = String(property.expands?.groupId || '__default__')
+    const items = groups.get(groupId) || []
+    items.push({ property, primary: isKeyMetricProperty(property) })
+    groups.set(groupId, items)
+  }
+  return [...groups.values()]
+    .sort((left, right) => Number(right.some(item => item.primary)) - Number(left.some(item => item.primary)))
+    .flatMap(items => {
+      const primary = items.filter(item => item.primary)
+      return [...primary, ...items.filter(item => !item.primary).slice(0, Math.max(0, 2 - primary.length))]
+    })
+}
+
+/** 概览、快照与实时订阅使用同一个选择结果，不回退到遥测或模板 mock 数据。 */
 export function collectOverviewPropertyKeys(metadata: unknown, limit?: number): string[] {
-  const keys = normalizeDeviceThingModelMetadata(metadata)
-    .properties
-    .filter(isKeyMetricProperty)
-    .map((property) => property.id || property.property || property.key || property.name)
-    .filter(Boolean)
-    .map(String)
+  const keys = selectOverviewProperties(metadata)
+    .map(({ property }) => propertyKey(property))
+    .filter((key): key is string => !!key)
 
   return typeof limit === 'number' ? keys.slice(0, limit) : keys
 }

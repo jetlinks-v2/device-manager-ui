@@ -56,6 +56,8 @@ import IotDeviceDetailOverlays from './device-detail/IotDeviceDetailOverlays.vue
 import IotDeviceDefaultDetailContent from './IotDeviceDefaultDetailContent.vue'
 import { useDeviceDetailAgent } from '../agent/useDeviceDetailAgent'
 import { useIotDeviceDetailView, type IotDeviceDetailViewProps } from '../hooks/useIotDeviceDetailView'
+import { provideDeviceConnectionObservation } from '../../../../deviceDetailConnection'
+import { useDeviceDetailScope } from '@device-manager-ui/visDashboard/DeviceDetail/hooks/context'
 
 // 统一头部负责设备摘要；业务 Provider 决定下方内容。助手挂在详情页宿主，自定义内容区仍切换气泡。
 // 网关详情嵌入时由页面级 DeviceDetailAgentHost 持有助手，避免切离物模型/数据页签时 release。
@@ -65,6 +67,14 @@ const props = defineProps({
 const emit = defineEmits<{ 'metadata-changed': [] }>()
 const state = reactive(useIotDeviceDetailView(props, () => emit('metadata-changed')))
 const { device, detailContent, detailContentRef, onDetailContentChanged } = toRefs(state)
+const deviceDetailScope = useDeviceDetailScope()
+provideDeviceConnectionObservation({
+  get deviceId() { return device.value?.id || '' },
+  get projectId() { return state.projectId },
+  get scope() { return deviceDetailScope.value },
+  get status() { return device.value?.connectionStatus || device.value?.status || 'disabled' },
+  get observe() { return state.activeTab === 'overview' },
+})
 useDeviceDetailAgent({
   device,
   // 详情宿主已加载设备，助手不得在路由切换期间重新读取另一个页面的 :id。

@@ -7,6 +7,7 @@ import type { DeviceDetailContext } from './context'
 import { buildDeviceDetailLayout, detailLayoutMode } from './deviceDetailLayout'
 
 const thumbnails = import.meta.glob('../*/thumbnail.svg', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
+
 export function useDeviceDetailDashboard(context: DeviceDetailContext, width: Readonly<Ref<number>>) {
   const discovery = useDashboardCatalog(dashboardSources, {
     modules: ['device-manager-ui'], directories: ['visDashboard'],
@@ -19,7 +20,7 @@ export function useDeviceDetailDashboard(context: DeviceDetailContext, width: Re
     })),
   }))
   const dashboard = computed<DashboardValue>(() => ({
-    canvas: { backgroundColor: 'transparent', gridLayout: { colNum: 24, rowHeight: 16, marginHorizontal: 18, marginVertical: 18 } },
+    canvas: { backgroundColor: 'transparent', gridLayout: { colNum: 24, rowHeight: 16, marginHorizontal: 16, marginVertical: 16 } },
     components: buildDeviceDetailLayout(width.value).flatMap(({ kind, grid }) => {
       const type = typeOf(kind), definition = catalog.value.components[type]
       if (!definition) return []
