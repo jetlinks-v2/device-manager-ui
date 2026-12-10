@@ -245,10 +245,7 @@
                       :ok-button-props="{ danger: true }"
                       :cancel-text="t('AgentMapping.cancel')"
                       @cancel="close()"
-                      @confirm="
-                        close()
-                        active && persist({ mode: 'single', unbind: [active] })
-                      "
+                      @confirm="confirmUnbind(close)"
                     >
                       <template #description>
                         <div class="unbind-confirm">
@@ -559,6 +556,10 @@ async function persist(request: WriteRequest) {
   } finally {
     if (alive) saving.value = false
   }
+}
+function confirmUnbind(close: () => void) {
+  close()
+  if (active.value) persist({ mode: 'single', unbind: [active.value] })
 }
 onMounted(load)
 </script>
