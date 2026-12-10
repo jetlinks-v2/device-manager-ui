@@ -25,7 +25,7 @@
       <ScopeItem :record="record" kind="group" />
     </div>
   </DefineScope>
-  <DefineScopeItem v-slot="{ record, kind }"><IotDeviceScopeCell :kind="kind" :text="kind === 'area' ? deviceArea(record) : deviceGroup(record)" :value="deviceScopeIds(record, kind)" :options="kind === 'area' ? model.scopeEditor.areas : model.scopeEditor.groups" :allowed="model.scopeEditor.allowed" :disabled="model.scopeEditor.disabled" :loading="model.scopeEditor.loading" :load-error="model.scopeEditor.error" :save="ids => model.scopeEditor.save(record, kind, ids)" /></DefineScopeItem>
+  <DefineScopeItem v-slot="{ record, kind }"><IotDeviceScopeCell :kind="kind" :text="kind === 'area' ? deviceArea(record) : deviceGroup(record, locale)" :value="deviceScopeIds(record, kind)" :options="kind === 'area' ? model.scopeEditor.areas : model.scopeEditor.groups" :allowed="model.scopeEditor.allowed" :disabled="model.scopeEditor.disabled" :loading="model.scopeEditor.loading" :load-error="model.scopeEditor.error" :save="ids => model.scopeEditor.save(record, kind, ids)" /></DefineScopeItem>
   <DefineState v-slot="{ record }">
     <div class="device-results__state">
       <div class="device-results__state-summary">

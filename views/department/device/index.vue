@@ -351,7 +351,7 @@ const columns = [
       ],
     },
     scopedSlots: true,
-    width: 80
+    width: 130
   },
 
   {

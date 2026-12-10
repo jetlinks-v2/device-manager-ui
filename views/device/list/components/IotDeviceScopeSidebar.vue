@@ -46,12 +46,12 @@
               <span class="iot-device-scope__count"><SkeletonText v-if="countsLoading" :width="24" /><AIcon v-else-if="countsError" type="ExclamationCircleOutlined" /><template v-else><span v-if="node.isRoot || countValue(node.count) > 0" aria-hidden="true">{{ $t('IotDeviceList.scope.deviceCountShort', { count: countValue(node.count) }) }}</span><span class="iot-device-scope__count-label">{{ $t('IotDeviceList.scope.deviceCountTip', { count: countValue(node.count) }) }}</span></template></span>
               <a-dropdown v-if="node.group && canManageGroups" :trigger="['click']">
                 <a-button type="text" size="small" class="iot-device-scope__action" :disabled="actionBusy" :aria-label="$t('IotDeviceList.scope.groupActions', { name: node.group.name })" @click.stop><AIcon type="EllipsisOutlined" aria-hidden="true" /></a-button>
-                <template #overlay><IotDeviceGroupNodeMenu :group="node.group" :disabled="actionBusy" @action="action => handleGroupAction(action, node.group)" /></template>
+                <template #overlay><IotDeviceGroupNodeMenu :group="node.group" :disabled="actionBusy" :permissions="groupPermissions" @action="action => handleGroupAction(action, node.group)" /></template>
               </a-dropdown>
             </span>
           </template>
-          <template v-if="scopeType === 'group' && canManageGroups" #node-menu="node"><IotDeviceGroupNodeMenu :group="node.group" :disabled="actionBusy" @action="action => handleGroupAction(action, node.group)" /></template>
-          <template v-if="scopeType === 'group' && canManageGroups" #root-menu><IotDeviceGroupNodeMenu :disabled="actionBusy" @action="handleGroupAction" /></template>
+          <template v-if="scopeType === 'group' && canManageGroups" #node-menu="node"><IotDeviceGroupNodeMenu :group="node.group" :disabled="actionBusy" :permissions="groupPermissions" @action="action => handleGroupAction(action, node.group)" /></template>
+          <template v-if="scopeType === 'group' && groupPermissions.add" #root-menu><IotDeviceGroupNodeMenu :disabled="actionBusy" :permissions="groupPermissions" @action="handleGroupAction" /></template>
           <template #empty><CloudEmpty :description="$t('IotDeviceList.scope.noMatches')" /></template>
         </NavigationTree>
       <div v-else-if="!loading && !loadError" class="iot-device-scope__empty">
@@ -60,14 +60,14 @@
             <p class="iot-device-scope__empty-hint">{{ $t('IotDeviceList.scope.areaManagementHint') }}</p>
             <a-button type="link" @click="openAreaManagement">{{ $t('IotDeviceList.scope.goAreaManagement') }}<AIcon type="ArrowRightOutlined" aria-hidden="true" /></a-button>
           </template>
-          <template v-else-if="scopeType === 'group' && canManageGroups">
+          <template v-else-if="scopeType === 'group' && groupPermissions.add">
             <p class="iot-device-scope__empty-hint">{{ $t('IotDeviceList.scope.groupCreateHint') }}</p>
             <a-button type="link" :disabled="actionBusy" @click="$emit('create-group')">{{ $t('IotDeviceList.scope.createRootGroup') }}</a-button>
           </template>
         </CloudEmpty>
       </div>
     </div>
-    <template v-if="hasData && scopeType === 'group' && canManageGroups" #footer>
+    <template v-if="hasData && scopeType === 'group' && groupPermissions.add" #footer>
       <a-button class="iot-device-scope__create-group" :disabled="actionBusy" block @click="$emit('create-group')">
         <template #icon><AIcon type="PlusOutlined" /></template>
         <AutoFitText :text="$t('IotDeviceList.scope.createRootGroup')" />
@@ -88,11 +88,13 @@ import IotTreeNodeRow from '@device-manager-ui/components/IotTreeNodeRow.vue'
 import IotDeviceGroupNodeMenu from './IotDeviceGroupNodeMenu.vue'
 import { resolveGroupDrop, type GroupMoveIntent, type GroupTreeAction } from '../hooks/iotDeviceGroupTreeInteractions'
 import { useIotDeviceScopeSidebar } from '../hooks/useIotDeviceScopeSidebar'
-import { getIotDeviceListMenuCode } from '../hooks/useIotDeviceRouting'
 
 interface IotDeviceScopeSidebarProps {
   // 仅消费范围筛选的页面可关闭管理入口；设备页默认保留分组操作。
   showGroupActions?: boolean
+  canAddGroup?: boolean
+  canUpdateGroup?: boolean
+  canDeleteGroup?: boolean
   // 未装配空间服务时隐藏区域范围，避免生成依赖 space-bind term 的查询。
   showArea?: boolean
   loading?: boolean
@@ -115,6 +117,9 @@ interface IotDeviceScopeSidebarProps {
 
 const props = withDefaults(defineProps<IotDeviceScopeSidebarProps>(), {
   showGroupActions: true,
+  canAddGroup: false,
+  canUpdateGroup: false,
+  canDeleteGroup: false,
   showArea: true,
 })
 const emit = defineEmits<{
@@ -131,8 +136,13 @@ const { scopeType, scopeOptions, searchPlaceholder, rootId, hasData, quickScopes
 const route = useRoute()
 const menu = useMenuStore()
 const auth = useAuthStore()
-const canManageGroups = computed(() => props.showGroupActions !== false && auth.hasPermission(`${getIotDeviceListMenuCode(route)}:update`))
-const canDragGroups = computed(() => scopeType.value === 'group' && canManageGroups.value && !props.actionBusy)
+const groupPermissions = computed(() => ({
+  add: props.showGroupActions !== false && props.canAddGroup,
+  update: props.showGroupActions !== false && props.canUpdateGroup,
+  delete: props.showGroupActions !== false && props.canDeleteGroup,
+}))
+const canManageGroups = computed(() => Object.values(groupPermissions.value).some(Boolean))
+const canDragGroups = computed(() => scopeType.value === 'group' && groupPermissions.value.update && !props.actionBusy)
 const canDragGroupNode = (node: NonNullable<TreeProps['treeData']>[number]) => Boolean(node.group)
 const allowGroupDrop: NonNullable<TreeProps['allowDrop']> = ({ dragNode, dropNode, dropPosition }) => canDragGroups.value && Boolean(resolveGroupDrop(props.groups, String(dragNode.key), dropNode.isRoot ? undefined : String(dropNode.key), dropPosition, Boolean(dropNode.expanded)))
 const handleGroupDrop: NonNullable<TreeProps['onDrop']> = (info) => {
@@ -143,10 +153,10 @@ const handleGroupDrop: NonNullable<TreeProps['onDrop']> = (info) => {
 }
 function handleGroupAction(action: GroupTreeAction, group?: DeviceGroup) {
   if (props.actionBusy) return
-  if (action === 'create-root') emit('create-group')
-  else if (group && action === 'create-child') emit('create-child-group', group)
-  else if (group && action === 'edit') emit('edit-group', group)
-  else if (group && action === 'delete') emit('delete-group', group)
+  if (action === 'create-root' && groupPermissions.value.add) emit('create-group')
+  else if (group && action === 'create-child' && groupPermissions.value.add) emit('create-child-group', group)
+  else if (group && action === 'edit' && groupPermissions.value.update) emit('edit-group', group)
+  else if (group && action === 'delete' && groupPermissions.value.delete) emit('delete-group', group)
 }
 const areaManagementCode = computed(() => {
   const codes = route.params.projectId

@@ -110,7 +110,7 @@ const cameraColumns = computed<TableColumnsType<EdgeGatewayModelUsageCamera>>(()
   { title: $t('GatewayCvModelUsedSourcesDrawer.columns.deviceName'), dataIndex: 'deviceName', key: 'deviceName', ellipsis: true },
   { title: $t('GatewayCvModelUsedSourcesDrawer.columns.deviceId'), dataIndex: 'deviceId', key: 'deviceId', ellipsis: true },
   { title: $t('GatewayCvModelUsedSourcesDrawer.columns.channelId'), dataIndex: 'channelId', key: 'channelId', ellipsis: true },
-  { title: $t('GatewayCvModelUsedSourcesDrawer.columns.online'), key: 'online', width: 100 },
+  { title: $t('GatewayCvModelUsedSourcesDrawer.columns.online'), key: 'online', width: 130 },
 ])
 
 const taskColumns = computed<TableColumnsType<EdgeGatewayModelUsageTask>>(() => [

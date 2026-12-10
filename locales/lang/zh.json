@@ -10345,5 +10345,6 @@
   "Region.map.zoomOut": "缩小地图",
   "Region.map.loadingBoundaries": "正在加载边界细节",
   "Region.map.boundariesLimited": "部分边界保留概况，放大后查看细节",
-  "Region.map.boundariesFailed": "边界更新失败，点击重试"
+  "Region.map.boundariesFailed": "边界更新失败，点击重试",
+  "AccessConfig.index.viewSubGateway": "点击查看子网关配置信息"
 }
