@@ -11,13 +11,15 @@ const result = await build({ stdin: { resolveDir: root, contents: `export * from
     plugin.onResolve({ filter: /CatalogFieldHelp\.vue$/ }, () => ({ path: 'help', namespace: 'help' }))
     plugin.onLoad({ filter: /.*/, namespace: 'help' }, () => ({ contents: 'export default function CatalogFieldHelp() {}' }))
     plugin.onResolve({ filter: /^@jetlinks-web-core\/api\/relation-objects$/ }, () => ({ path: resolve(core, 'api/relation-objects.ts') }))
+    plugin.onResolve({ filter: /^@jetlinks-web-core\/components\/I18n$/ }, () => ({ path: resolve(core, 'components/I18n/text.ts') }))
     plugin.onResolve({ filter: /^(catalog-fixture|@jetlinks-web\/core|@jetlinks-web\/utils|@jetlinks-web-core\/locales)$/ }, () => ({ path: 'fixture', namespace: 'catalog' }))
     plugin.onLoad({ filter: /.*/, namespace: 'catalog' }, () => ({ contents: `
       export const requests=[]; export let response;
       export const respond=value=>response=value;
       export const request={post:async(...args)=>{requests.push(args);return typeof response==='function'?response(...args):response}};
       export const randomString=()=>Math.random().toString();
-      export default {global:{t:key=>key}};` }))
+      export const locale={value:'zh'};
+      export default {global:{t:key=>key,locale}};` }))
   } }] })
 const api = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`)
 globalThis.window = { btoa, atob }
@@ -38,6 +40,48 @@ const stateEntry = () => ({ ...entry('unused', 'e'), definitionScope: 'type', th
   objectName: '设备', name: '设备状态', memberId: 'state', memberKey: 'property/state',
   metadata: { expands: { valueSemantics: 'state', latestData: { namespace: 'platform' } },
     valueType: { type: 'enum', elements: [{ value: 'offline', text: '离线' }, { value: 'online', text: '在线' }] } } })
+
+test('metadata translations drive enum choices, duration intent and examples across languages', () => {
+  const value = stateEntry()
+  value.metadata.expands.i18nMessages = { name: { en: 'Device state', ja: 'デバイス状態' } }
+  value.metadata.valueType.elements[0].textI18n = { en: 'Offline', ja: 'オフライン' }
+  value.metadata.valueType.elements[1].textI18n = { en: 'Online', ja: 'オンライン' }
+  const original = structuredClone(value)
+  try {
+    for (const [language, label] of [['zh', '离线'], ['en-US', 'Offline'], ['ja', 'オフライン']]) {
+      api.locale.value = language
+      const languageMessages = JSON.parse(readFileSync(resolve(root, `locales/lang/${language.split('-')[0]}.json`), 'utf8'))
+      const translate = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) =>
+        text.replaceAll(`{${name}}`, String(value)), languageMessages[key] || key)
+      const schema = api.latestCatalogSchema('semantic.' + value.id, value, translate)
+      assert.equal(schema.search.options[0].label, label)
+      assert.match(schema.example, new RegExp(label))
+      const duration = api.latestCatalogDurationFields('semantic.' + value.id, value, translate)[0]
+      assert.match(duration.title, new RegExp(label))
+      assert.match(duration.description, new RegExp(label))
+      const term = api.buildQueryFilter([{ column: duration.dataIndex, termType: 'gt', value: 86400000 }], [duration]).terms[0]
+      assert.equal(term.value.find(term => term.column === 'value').value, 'offline')
+      assert.equal(term.value.find(term => term.column === 'duration').value, 86400000)
+    }
+    api.locale.value = 'fr'
+    assert.equal(api.latestCatalogSchema('semantic.' + value.id, value, t).search.options[0].label, '离线')
+    assert.deepEqual(value, original)
+  } finally { api.locale.value = 'zh' }
+})
+
+test('boolean metadata option labels are translated while query values remain boolean', () => {
+  const value = entry('A', 'a')
+  value.metadata.valueType = { type: 'boolean', trueText: '正常', falseText: '禁用',
+    expands: { i18nMessages: { trueText: { en: 'Active' }, falseText: { en: 'Disabled' } } } }
+  try {
+    api.locale.value = 'en'
+    assert.deepEqual(api.latestCatalogSchema('semantic.' + value.id, value, t).search.options,
+      [{ value: true, label: 'Active' }, { value: false, label: 'Disabled' }])
+    api.locale.value = 'ja'
+    assert.deepEqual(api.latestCatalogSchema('semantic.' + value.id, value, t).search.options,
+      [{ value: true, label: '正常' }, { value: false, label: '禁用' }])
+  } finally { api.locale.value = 'zh' }
+})
 
 test('keyword discovery returns one comparable group and both explicit sources without requiring a product', async () => {
   respondCandidates([entry('A', 'a'), entry('B', 'b')])

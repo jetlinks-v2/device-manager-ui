@@ -1,5 +1,8 @@
 import { objectCatalogApi, type ObjectCatalogEntry } from '@jetlinks-web-core/api/relation-objects'
 import type { ConditionFilterField, ConditionFieldSuggestion, ConditionFieldSearchConfig } from '@jetlinks-web-core/components/ConditionFilter'
+import { i18nText, type I18nMessages } from '@jetlinks-web-core/components/I18n'
+import type { ObjectValueType } from '@jetlinks-web-core/object-capability/types'
+import i18n from '@jetlinks-web-core/locales'
 import { h } from 'vue'
 import CatalogFieldHelp from '../components/CatalogFieldHelp.vue'
 import { expandStateDurationTerms, parseStateDurationColumn, stateDurationColumn, stateDurationOperations } from './latestStateDuration'
@@ -11,13 +14,21 @@ const metricEntry = (entry: ObjectCatalogEntry) => entry.thingType === 'metric-t
 
 /** 字段身份与标签分开；比较、路由和值编辑均交给 ConditionFilter。 */
 export function latestCatalogSchema(column: string, entry: ObjectCatalogEntry, t: Translate): ConditionFilterField {
-  const schema = entry.metadata.valueType!
+  const schema = entry.metadata.valueType! as ObjectValueType
+  const locale = String(i18n.global.locale.value)
+  const messages = schema.expands?.i18nMessages as I18nMessages | undefined
   const isNumber = numeric.has(schema.type)
   const isDate = schema.type === 'date'
   const selectable = schema.type === 'enum' || schema.type === 'boolean'
   const operations = ['eq', 'not', ...(isNumber || isDate ? ['gt', 'gte', 'lt', 'lte', 'btw', 'nbtw'] : schema.type === 'string' ? ['like', 'nlike'] : []), 'in', 'nin', 'isnull', 'notnull', 'exists', 'missing']
   const unit = typeof schema.unit === 'string' ? schema.unit : ''
-  const name = entry.i18nName || entry.name || t('LatestValue.unavailable')
+  const name = i18nText(entry.i18nName || entry.name || t('LatestValue.unavailable'),
+    (entry.metadata.expands as { i18nMessages?: I18nMessages } | undefined)?.i18nMessages?.name, locale)
+  const options = schema.type === 'boolean'
+    ? [{ value: true, label: i18nText(schema.trueText || t('LatestValue.true'), messages?.trueText, locale) },
+      { value: false, label: i18nText(schema.falseText || t('LatestValue.false'), messages?.falseText, locale) }]
+    : (schema.elements || []).map(item => ({ value: item.value,
+      label: i18nText(item.text || String(item.value), item.textI18n || messages?.[`elements.${item.value}.text`], locale) }))
   const origin = entry.objectName || entry.thingId || entry.thingType
   const group = column.startsWith('semantic.group.')
   const definitionName = entry.objectName || name
@@ -30,15 +41,12 @@ export function latestCatalogSchema(column: string, entry: ObjectCatalogEntry, t
     : `${origin} · ${t(`LatestValue.${kind}`)}`
   const description = `${t('LatestValue.intent.currentValue', { field: name })} · ${sourceDescription}`
   const example = isNumber ? `${name} > 40${unit ? ` ${unit}` : ''}`
-    : schema.type === 'boolean' ? `${name} = ${t('LatestValue.true')}`
-      : schema.type === 'enum' && schema.elements?.length ? `${name} = ${schema.elements[0].text || String(schema.elements[0].value)}`
+    : selectable && options.length ? `${name} = ${options[0].label}`
         : isDate ? t('LatestValue.dateExample', { field: name }) : t('LatestValue.textExample', { field: name })
   const valueSearch: ConditionFieldSearchConfig = {
     type: selectable ? 'select' : isNumber ? 'number' : isDate ? 'date' : 'string',
     termTypeOptions: operations,
-    ...(selectable ? { options: schema.type === 'boolean'
-      ? [{ value: true, label: t('LatestValue.true') }, { value: false, label: t('LatestValue.false') }]
-      : (schema.elements || []).map(item => ({ value: item.value, label: item.text || String(item.value) })) } : {}),
+    ...(selectable ? { options } : {}),
     ...(unit ? { componentProps: { addonAfter: unit } } : {}),
   }
   const timeOperations = ['eq', 'not', 'gt', 'gte', 'lt', 'lte', 'btw', 'nbtw']

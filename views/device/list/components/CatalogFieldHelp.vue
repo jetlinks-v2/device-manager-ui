@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, onScopeDispose, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { i18nText, type I18nMessages } from '@jetlinks-web-core/components/I18n'
 import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
 import type { ObjectCatalogEntry } from '@jetlinks-web-core/api/relation-objects'
 import { useCatalogFieldSources } from '../hooks/useCatalogFieldSources'
 
 const props = defineProps<{ column: string; entry: ObjectCatalogEntry; stateLabel?: string }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const intent = computed(() => props.stateLabel === undefined
-  ? t('LatestValue.intent.currentValue', { field: props.entry.i18nName || props.entry.name })
+  ? t('LatestValue.intent.currentValue', { field: i18nText(props.entry.i18nName || props.entry.name,
+    (props.entry.metadata.expands as { i18nMessages?: I18nMessages } | undefined)?.i18nMessages?.name, String(locale.value)) })
   : t('LatestValue.help.durationIntent', { state: props.stateLabel }))
 const { sources, loading, error, hasMore, loaded, loadMore } = useCatalogFieldSources(props.column, props.entry)
 const grouped = computed(() => props.column.startsWith('semantic.group.'))

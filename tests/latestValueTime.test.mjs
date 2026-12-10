@@ -11,10 +11,12 @@ import { createI18n } from 'vue-i18n'
 
 process.env.TZ = 'Asia/Shanghai'
 const root = resolve(import.meta.dirname, '..')
+const core = process.env.JETLINKS_WEB_CORE_SRC || resolve(root, '../../jetlinks-web-core/src')
 const bundle = await build({ stdin: { resolveDir: root, contents: `
   export * from './views/device/list/components/latestValueTime';
   export {default as Readings} from './views/device/list/components/DeviceLatestValues.vue';` },
   bundle: true, write: false, format: 'cjs', platform: 'node', external: ['vue', 'vue-i18n'], plugins: [{ name: 'latest-values', setup(plugin) {
+    plugin.onResolve({ filter: /^@jetlinks-web-core\/components\/ConditionFilter\/duration$/ }, () => ({ path: resolve(core, 'components/ConditionFilter/duration.ts') }))
     plugin.onResolve({ filter: /ObjectMemberValue\.vue$/ }, () => ({ path: 'value', namespace: 'fixture' }))
     plugin.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: `import {h} from 'vue'; export default {props:['value'],setup:p=>()=>h('span',String(p.value))}` }))
     plugin.onLoad({ filter: /DeviceLatestValues\.vue$/ }, async ({ path }) => {

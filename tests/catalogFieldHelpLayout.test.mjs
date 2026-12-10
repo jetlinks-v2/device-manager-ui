@@ -9,6 +9,7 @@ import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 
 const root = resolve(import.meta.dirname, '..')
+const core = process.env.JETLINKS_WEB_CORE_SRC || resolve(root, '../../jetlinks-web-core/src')
 const helpMessages = Object.fromEntries(await Promise.all(['zh', 'en', 'ja'].map(async locale => [locale,
   Object.fromEntries(Object.entries(JSON.parse(await readFile(resolve(root, `locales/lang/${locale}.json`), 'utf8')))
     .filter(([key]) => key.startsWith('LatestValue.')))])))
@@ -16,12 +17,13 @@ const result = await build({ stdin: { resolveDir: root, contents: `
   export { default as Help } from './views/device/list/components/CatalogFieldHelp.vue';
   export { fixture } from 'layout-fixture';` }, bundle: true, write: false, format: 'cjs', platform: 'node', external: ['vue'],
   plugins: [{ name: 'layout-boundaries', setup(plugin) {
+    plugin.onResolve({ filter: /^@jetlinks-web-core\/components\/I18n$/ }, () => ({ path: resolve(core, 'components/I18n/text.ts') }))
     plugin.onResolve({ filter: /useCatalogFieldSources|module-registry|^vue-i18n$|^layout-fixture$/ }, () => ({ path: 'layout', namespace: 'fixture' }))
     plugin.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: `
       import { ref } from 'vue';
       const messages = ${JSON.stringify(helpMessages)};
       export const fixture = { entries: [], more: false, locale: 'zh' };
-      export const useI18n = () => ({ t: (key, values={}) => Object.entries(values).reduce((text, [name,value]) => text.replaceAll('{'+name+'}',String(value)), messages[fixture.locale][key] || key) });
+      export const useI18n = () => ({ locale: { get value() { return fixture.locale } }, t: (key, values={}) => Object.entries(values).reduce((text, [name,value]) => text.replaceAll('{'+name+'}',String(value)), messages[fixture.locale][key] || key) });
       export const moduleRegistry = { onChange: () => () => {}, getAllModules: () => new Map() };
       export const useCatalogFieldSources = () => ({ sources: ref(fixture.entries), hasMore: ref(fixture.more),
         loading: ref(false), error: ref(false), loaded: ref(true), loadMore: () => {} });` }))
@@ -34,7 +36,7 @@ const result = await build({ stdin: { resolveDir: root, contents: `
 const module = { exports: {} }
 new Function('require', 'module', 'exports', result.outputFiles[0].text)(createRequire(import.meta.url), module, module.exports)
 const { Help, fixture } = module.exports
-const entry = id => ({ id, name: 'Temperature', thingType: 'unknown', objectName: id })
+const entry = id => ({ id, name: 'Temperature', thingType: 'unknown', objectName: id, metadata: {} })
 const render = (props = {}) => renderToString(createSSRApp(Help, { column: 'semantic.group.mean', entry: fixture.entries[0], ...props }))
 
 test('one source shows its name once without an extra collapsed section', async () => {
@@ -71,6 +73,18 @@ test('value and source-time help explains that one latest record must satisfy bo
   assert.match(html, /两个条件必须由同一条最新记录满足/)
   assert.match(html, /该值的来源时间在所选时段内/)
   assert.ok(html.indexOf('查找“Temperature”') < html.indexOf('<h4'))
+})
+
+test('help resolves stored metadata names in the current language', async () => {
+  fixture.entries = [{ ...entry('Device'), name: '设备状态', i18nName: '设备状态',
+    metadata: { expands: { i18nMessages: { name: { en: 'Device state', ja: 'デバイス状態' } } } } }]
+  fixture.more = false
+  try {
+    fixture.locale = 'en'
+    assert.match(await render(), /Find devices whose latest “Device state”/)
+    fixture.locale = 'ja'
+    assert.match(await render(), /デバイス状態/)
+  } finally { fixture.locale = 'zh' }
 })
 
 test('state-period explanations use metadata labels in each language without offline-specific wording', async () => {
