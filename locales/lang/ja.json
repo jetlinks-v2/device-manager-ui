@@ -1,4 +1,6 @@
 {
+  "Region.state.enable": "有効にする",
+  "Region.state.disable": "無効にする",
   "AgentMapping.title": "プロパティマッピング",
   "AgentMapping.hint": "この子デバイスの各プロパティにデータソースのポイントを設定します。",
   "AgentMapping.batch": "一括照合",

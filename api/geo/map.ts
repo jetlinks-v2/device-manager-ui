@@ -1,4 +1,5 @@
 import { request } from '@jetlinks-web/core'
+import type { RegionStatus } from './region'
 import { TOKEN_KEY } from '@jetlinks-web/constants'
 import { getToken } from '@jetlinks-web/utils'
 import { getBaseApi } from '@jetlinks-web-core/utils'
@@ -11,6 +12,7 @@ export interface MapArea {
   parentId?: string
   code?: string
   name: string
+  state?: RegionStatus
   level?: number
   catalogLevel?: number
   i18nMessages?: Record<string, Record<string, string>>

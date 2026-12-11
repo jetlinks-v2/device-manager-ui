@@ -1,4 +1,6 @@
 {
+  "Region.state.enable": "Enable",
+  "Region.state.disable": "Disable",
   "AgentMapping.title": "Property mapping",
   "AgentMapping.hint": "Choose a source point for each property on this child device.",
   "AgentMapping.batch": "Batch match",

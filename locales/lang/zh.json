@@ -1,4 +1,6 @@
 {
+  "Region.state.enable": "启用",
+  "Region.state.disable": "停用",
   "AgentMapping.title": "属性映射",
   "AgentMapping.hint": "为当前子设备的物模型属性选择来源点位。",
   "AgentMapping.batch": "批量匹配",

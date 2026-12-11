@@ -115,7 +115,7 @@ test('directory API selects basic columns and preserves detail and bounded parti
   })
   await api.getRegionList({ paging: false, terms: [{ column: 'parentId', value: 'root' }] })
   assert.equal(calls[0][1], '/area/_query/no-paging')
-  assert.deepEqual(calls[0][2].includes, ['id', 'parentId', 'name', 'fullName', 'i18nMessages', 'code', 'sortIndex', 'level'])
+  assert.deepEqual(calls[0][2].includes, ['id', 'parentId', 'name', 'state', 'fullName', 'i18nMessages', 'code', 'sortIndex', 'level'])
   assert.equal(calls[0][2].includes.includes('geoJson'), false)
   await api.getRegionDetail('a/b'); assert.equal(calls[1][1], '/area/a%2Fb')
   await api.updateRegionOrder([{ id: 'a', parentId: '', sortIndex: 1 }])
@@ -134,6 +134,30 @@ function regionDirectoryFixture(api, events = []) {
   })
   return mount(() => useRegionTree((...args) => events.push(args)))
 }
+
+test('disabled regions stay readable and state actions patch only the selected row without cascading', async () => {
+  let disabled = true
+  const writes = [], events = []
+  const row = () => ({ id: 'root', name: 'Old region', level: 1, code: '500105', state: { value: disabled ? 'disabled' : 'enabled', text: disabled ? 'Disabled' : 'Enabled' } })
+  const child = { id: 'child', parentId: 'root', name: 'Child', level: 2, state: { value: 'enabled', text: 'Enabled' } }
+  const mounted = regionDirectoryFixture({
+    getRegionList: async () => ({ success: true, result: [row(), child] }),
+    getRegionDetail: async () => ({ success: true, result: row() }),
+    updateRegion: async data => { writes.push(data); disabled = data.state === 'disabled'; return { success: true } },
+  }, events)
+  await flush()
+  assert.equal(mounted.state.treeData.value[0].state.value, 'disabled')
+  assert.equal(mounted.state.treeData.value[0].children[0].id, 'child')
+  assert.ok(events.some(event => event[0] === 'select' && event[2]?.state?.value === 'disabled'))
+  await mounted.state.onNodeAction({ key: 'state' }, row()); await flush()
+  assert.deepEqual(writes, [{ id: 'root', state: 'enabled' }])
+  assert.equal(mounted.state.treeData.value[0].state.value, 'enabled')
+  await mounted.state.onNodeAction({ key: 'state' }, row()); await flush()
+  assert.deepEqual(writes[1], { id: 'root', state: 'disabled' })
+  assert.equal(mounted.state.treeData.value[0].children[0].state.value, 'enabled')
+  assert.equal(mounted.state.changingStateId.value, undefined)
+  mounted.unmount()
+})
 
 test('directory streams all basic rows once, opens two levels and identifies terminal nodes without lazy requests', async () => {
   const queries = [], details = []
@@ -599,6 +623,7 @@ test('an empty built-in catalog never silently selects an unseen region', () => 
 
 test('region translation drafts keep other languages and cancel without mutating the loaded entity', async () => {
   const original = { id: 'area', name: 'Name', code: '009991', fullName: 'Stable path',
+    state: { value: 'disabled', text: 'Disabled' }, parentId: 'old-parent',
     i18nMessages: { name: { en: 'English', ja: '日本語' }, description: { ja: '説明' } },
     properties: { type: 'custom', partition: 'none', sync: false, syncAll: false, weatherLocationId: 'retained' } }
   const events = [], saved = []
@@ -612,7 +637,11 @@ test('region translation drafts keep other languages and cancel without mutating
     '../weather/useWeatherLocations': { useWeatherLocations: () => ({ available: vue.ref(false) }) },
     'vue-i18n': { useI18n: () => ({ t: key => key, locale: vue.ref('en') }) },
   })
-  const mounted = mount(() => useRegionSave({ data: original, treeData: [], areaTree: [], mode: 'edit' }, (...args) => events.push(args)))
+  const parent = { id: 'old-parent', name: 'Old parent', state: { value: 'disabled', text: 'Disabled' }, children: [{ id: 'active-child', name: 'Child', state: { value: 'enabled', text: 'Enabled' } }] }
+  const mounted = mount(() => useRegionSave({ data: original, treeData: [parent], areaTree: [], mode: 'edit' }, (...args) => events.push(args)))
+  assert.equal(mounted.state.areaList.value[0].disabled, true)
+  assert.equal(mounted.state.areaList.value[0].children[0].disabled, false)
+  assert.equal(mounted.state.modelRef.parentId, 'old-parent')
   mounted.state.modelRef.i18nMessages.name.en = 'Changed'
   mounted.state.handleCancel()
   assert.equal(original.i18nMessages.name.en, 'English')
@@ -625,6 +654,8 @@ test('region translation drafts keep other languages and cancel without mutating
   assert.equal(saved[0].i18nMessages.description.ja, '説明')
   assert.equal(saved[0].properties.weatherLocationId, 'retained')
   assert.equal(saved[0].fullName, 'Stable path')
+  assert.equal('state' in saved[0], false, 'Ordinary edits must not roll back a concurrent state change')
+  assert.equal(original.state.value, 'disabled')
   mounted.unmount()
   const legacy = { ...original, properties: null }
   const legacyMounted = mount(() => useRegionSave({ data: legacy, treeData: [], areaTree: [], mode: 'edit' }, () => {}))
