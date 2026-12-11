@@ -109,3 +109,20 @@ test('device PATCH uses the point entity ID; equal point IDs on different gatewa
     ]
   ])
 })
+
+test('local catalogs and bindings never route through an equally named gateway', async () => {
+  const { catalog, binding, sameSource } = model({
+    localCollectorCatalog: async (kind, query) => {
+      assert.equal(kind, 'point')
+      assert.deepEqual(query.terms, [{ column: 'collectorId', value: 'shared-id' }])
+      return success({ total: 1, data: [point('same-point', 'Power', 'shared-id')] })
+    }
+  })
+  const page = await catalog('point', null, 'shared-id', 0, 10)
+  const local = binding('power', null, page.data[0].id, 'shared-id')
+  const remote = binding('power', 'shared-id', 'same-point', 'shared-id')
+  assert.deepEqual(local.others, { mappingType: 'collectorReportMapping', sourceCollectorId: 'shared-id' })
+  assert.equal(sameSource({ ...local, customMapping: true }, local), true)
+  assert.equal(sameSource({ ...local, customMapping: true }, remote), false)
+  assert.equal(sameSource({ ...remote, customMapping: true }, local), false)
+})

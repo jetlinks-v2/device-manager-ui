@@ -104,7 +104,8 @@ export default {
       icon: 'DeploymentUnitOutlined',
       order: 30,
       matches: device => device.protocol === 'collector-gateway',
-      component: defineAsyncComponent(() => import('./views/device/Instance/Detail/GateWay/index.vue')),
+      component: defineAsyncComponent(() => import('./views/device/AgentChildMapping/AgentChildMappingTab.vue')),
+      props: (device) => ({ device, local: true }),
     } satisfies DeviceDetailTabProvider,
   },
   apis: {

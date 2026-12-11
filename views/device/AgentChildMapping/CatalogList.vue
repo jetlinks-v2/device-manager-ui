@@ -101,7 +101,7 @@
       </div>
       <CloudEmpty
         v-else-if="!loading"
-        :description="t(`AgentMapping.empty.${kind}`)"
+        :description="t(gateway === null && kind === 'collector' ? 'AgentMapping.empty.localCollector' : `AgentMapping.empty.${kind}`)"
         :search="Boolean(terms.length)"
       />
       <div
@@ -134,7 +134,7 @@ import { catalog, rankedPointPages, type CatalogItem } from './mapping'
 
 const props = defineProps<{
   kind: 'collector' | 'point'
-  gateway: string
+  gateway: string | null
   collector: string
   selected?: string
   current?: string
@@ -189,7 +189,7 @@ watch(
       }
       items.value = result.data
     } catch (error) {
-      if (active) failed.value = (error instanceof Error && error.message) || t('AgentMapping.loadFailed')
+      if (active) failed.value = (error instanceof Error && error.message) || t(props.gateway === null ? 'AgentMapping.localLoadFailed' : 'AgentMapping.loadFailed')
     } finally {
       if (active) loading.value = false
     }

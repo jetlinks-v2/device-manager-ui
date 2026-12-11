@@ -536,6 +536,9 @@ export const queryCollectorNoPaging = (data: any) => request.post(`/data-collect
  */
 export const queryPointNoPaging = (data: any) => request.post(`/data-collect/point/_query/no-paging`, data)
 
+export const localCollectorCatalog = (kind: 'channel' | 'collector' | 'point', data: object) =>
+  request.post(`/data-collect/${kind}/_query`, data)
+
 export const gatewayCatalog = (gatewayId: string, kind: 'point' | 'collector' | 'channel', data: object) =>
   request.post(`/edge/device/${gatewayId}/_/data-collect/${kind}/_query`, data)
 
