@@ -7,6 +7,8 @@ import { collectionPointReportingHealth } from './collectionPointReportingHealth
 import { processStarters } from './processStarters'
 import { signalQualityStarters } from './signalQualityStarters'
 import { industrialMonitoringStarters } from './industrialMonitoringStarters'
+import { communicationStateStarter } from './communicationStateStarter'
+import { reportFreshness } from './reportFreshness'
 
 /** 创建参考随业务前端部署；校验和计算仍由后端完成。 */
 const declarations: MetricTemplateStarter[] = [
@@ -3591,7 +3593,7 @@ const gatewayOperationalStarter = gatewayOperationalHealth(
   declarations.find(item => item.id === 'connection-duration')!.template,
 )
 
-export const iotMetricStarters: MetricTemplateStarter[] = [...declarations, scopeConnectivity, gatewayOperationalStarter, collectionPointReportingHealth, ...processStarters, ...signalQualityStarters, ...industrialMonitoringStarters].map(item => {
+const starters: MetricTemplateStarter[] = [...declarations, scopeConnectivity, gatewayOperationalStarter, collectionPointReportingHealth, reportFreshness, ...processStarters, ...signalQualityStarters, ...industrialMonitoringStarters].map(item => {
   const messages = (item.template.options?.i18nMessages || {}) as I18nMessages
   return {
     ...item,
@@ -3603,3 +3605,8 @@ export const iotMetricStarters: MetricTemplateStarter[] = [...declarations, scop
     )}},
   }
 })
+
+export const iotMetricStarters: MetricTemplateStarter[] = [
+  communicationStateStarter(starters.find(item => item.id === 'communication-observation')!),
+  ...starters.filter(item => item.id !== 'connection-duration'),
+]
