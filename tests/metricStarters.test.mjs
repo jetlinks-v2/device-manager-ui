@@ -10,7 +10,7 @@ const { structureMetricTemplate } = await loadMetricTestModule('../../rule-engin
 const { propertyMethod, sourceItems, sourceGroups } = await loadMetricTestModule('../../rule-engine-manager-ui/components/Metric/source-picker/sources/catalog.ts')
 
 test('default references cover IoT capabilities with the scoped health examples and without retired references',()=>{
-  assert.deepEqual(starters.map(item=>item.id),['communication-observation','connection-duration','state-duration','sample-mean','counter-usage','persistent-limit','measurement-difference','scope-connectivity','edge-gateway-operational-health','collection-point-reporting-health','power-energy','time-weighted-temperature','pressure-variation','response-latency','rapid-temperature-rise','level-spike-filter','temperature-hysteresis','specific-energy-deviation','actuator-response-degradation'])
+  assert.deepEqual(starters.map(item=>item.id),['communication-observation','connection-duration','state-duration','sample-mean','counter-usage','persistent-limit','measurement-difference','scope-connectivity','edge-gateway-operational-health','collection-point-reporting-health','level-threshold-watch','power-energy','time-weighted-temperature','pressure-variation','response-latency','rapid-temperature-rise','level-spike-filter','temperature-hysteresis','specific-energy-deviation','actuator-response-degradation'])
   assert.deepEqual([...new Set(starters.map(item=>item.groupId))].sort(),['condition','connectivity','energy','scope','state','statistics'])
   assert.ok(!JSON.stringify(starters).includes('linkQualityScore'))
   assert.ok(!JSON.stringify(starters).includes('fireReview'))
