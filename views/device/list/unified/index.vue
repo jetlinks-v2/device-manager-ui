@@ -104,7 +104,7 @@
 									    <div class="unified-device-list__identity-body">
 										    <a-flex align="center" :gap="8" class="unified-device-list__name-row">
                       <a-tooltip :title="record.name">
-											      <a-button type="link" class="unified-device-list__name" @click="openDetail(record)"><span class="unified-device-list__name-text">{{ record.name }}</span></a-button>
+											      <a-button type="link" class="unified-device-list__name" @click="openDetail(record)" data-translate><span class="unified-device-list__name-text">{{ record.name }}</span></a-button>
                       </a-tooltip>
                       <RegistryComponent page-code="device/Instance" code="name-badges" :record="record" />
 											    <a-tag v-if="activeType === 'all'" :bordered="false" class="unified-device-list__category">{{ providerOf(record)?.label() }}</a-tag>
