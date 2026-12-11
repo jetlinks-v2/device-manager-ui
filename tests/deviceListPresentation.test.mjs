@@ -21,7 +21,7 @@ test('connection timestamp belongs to the displayed state, never creation or reg
 })
 
 test('list moves management to status and detail while retaining supported gateway data', () => {
-  const base = { activeType: 'all', showArea: true, showChannel: true }
+  const base = { rows: [], activeType: 'all', showArea: true, showChannel: true }
   const keys = model => presentation.deviceListColumns(model, key => key).map(column => column.key)
   assert.deepEqual(keys(base), ['name', 'status', 'product', 'scope'])
   assert.deepEqual(keys({ ...base, activeType: 'gateway', monitorCell: {} }), ['name', 'status', 'monitor', 'product', 'scope', 'channel'])
@@ -29,7 +29,7 @@ test('list moves management to status and detail while retaining supported gatew
 })
 
 test('wide columns use the real width budget, including gateway metrics and selection', () => {
-  const model = { activeType: 'all', showArea: true, showChannel: false }
+  const model = { rows: [], activeType: 'all', showArea: true, showChannel: false }
   const columns = width => presentation.deviceListColumns(model, key => key, width)
   assert.equal(columns(927).some(column => column.key === 'area'), false)
   assert.equal(columns(928).some(column => column.key === 'area'), true)
@@ -59,4 +59,12 @@ test('scope editing retains multiple current groups and ignores missing area IDs
   const row = { groupBindings: [{ id: 'a' }, { id: 'b' }], areaBindings: [{ areaId: 'x' }, {}] }
   assert.deepEqual(presentation.deviceScopeIds(row, 'group'), ['a', 'b'])
   assert.deepEqual(presentation.deviceScopeIds(row, 'area'), ['x'])
+})
+
+
+test('group names use the active locale separator and preserve missing bindings', () => {
+  const row = { groupBindings: [{ name: 'A' }, { name: 'B' }] }
+  assert.equal(presentation.deviceGroup(row, 'en-US'), 'A, B')
+  assert.equal(presentation.deviceGroup(row, 'ja'), 'A、B')
+  assert.equal(presentation.deviceGroup({ groupName: 'Fallback' }, 'en'), 'Fallback')
 })

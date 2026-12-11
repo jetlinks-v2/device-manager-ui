@@ -16,7 +16,7 @@
     :network="
       channel === 'edge-child-device' ? undefined : findGatewayResource(allNetworkList, networkCurrent)
     "
-    :protocol="{ name: 'official-edge-protocol' }"
+    :protocol="{ name: protocolId }"
     :transport="ProtocolMapping.get(provider.id)"
   >
     <div v-if="channel !== 'edge-child-device'" class="steps-content">
@@ -167,7 +167,17 @@ const props = defineProps(editorProps);
 const editor = useEdgeEditor(props);
 const wizard = useEdgeWizard(editor);
 const {
-  update, descriptionList, ProtocolMapping, emptyCreateSearch, $t, view, id, loading, type, channel,
+  update,
+  descriptionList,
+  ProtocolMapping,
+  emptyCreateSearch,
+  $t,
+  view,
+  id,
+  loading,
+  type,
+  channel,
+  protocolId,
   formState, formRef, current, stepCurrent, steps, networkCurrent, networkList, allNetworkList, onFinish,
   checkedChange, getColor, networkSearch, saveData, addNetwork, next, prev, addressesTip, DefineEmptyCreate,
   EmptyCreateButton

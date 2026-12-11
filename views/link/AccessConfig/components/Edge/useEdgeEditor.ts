@@ -1,4 +1,4 @@
-import type { ExtractPropTypes } from 'vue';
+import { computed, type ExtractPropTypes } from 'vue'
 import { createReusableTemplate } from '@vueuse/core';
 import { onlyMessage } from '@jetlinks-web/utils';
 import type { FormInstance } from 'ant-design-vue';
@@ -35,6 +35,9 @@ export function useEdgeEditor(props: Readonly<ExtractPropTypes<typeof editorProp
     const loading = ref(false);
     const type = ref(props.provider.type || props.data.type);
     const channel = ref(props.provider.channel);
+    const protocolId = computed(() =>
+      props.provider.id === 'edge-child-device' ? props.provider.id : 'official-edge-protocol'
+    )
     const formState = ref<FormState>({
         name: '',
         bizKey: '',
@@ -60,7 +63,7 @@ export function useEdgeEditor(props: Readonly<ExtractPropTypes<typeof editorProp
         const providerId = props.provider.id;
         const params = {
             ...values,
-            protocol: 'official-edge-protocol',
+            protocol: protocolId.value,
             provider: providerId,
             transport: ProtocolMapping.get(providerId),
         };
@@ -144,7 +147,16 @@ export function useEdgeEditor(props: Readonly<ExtractPropTypes<typeof editorProp
     const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate();
     return {
       update, descriptionList, ProtocolMapping, emptyCreateSearch, $t, menuStory, route, view, id, loading,
-      type, channel, formState, formRef, current, stepCurrent, steps, networkCurrent, networkList,
+      type,
+      channel,
+      protocolId,
+      formState,
+      formRef,
+      current,
+      stepCurrent,
+      steps,
+      networkCurrent,
+      networkList,
       allNetworkList, onBack, onOpen, onFinish, checkedChange, getColor, queryNetworkList, networkSearch,
       saveData, addNetwork, next, prev, addressesTip, DefineEmptyCreate, EmptyCreateButton, props
     };

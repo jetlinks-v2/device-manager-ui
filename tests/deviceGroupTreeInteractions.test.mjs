@@ -49,6 +49,9 @@ test('self, descendants, unknown destinations and stale insertion references are
 function management(api = {}, reload = async () => {}) {
   const calls = [], changes = [], messages = [], nodes = groups()
   const loader = runtimeModules({
+    '@jetlinks-web-core/utils/project-runtime': { getProjectIdFromLocation: () => '' },
+    'vue-router': { useRoute: () => ({ path: '/resources/devices/list', params: {}, query: {} }) },
+    '@jetlinks-web-core/store': { useAuthStore: () => ({ hasPermission: code => ['group-add', 'group-update', 'group-delete'].some(action => code === `iot-user-device-list:${action}`) }) },
     '@jetlinks-web/utils': { onlyMessage: (...args) => messages.push(args) },
     '@device-manager-ui/api/deviceGroup': {
       createDeviceGroup_api: async input => { calls.push(['create', input]); return { ...group('created'), ...input } },

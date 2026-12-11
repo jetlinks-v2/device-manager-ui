@@ -636,6 +636,12 @@
               ],
               "permissions": [
                 {
+                  "permission": "device-mapping",
+                  "actions": [
+                    "query"
+                  ]
+                },
+                {
                   "permission": "device-instance",
                   "actions": [
                     "query"
@@ -735,8 +741,7 @@
                 {
                   "permission": "device-group",
                   "actions": [
-                    "query",
-                    "save"
+                    "query"
                   ]
                 },
                 {
@@ -923,6 +928,12 @@
                       },
                       "permissions": [
                           {
+                            "permission": "device-mapping",
+                            "actions": [
+                              "save"
+                            ]
+                          },
+                          {
                               "permission": "device-instance",
                               "actions": [
                                   "save"
@@ -992,6 +1003,12 @@
                           "ja_JP": "表示"
                       },
                       "permissions": [
+                          {
+                            "permission": "device-mapping",
+                            "actions": [
+                              "query"
+                            ]
+                          },
                           {
                               "permission": "device-instance",
                               "actions": [
@@ -1197,6 +1214,66 @@
                               ]
                           }
                       ]
+                  },
+                  {
+                      "id": "group-add",
+                      "name": "新增分组",
+                      "i18nMessages": {
+                          "zh_CN": "新增分组",
+                          "en_US": "Add Group",
+                          "en": "Add Group",
+                          "ja": "グループを追加",
+                          "ja_JP": "グループを追加"
+                      },
+                      "permissions": [
+                          {
+                              "permission": "device-group",
+                              "actions": [
+                                  "query",
+                                  "save"
+                              ]
+                          }
+                      ]
+                  },
+                  {
+                      "id": "group-update",
+                      "name": "编辑分组",
+                      "i18nMessages": {
+                          "zh_CN": "编辑分组",
+                          "en_US": "Edit Group",
+                          "en": "Edit Group",
+                          "ja": "グループを編集",
+                          "ja_JP": "グループを編集"
+                      },
+                      "permissions": [
+                          {
+                              "permission": "device-group",
+                              "actions": [
+                                  "query",
+                                  "save"
+                              ]
+                          }
+                      ]
+                  },
+                  {
+                      "id": "group-delete",
+                      "name": "删除分组",
+                      "i18nMessages": {
+                          "zh_CN": "删除分组",
+                          "en_US": "Delete Group",
+                          "en": "Delete Group",
+                          "ja": "グループを削除",
+                          "ja_JP": "グループを削除"
+                      },
+                      "permissions": [
+                          {
+                              "permission": "device-group",
+                              "actions": [
+                                  "query",
+                                  "delete"
+                              ]
+                          }
+                      ]
                   }
               ]
             }
@@ -1271,7 +1348,7 @@
       {
         "code": "link/RuntimeMonitor",
         "name": "运行监控",
-        "i18nMessages": { "name": { "zh_CN": "运行监控", "en_US": "Runtime monitoring", "en": "Runtime monitoring", "ja": "稼働監視", "ja_JP": "稼働監視" } },
+        "i18nMessages": { "name": { "zh_CN": "运行监控", "en_US": "Runtime Monitoring", "en": "Runtime Monitoring", "ja": "稼働監視", "ja_JP": "稼働監視" } },
         "owner": "iot",
         "id": "runtime-instance-monitor",
         "sortIndex": 12,
@@ -1852,8 +1929,8 @@
             "i18nMessages": {
               "name": {
                 "zh_CN": "证书管理",
-                "en_US": "Cert",
-                "en": "Cert",
+                "en_US": "Certificates",
+                "en": "Certificates",
                 "ja": "証明書管理",
                 "ja_JP": "証明書管理"
               }

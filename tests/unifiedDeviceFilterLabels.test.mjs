@@ -24,6 +24,7 @@ async function loadList(environment) {
       plugin.onResolve({ filter: /latestQueryTerms$/ }, () => ({ path: resolve(root, 'views/device/list/hooks/latestQueryTerms.ts') }))
       plugin.onResolve({ filter: /\/api\/deviceQueryTerms$/ }, () => ({ path: resolve(root, 'api/deviceQueryTerms.ts') }))
       plugin.onResolve({ filter: /^@jetlinks-web-core\/api\/relation-objects$/ }, () => ({ path: resolve(core, 'api/relation-objects.ts') }))
+      plugin.onResolve({ filter: /^@jetlinks-web-core\/components\/I18n$/ }, () => ({ path: resolve(core, 'components/I18n/text.ts') }))
       plugin.onResolve({ filter: /^vue$/ }, () => ({ path: import.meta.resolve('vue'), external: true }))
       plugin.onResolve({ filter: /^@jetlinks-web-core\/components\/ConditionFilter$/ }, () => ({ path: 'condition-filter', namespace: 'list-test' }))
       plugin.onResolve({ filter: /^@jetlinks-web-core\/components\/AssetOwnershipCondition$/ }, () => ({ path: resolve(core, 'components/AssetOwnershipCondition/field.ts') }))

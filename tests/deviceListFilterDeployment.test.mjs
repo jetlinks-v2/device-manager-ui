@@ -31,6 +31,7 @@ async function loadDeployment(environment, { community = false, hasDepartmentMen
       name: 'device-search-boundaries',
       setup(plugin) {
         plugin.onResolve({ filter: /^@jetlinks-web-core\/api\/relation-objects$/ }, () => ({ path: `${coreRoot}api/relation-objects.ts` }))
+        plugin.onResolve({ filter: /^@jetlinks-web-core\/components\/I18n$/ }, () => ({ path: `${coreRoot}components/I18n/text.ts` }))
         plugin.onResolve({ filter: /^vue$/ }, () => ({ path: import.meta.resolve('vue'), external: true }))
         plugin.onResolve({ filter: /^@jetlinks-web-core\/components\/ConditionFilter$/ }, () => ({ path: 'condition-filter', namespace: 'search-fixture' }))
         plugin.onResolve({ filter: /^@jetlinks-web-core\/components\/AssetOwnershipCondition$/ }, () => ({ path: `${coreRoot}components/AssetOwnershipCondition/field.ts` }))
@@ -45,7 +46,7 @@ async function loadDeployment(environment, { community = false, hasDepartmentMen
         plugin.onResolve({ filter: /^(\.\/api\/(device|product|category)|search-fixtures)$/ }, () => ({ path: 'api', namespace: 'search-fixture' }))
         plugin.onResolve({ filter: /(?:TagSearch|CatalogFieldHelp|index)\.vue$/ }, () => ({ path: 'tag-editor', namespace: 'search-fixture' }))
         plugin.onLoad({ filter: /.*/, namespace: 'search-fixture' }, ({ path }) => ({ contents: {
-          locales: `const messages = ${JSON.stringify(messages)}; export default {global: {t: key => messages[key] || key}}`,
+          locales: `const messages = ${JSON.stringify(messages)}; export default {global: {locale: {value: 'zh'}, t: key => messages[key] || key}}`,
           user: 'export const useUserStore = () => ({userInfo:{id:"current-user"}})',
           registry: 'export const moduleRegistry = {getAllModules:()=>new Map(),onChange:()=>()=>{}}',
           'condition-filter': `export * from '${coreRoot}components/ConditionFilter/utils.ts'; export * from '${coreRoot}components/ConditionFilter/option-panel.ts';`,
