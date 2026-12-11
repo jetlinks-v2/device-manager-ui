@@ -110,6 +110,7 @@
                       <a
                           class="product-page__name-link"
                           href=""
+                          data-translate
                           @click.prevent="handleView(slotProps.id)"
                       >
                       <j-ellipsis class="product-page__name-title">{{ getI18nText(slotProps, 'name') }}</j-ellipsis>
