@@ -4,6 +4,7 @@ import { starterJapanese, starterJapaneseGroups } from './starterJapanese'
 import { scopeConnectivity } from './scopeConnectivity'
 import { gatewayOperationalHealth } from './gatewayOperationalHealthStarter'
 import { collectionPointReportingHealth } from './collectionPointReportingHealth'
+import { levelThresholdStarter } from './levelThresholdStarter'
 import { processStarters } from './processStarters'
 import { signalQualityStarters } from './signalQualityStarters'
 import { industrialMonitoringStarters } from './industrialMonitoringStarters'
@@ -3591,7 +3592,7 @@ const gatewayOperationalStarter = gatewayOperationalHealth(
   declarations.find(item => item.id === 'connection-duration')!.template,
 )
 
-export const iotMetricStarters: MetricTemplateStarter[] = [...declarations, scopeConnectivity, gatewayOperationalStarter, collectionPointReportingHealth, ...processStarters, ...signalQualityStarters, ...industrialMonitoringStarters].map(item => {
+export const iotMetricStarters: MetricTemplateStarter[] = [...declarations, scopeConnectivity, gatewayOperationalStarter, collectionPointReportingHealth, levelThresholdStarter, ...processStarters, ...signalQualityStarters, ...industrialMonitoringStarters].map(item => {
   const messages = (item.template.options?.i18nMessages || {}) as I18nMessages
   return {
     ...item,
