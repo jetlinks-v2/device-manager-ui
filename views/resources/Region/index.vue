@@ -13,6 +13,7 @@
             <template #header>
               <PanelCollapseButton :collapsed="collapsed" :aria-controls="startId" :label="$t(collapsed ? 'Region.layout.expand' : 'Region.layout.collapse')" @toggle="toggle" />
               <strong class="region-title">{{ selectedAreaName || $t('Region.weather.selectArea') }}</strong>
+              <StatusTag v-if="selectedArea?.state" :status="selectedArea.state.value === 'disabled' ? 'disabled' : 'success'" :text="selectedArea.state.text" :bordered="false" />
               <j-permission-button v-if="selectedArea" :disabled="detailLoading" hasPermission="system/Region:update" @click="treeRef?.editSelected()">
                 {{ $t('Region.weather.configure') }}
               </j-permission-button>

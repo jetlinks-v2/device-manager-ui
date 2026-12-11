@@ -1,4 +1,6 @@
 {
+  "Region.state.enable": "Enable",
+  "Region.state.disable": "Disable",
   "LatestValue.operator.latest": "combined conditions",
   "LatestValue.stateDuration": "{state} duration",
   "LatestValue.stateDurationDescription": "Find devices currently “{state}” whose continuous time in this state matches the condition · {field}",

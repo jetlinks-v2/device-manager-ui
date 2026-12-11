@@ -1,4 +1,6 @@
 {
+  "Region.state.enable": "启用",
+  "Region.state.disable": "停用",
   "LatestValue.operator.latest": "组合条件",
   "LatestValue.stateDuration": "{state}时长",
   "LatestValue.stateDurationDescription": "查找当前为“{state}”、且本次连续时长满足条件的设备 · {field}",

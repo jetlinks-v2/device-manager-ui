@@ -12,7 +12,8 @@
       showSearch
       :placeholder="$t('Region.builtin.select')"
       :tree-data="areaTree"
-      :value="_value"
+      :value="_value ? { value: _value, label: name ? `${name} | ${_value}` : _value } : undefined"
+      label-in-value
       :field-names="{
             label: 'name',
             value: 'code'
@@ -22,6 +23,7 @@
   >
     <template #title="{ name, code }">
       <span v-if="code">{{ name }} | {{ code }}</span>
+      <span v-else>{{ props.name ? `${props.name} | ${_value}` : _value }}</span>
     </template>
   </a-tree-select>
   <a-form-item-rest>
@@ -45,6 +47,8 @@
 
 <script lang="ts" setup>
 import { ref, watch } from 'vue';
+import type { PropType } from 'vue';
+import type { TreeSelectProps } from 'ant-design-vue';
 import { useI18n } from 'vue-i18n';
 
 const { t: $t } = useI18n();
@@ -65,7 +69,7 @@ const props = defineProps({
     default: () => [],
   },
   areaTree: {
-    type: Array,
+    type: Array as PropType<NonNullable<TreeSelectProps['treeData']>>,
     default: () => [],
   },
   sync: {
@@ -134,9 +138,9 @@ const getObj = (node: any): any => {
   };
 };
 
-const onSelect = (val: string, node: any) => {
+const onSelect = (_val: unknown, node: any) => {
 
-  _value.value = val;
+  _value.value = node.code;
 
   emits('update:name', node.name);
   emits('update:catalogLevel', node.level);

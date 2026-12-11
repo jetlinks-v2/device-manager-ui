@@ -11,6 +11,7 @@ export interface RegionMapScene {
   boundary: RegionFeatureCollection
   children: RegionFeatureCollection
   unavailable: number
+  scope?: { areaId: string }
 }
 const empty = (): RegionFeatureCollection => ({ type: 'FeatureCollection', features: [] })
 const status = (error: unknown) => (error as { response?: { status?: number }; status?: number })?.response?.status
@@ -31,6 +32,7 @@ export function useRegionMapView(area: Ref<MapArea>, width: Ref<number>) {
   const locations = new Map<string, GeoMapPoint>()
   const features = new Map<string, RegionFeatureCollection | undefined>()
   const shape = computed(() => {
+    if (scene.value?.scope) return scene.value.scope
     const values = scene.value?.boundary.features
     if (!values?.length) return undefined
     return values.length === 1 ? values[0].geometry : { type: 'GeometryCollection', coordinates: values.map(value => value.geometry) }
@@ -141,10 +143,10 @@ export function useRegionMapView(area: Ref<MapArea>, width: Ref<number>) {
     try {
       let next: RegionMapScene
       try {
-        const response = await getAreaMap(area.value.id, Math.max(1, Math.round(width.value || 1200)), request.signal)
+        const response = await getAreaMap(area.value.id, Math.max(1, Math.round(width.value || 1200)), request.signal, { children: false })
         if (!response.success) throw { status: response.status }
         const data = response.result
-        next = { area: data.area, boundary: regionGeoJson(data.boundary) || empty(), children: regionGeoJson(data.children) || empty(), unavailable: data.unavailable.length }
+        next = { area: data.area, boundary: regionGeoJson(data.boundary) || empty(), children: regionGeoJson(data.children) || empty(), unavailable: data.unavailable.length, scope: data.scope }
       } catch (error) {
         if (status(error) !== 404) throw error
         next = await legacyScene(request.signal)

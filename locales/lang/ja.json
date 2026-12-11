@@ -1,4 +1,6 @@
 {
+  "Region.state.enable": "有効にする",
+  "Region.state.disable": "無効にする",
   "LatestValue.operator.latest": "組み合わせ条件",
   "LatestValue.stateDuration": "{state}の継続時間",
   "LatestValue.stateDurationDescription": "現在「{state}」で、今回の継続時間が条件に一致するデバイスを検索 · {field}",

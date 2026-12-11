@@ -1,6 +1,6 @@
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { cloneDeep } from "lodash-es";
-import { delRegion, updateRegionOrder, getRegionDetail, streamRegionList } from "@device-manager-ui/api/geo/region";
+import { delRegion, updateRegion, updateRegionOrder, getRegionDetail, streamRegionList } from "@device-manager-ui/api/geo/region";
 import { useArea, useRegion } from "../hooks";
 import { onlyMessage } from "@jetlinks-web/utils";
 import { useI18n } from "vue-i18n";
@@ -25,6 +25,7 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
   const searchValue = ref<string>();
   const expandedKeys = ref<string[]>([]);
   const selectedKeys = ref<(string | number)[]>([]);
+  const changingStateId = ref<string>();
 
 
   const builtin = useArea();
@@ -50,13 +51,15 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
 
   const detailFailed = ref(false), reordering = ref(false);
   let detailGeneration = 0;
+  let editGeneration = 0;
   let selectedReadId: string | undefined;
   let directoryGeneration = 0;
   let directoryController: AbortController | undefined;
-  onBeforeUnmount(() => { detailGeneration++; directoryGeneration++; directoryController?.abort(); });
+  onBeforeUnmount(() => { detailGeneration++; editGeneration++; directoryGeneration++; directoryController?.abort(); });
 
-  async function selectRegion(node: Record<string, any>, editing = false) {
-    if (!editing && selectedReadId === node.id) return;
+  async function selectRegion(node: Record<string, any>) {
+    if (selectedReadId === node.id) return;
+    editGeneration++;
     selectedReadId = node.id;
     const sequence = ++detailGeneration;
     selectedKeys.value = [node.id];
@@ -66,11 +69,6 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
       const response = await getRegionDetail(node.id);
       if (sequence !== detailGeneration) return;
       if (!response.success || !response.result) throw new Error('Region detail unavailable');
-      if (editing) {
-        mode.value = 'edit';
-        current.value = response.result;
-        visible.value = true;
-      }
       emit('select', response.result.code, response.result);
     } catch {
       if (sequence === detailGeneration) { selectedReadId = undefined; detailFailed.value = true; emit('select'); }
@@ -106,11 +104,21 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
   };
 
   const onClose = () => {
+    editGeneration++;
     visible.value = false;
     emit("close");
   };
 
-  const onEdit = (_data: any) => selectRegion(_data, true);
+  const onEdit = async (node: Record<string, any>) => {
+    const sequence = ++editGeneration;
+    try {
+      const response = await getRegionDetail(node.id);
+      if (sequence !== editGeneration || !response.success || !response.result) return;
+      mode.value = 'edit';
+      current.value = response.result;
+      visible.value = true;
+    } catch { /* The platform request layer reports errors; keep the reading context. */ }
+  };
 
   const onRemove = async (id: string) => {
     const response = delRegion(id);
@@ -155,6 +163,7 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
   };
 
   const onAdd = (_data?: any) => {
+    editGeneration++;
     mode.value = "add";
     const _children = _data ? _data.children || [] : treeData.value;
     const lastItem = _children.length ? _children[_children.length - 1] : null;
@@ -293,17 +302,28 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
   onMounted(() => {
     handleSearch();
   });
+  watch(locale, () => { if (treeData.value.length) void handleSearch(); });
   const editSelected = () => {
     const selected = findNodeById(treeData.value, selectedKeys.value[0]);
-    if (selected) onEdit(selected);
+    if (selected) return onEdit(selected);
   };
-  const onNodeAction = ({ key }: Parameters<NonNullable<MenuProps['onClick']>>[0], node: Record<string, any>) => {
-    if (key === 'edit') onEdit(node);
+  const onNodeAction = async ({ key }: Parameters<NonNullable<MenuProps['onClick']>>[0], node: Record<string, any>) => {
+    if (key === 'edit') return onEdit(node);
     else if (key === 'add') onAdd(node);
+    else if (key === 'state' && node.state && !changingStateId.value) {
+      changingStateId.value = node.id;
+      try {
+        const response = await updateRegion({ id: node.id, state: node.state.value === 'disabled' ? 'enabled' : 'disabled' });
+        if (response.success) {
+          onlyMessage($t('Save.index.968210-20'));
+          await handleSearch();
+        }
+      } finally { changingStateId.value = undefined; }
+    }
     else if (key === 'delete') Modal.confirm({
       title: $t('LeftTree.index.191696-5'),
       onOk: () => onRemove(node.id),
     });
   };
-  return { builtin, displayName, searchValue, filteredTreeData, treeExpandedKeys, detailFailed, retrySelection, reordering, onAdd, treeData, expandedKeys, selectedKeys, onDrop, areaSelect, selectById, visible, mode, current, areaTree, onSave, onClose, openSave, hasPerm, canAdd, canDelete, onNodeAction, editSelected, treeLoading, treeFailed, handleSearch };
+  return { builtin, displayName, searchValue, filteredTreeData, treeExpandedKeys, detailFailed, retrySelection, reordering, changingStateId, onAdd, treeData, expandedKeys, selectedKeys, onDrop, areaSelect, selectById, visible, mode, current, areaTree, onSave, onClose, openSave, hasPerm, canAdd, canDelete, onNodeAction, editSelected, treeLoading, treeFailed, handleSearch };
 }
