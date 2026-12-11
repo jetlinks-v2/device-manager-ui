@@ -10,7 +10,7 @@ const { structureMetricTemplate } = await loadMetricTestModule('../../rule-engin
 const { propertyMethod, sourceItems, sourceGroups } = await loadMetricTestModule('../../rule-engine-manager-ui/components/Metric/source-picker/sources/catalog.ts')
 
 test('default references cover IoT capabilities with the scoped health examples and without retired references',()=>{
-  assert.deepEqual(starters.map(item=>item.id),['communication-observation','connection-duration','state-duration','sample-mean','counter-usage','persistent-limit','measurement-difference','scope-connectivity','edge-gateway-operational-health','collection-point-reporting-health','power-energy','time-weighted-temperature','pressure-variation','response-latency','rapid-temperature-rise','level-spike-filter','temperature-hysteresis','specific-energy-deviation','actuator-response-degradation'])
+  assert.deepEqual(starters.map(item=>item.id),['communication-state','communication-observation','state-duration','sample-mean','counter-usage','persistent-limit','measurement-difference','scope-connectivity','edge-gateway-operational-health','collection-point-reporting-health','report-freshness','power-energy','time-weighted-temperature','pressure-variation','response-latency','rapid-temperature-rise','level-spike-filter','temperature-hysteresis','specific-energy-deviation','actuator-response-degradation'])
   assert.deepEqual([...new Set(starters.map(item=>item.groupId))].sort(),['condition','connectivity','energy','scope','state','statistics'])
   assert.ok(!JSON.stringify(starters).includes('linkQualityScore'))
   assert.ok(!JSON.stringify(starters).includes('fireReview'))
@@ -41,7 +41,7 @@ test('every reference preserves bilingual declarations and enum encodings withou
       if(input.valueType?.elements)assert.deepEqual(translated.valueType.elements.map(item=>item.value),input.valueType.elements.map(item=>item.value))
     }
   }
-  const communication=starters[0].template
+  const communication=starters.find(item=>item.id==='communication-observation').template
   assert.equal(communication.inputDefinitions.find(item=>item.id==='lastCommunicationTime').valueType.type,'date')
   assert.equal(communication.parameterDefinitions.find(item=>item.id==='activityAssessmentEnabled').expands.defaultValue,false)
   const states=communication.definitions.find(item=>item.id==='communicationState').resultType
@@ -63,9 +63,9 @@ test('references explain observation boundaries, parameter examples and a verifi
 })
 
 test('connection references explicitly version event-maintained history without upgrading saved bindings',()=>{
-  for (const id of ['communication-observation','connection-duration']) {
+  for (const id of ['communication-observation','communication-state']) {
     const {template,simulation}=starters.find(item=>item.id===id)
-    assert.equal(template.version,id === 'communication-observation' ? '6' : '5')
+    assert.equal(template.version,id === 'communication-observation' ? '6' : '2')
     assert.equal(simulation.configuration.templateVersion,template.version)
     assert.equal(template.inputDefinitions.find(item=>item.id==='connectionState').historyReconciliation,'PT5M')
   }
@@ -74,7 +74,7 @@ test('connection references explicitly version event-maintained history without 
 
 test('专用通信参考声明原来源语义，通用状态和数值参考不锁定设备领域',()=>{
   const input=(id,key)=>starters.find(item=>item.id===id).template.inputDefinitions.find(item=>item.id===key)
-  for(const id of ['communication-observation','connection-duration']) assert.equal(input(id,'connectionState').semantics.semanticId,'urn:jetlinks:device:platform:online')
+  for(const id of ['communication-observation','communication-state']) assert.equal(input(id,'connectionState').semantics.semanticId,'urn:jetlinks:device:platform:online')
   assert.equal(input('communication-observation','lastCommunicationTime').semantics.semanticId,'urn:jetlinks:device:platform:lastCommunicationTime')
   for(const id of ['state-duration','sample-mean','counter-usage','persistent-limit','measurement-difference']) {
     assert.ok(starters.find(item=>item.id===id).template.inputDefinitions.every(item=>!item.semantics?.semanticId))
@@ -92,7 +92,7 @@ test('communication state declares server intervals instead of drawing calculati
 })
 
 test('connection examples use platform state facts and scope summaries do not require a device target',()=>{
-  const connection=starters.find(item=>item.id==='connection-duration')
+  const connection=starters.find(item=>item.id==='communication-state')
   assert.equal(connection.simulation.configuration.inputMappings.connectionState.id,'$online')
   assert.ok(connection.simulation.samples.every(item=>item.metricId==='$online' && item.quality.attributes.stateSince===item.eventTime))
   const scope=starters.find(item=>item.id==='scope-connectivity')
