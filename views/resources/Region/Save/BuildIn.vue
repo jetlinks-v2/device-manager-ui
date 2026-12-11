@@ -47,6 +47,8 @@
 
 <script lang="ts" setup>
 import { ref, watch } from 'vue';
+import type { PropType } from 'vue';
+import type { TreeSelectProps } from 'ant-design-vue';
 import { useI18n } from 'vue-i18n';
 
 const { t: $t } = useI18n();
@@ -67,7 +69,7 @@ const props = defineProps({
     default: () => [],
   },
   areaTree: {
-    type: Array,
+    type: Array as PropType<NonNullable<TreeSelectProps['treeData']>>,
     default: () => [],
   },
   sync: {

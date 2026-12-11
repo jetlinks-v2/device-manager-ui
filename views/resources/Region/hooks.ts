@@ -49,6 +49,7 @@ export const useArea = () => {
     const builtinInitializing = ref(false)
     let disposed = false
     const loadBuiltin = async () => {
+        if (builtinLoading.value) return
         builtinLoading.value = true
         builtinFailed.value = false
         try {

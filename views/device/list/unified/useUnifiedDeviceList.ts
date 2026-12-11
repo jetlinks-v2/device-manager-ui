@@ -16,6 +16,7 @@ import { hasDeviceListStateTerm, splitDeviceListStatus } from '../../../../devic
 import { useSupportedDeviceListProviders } from '../hooks/useSupportedDeviceListProviders'
 import { useUnifiedDeviceRows, type DeviceRowsSnapshot } from './useUnifiedDeviceRows'
 import { scopeDeviceQueryTerms } from '../../../../api/deviceQueryTerms'
+import { collapseStateDurationTerms, expandStateDurationTerms } from '../hooks/latestStateDuration'
 
 let retainedList: { identity: string; snapshot: DeviceRowsSnapshot; readingIndex: number; readingOffset: number } | undefined
 
@@ -203,8 +204,8 @@ export function useUnifiedDeviceList() {
   }
 
   function search() {
-    // URL 保存编辑态；change 的查询值已转义，回填后会被再次转义并触发搜索循环。
-    const q = encodeConditionFilterQuery(searchTerms.value, filterFields.value) || undefined
+    // 普通字段保存编辑态，状态时长沿原复合协议分享，避免 like 查询值被再次转义。
+    const q = encodeConditionFilterQuery(expandStateDurationTerms(searchTerms.value), filterFields.value) || undefined
     const nextStatus = hasDeviceListStateTerm(searchTerms.value) ? undefined : route.query.status
     // 同条件再次搜索仍需重新请求，供用户刷新可能发生变化的设备数据。
     if (q === (route.query.q || undefined) && nextStatus === route.query.status && !route.query.keyword) {
@@ -216,7 +217,7 @@ export function useUnifiedDeviceList() {
   // 再次点击已选状态即取消，其他搜索条件及左侧范围保持不变。
   function changeStatus(value: string) {
     const remaining = splitDeviceListStatus(decodeConditionFilterQuery(route.query.q, filterFields.value)).terms
-    const q = encodeConditionFilterQuery(remaining, filterFields.value) || undefined
+    const q = encodeConditionFilterQuery(expandStateDurationTerms(remaining), filterFields.value) || undefined
     void router.replace({ query: { ...route.query, q, status: value === status.value ? undefined : value } })
   }
   function refresh() { refreshKey.value++; void loadCounts() }
@@ -235,7 +236,7 @@ export function useUnifiedDeviceList() {
     }
   }, { immediate: true })
   watch([activeType, () => route.query.q, status, scope.scopeType, scope.scopeId, () => resolveIotProjectId(route), refreshKey], (current, previous) => {
-    searchTerms.value = decodeConditionFilterQuery(route.query.q, filterFields.value)
+    searchTerms.value = collapseStateDurationTerms(decodeConditionFilterQuery(route.query.q, filterFields.value))
     const sameQuery = previous?.length && current.slice(0, -1).every((value, index) => value === previous[index])
     load(Boolean(sameQuery))
   }, { immediate: true })

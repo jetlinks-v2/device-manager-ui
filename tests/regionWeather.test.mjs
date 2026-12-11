@@ -224,8 +224,11 @@ test('directory detail requests discard old responses and edit the complete enti
   pending[1].resolve({ success: true, result: detail }); await second
   pending[0].resolve({ success: true, result: rows[0] }); await first
   assert.equal(events.findLast(event => event[0] === 'select')[2].id, 'b')
+  const readingEvents = events.length
   mounted.state.editSelected()
+  assert.equal(events.length, readingEvents)
   pending[2].resolve({ success: true, result: detail }); await flush()
+  assert.equal(events.length, readingEvents, 'Opening an editor must not change the reading object or its loading state')
   assert.equal(mounted.state.current.value.properties.custom, 'retained')
   assert.deepEqual(vue.toRaw(mounted.state.current.value.geoJson), { features: [] })
   assert.equal(rows[1].geoJson, undefined)
@@ -236,6 +239,51 @@ test('directory detail requests discard old responses and edit the complete enti
   const retry = mounted.state.retrySelection()
   pending[4].resolve({ success: true, result: rows[0] }); await retry
   assert.equal(mounted.state.detailFailed.value, false)
+  mounted.unmount()
+})
+
+test('late or failed editor reads preserve the current selection and reading content', async () => {
+  const pending = [], events = []
+  const mounted = regionDirectoryFixture({ getRegionDetail: id => new Promise((resolve, reject) => pending.push({ id, resolve, reject })) }, events)
+  await flush()
+  const a = { id: 'a', name: 'A' }, b = { id: 'b', name: 'B' }
+  mounted.state.treeData.value = [a, b]
+  const readA = mounted.state.areaSelect(['a'], { node: a })
+  pending[0].resolve({ success: true, result: a }); await readA
+  const editA = mounted.state.editSelected()
+  const readB = mounted.state.areaSelect(['b'], { node: b })
+  pending[2].resolve({ success: true, result: b }); await readB
+  pending[1].resolve({ success: true, result: a }); await editA
+  assert.equal(mounted.state.visible.value, false)
+  assert.deepEqual(mounted.state.selectedKeys.value, ['b'])
+  const readingEvents = events.length
+  const editB = mounted.state.editSelected()
+  pending[3].reject(new Error('denied')); await editB
+  assert.equal(events.length, readingEvents)
+  assert.equal(mounted.state.detailFailed.value, false)
+  assert.deepEqual(mounted.state.selectedKeys.value, ['b'])
+  const cancelled = mounted.state.editSelected()
+  mounted.state.onClose()
+  pending[4].resolve({ success: true, result: b }); await cancelled
+  assert.equal(mounted.state.visible.value, false)
+  mounted.unmount()
+})
+
+test('an in-flight built-in catalog read is shared across editor openings', async () => {
+  let calls = 0, complete
+  const { useArea } = load(resolve(root, 'views/resources/Region/hooks.ts'), {
+    vue, '@device-manager-ui/api/geo/region': {
+      getBuiltinRegionTree: () => { calls++; return new Promise(resolve => { complete = resolve }) },
+    },
+  })
+  const mounted = mount(() => useArea())
+  const first = mounted.state.loadBuiltin()
+  await mounted.state.loadBuiltin()
+  assert.equal(calls, 1)
+  complete({ success: true, result: [{ id: 'country', name: 'China' }] })
+  await first
+  assert.equal(mounted.state.builtinLoading.value, false)
+  assert.equal(mounted.state.areaTree.value[0].id, 'country')
   mounted.unmount()
 })
 

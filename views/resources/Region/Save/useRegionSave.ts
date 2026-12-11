@@ -175,7 +175,7 @@ export function useRegionSave(props: { data: Record<string, any>; treeData: any[
       resolve();
     });
   };
-  const treeSelect = (id: string, label: string, extra: any) => {
+  const treeSelect = (id: string, label: unknown[], extra: any) => {
     let children: any[]
     if (extra) {
       children = extra?.triggerNode?.props.children || []

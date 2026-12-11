@@ -173,6 +173,7 @@ import RadioButton from '@jetlinks-web-core/components/CardSelect/RadioButton.vu
 import GeoJsonModal from './GeoJsonModal.vue'
 import WeatherLocationField from '../weather/WeatherLocationField.vue'
 import type { PropType } from 'vue'
+import type { TreeSelectProps } from 'ant-design-vue'
 import { useRegionSave } from './useRegionSave'
 defineOptions({ name: 'RegionSave' })
 const props = defineProps({
@@ -185,7 +186,7 @@ const props = defineProps({
     default: () => []
   },
   areaTree: {
-    type: Array,
+    type: Array as PropType<NonNullable<TreeSelectProps['treeData']>>,
     default: () => []
   },
   builtin: {

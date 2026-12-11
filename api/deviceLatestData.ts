@@ -2,7 +2,7 @@ export interface LatestSource {
   kind: 'property' | 'tag' | 'metric'
   relation: 'self' | 'parent' | 'linked'
   rootType: string
-  rootId: string
+  rootId: string | null
   configId?: string
   targetType?: string
   targetId?: string
@@ -40,6 +40,8 @@ export interface LatestPageValue {
   targetId: string
   value: unknown
   timestamp?: number
+  valueSince?: number | null
+  durationMillis?: number | null
   state?: string
   attributes?: LatestResultMetadata
 }
