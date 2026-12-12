@@ -12,6 +12,7 @@ const property = (metadataId, metadataName, customMapping = false) => ({
   customMapping
 })
 const success = (result) => ({ success: true, result })
+const commandPage = (page) => success([success(page)])
 
 test('batch candidates compare display names only, scope to one collector and include duplicates from the next page', async () => {
   const data = [
@@ -24,14 +25,14 @@ test('batch candidates compare display names only, scope to one collector and in
   const pages = []
   const { matchingPoints } = model({
     gatewayCatalog: async (gateway, kind, body) => {
-      assert.equal(gateway, 'gw%2F1')
+      assert.equal(gateway, 'gw/1')
       assert.equal(kind, 'point')
       assert.deepEqual(body.terms, [
         { column: 'collectorId', value: 'meter' },
         { terms: [{ column: 'name', termType: 'in', value: ['Power', 'Voltage', 'Frequency'] }] }
       ])
       pages.push(body.pageIndex)
-      return success({
+      return commandPage({
         data: data.slice(body.pageIndex * body.pageSize, (body.pageIndex + 1) * body.pageSize),
         total: data.length
       })
@@ -63,7 +64,7 @@ test('manual directory puts all exact names first without skipping or repeating 
     gatewayCatalog: async (_, __, body) => {
       const name = body.terms[1].terms.at(-1)
       const matching = data.filter((p) => (p.name === name.value) === (name.termType === 'eq'))
-      return success({
+      return commandPage({
         total: matching.length,
         data: matching.slice(body.pageIndex * body.pageSize, (body.pageIndex + 1) * body.pageSize)
       })
@@ -78,6 +79,13 @@ test('manual directory puts all exact names first without skipping or repeating 
       shown.push(...page.data.map((it) => it.id))
     }
     assert.deepEqual(shown, ['2', '6', '8', '12', '0', '1', '3', '4', '5', '7', '9', '10', '11'])
+  }
+})
+
+test('a failed or missing edge result is not an empty point directory', async () => {
+  for (const entries of [[], [{ success: false, message: 'offline' }]]) {
+    const { catalog } = model({ gatewayCatalog: async () => success(entries) })
+    await assert.rejects(catalog('point', 'gw', 'meter', 0, 10))
   }
 })
 

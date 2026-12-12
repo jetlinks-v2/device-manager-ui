@@ -539,8 +539,10 @@ export const queryPointNoPaging = (data: any) => request.post(`/data-collect/poi
 export const localCollectorCatalog = (kind: 'channel' | 'collector' | 'point', data: object) =>
   request.post(`/data-collect/${kind}/_query`, data)
 
-export const gatewayCatalog = (gatewayId: string, kind: 'point' | 'collector' | 'channel', data: object) =>
-  request.post(`/edge/device/${gatewayId}/_/data-collect/${kind}/_query`, data)
+export const gatewayCatalog = <T>(thingId: string, kind: 'point' | 'collector' | 'channel', params: object) =>
+  request.post<{ success: boolean; result: T; message?: string }[]>('/edge/command/_batch', [
+    { thingType: 'device', thingId, requestId: `collectorService:${kind}`, commandId: 'QueryPager', params }
+  ])
 
 /**
  * 查询映射列表

@@ -94,7 +94,10 @@ export async function catalog(
   const query = { pageIndex, pageSize, terms, sorts: [{ name: 'id', order: 'asc' }], includes }
   if (kind === 'gateway') return result(await queryDevices(query))
   if (gateway === null) return result(await localCollectorCatalog(kind, query))
-  return result(await gatewayCatalog(encodeURIComponent(gateway), kind, query))
+  // 精简网关和完整 Edge 都提供数采命令，只有完整 Edge 装配了 HTTP 代理。
+  const [page] = result(await gatewayCatalog<CatalogPage>(gateway, kind, query))
+  if (!page) throw new Error()
+  return result(page)
 }
 
 /** 分批按名称查所选采集器，并读完每组的全部页；不能把当前页的第一个同名点判成唯一。 */
