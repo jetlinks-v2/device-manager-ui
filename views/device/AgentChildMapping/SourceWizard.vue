@@ -1,7 +1,7 @@
 <template>
   <div class="wizard">
     <a-alert
-      v-if="!gatewayId"
+      v-if="gatewayId === undefined"
       type="warning"
       show-icon
       :message="t('AgentMapping.noParent')"
@@ -20,7 +20,7 @@
     </a-alert>
     <template v-else>
       <header class="flow-head">
-        <div class="parent-scope">
+        <div v-if="gatewayId !== null" class="parent-scope">
           <AIcon type="GatewayOutlined" />
           <span>{{ t('AgentMapping.parentGateway') }}</span>
           <strong :title="gatewayId">{{ gatewayName || gatewayId }}</strong>
@@ -113,7 +113,7 @@ import CatalogList from './CatalogList.vue'
 import { binding, reportType, sameSource, type Binding, type CatalogItem, type PropertyRule } from './mapping'
 
 const props = defineProps<{
-  gatewayId?: string
+  gatewayId?: string | null
   gatewayName?: string
   property?: PropertyRule
   currentCollector?: string
@@ -137,10 +137,12 @@ const currentId = computed(() => {
   if (
     !saved?.customMapping ||
     saved.others?.mappingType !== reportType ||
-    saved.others.sourceDeviceId !== props.gatewayId
+    (props.gatewayId === null
+      ? !saved.others.sourceCollectorId || (step.value !== 0 && saved.others.sourceCollectorId !== collector.value?.id)
+      : saved.others.sourceDeviceId !== props.gatewayId)
   )
     return
-  return step.value === 0 ? props.currentCollector : saved.originalId
+  return step.value === 0 ? saved.others.sourceCollectorId || props.currentCollector : saved.originalId
 })
 const steps = computed(() => [
   { title: t('AgentMapping.collector'), description: collector.value?.name, disabled: props.busy },
@@ -151,8 +153,8 @@ const steps = computed(() => [
   }
 ])
 const single = computed(() =>
-  props.property && props.gatewayId && collector.value && point.value?.collectorId === collector.value.id
-    ? binding(props.property.metadataId, props.gatewayId, point.value.id)
+  props.property && props.gatewayId !== undefined && collector.value && point.value?.collectorId === collector.value.id
+    ? binding(props.property.metadataId, props.gatewayId, point.value.id, collector.value.id)
     : undefined
 )
 const unchanged = computed(() => !!single.value && sameSource(props.property, single.value))
@@ -191,7 +193,7 @@ function cancel() {
   emit('cancel')
 }
 function submit() {
-  if (!props.busy && props.gatewayId && step.value === 1 && changes.value.length) emit('save', changes.value)
+  if (!props.busy && props.gatewayId !== undefined && step.value === 1 && changes.value.length) emit('save', changes.value)
 }
 </script>
 <style scoped>

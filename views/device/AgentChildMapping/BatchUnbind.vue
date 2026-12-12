@@ -31,6 +31,7 @@
           <code>{{ record.metadataId }}</code>
         </div>
         <template v-else-if="column.key === 'source'">{{ record.originalId || '—' }}</template>
+        <template v-else-if="local">{{ record.others?.sourceCollectorId || '—' }}</template>
         <template v-else>
           {{
             record.others?.sourceDeviceId === device.parentId && device.parentName
@@ -97,7 +98,7 @@ import type { IotDevice } from '../list/types'
 import type { PropertyRule } from './mapping'
 import { propertyPredicate, searchFields } from './search'
 
-const props = defineProps<{ properties: PropertyRule[]; device: IotDevice; busy: boolean }>()
+const props = defineProps<{ properties: PropertyRule[]; device: IotDevice; local?: boolean; busy: boolean }>()
 const emit = defineEmits<{ confirm: [rules: PropertyRule[]] }>()
 const { t } = useI18n()
 const editorTerms = ref<ConditionFilterTerm[]>([]),
@@ -125,7 +126,7 @@ const rowSelection = computed(() => ({
 const columns = computed(() => [
   { key: 'attribute', title: t('AgentMapping.attributes') },
   { key: 'source', title: t('AgentMapping.sourceIdentifier') },
-  { key: 'gateway', title: t('AgentMapping.gateway') }
+  { key: 'gateway', title: t(props.local ? 'AgentMapping.collector' : 'AgentMapping.gateway') }
 ])
 function search(query: ConditionFilterChangePayload) {
   terms.value = query.terms

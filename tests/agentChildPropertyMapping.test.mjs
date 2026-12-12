@@ -12,6 +12,7 @@ const property = (metadataId, metadataName, customMapping = false) => ({
   customMapping
 })
 const success = (result) => ({ success: true, result })
+const commandPage = (page) => success([success(page)])
 
 test('batch candidates compare display names only, scope to one collector and include duplicates from the next page', async () => {
   const data = [
@@ -24,14 +25,14 @@ test('batch candidates compare display names only, scope to one collector and in
   const pages = []
   const { matchingPoints } = model({
     gatewayCatalog: async (gateway, kind, body) => {
-      assert.equal(gateway, 'gw%2F1')
+      assert.equal(gateway, 'gw/1')
       assert.equal(kind, 'point')
       assert.deepEqual(body.terms, [
         { column: 'collectorId', value: 'meter' },
         { terms: [{ column: 'name', termType: 'in', value: ['Power', 'Voltage', 'Frequency'] }] }
       ])
       pages.push(body.pageIndex)
-      return success({
+      return commandPage({
         data: data.slice(body.pageIndex * body.pageSize, (body.pageIndex + 1) * body.pageSize),
         total: data.length
       })
@@ -63,7 +64,7 @@ test('manual directory puts all exact names first without skipping or repeating 
     gatewayCatalog: async (_, __, body) => {
       const name = body.terms[1].terms.at(-1)
       const matching = data.filter((p) => (p.name === name.value) === (name.termType === 'eq'))
-      return success({
+      return commandPage({
         total: matching.length,
         data: matching.slice(body.pageIndex * body.pageSize, (body.pageIndex + 1) * body.pageSize)
       })
@@ -78,6 +79,13 @@ test('manual directory puts all exact names first without skipping or repeating 
       shown.push(...page.data.map((it) => it.id))
     }
     assert.deepEqual(shown, ['2', '6', '8', '12', '0', '1', '3', '4', '5', '7', '9', '10', '11'])
+  }
+})
+
+test('a failed or missing edge result is not an empty point directory', async () => {
+  for (const entries of [[], [{ success: false, message: 'offline' }]]) {
+    const { catalog } = model({ gatewayCatalog: async () => success(entries) })
+    await assert.rejects(catalog('point', 'gw', 'meter', 0, 10))
   }
 })
 
@@ -108,4 +116,21 @@ test('device PATCH uses the point entity ID; equal point IDs on different gatewa
       ]
     ]
   ])
+})
+
+test('local catalogs and bindings never route through an equally named gateway', async () => {
+  const { catalog, binding, sameSource } = model({
+    localCollectorCatalog: async (kind, query) => {
+      assert.equal(kind, 'point')
+      assert.deepEqual(query.terms, [{ column: 'collectorId', value: 'shared-id' }])
+      return success({ total: 1, data: [point('same-point', 'Power', 'shared-id')] })
+    }
+  })
+  const page = await catalog('point', null, 'shared-id', 0, 10)
+  const local = binding('power', null, page.data[0].id, 'shared-id')
+  const remote = binding('power', 'shared-id', 'same-point', 'shared-id')
+  assert.deepEqual(local.others, { mappingType: 'collectorReportMapping', sourceCollectorId: 'shared-id' })
+  assert.equal(sameSource({ ...local, customMapping: true }, local), true)
+  assert.equal(sameSource({ ...local, customMapping: true }, remote), false)
+  assert.equal(sameSource({ ...remote, customMapping: true }, local), false)
 })
