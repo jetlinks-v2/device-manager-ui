@@ -7,13 +7,18 @@ export function useOverviewConfiguration(deviceId: Readonly<Ref<string>>, isEdit
   const route = useRoute(), router = useRouter(), menu = useMenuStore()
   const canConfigure = computed(() => Boolean(deviceId.value) && !isEdit.value)
   const canConfigureAlarms = computed(() => canConfigure.value && menu.hasMenu('iot-user/device/alarm'))
-  function configureProperties() {
+  function openTab(tab: 'data' | 'alarm' | 'thing-model') {
     if (!canConfigure.value) return
-    void router.push(buildIotDeviceDetailPath(resolveIotProjectId(route), deviceId.value, { tab: 'thing-model' }, route))
+    void router.push(buildIotDeviceDetailPath(resolveIotProjectId(route), deviceId.value, { tab }, route))
+  }
+  const openProperties = () => openTab('data')
+  const openAlarms = () => openTab('alarm')
+  function configureProperties() {
+    openTab('thing-model')
   }
   function configureAlarms() {
     if (!canConfigureAlarms.value) return
     menu.jumpPage('iot-user/device/alarm')
   }
-  return { canConfigure, canConfigureAlarms, configureProperties, configureAlarms }
+  return { canConfigure, canConfigureAlarms, openProperties, openAlarms, configureProperties, configureAlarms }
 }

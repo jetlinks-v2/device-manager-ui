@@ -3,6 +3,7 @@ import dataCapabilityProviders from './dataCapabilities'
 import { deviceMetricsSupported, deviceMetricsAggregate, deviceOverviewSummary } from './runtimeMetrics'
 import { defineAsyncComponent } from 'vue'
 import objectPresentations from './objectPresentations'
+import objectPages from './objectPages'
 import { deviceAssetRelationBindings } from './assetRelationBindings'
 import metricDimensions from './metricDimensions'
 import { iotMetricStarters } from './views/metric/Template/starters'
@@ -71,6 +72,7 @@ export default {
     'product': defineAsyncComponent(() => import('./views/device/list/components/ProductCatalogSourceHelp.vue')),
   },
   objectPresentations,
+  objectPages,
   metricDimensions,
   metricTemplateStarters: { iot: () => iotMetricStarters },
   dataCapabilityProviders,

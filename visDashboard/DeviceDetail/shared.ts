@@ -12,15 +12,36 @@ export interface DeviceDetailConfig {
   limit: number
 }
 export interface SummaryPoint { time?: number; value: number }
-export interface SummarySeries { total: number; peak: number; buckets: SummaryPoint[] }
+export interface SummarySeries { total?: number; peak?: number; buckets: SummaryPoint[] }
+export type SummaryRange = '1h' | '24h' | '7d'
+/** The exact query window is kept with the response so charts can render missing buckets truthfully. */
+export interface SummaryWindow {
+  from: number
+  to: number
+  intervalMs: number
+  range?: SummaryRange
+}
 export interface OverviewSummary {
   activeDuration: SummarySeries
   upstream: SummarySeries
   downstream: SummarySeries
-  traffic: SummarySeries & { upstreamBytes: number; downstreamBytes: number }
+  traffic: SummarySeries & {
+    upstreamBytes?: number
+    downstreamBytes?: number
+    /** Directional buckets are optional because older overview responses only expose total traffic. */
+    upstreamBuckets?: SummaryPoint[]
+    downstreamBuckets?: SummaryPoint[]
+  }
+  window?: SummaryWindow
 }
 export interface RecentAlarmRecord {
   id: string; title: string; time: string; duration: string; level: string; levelValue: number; trigger: string; summary: string
+}
+/** 当前未恢复告警与最近记录使用同一行语义，但保留各自的数据范围。 */
+export interface AlarmOverview {
+  current: RecentAlarmRecord[]
+  currentTotal?: number
+  recent: RecentAlarmRecord[]
 }
 export const alarmLevelColors: Partial<Record<number, string>> = { 1: 'red', 2: 'orange', 3: 'gold', 4: 'blue', 5: 'cyan' }
 export const typeOf = (kind: DeviceDetailKind) => `deviceDetail${kind}`

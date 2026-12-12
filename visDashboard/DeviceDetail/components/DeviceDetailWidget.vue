@@ -2,8 +2,10 @@
   <section class="device-detail-widget" :data-device-detail-kind="kind" :class="{ 'is-metric': isMetric }" :aria-label="title">
     <header v-if="!isMetric || loading || error || (!deviceId && !isEdit)">
       <h3>{{ title }}<DocumentHelp v-if="kind === 'Properties' || kind === 'RecentAlarms'" code="iot-user-device-list" :help-key="kind === 'Properties' ? 'overview.keyProperties' : 'overview.recentAlarms'" /></h3>
-      <span v-if="kind === 'Properties'">{{ t('IotDeviceDetail.overview.thingModelReadonly') }}</span>
-      <span v-else-if="kind === 'RecentAlarms'">{{ t('IotDeviceDetail.overview.recentAlarmCount', { count: alarms.length }) }}</span>
+      <div class="device-detail-widget__header-actions">
+        <a-button v-if="kind === 'Properties' && canConfigure" class="device-detail-widget__view-all" type="link" size="small" @click="openProperties">{{ t('IotDeviceDetail.overview.viewAllProperties') }}</a-button>
+        <a-button v-else-if="kind === 'RecentAlarms' && canConfigure" class="device-detail-widget__view-all" type="link" size="small" @click="openAlarms">{{ t('IotDeviceDetail.overview.viewAllAlarms') }}</a-button>
+      </div>
     </header>
     <div v-if="!deviceId && !isEdit" class="widget-state"><CloudEmpty :image-style="isMetric ? { height: '2rem' } : undefined" :description="t('deviceDetailDashboard.selectDevice')" /></div>
     <div v-else-if="loading" class="widget-state"><a-spin /></div>
@@ -13,9 +15,7 @@
     <PropertiesPanel v-else-if="kind === 'Properties'" :key="identity" :rows="properties" :device-id="deviceId" :page-size="config.pageSize" :is-edit="isEdit">
       <template #empty-action><a-button v-if="canConfigure" @click="configureProperties">{{ t('deviceDetailOptimization.configureProperties') }}</a-button></template>
     </PropertiesPanel>
-    <AlarmsPanel v-else :rows="alarms">
-      <template #empty-action><a-button v-if="canConfigureAlarms" @click="configureAlarms">{{ t('deviceDetailOptimization.configureAlarms') }}</a-button></template>
-    </AlarmsPanel>
+    <AlarmOverviewPanel v-else :overview="alarmOverview" />
   </section>
 </template>
 <script setup lang="ts">
@@ -30,12 +30,12 @@ import { useOverviewConfiguration } from '../hooks/useOverviewConfiguration'
 import StatPanel from './StatPanel.vue'
 import MessageTrendPanel from './MessageTrendPanel.vue'
 import PropertiesPanel from './PropertiesPanel.vue'
-import AlarmsPanel from './AlarmsPanel.vue'
+import AlarmOverviewPanel from './AlarmOverviewPanel.vue'
 const props = defineProps({ kind: { type: String as PropType<DeviceDetailKind>, required: true }, info: Object as PropType<DeviceDetailInfo>, isEdit: Boolean })
 const { t } = useI18n()
-const { config, deviceId, identity, summary, alarms, properties, loading, error, retry } = useDeviceDetailWidget(props.kind, toRef(props, 'info'), toRef(props, 'isEdit'))
+const { config, deviceId, identity, summary, alarmOverview, properties, loading, error, retry } = useDeviceDetailWidget(props.kind, toRef(props, 'info'), toRef(props, 'isEdit'))
 const { cards, totals, traffic, option } = useSummaryPresentation(summary)
-const { canConfigure, canConfigureAlarms, configureProperties, configureAlarms } = useOverviewConfiguration(deviceId, toRef(props, 'isEdit'))
+const { canConfigure, openProperties, openAlarms, configureProperties } = useOverviewConfiguration(deviceId, toRef(props, 'isEdit'))
 const isMetric = computed(() => ['ActiveDuration', 'Upstream', 'Downstream', 'Traffic'].includes(props.kind))
 const statCard = computed(() => cards.value[props.kind as keyof typeof cards.value])
 const title = computed(() => config.value.title || t(titleKeys[props.kind]))
@@ -46,6 +46,8 @@ const title = computed(() => config.value.title || t(titleKeys[props.kind]))
 .device-detail-widget header { flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .device-detail-widget h3 { margin: 0; font-size: var(--fs-16); font-weight: 500; }
 .device-detail-widget header span { color: var(--jet-theme-text-secondary); font-size: var(--fs-12); }
+.device-detail-widget__header-actions { display: inline-flex; align-items: center; gap: var(--space-2); }
+.device-detail-widget__view-all { padding-inline: 0; }
 .device-detail-widget.is-metric { overflow: auto; }
 .widget-state { display: grid; place-items: center; overflow: auto; }
 </style>

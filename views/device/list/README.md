@@ -413,3 +413,27 @@ SaaS 与私有化概览、资源中心的普通设备入口直接进入“全部
   - 类型与差异检查：`node runtime-ui/node_modules/vue-tsc/bin/vue-tsc.js -p runtime-ui/modules/device-manager-ui/tsconfig.json --noEmit --pretty false` 仍有模块既有基线诊断，本次改动的 `useIotDeviceGroupManagement.ts`、`useIotDeviceScopeSidebar.ts`、`IotDeviceScopeSidebar.vue`、`IotDeviceAssetListView.vue` 无诊断，`unified/index.vue` 仅保留既有 3 项（`deviceScope.ts` `activeType: string`、156 行 `scope` 插槽隐式 `any`、跨模块 `@edge-master-ui` 类型导入），无新增诊断；工作区无独立 lint 脚本；`git -C runtime-ui/modules/device-manager-ui diff --check` 通过。
   - 待验证项：已有环境重新初始化菜单并配置角色按钮后，需在浏览器中实测不同权限组合（仅查看、仅新增、仅编辑、仅删除、全部拥有）的按钮显隐与实际接口调用。
   - Commit / PR：pending
+
+## 概览展示扩展
+
+设备概览默认使用 Dashboard 推荐页：主要属性趋势与通信概况形成主行，其余真实分组作为次级面板；当前读数与曲线同屏，告警摘要在通信面板内按需展开。统一时间窗、全部属性与布局动作并入首个属性面板标题区；底部“展开更多分组”按批追加内容，每组可独立收起，已显示图表保留。推荐页默认近24小时，属性趋势与通信统计共用1h/24h/7d范围。同排卡片沿规则网格统一外边界及标题、读数、绘图区的对齐，按实际容器宽度整行堆叠。空历史收起坐标，数据多时自然增高，不裁切成员以强制一屏。原七组件、个人画布和设备数据链路继续兼容。
+
+属性值消费 web-core 的公共成员/值展示及已有 `objectPresentations` 扩展，输入来自设备原物模型与快照/实时更新；类型、单位、精度、枚举、布尔编码和明确语义由原 metadata 解释。`deviceOverviewPropertySemantics.ts` 统一构造公共 metadata/member，并复用 `objectMemberContentGroup`；保留原字段及 valueType 的 expands，只透传实际声明的 sourceSemanticTypes，不把整台设备默认声明为观测。状态、引用和非结果角色的数值不进入数值趋势；未声明语义的普通数值沿原属性历史能力回退均值，不推导 Counter/Gauge、速率或阈值。聚合口径由卡头菜单及图表tooltip表达，tooltip同时说明实际桶粒度。结构化观测将完整原值交给公共 renderer，采样时间/质量只沿正式声明路径解释；普通属性的上报时间与聚合桶时间分别保留口径。宿主拥有展开、加载与失败状态、历史和导航；图表组件只渲染传入点，不自行查询。
+
+复用边界是展示机制，设备不嵌入本体对象类型整页，不使用本体字段布局或个人视图存储。原始值与兼容用的格式化文本分开保留，不能从字符串猜测结构或编码；未知语义和展示失败沿公共组件回退，缺少采样时间时保持未知。
+
+设备业务页的本体适配器 `components/DeviceOverview/ObjectDeviceOverviewPage.vue` 提供标准内容留白，设备管理详情沿原宿主 gutter，不在公共本体宿主里按设备加边距。`DeviceOverviewDefault.vue` 统一组合业务数据、紧凑告警与通信趋势，按实际内容宽度并列或堆叠；空态不撑成固定高卡。`useDeviceOverviewLayout.ts` 以独立的作用域偏好选择推荐页或原个人画布，已有保存布局首次仍走个人画布；用户可切回推荐页，也可从推荐页进入自定义布局。原七组件 ID、坐标及 `device-detail-dashboard-v1` key 保持不变，不把新组合交给旧 key 恢复。属性与告警卡头分别进入原设备详情的 `data/alarm` 页签，预览不导航。
+
+`utils/deviceThingModel.ts#selectOverviewProperties` 按生效物模型的 `expands.groupId/groupName` 分组：组内全部星标优先，不足两项按模型数组顺序补普通属性；多于两项的星标全部保留，未分组属性归默认组。`presentation.primary:false` 不作为重点，仍可参与普通预览，历史关注标记不能覆盖它；属性按精确 ID 去重。两个入口的展示、快照查询与实时订阅共用该选择结果，不因缺值、0 或 false 改变集合。原个人画布的 `PropertiesPanel.vue` 通过 `propertySnapshotPages` 以完整组分页，内容区独立滚动、分页器固定在卡片底部；星标保留明确标识，历史由独立按钮打开，结构值沿公共成员展示交互。
+
+推荐页的 components/DeviceOverview/DeviceOverviewProperties.vue 按完整组批次渐进展开，首批容量六项预览；分组星标仍完整保留。主趋势从首批适用候选中按重点、已声明观测和物模型顺序稳定选择，不因追加分组或历史到达而替换。各组可收起/恢复，趋势缓存仅在当前设备、作用域与时间范围的组件生命周期内保留；追加只查询新属性，聚合调整只查询改变的序列，迟到结果隔离，失败保留其它分组的有效图。后台快照刷新已有资料时不卸载卡片。属性时间使用时钟图标和短时间，跨天保留日期，完整上报时间可悬浮/聚焦阅读；名称、当前值、单位与历史动作保留。
+
+`useDeviceOverviewCapabilities.ts` 按设备与用户/项目/API作用域读取实际`device-data`来源模型，`deviceOverviewAggregation.ts`仅将正式`dataAccess.operations`中已声明的操作开放为候选；通用枚举不构成能力。当前来源声明均值/极值/求和/计数，没有末值；未声明或能力发现失败只保留原有AVG视图。卡头可统一组内口径，也可按属性设置；不同口径显示自动，tooltip逐项说明。聚合输出类型由来源声明解释，计数曲线移除原单位，当前读数保持原metadata。只有真实分组内正式声明且可确定匹配的输出单位才共享纵轴；复用core单位登记表，同单位每条泳道最多四序列，不同/未知单位或百倍量级差异使用独立纵轴，同一图内共用时间轴与光标。多泳道自然增高，窄卡减少刻度，不裁切成员。
+
+DeviceOverviewCommunication.vue 复用同一摘要资源，将所选时段累计消息/流量与上下行消息柱形、字节流量曲线放在同一面板，两个泳道共享时间轴和提示；可与属性组同排。24h/7d使用最新24个小时桶/7个日桶，从自然格点开始、截至当前时刻；资源身份包含范围，切换时隔离旧响应。API未提供采样粒度和覆盖率契约，细粒度补零不能证明无通信，因此1h保留统一选择但通信统计明确暂不可用，不发分钟请求、不显示伪零累计或曲线；当前观测、告警和生命周期读数保留。各来源按真实时间对齐，已知粒度内缺桶保留null；只有来源提供的方向流量才画方向曲线，否则使用真实总流量。未知总数和桶不强转0，明确零活动时收起坐标；累计活跃时长保留生命周期口径。原个人画布的消息曲线同样按时间并集对齐，未知峰值显示--，不改变原七组件与坐标。
+
+DeviceOverviewObservation.vue 在通信面板中单列“当前通信”，使用与详情摘要相同的收发、消息和待处理语义图标，展示实际连接采样时间、通信活动与速率；不再重复显示收发合计。`api/deviceConnection.ts#queryDeviceConnectionSnapshot_api` 在原单一采样生命周期中读取会话详情和平台正式的 `device-data.$connectionObservation`，速率复用公共snapshot decoder及逐连接真实采集时间/代次差分；旧sessions仅作为连接详情和无正式能力时的兼容来源。设备详情的状态入口与概览共享一份观测，资源入口由设备业务页拥有采样；预览不查真实设备。观测沿既有权限、可见性和卸载清理规则，用户/项目/API作用域变化清除旧样本；正式属性不支持、覆盖不完整、缺少连接身份/计数器采集时间与合法零值分别处理，不从历史累计量或页面刷新时间推导实时速率。
+
+`services/alarms.ts#loadAlarmOverview` 分别读取 `state=warning` 的当前告警与近期记录；当前总数只使用可信服务端分页 total，未知总数不以列表长度代替，失败不显示为零。`AlarmOverviewPanel.vue` 先表达当前事实，再渐进展开历史：有当前告警时默认收起历史，无当前告警时默认展开。连接在线、无当前告警与历史记录分别表达，不推断设备整体健康。 推荐页由 DeviceOverviewAlarms.vue 将同一来源压为默认收起的横向摘要；已知总数、最近触发记录与近期记录分别表达，未知总数不以列表长度代替，也不推断全局最高级别或设备整体健康。告警缺少显式属性关系和窗口完整性时不贴到属性曲线上。
+
+统计口径分别表达：推荐页消息与流量使用统一的所选范围，原个人七卡未显式传入范围时仍为当天自然日；当前观测独立标注采样时间。活跃总时长由后端 `DeviceSummaryService.queryOverview()` 的 `applyLifetimeActiveDuration()` 使用生命周期汇总加当前会话时长覆写，不随查询窗变化。
