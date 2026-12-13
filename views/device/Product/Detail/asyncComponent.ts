@@ -8,6 +8,7 @@ function loadTab(loader: AsyncComponentLoader) {
 const productModelTab = loadTab(() => import('./components/ProductModelTab.vue'))
 
 export const tabs = {
+  Documents: loadTab(() => import('./components/ProductDocumentsTab.vue')),
   Metrics: loadTab(() => import('./components/ProductMetricsTab.vue')),
   Metadata: productModelTab,
   Device: loadTab(() => import('./DeviceAccess/index.vue')),

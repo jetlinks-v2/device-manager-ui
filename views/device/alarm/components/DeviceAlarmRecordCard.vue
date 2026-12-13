@@ -36,6 +36,7 @@
             </a-button>
             <DocumentHelp code="iot-user/device/alarm" help-key="history.handles" />
           </span>
+          <DiagnosticsAction :snapshot="diagnostics" />
         </div>
         <a-button v-if="canHandle" type="primary" :disabled="!canHandleRecord(row)" @click="emit('handle', row)">
           {{ $t('DeviceAlarm.workspace.handle') }}
@@ -52,12 +53,14 @@ import CardBox from '@jetlinks-web-core/components/CardBox/index.vue'
 import StatusTag from '@jetlinks-web-core/components/StatusTag/index.vue'
 import DocumentHelp from '@jetlinks-web-core/components/DocumentHelp'
 import { formatApiTime } from '../../list/services/iotDeviceDetailReal.service'
+import DiagnosticsAction from '../../Instance/Detail/DeviceDocument/DiagnosticsAction.vue'
+import type { DiagnosticSnapshot } from '../../Instance/Detail/DeviceDocument/deviceDiagnostics'
 import { enumText, enumValue } from '../utils'
 import { alarmDeviceId, alarmDuration, canHandleRecord } from '../workspaceUtils'
 import type { AlarmLevelOption } from '../types'
 import type { DeviceAlarmEvent, HistoryTab } from '../workspaceTypes'
 
-const props = defineProps<{ row: DeviceAlarmEvent; levels: AlarmLevelOption[]; now: number; canHandle: boolean; deviceLink?: boolean }>()
+const props = defineProps<{ row: DeviceAlarmEvent; levels: AlarmLevelOption[]; now: number; canHandle: boolean; deviceLink?: boolean; device?: { id: string; name?: string; productId?: string; productKey?: string } }>()
 const emit = defineEmits<{
   (event: 'handle', record: DeviceAlarmEvent): void
   (event: 'history', record: DeviceAlarmEvent, tab: HistoryTab): void
@@ -73,6 +76,13 @@ const STATE_LABELS: Record<string, string> = {
   normal: 'DeviceAlarm.workspace.normal',
 }
 
+const diagnostics = computed<DiagnosticSnapshot>(() => {
+  const deviceId = alarmDeviceId(props.row) || props.device?.id || ''
+  const device = props.device?.id === deviceId ? props.device : undefined
+  return { kind: 'alarm', deviceId, deviceName: device?.name || props.row.sourceName || props.row.targetName,
+    productId: device?.productId || device?.productKey, title: props.row.alarmName || props.row.alarmConfigName || $t('DeviceAlarm.title.page'),
+    detail: props.row.actualDesc || props.row.triggerDesc, time: props.row.lastAlarmTime || props.row.alarmTime }
+})
 const stateKey = computed(() => enumValue(props.row.state))
 const stateText = computed(() => {
   const dictText = enumText(props.row.state)
@@ -127,7 +137,7 @@ const fields = computed(() => [
   padding: var(--space-3) var(--panel-padding);
   border-top: 1px solid var(--jet-theme-border-color-1);
 }
-.alarm-record-actions__links { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.alarm-record-actions__links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-width: 0; }
 .alarm-record-action { display: inline-flex; align-items: center; }
 .alarm-record-action > :deep(.ant-btn:not(.document-help__trigger)),
 .alarm-record-actions > :deep(.ant-btn) { height: 2.5rem; font-size: var(--fs-14); }

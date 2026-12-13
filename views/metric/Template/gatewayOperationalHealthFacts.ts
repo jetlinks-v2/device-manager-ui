@@ -59,7 +59,7 @@ export function addGatewayResultFacts(
     return { key, states, name: item.name, unit: item.unit, ...('threshold' in item ? { threshold: item.threshold, showThreshold } : {}) }
   }
   const summaries: Record<string, object> = {
-    connectionDuration: { kind: 'connectionDuration', state: 'connection' },
+    connectionDuration: { kind: 'connectionDuration', state: 'connection', stateOutput: 'connection' },
     cpuState: { kind: 'readings', readings: [reading('cpu', [1]), reading('ioWait', [1])] },
     memoryState: { kind: 'readings', readings: [reading('memory', [1]), reading('heap', [1])] },
     diskState: { kind: 'readings', readings: [reading('capacity', [1, 3], true), reading('busy', [2, 3]), reading('queue', [2, 3])] },
@@ -67,8 +67,24 @@ export function addGatewayResultFacts(
     connectionHealth: { kind: 'readings', readings: [{ key: 'disconnects', states: [2], name: text('近 1 小时掉线', 'Disconnects in the last hour', '直近 1 時間の切断'), threshold: 'cd', showThreshold: true }] },
     monitoringState: { kind: 'reporting', sources: readings.map(({ key, name }) => ({ name, state: `${key}Reporting`, last: `last_${key}` })) },
   }
+  const cardReadings: Record<string, object> = {
+    healthScore: { levelOutput: 'healthLevel', note: text(
+      '90 分及以上：健康；80 至不足 90 分：需关注；60 至不足 80 分：异常；不足 60 分：严重异常。',
+      '90 and above: healthy; 80–<90: needs attention; 60–<80: abnormal; below 60: critical.',
+      '90 点以上：健全、80 点以上 90 点未満：要注意、60 点以上 80 点未満：異常、60 点未満：重大な異常。') },
+    cpuState: { percent: 'cpu', threshold: 'cr', states: [0, 1], note: text(
+      '达到阈值持续 5 分钟判为高占用，低于阈值持续 2 分钟后恢复。',
+      'High after 5 min at or above the threshold; recovers after 2 min below it.',
+      'しきい値以上が 5 分続くと高負荷、しきい値未満が 2 分続くと復旧します。'), noteWithThreshold: text(
+      '阈值 {threshold}：达到后持续 5 分钟判为高占用，低于阈值持续 2 分钟后恢复。',
+      'Threshold {threshold}: high after 5 min at or above it; recovers after 2 min below it.',
+      'しきい値 {threshold}：以上が 5 分続くと高負荷、未満が 2 分続くと復旧します。') },
+    connectionHealth: { note: text('结合当前连接状态和近 1 小时掉线情况判断。',
+      'Uses the current connection and disconnects in the past hour.', '現在の接続と直近 1 時間の切断状況から判定します。') },
+  }
   for (const output of template.outputs) {
     if (summaries[output.metricId]) output.options = { ...output.options, resultSummary: summaries[output.metricId] }
+    if (cardReadings[output.metricId]) output.options = { ...output.options, cardReading: cardReadings[output.metricId] }
   }
 
   // 试算覆盖异常、恢复和缺少辅助样本；不改变六项原始评分输入的样本。

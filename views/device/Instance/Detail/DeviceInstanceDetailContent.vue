@@ -10,6 +10,7 @@
       <template #action><a-button @click="handleRefresh">{{ $t('Detail.index.957187-30') }}</a-button></template>
     </a-alert>
     <div v-else :style="contentStyle" class="device-detail-content-wrap">
+      <DeviceProcessingTabs :sections="processingSections" :active-key="instanceStore.tabActiveKey" @change="onTabChange" />
       <component v-if="activeExtension" :is="activeExtension.component" ref="componentRef"
         :key="resolvedDeviceId + ':' + activeExtension.key" :device-id="resolvedDeviceId"
         v-bind="activeExtension.props?.(instanceStore.current)" />
@@ -24,11 +25,12 @@
 <script setup lang="ts">
 import { toRefs, type PropType } from 'vue'
 import DeviceDetailFishboneSkeleton from './DeviceDetailFishboneSkeleton.vue'
+import DeviceProcessingTabs from '../../components/DeviceProcessingTabs.vue'
 import type { DeviceInstanceDetailState } from './useDeviceInstanceDetail'
 
 /** 复用旧页签内容，嵌入模式仅增加同款文字页签导航。 */
 type ViewState = Pick<DeviceInstanceDetailState,
-  '$t' | 'instanceStore' | 'componentRef' | 'detailPageLoading' | 'isRefresh' | 'pageContainerTabList' | 'pageContainerTabActiveKey' | 'contentStyle' | 'onTabChange' | 'handleRefresh' | 'detailError' | 'activeExtension' | 'activeBuiltinComponent' | 'resolvedDeviceId'
+  '$t' | 'instanceStore' | 'componentRef' | 'detailPageLoading' | 'isRefresh' | 'pageContainerTabList' | 'pageContainerTabActiveKey' | 'contentStyle' | 'onTabChange' | 'handleRefresh' | 'detailError' | 'activeExtension' | 'activeBuiltinComponent' | 'resolvedDeviceId' | 'processingSections'
 >
 const props = defineProps({ state: { type: Object as PropType<ViewState>, required: true }, contentOnly: { type: Boolean, default: false } })
 const {
@@ -39,6 +41,7 @@ const {
   isRefresh,
   pageContainerTabList,
   pageContainerTabActiveKey,
+  processingSections,
   contentStyle,
   onTabChange,
   handleRefresh,
