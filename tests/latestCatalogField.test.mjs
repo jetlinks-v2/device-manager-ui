@@ -26,8 +26,12 @@ globalThis.window = { btoa, atob }
 const entry = (owner, id) => ({ id: id.repeat(64), thingId: owner, thingType: 'product', ownerKey: id.repeat(32),
   memberId: 'temp', memberType: 'property', memberKey: 'property/temp', name: '温度', semanticKey: 'c'.repeat(64),
   metadata: { valueType: { type: 'double', unit: '℃' } }, sourceKey: 's'.repeat(64), objectName: `产品${owner}` })
-const messages = JSON.parse(readFileSync(resolve(root, 'locales/lang/zh.json'), 'utf8'))
-const t = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, String(value)), messages[key] || key)
+const translator = locale => {
+  const messages = JSON.parse(readFileSync(resolve(root, `locales/lang/${locale.split('-')[0]}.json`), 'utf8'))
+  return (key, values = {}) => Object.entries(values).reduce((text, [name, value]) =>
+    text.replaceAll(`{${name}}`, String(value)), messages[key] || key)
+}
+const t = translator('zh')
 const flattenTerms = terms => terms.flatMap(term => [term, ...flattenTerms(term.terms || [])])
 const typeMetadataQuery = query => {
   const terms = flattenTerms(query.terms)
@@ -50,16 +54,14 @@ test('metadata translations drive enum choices, duration intent and examples acr
   try {
     for (const [language, label] of [['zh', '离线'], ['en-US', 'Offline'], ['ja', 'オフライン']]) {
       api.locale.value = language
-      const languageMessages = JSON.parse(readFileSync(resolve(root, `locales/lang/${language.split('-')[0]}.json`), 'utf8'))
-      const translate = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) =>
-        text.replaceAll(`{${name}}`, String(value)), languageMessages[key] || key)
+      const translate = translator(language)
       const schema = api.latestCatalogSchema('semantic.' + value.id, value, translate)
-      assert.ok(schema.description.startsWith(`${languageMessages['LatestValue.currentValueDescription']} · `))
+      assert.ok(schema.description.startsWith(`${translate('LatestValue.currentValueDescription')} · `))
       assert.equal(schema.search.options[0].label, label)
       assert.match(schema.example, new RegExp(label))
       const duration = api.latestCatalogDurationFields('semantic.' + value.id, value, translate)[0]
       assert.match(duration.title, new RegExp(label))
-      assert.equal(duration.description, languageMessages['LatestValue.stateDurationDescription'])
+      assert.equal(duration.description, translate('LatestValue.stateDurationDescription'))
       const term = api.buildQueryFilter([{ column: duration.dataIndex, termType: 'gt', value: 86400000 }], [duration]).terms[0]
       assert.equal(term.value.find(term => term.column === 'value').value, 'offline')
       assert.equal(term.value.find(term => term.column === 'duration').value, 86400000)
@@ -361,10 +363,88 @@ test('former string and numeric state queries restore and resubmit without inven
   }
 })
 
+const productState = (owner, id, name, semanticKey) => ({
+  ...entry(owner, id), name, semanticKey, memberId: id, memberKey: 'property/' + id, sourceKey: id.repeat(64),
+  metadata: { expands: { valueSemantics: 'state' },
+    valueType: { type: 'enum', elements: [{ value: 'fault', text: '故障' }] } },
+})
+
+test('equal state labels on different product fields keep their own names and query columns', async () => {
+  const motor = productState('A', 'a', '电机状态')
+  const valve = productState('A', 'b', '阀门状态')
+  api.respond((_url, query) => ({ status: 200, result: !fixedTypeQuery(query) && typeMetadataQuery(query) ? [motor, valve] : [] }))
+  const field = api.createLatestCatalogField(t)
+  const context = { signal: new AbortController().signal, terms: [], field }
+  const { items } = await field.search.loadSuggestions('故障时长', context)
+  assert.deepEqual(items.map(item => item.title), ['故障时长 · 电机状态（产品A）', '故障时长 · 阀门状态（产品A）'])
+  assert.ok(items.every(item => item.description === '按当前状态的连续时长筛选'))
+  const result = await field.search.loadSuggestions('阀门状态', context)
+  assert.deepEqual(result.items.map(item => item.key), [items[1].key])
+  assert.equal(api.parseStateDurationColumn(items[1].key).column, 'semantic.' + valve.id)
+})
+
+test('grouped durations keep their scope when the representative product changes on share restore', async () => {
+  const semanticKey = 'c'.repeat(64)
+  const a = productState('A', 'a', '电机状态', semanticKey)
+  const b = productState('B', 'b', '电机状态', semanticKey)
+  api.respond((_url, query) => ({ status: 200, result: !fixedTypeQuery(query) && typeMetadataQuery(query) ? [b, a] : [] }))
+  const field = api.createLatestCatalogField(t)
+  const context = { signal: new AbortController().signal, terms: [], field }
+  const { items } = await field.search.loadSuggestions('故障时长', context)
+  assert.deepEqual(items.map(item => item.title), [
+    '故障时长 · 电机状态（不限产品）', '故障时长 · 电机状态（产品B）', '故障时长 · 电机状态（产品A）',
+  ])
+  const grouped = await field.search.loadSuggestions('不限产品', context)
+  assert.deepEqual(grouped.items.map(item => item.key), [items[0].key])
+  const selected = items.slice(0, 2)
+  const query = api.buildQueryFilter(selected.map(item => ({ column: item.key, termType: 'gt', value: 60000 })),
+    selected.map(item => item.field)).terms
+  assert.deepEqual(query.map(term => term.column), ['semantic.group.' + semanticKey, 'semantic.' + b.id])
+  const decoded = api.collapseStateDurationTerms(api.decodeConditionFilterQuery(api.encodeConditionFilterQuery(query, []), []))
+  api.respond({ status: 200, result: [
+    { reference: { column: query[0].column }, declaration: a },
+    { reference: { column: query[1].column }, declaration: b },
+  ] })
+  const restored = await field.search.resolveFields(decoded.map(term => term.column), context)
+  assert.deepEqual(restored.map(item => item.title), selected.map(item => item.title))
+  assert.deepEqual(api.buildQueryFilter(decoded, restored).terms, query)
+})
+
+test('ordinary suggestions and selected fields share localized metadata names and units', async () => {
+  const value = entry('A', 'a')
+  value.i18nName = '温度'
+  value.metadata.expands = { i18nMessages: { name: { en: 'Temperature', ja: '温度センサー' } } }
+  respondCandidates([value])
+  try {
+    for (const [locale, expected] of [['en-US', 'Temperature'], ['ja', '温度センサー'], ['zh', '温度']]) {
+      api.locale.value = locale
+      const translate = translator(locale)
+      const field = api.createLatestCatalogField(translate)
+      const { items: [group, single] } = await field.search.loadSuggestions('', { signal: new AbortController().signal, terms: [], field })
+      assert.equal(single.title, `${expected} · ℃`)
+      assert.equal(single.field.title, translate('LatestValue.fromProduct', { field: expected, product: value.objectName }) + ' · ℃')
+      assert.equal(group.title, translate('LatestValue.anyProduct', { field: expected }) + ' · ℃')
+      assert.equal(group.title, group.field.title)
+    }
+  } finally { api.locale.value = 'zh' }
+})
+
+test('localized boolean durations combine the state label with the field name without changing false', () => {
+  const source = productState('A', 'a', '电机开关')
+  source.metadata.expands.i18nMessages = { name: { en: 'Motor switch' } }
+  source.metadata.valueType = { type: 'boolean', expands: { i18nMessages: { falseText: { en: 'Off' } } } }
+  const translate = translator('en')
+  try {
+    api.locale.value = 'en'
+    const fields = api.latestCatalogDurationFields('semantic.' + source.id, source, translate)
+    const off = fields.find(item => api.parseStateDurationColumn(item.dataIndex).state === false)
+    assert.equal(off.title, 'Off duration · Motor switch (产品A)')
+    assert.equal(off.help().props.stateLabel, 'Off')
+  } finally { api.locale.value = 'zh' }
+})
+
 test('derived product-state names are discoverable without matching the original field name', async () => {
-  const source = { ...stateEntry(), definitionScope: 'object', thingType: 'product', thingId: 'P',
-    name: '运行模式', objectName: '产品P', semanticKey: undefined,
-    metadata: { expands: { valueSemantics: 'state' }, valueType: { type: 'enum', elements: [{ value: 'fault', text: '故障' }] } } }
+  const source = productState('P', 'e', '运行模式')
   api.respond((_url, query) => ({ status: 200, result: !fixedTypeQuery(query) && typeMetadataQuery(query) ? [source, entry('A', 'a')] : [] }))
   const field = api.createLatestCatalogField(t), start = api.requests.length
   const { items, hasMore } = await field.search.loadSuggestions('故障时长', { signal: new AbortController().signal, terms: [], field })
