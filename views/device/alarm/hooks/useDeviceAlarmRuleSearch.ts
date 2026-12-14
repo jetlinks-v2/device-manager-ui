@@ -29,5 +29,5 @@ export function useDeviceAlarmRuleSearch(onSearch: () => void) {
     if (!value) submit()
   }
 
-  return { keyword, terms, submit, updateKeyword }
+  return { keyword, submitted, terms, submit, updateKeyword }
 }

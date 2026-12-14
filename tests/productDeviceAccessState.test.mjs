@@ -248,6 +248,7 @@ for (const mode of ['cover', 'intersection', 'union', 'ignore']) {
     assert.deepEqual(saved.properties.map(item => item.id), expected)
     assert.equal(saved.properties[0].name, mode === 'ignore' ? 'B' : 'A')
     assert.equal(f.calls[0][1].accessId, 'A')
+    assert.equal(f.calls[0][1].name, f.store.current.name)
   })
 }
 
@@ -282,15 +283,35 @@ test('new product direct save keeps the independent storage draft out of paramet
   assert.equal(Object.hasOwn(f.calls[1][2], 'storePolicy'), false); assert.equal(f.state.form.storePolicy, 'selected'); assert.equal(f.state.submitLoading.value, false)
 })
 
-test('configuration writes never replay a product header or an independently accepted policy', async t => {
-  const f = fixture(t); await settle()
-  const snapshot = { id: 'product-1', product: f.store.current, access: gateway('B'), metadata: {}, values: { B: 'changed' } }
-  await f.service.saveProductAccess(snapshot, '{}')
-  for (const call of f.calls.filter(([kind]) => kind === 'patch' || kind === 'put')) {
-    const payload = call[call.length - 1]
-    assert.equal(Object.hasOwn(payload, 'storePolicy'), false)
-    assert.equal(Object.hasOwn(payload, 'name'), false)
-  }
+test('saving access parameters supplies the required product name only to the PATCH request', async t => {
+  const requests = []
+  const api = load('../../../../../api/product.ts', {
+    '@jetlinks-web/core': {
+      request: {
+        patch: async (url, body) => {
+          if (!body.name?.trim()) throw new Error('产品名称不能为空')
+          requests.push(['patch', url, body]); return ok(true)
+        },
+        put: async (url, body) => { requests.push(['put', url, body]); return ok(true) },
+      },
+      createNdJson: () => ({}), ndJson: {},
+    },
+    '@jetlinks-web-core/utils/comm': { getBaseApi: () => '/api' },
+  })
+  const f = fixture(t, {
+    product: { name: '采集产品', describe: '产品说明' },
+    productApi: { updateDevice: api.updateDevice, modify: api.modify },
+  }); await settle()
+  f.state.updateParameters({ B: 'changed' })
+  await f.state.submitDevice()
+  assert.equal(requests.length, 2)
+  const [method, url, payload] = requests[0]
+  assert.equal(method, 'patch'); assert.equal(url, '/device-product')
+  assert.equal(payload.name, '采集产品'); assert.equal(payload.configuration.B, 'changed')
+  assert.equal(Object.hasOwn(payload, 'describe'), false)
+  assert.equal(Object.hasOwn(payload, 'storePolicy'), false)
+  assert.deepEqual(requests[1], ['put', '/device-product/product-1', { id: 'product-1', configuration: payload.configuration }])
+  assert.equal(f.store.current.configuration.B, 'changed')
 })
 
 test('all composite pending field drafts are merged after validation', async t => {

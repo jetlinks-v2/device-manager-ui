@@ -140,7 +140,7 @@ const columns = [
     {
         title: $t('ApplyCollector.Collector.789174-5'),
         dataIndex: 'state',
-        width: '90px',
+        width: '130px',
         search: {
             type: 'select',
             options: [

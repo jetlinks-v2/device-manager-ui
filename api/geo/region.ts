@@ -3,8 +3,9 @@ import { ConcurrencyControl } from '@jetlinks-web-core/utils/concurrency-control
 import { postRuntimeNdJson } from '@jetlinks-web-core/utils/ndjson-precision';
 import { bufferTime, type Subscription } from 'rxjs';
 
-export interface RegionDirectoryRow { id: string; parentId?: string; name: string; code?: string; level: number; sortIndex?: number; i18nMessages?: Record<string, Record<string, string>> }
-const directoryFields = ['id', 'parentId', 'name', 'fullName', 'i18nMessages', 'code', 'sortIndex', 'level'];
+export interface RegionStatus { value: 'enabled' | 'disabled'; text: string }
+export interface RegionDirectoryRow { id: string; parentId?: string; name: string; state?: RegionStatus; code?: string; level: number; sortIndex?: number; i18nMessages?: Record<string, Record<string, string>> }
+const directoryFields = ['id', 'parentId', 'name', 'state', 'fullName', 'i18nMessages', 'code', 'sortIndex', 'level'];
 
 /** Reuse the original no-paging endpoint and platform auth/cancellation; batch transport rows before updating the tree. */
 export function streamRegionList(data: Record<string, unknown>, onBatch: (rows: RegionDirectoryRow[]) => void, signal: AbortSignal): Promise<void> {

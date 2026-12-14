@@ -9,8 +9,8 @@
       <span>～</span>
       <a-input-number v-model:value="model.limit.upper" :size="controlSize" :controls="false" :placeholder="$t('PropertyRules.upperPlaceholder')" :aria-label="$t(recovery ? 'DeviceAlarm.condition.recovery.upper' : 'PropertyRules.alarmUpper')" />
     </template>
-    <ValueSetInput v-else-if="model.trigger === 'in' || model.trigger === 'nin'" :value="model.values ?? []" :property="property" :size="controlSize" class="condition-values" :label="$t(type === 'enum' ? 'DeviceAlarm.condition.selectValues' : 'DeviceAlarm.condition.values')" @update:value="model.values = $event" />
-    <ValueInput v-else :property="property" :size="controlSize" v-model:value="model.value" :label="$t('DeviceAlarm.condition.value')" />
+    <ValueSetInput v-else-if="model.trigger === 'in' || model.trigger === 'nin'" :value="model.values ?? []" :property="property" :size="controlSize" class="condition-values" :popup-class-name="type === 'enum' ? valuePopupClass : undefined" :label="$t(type === 'enum' ? 'DeviceAlarm.condition.selectValues' : 'DeviceAlarm.condition.values')" @update:value="model.values = $event" />
+    <ValueInput v-else class="condition-value" :popup-class-name="valuePopupClass" :property="property" :size="controlSize" v-model:value="model.value" :label="$t('DeviceAlarm.condition.value')" />
     <span v-if="unit && numeric" class="condition-unit">{{ unit }}</span>
     </span>
   </span>
@@ -28,6 +28,8 @@ const props = defineProps<{ model: DeviceAlarmCondition; property: ThingModelPro
 const { t: $t } = useI18n()
 const controlSize = computed(() => props.layout === 'form' ? 'middle' : 'small')
 const type = computed(() => props.property.valueType?.type ?? props.property.type ?? props.property.dataType)
+const valuePopupClass = computed(() => props.layout === 'form' && (type.value === 'enum' || type.value === 'boolean')
+  ? 'alarm-condition-value-menu' : undefined)
 const numeric = computed(() => isNumberProperty(props.property))
 const unit = computed(() => formatPropertyUnit(props.property.valueType))
 const operators = computed(() => conditionOperators(props.property).map(value => ({ value,
@@ -56,6 +58,7 @@ function changeOperator(value: unknown) {
 .property-alarm-condition.is-form { display: flex; gap: var(--space-2); width: 100%; font-size: var(--fs-14); line-height: 32px; }
 .is-form > :deep(.ant-select:first-child) { width: 100%; }
 .is-form :deep(.ant-input-number), .is-form :deep(.ant-input) { width: 8rem; max-width: 100%; }
-.is-form .condition-values { width: 100%; max-width: 100%; }
+.is-form .condition-value.ant-select, .is-form .condition-values { width: 100%; min-width: 0; max-width: 100%; }
+:global(.alarm-condition-value-menu .ant-select-item-option-content) { white-space: normal; overflow-wrap: anywhere; }
 .is-form .condition-operands { width: 100%; }
 </style>

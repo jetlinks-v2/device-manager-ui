@@ -191,6 +191,7 @@ import {
   sendDeviceMessage,
 } from '../../../../../api/instance'
 import { useInstanceStore } from '../../../../../store/instance'
+import { isDeviceMessageResponseSuccessful } from '../../../../../utils/deviceMessageResult'
 
 const { t: $t } = useI18n()
 const instanceStore = useInstanceStore()
@@ -510,7 +511,8 @@ function safePayloadText(resp: any): string {
   }
 }
 
-function setInvokeResult(resp: any, success: boolean) {
+function setInvokeResult(resp: any) {
+  const success = isDeviceMessageResponseSuccessful(resp)
   const traceparent = extractTraceparent(resp)
   const traceId = traceIdFromTraceparent(traceparent) || findTraceIdDeep(resp)
   invokeResult.value = {
@@ -739,10 +741,10 @@ async function onRead() {
       messageType: 'READ_PROPERTY',
       properties: [...readPropertyIds.value],
     })
-    if (resp?.status === 200 || resp?.success === true) {
+    if (isDeviceMessageResponseSuccessful(resp)) {
       onlyMessage($t('InstanceDeviceAccess.traceDebug.success'))
     }
-    setInvokeResult(resp, resp?.status === 200 || resp?.success === true)
+    setInvokeResult(resp)
   } finally {
     loading.value = false
   }
@@ -759,10 +761,10 @@ async function onWrite() {
         [writePropertyId.value]: toRaw(writeValue.value),
       },
     })
-    if (resp?.status === 200 || resp?.success === true) {
+    if (isDeviceMessageResponseSuccessful(resp)) {
       onlyMessage($t('InstanceDeviceAccess.traceDebug.success'))
     }
-    setInvokeResult(resp, resp?.status === 200 || resp?.success === true)
+    setInvokeResult(resp)
   } finally {
     loading.value = false
   }
@@ -804,10 +806,10 @@ async function onInvoke() {
       functionId: functionId.value,
       inputs: { ...obj },
     })
-    if (resp?.status === 200 || resp?.success === true) {
+    if (isDeviceMessageResponseSuccessful(resp)) {
       onlyMessage($t('InstanceDeviceAccess.traceDebug.success'))
     }
-    setInvokeResult(resp, resp?.status === 200 || resp?.success === true)
+    setInvokeResult(resp)
   } finally {
     loading.value = false
   }

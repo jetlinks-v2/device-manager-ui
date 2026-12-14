@@ -44,7 +44,7 @@ export const deviceAccess = (row: UnifiedDevice) => {
   return { gateway, text: gateway || access, detail: access }
 }
 export const deviceArea = (row: UnifiedDevice) => row.areaBindings?.map(item => item.area).filter(Boolean).join(' / ') || present(row.area)
-export const deviceGroup = (row: UnifiedDevice) => row.groupBindings?.map(group => group.name).filter(Boolean).join('、') || present(row.groupName)
+export const deviceGroup = (row: UnifiedDevice, locale = 'zh') => row.groupBindings?.map(group => group.name).filter(Boolean).join(locale.toLowerCase().startsWith('en') ? ', ' : '、') || present(row.groupName)
 export const deviceScopeIds = (row: UnifiedDevice, kind: DeviceScopeKind): string[] => kind === 'group'
   ? row.groupBindings?.map(group => group.id).filter(Boolean) || []
   : row.areaBindings?.length ? row.areaBindings.flatMap(binding => binding.areaId ? [binding.areaId] : []) : row.areaId ? [row.areaId] : []

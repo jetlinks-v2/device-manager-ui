@@ -101,10 +101,20 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
     }))
   }
 
+  const defaultAlarmLevelLabels = new Set(['超紧急', '紧急', '严重', '一般', '提醒', 'Severity'])
+
   async function loadAlarmLevels() {
     if (levelLoaded.value) return
+    const defaults = new Map(createDefaultLevelOptions(t).map((item) => [item.value, item.label]))
     const levels = await queryDefaultAlarmLevels().catch(() => [])
-    if (levels.length) levelOptions.value = levels
+    if (levels.length) {
+      levelOptions.value = levels.map((item) => ({
+        ...item,
+        label: defaultAlarmLevelLabels.has(String(item.label || '').trim())
+          ? (defaults.get(item.value) || item.label)
+          : item.label,
+      }))
+    }
     levelLoaded.value = true
   }
 
@@ -362,6 +372,10 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
     if (!current.property) return t('DeviceAlarm.validation.property')
     const conditionError = validateAlarmConditions(current, propertyOptions.value.find(item => propertyIdOf(item) === current.property))
     if (conditionError) return t(conditionError)
+    return validateNotification(current)
+  }
+
+  function validateNotification(current: DeviceAlarmFormModel) {
     const hasChannel = Boolean(hasPersonnelNotification(current.notification) || hasFixedNotification(current.notification))
     const hasRecipient = hasNotificationRecipients(current.notification)
     if (current.notification.enabled && !hasChannel) {
@@ -459,13 +473,16 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
     searchKey,
     reloadKey,
     keyword: ruleSearch.keyword,
+    submittedKeyword: ruleSearch.submitted,
     levelOptions,
+    loadAlarmLevels,
     targetOptions,
     propertyOptions,
     selectedProductOption,
     selectedDeviceOption,
     ...permissions,
     canSave,
+    validateNotification,
     notifyMethods,
     notifyLoading,
     notifyFailed,

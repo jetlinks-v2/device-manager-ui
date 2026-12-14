@@ -42,15 +42,18 @@ export function useDeviceAlarmRecords(ruleId: Ref<string | undefined>, t: (key: 
     let retryQuery: RecordPagination | undefined
     const active = () => !disposed && revision.value === key
 
+    function queryPage(pageIndex: number, pageSize: number) {
+      return queryRuleRecords(scope, { pageIndex, pageSize, terms: filters,
+        sorts: [{ name: 'lastAlarmTime', order: 'desc' }, { name: 'id', order: 'desc' }] }, targetDevice)
+    }
+
     /** 同一表格并发翻页时，旧请求等待最新结果，避免 ProTable 回写过期记录或提前结束加载。 */
     async function query(params: RecordPagination, current: number): Promise<RecordResponse> {
       let index = params.pageIndex
       const size = Number(params.pageSize)
       try {
         while (active()) {
-          const page = await queryRuleRecords(scope, { pageIndex: index, pageSize: size,
-            terms: filters,
-            sorts: [{ name: 'lastAlarmTime', order: 'desc' }, { name: 'id', order: 'desc' }] }, targetDevice)
+          const page = await queryPage(index, size)
           if (!active()) return { success: false }
           if (sequence !== current) return latest!
           // 处理后当前页可能消失，直接回到有效末页，并把实际页码交还 ProTable。

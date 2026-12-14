@@ -26,12 +26,15 @@ async function bundle() {
     export * from ${JSON.stringify(path.join(group, 'services/summary.ts'))}
     export * from ${JSON.stringify(path.join(group, 'services/alarms.ts'))}
     export * from ${JSON.stringify(path.join(group, 'services/properties.ts'))}
+    export { provideDashboardObject } from ${JSON.stringify(path.join(core, 'components/DashBoardCanvas/object-context.ts'))}
     export { loadDashboardCatalog } from ${JSON.stringify(path.join(core, 'components/DashBoardCanvas/discovery/catalog.ts'))}
     export { normalizeGridItem } from ${JSON.stringify(path.join(core, 'components/DashBoardCanvas/utils/layout.ts'))}
     ${imports}
     export const entries = { ${kinds.join(',')} }
   `, resolveDir: root, loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', packages: 'external',
     tsconfigRaw: { compilerOptions: {} }, plugins: [{ name: 'device-detail-boundaries', setup(api) {
+      api.onResolve({ filter: /^@jetlinks-web-core\/components\/DashBoardCanvas\/object-context$/ },
+        () => ({ path: path.join(core, 'components/DashBoardCanvas/object-context.ts') }))
       api.onResolve({ filter: /^vue-router$/ }, () => ({ path: 'route', namespace: 'boundary' }))
       api.onResolve({ filter: /iotDeviceDetailReal\.service$/ }, () => ({ path: 'api', namespace: 'boundary' }))
       api.onResolve({ filter: /views\/device\/alarm\/api$/ }, () => ({ path: 'levels', namespace: 'boundary' }))
@@ -77,16 +80,17 @@ const renderer = vue.createRenderer({
   remove(node) { const siblings = node?.parent?.children; if (siblings) { const index = siblings.indexOf(node); if (index >= 0) siblings.splice(index, 1) } },
   insert(node, parent, anchor) { parent.children ??= []; const previous = node.parent?.children; if (previous) { const i = previous.indexOf(node); if (i >= 0) previous.splice(i, 1) } node.parent = parent; const at = anchor ? parent.children.indexOf(anchor) : -1; if (at >= 0) parent.children.splice(at, 0, node); else parent.children.push(node) },
 })
-function mount(context, consumers, { host = true } = {}) {
+function mount(context, consumers, { host = true, object, deviceId = 'standalone' } = {}) {
   const states = {}, edits = {}, infos = {}
   const children = consumers.map((kind, index) => ({ setup() {
     edits[index] = vue.ref(false)
-    infos[index] = vue.ref({ componentProps: { [context.lib.typeOf(kind)]: { deviceId: 'standalone', refreshSeconds: 0 } } })
+    infos[index] = vue.ref({ componentProps: { [context.lib.typeOf(kind)]: { deviceId, refreshSeconds: 0 } } })
     states[index] = context.lib.useDeviceDetailWidget(kind, infos[index], edits[index])
     return () => null
   } }))
   const app = renderer.createApp({ setup() {
     if (host) context.lib.provideDeviceDetailContext(context.deviceId, context.properties)
+    if (object) context.lib.provideDashboardObject(object)
     return () => children.map(child => vue.h(child))
   } })
   app.mount({ children: [] })
@@ -140,6 +144,28 @@ test('switching devices discards late summary/alarms and keeps the new identity'
   assert.equal(view.states[1].summary.value.upstream.total, 8)
   assert.equal(view.states[0].deviceId.value, 'B')
   view.stop()
+})
+
+test('each card follows the dashboard device unless explicitly configured and ignores non-device objects', async t => {
+  const context = await fixture(), object = vue.ref({ type: 'device', id: 'A' })
+  const view = mount(context, kinds, { host: false, object, deviceId: '' })
+  t.after(view.stop)
+  const ids = () => Object.values(view.states).map(state => state.deviceId.value)
+  await tick()
+  assert.deepEqual(ids(), kinds.map(() => 'A'))
+  assert.ok(context.calls.some(([kind, id]) => kind === 'detail' && id === 'A'))
+  assert.equal(context.calls.filter(([kind]) => kind === 'summary').length, 1)
+
+  view.infos[0].value.componentProps[context.lib.typeOf(kinds[0])].deviceId = 'explicit'
+  object.value = { type: 'device', id: 'B' }
+  await tick()
+  assert.deepEqual(ids(), ['explicit', ...kinds.slice(1).map(() => 'B')])
+  assert.ok(context.calls.some(([kind, id]) => kind === 'detail' && id === 'B'))
+
+  object.value = { type: 'product', id: 'P' }
+  await tick()
+  assert.deepEqual(ids(), ['explicit', ...kinds.slice(1).map(() => '')])
+  assert.equal(context.calls.some(([kind, id]) => kind === 'detail' && id === 'P'), false)
 })
 
 test('account/project changes clear old data, and zero data differs from failure and retry', async () => {

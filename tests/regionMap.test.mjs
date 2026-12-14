@@ -190,3 +190,13 @@ test('device requests clip the exact region geometry without changing its scope 
     assert.equal(body.filter.paging, false); assert.equal(body.filter.terms[0].value, 'Point')
   } finally { globalThis.fetch = original }
 })
+
+test('region device queries send a server-side reference and viewport without display geometry',async()=>{
+  const original=globalThis.fetch;let body
+  globalThis.fetch=async(_url,options)=>{body=JSON.parse(options.body);return new Response('event: complete\ndata: {"truncated":false}\n\n',{headers:{'content-type':'text/event-stream'}})}
+  try {
+    await api.streamMapObjects({areaId:'country'},new AbortController().signal,()=>{},()=>{},{bounds:[1,2,3,4],width:800,height:500})
+    assert.equal(body.areaId,'country');assert.deepEqual(body.shape,{clip:{left:'1,4',right:'3,2'}})
+    assert.equal(body.filter.terms[0].value,'Point')
+  } finally {globalThis.fetch=original}
+})

@@ -102,13 +102,13 @@
                         <span
                           class="wf-op"
                           :class="{ 'wf-op--weak': ev.operation === 'handle' }"
-                        >{{ labelOp(ev.operation) }}</span>
+                        >{{ traceObservationStepLabel(ev, labelOp, $t) }}</span>
                       </template>
                       <template v-else>
                         <span
                           class="wf-op"
                           :class="{ 'wf-op--weak': ev.operation === 'handle' }"
-                        >{{ labelOp(ev.operation) }}</span>
+                        >{{ traceObservationStepLabel(ev, labelOp, $t) }}</span>
                       </template>
                     </template>
                     <template v-if="ev.detail && showPayloadFormatTag(ev.detail, ev.operation)">
@@ -126,6 +126,7 @@
                   </div>
                 </div>
               </template>
+              <DeviceTraceObservation :observation="ev.observation" />
               <div
                 v-if="ev.detail"
                 class="wf-detail"
@@ -193,6 +194,8 @@ import { useInstanceStore } from '../../../../../store/instance'
 import { QuestionCircleOutlined } from '@ant-design/icons-vue'
 import { computed, reactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import DeviceTraceObservation from '../../../../../components/DeviceTraceObservation.vue'
+import { traceObservationStepLabel } from '../../../../../utils/deviceTraceObservation'
 
 const { t: $t } = useI18n()
 const instanceStore = useInstanceStore()
@@ -237,7 +240,7 @@ const summary = computed(() => {
       logCount: 0,
     }
   }
-  return summarizeTraceGroup(props.group, labelOp)
+  return summarizeTraceGroup(props.group, labelOp, $t)
 })
 
 /** 链路墙钟总耗时：全步骤最早开始 ~ 最晚结束 */

@@ -61,7 +61,6 @@ export default {
   },
   device: {
     typeId: 'device',
-    sections: [{ id: 'device:thing-data', label: () => i18n.global.t('ObjectPresentation.thingData'), members: [{ providerId: 'device-data', kind: 'property' }] }],
     members: [{ ref: { providerId: 'device-data', kind: 'query', id: 'snapshots' },
       component: defineAsyncComponent(() => import('./components/ObjectPropertySnapshots.vue')) }],
     queries: {
@@ -93,6 +92,7 @@ export default {
       }
     ]
   },
+  deviceGroup: { typeId: 'deviceGroup', fields: [] },
   product: {
     typeId: 'product',
     queries: { deviceSummary: { nodeField: 'deviceCount', icon: 'HddOutlined' } },

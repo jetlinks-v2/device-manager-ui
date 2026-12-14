@@ -69,6 +69,17 @@ export function buildIotDeviceDiagnosisPath(projectId: string, deviceId: string,
   return buildIotDeviceDetailPath(projectId, deviceId, { tab: 'advanced', sub: 'health' }, route)
 }
 
+/** Switch tabs only on the detail route for this device; list and other-device entries need a fresh navigation. */
+export function currentDeviceDocumentsTab(route: IotRouteLike, deviceId: string) {
+  if (!deviceId) return undefined
+  if (route.name === 'iot-user-device-list/GatewayDetail') {
+    return firstRouteValue(route.params?.gatewayId) === deviceId ? 'documents' : undefined
+  }
+  if (firstRouteValue(route.params?.deviceId ?? route.params?.id) !== deviceId) return undefined
+  if (route.path?.toLowerCase().includes('/device/instance/detail')) return 'DeviceDocument'
+  if (route.name === 'iot-user-device-list/Detail' || route.name === 'iot-user/device/list/Detail') return 'documents'
+}
+
 export function buildIotDeviceHealthPath(projectId: string, deviceId?: string, todoId?: string, route?: IotRouteLike) {
   const query = new URLSearchParams()
   if (deviceId) query.set('deviceId', deviceId)

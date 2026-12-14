@@ -2,7 +2,6 @@ import { computed, ref, type ComputedRef, type Ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { LocationQueryRaw, RouteLocationNormalizedLoaded, Router } from 'vue-router'
 import {
-  buildQueryFilter,
   decodeConditionFilterQuery,
   encodeConditionFilterQuery,
   type ConditionFilterField,
@@ -21,6 +20,8 @@ import type { ProjectArea } from '@device-manager-ui/modules/defaults/types'
 import { mergeDeviceBoundAreas } from './iotAreaTreeOptions'
 import { buildDeviceScopeTerms } from './iotDeviceScopeTerms'
 import { createLatestCatalogField } from './latestCatalogField'
+import { collapseStateDurationTerms, expandStateDurationTerms } from './latestStateDuration'
+import { buildDeviceLatestQueryTerms } from './latestQueryTerms'
 
 import type { IotDevice, IotDeviceConnectionStatus } from '../types'
 
@@ -414,8 +415,7 @@ export function useIotDeviceAssetFilters(
   }
 
   function buildDeviceQueryTerms() {
-    const filter = buildQueryFilter(submittedTerms.value, filterFields.value)
-    const terms = (filter.terms as DeviceQueryTerm[])
+    const terms = (buildDeviceLatestQueryTerms(submittedTerms.value, filterFields.value) as DeviceQueryTerm[])
       .map(normalizeDeviceQueryTerm)
       .filter((item): item is DeviceQueryTerm => Boolean(item))
     if (scopeType.value !== 'area' || spaceAreaSupported.value === true) terms.push(...buildDeviceScopeTerms(
@@ -436,7 +436,7 @@ export function useIotDeviceAssetFilters(
   }
 
   function syncRouteQuery(terms: ConditionFilterTerm[]) {
-    const q = encodeConditionFilterQuery(terms, filterFields.value)
+    const q = encodeConditionFilterQuery(expandStateDurationTerms(terms), filterFields.value)
     const nextQuery = { ...route.query }
     if (q) nextQuery.q = q
     else delete nextQuery.q
@@ -444,7 +444,7 @@ export function useIotDeviceAssetFilters(
   }
 
   function applyRouteTerms() {
-    const decoded = cloneConditionTerms(decodeConditionFilterQuery(route.query.q, filterFields.value))
+    const decoded = cloneConditionTerms(collapseStateDurationTerms(decodeConditionFilterQuery(route.query.q, filterFields.value)))
     filterTerms.value = decoded
     submittedTerms.value = decoded
   }
@@ -454,7 +454,7 @@ export function useIotDeviceAssetFilters(
   }
 
   function handleFilterSearch() {
-    // change 携带已转换的查询条件；路由和提交快照均使用编辑态，查询时只转换一次。
+    // 其它字段保持编辑态；状态时长的分享协议仍使用原 canonical 复合条件。
     const terms = cloneConditionTerms(filterTerms.value)
     filterTerms.value = terms
     submittedTerms.value = terms
