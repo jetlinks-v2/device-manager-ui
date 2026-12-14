@@ -1,6 +1,11 @@
 import { ge, number, text, when, type Text } from './healthRuleExpressions'
 
 export const healthLevelName = text('健康等级', 'Health level', '健全性レベル')
+export const healthLevelHint = text(
+  '90–100 分：健康\n80–89 分：需关注\n60–79 分：异常\n0–59 分：严重异常',
+  '90–100: Healthy\n80–89: Needs attention\n60–79: Abnormal\n0–59: Critical',
+  '90–100 点：健全\n80–89 点：要注意\n60–79 点：異常\n0–59 点：重大な異常',
+)
 // Match the platform's device-state palette; these icons only affect presentation.
 export const healthStatusIcon = {
   normal: 'color:#52c41a',

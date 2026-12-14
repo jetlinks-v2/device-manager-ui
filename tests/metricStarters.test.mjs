@@ -9,8 +9,27 @@ const { captureTemplateExample, exampleFacts } = await loadMetricTestModule('../
 const { structureMetricTemplate } = await loadMetricTestModule('../../rule-engine-manager-ui/components/Metric/template/structureExpressions.ts')
 const { propertyMethod, sourceItems, sourceGroups } = await loadMetricTestModule('../../rule-engine-manager-ui/components/Metric/source-picker/sources/catalog.ts')
 
+test('periodic reporting shows health and two supporting counts with a configurable lookback', () => {
+  const { template } = starters.find(item => item.id === 'periodic-reporting-quality')
+  const period = template.parameterDefinitions.find(item => item.name === '统计周期')
+  assert.equal(period.expands.defaultValue, 300_000)
+  assert.equal(template.inputDefinitions[0].lookbackParameter, period.id)
+  assert.deepEqual(template.options.presentation.settings, {
+    primaryOutput: 'healthScore', summaryOutputs: ['actualCount', 'missingRate'],
+  })
+  const output = key => template.outputs.find(item => item.metricId === key)
+  assert.equal(output('healthScore').label, '健康度评分')
+  assert.equal(output('healthScore').valueType, 'int')
+  assert.equal(output('healthScore').displayHint, undefined)
+  assert.equal(output('reportingStatus').label, '上报质量')
+  assert.equal(output('reportingStatus').publish, true)
+  const edge = starters.find(item => item.id === 'edge-gateway-operational-health').template
+  assert.deepEqual(output('healthScore').options.cardReading.levelHint,
+    edge.outputs.find(item => item.metricId === 'healthScore').options.cardReading.levelHint)
+})
+
 test('default references cover IoT capabilities with the scoped health examples and without retired references',()=>{
-  assert.deepEqual(starters.map(item=>item.id),['communication-observation','connection-duration','state-duration','sample-mean','counter-usage','persistent-limit','measurement-difference','scope-connectivity','edge-gateway-operational-health','collection-point-reporting-health','power-energy','time-weighted-temperature','pressure-variation','response-latency','rapid-temperature-rise','level-spike-filter','temperature-hysteresis','specific-energy-deviation','actuator-response-degradation'])
+  assert.deepEqual(starters.map(item=>item.id),['communication-observation','connection-duration','state-duration','sample-mean','counter-usage','persistent-limit','measurement-difference','scope-connectivity','edge-gateway-operational-health','collection-point-reporting-health','periodic-reporting-quality','power-energy','time-weighted-temperature','pressure-variation','response-latency','rapid-temperature-rise','level-spike-filter','temperature-hysteresis','specific-energy-deviation','actuator-response-degradation'])
   assert.deepEqual([...new Set(starters.map(item=>item.groupId))].sort(),['condition','connectivity','energy','scope','state','statistics'])
   assert.ok(!JSON.stringify(starters).includes('linkQualityScore'))
   assert.ok(!JSON.stringify(starters).includes('fireReview'))
