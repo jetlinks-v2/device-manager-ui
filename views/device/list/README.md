@@ -1,5 +1,19 @@
 # 设备列表范围侧栏
 
+## 当前状态与持续时长
+
+设备状态由设备类型级目录声明提供，无需先选择产品。筛选“离线时长 > 1 天”表示设备当前离线，且本次连续离线已经超过 24 小时；状态变化后重新计时，连续起点未知时不匹配时长条件。状态标签来自声明元数据，在线等其他状态复用相同查询能力。
+
+组合筛选中的最新值、记录时间 `timestamp`、状态开始时间 `valueSince` 和已持续时长 `duration` 必须来自同一条最新记录。记录时间表示最近一次记录该值的时间，状态开始时间表示本次进入当前状态的时间。筛选和分享使用原字段的 `latest` 复合条件。旧链接中的简单条件简洁回显，复杂条件保持完整。历史区间、累计时长和复杂统计仍使用历史查询或指标。
+
+属性、标签和指标的候选与回显按当前语言读取元数据中的字段名，缺译时沿用目录名称。候选标题显示单位，说明标明来源和数据含义。选中或从链接恢复时，产品名或指标模板名跟随字段名显示，数值单位只跟随比较值显示。跨产品条件始终标明“不限产品”。
+
+状态时长候选由枚举或布尔元数据生成。内置状态使用“离线时长”等短标题。产品状态同时显示字段名和适用范围，例如“故障时长 · 电机状态（产品 A）”和“故障时长 · 电机状态（不限产品）”。选择、检索和分享回显沿用同一范围，说明使用对应的状态标签解释从何时开始计时。
+
+帮助先说明查询口径。指标按最近一次计算结果筛选。涉及统计时段时，以该次计算使用的时段为准。只有注册了帮助组件的来源才显示标题和详情。可展示的来源有多个，或还有后续分页时，分组帮助提供折叠入口。
+
+最新数据列优先呈现当前值与“已持续”的可读时长，例如“在线 / 已持续 40 分钟 34 秒”；使用服务端返回的 `durationMillis`，不根据页面时钟重新计算。悬浮、聚焦或点击时长显示可读时长与“开始于”的完整时间，记录时间与开始时间按秒显示相同时只显示一次；计算截点仍独立保留。完整时间按用户语言排版，时区放在时间之后。没有持续时长时，普通读数显示“记录于…”，有计算截点的结果显示“截至…”，缺少时间时显示“暂无时间信息”；不按来源类型或字段名称推断时间含义。未知起点不补成零，筛选与分享仍保留毫秒精度。
+
 ## 接入设备帮助点位
 
 本轮补充：概览上/下行消息、关键属性快照、近期告警、通信链路与读写/功能调试、设备告警和无效数据页签，以及网关批量配置、系统/数据/视觉事件和云端设备列表。复用 `DocumentHelp`，按稳定事件标识匹配，说明由文档管理配置。核对真实数据口径后编译组件并执行详情、批量操作回归；点击帮助不得切换页签或执行业务动作。
@@ -393,3 +407,15 @@ SaaS 与私有化概览、资源中心的普通设备入口直接进入“全部
 状态列标题使用 `list.status` 说明在线、离线和禁用状态，与批量同步状态入口分别配置。
 
 文档帮助整批验证：状态列、概览消息、关键属性、近期告警、通信调试、设备告警/无效数据、网关事件和批量操作点位已启动注册。浏览器确认同步状态帮助显示在菜单上方，点击设备告警问号不切换页面。设备模块生产构建通过；本批 31 份 SFC 和修改的 TS/JSON/差异检查通过，core 帮助与页签溢出回归 30/30。此前完整 vue-tsc 有 1740 项工作区诊断，新增存储选项与 segmented 插槽的两项诊断已修正；本模块完整类型检查尚未重跑，可在运行时根目录执行 `pnpm exec vue-tsc --noEmit -p modules/device-manager-ui/tsconfig.json`；无独立 lint。本次六模块联合构建通过（1 分 14 秒），设备接入/地图 26 项、详情/批量操作 31 项、告警 200 项回归均通过；66 个注册点位三语标签键检查通过，公式点位补齐日文标签。联合构建使用当前本地工作区，仍需干净检出的 CI 与未覆盖入口的实机验收。
+
+## 设备分组按钮权限
+
+- 目标与方案（已确认）：为设备列表左侧分组栏的新增分组（含新增子分组）、编辑分组和删除分组补齐独立按钮权限控制（`group-add` / `group-update` / `group-delete`），对齐产品列表分类树 `ProductCategoryTree.vue` 的 `category-*` 模式；无权限时隐藏对应按钮和节点菜单项，且全部无权限时隐藏节点「…」操作入口。
+- 影响范围与 owning module：仅修改 `runtime-ui/modules/device-manager-ui` 的 `baseMenu.json`、`views/device/list/hooks/useIotDeviceGroupManagement.ts`、`views/device/list/hooks/useIotDeviceScopeSidebar.ts`、`views/device/list/components/IotDeviceScopeSidebar.vue`、`views/device/list/unified/index.vue`、`views/device/list/components/IotDeviceAssetListView.vue` 及定向权限测试；不修改后端接口、运营端 `ui/`、设备自身的增删改及批量分配分组权限，以及仅消费只读范围树的跨模块页面（如 `edge-master-ui` 的 `showGroupActions=false`）。
+- 菜单权限边界：`iot-user-device-list` 菜单级 `device-group` 权限收敛为仅 `query`，移除菜单级 `save`；新增 `group-add`（`device-group: query, save`）、`group-update`（`device-group: query, save`）、`group-delete`（`device-group: query, delete`）三个独立按钮；保留设备 `add` / `update` 按钮原有 `device-group` 权限以支持设备创建/编辑及批量分配分组。已有部署环境需重新初始化菜单并为角色勾选对应分组按钮后生效。
+- 验证结果：
+  - 定向权限与菜单回归：`node --test runtime-ui/modules/device-manager-ui/tests/deviceGroupPermissions.test.mjs runtime-ui/modules/device-manager-ui/tests/deviceMenuPermissionInitialization.test.mjs runtime-ui/modules/device-manager-ui/tests/unifiedDeviceBatchActions.test.mjs runtime-ui/modules/device-manager-ui/tests/unifiedDeviceAlgorithmPermissions.test.mjs runtime-ui/modules/device-manager-ui/tests/deviceDetailPermissions.test.mjs runtime-ui/modules/device-manager-ui/tests/deviceListAlarmConfigPermission.test.mjs runtime-ui/modules/device-manager-ui/tests/resourcePackageMenuPermissions.test.mjs` 40/40 通过，覆盖 `baseMenu.json` 菜单级 `device-group` 仅 `query`、三个独立按钮的多语言与接口权限声明、真实 `filterMenuByPermission` 过滤、无关权限/菜单别名拦截、弹窗打开后撤销授权的提交拦截、`/iot-center/device/list` 入口兼容及三个修改 SFC 的脚本/模板编译。
+  - 生产构建：`cd runtime-ui/jetlinks-web-core && node --max-old-space-size=8192 --max-semi-space-size=64 ../node_modules/vite/bin/vite.js build --outDir /tmp/device-group-permissions-build -- --module-name device-manager-ui` 通过（27.58s，仅保留既有 Baseline 数据、资源路径与大 chunk 警告）。
+  - 类型与差异检查：`node runtime-ui/node_modules/vue-tsc/bin/vue-tsc.js -p runtime-ui/modules/device-manager-ui/tsconfig.json --noEmit --pretty false` 仍有模块既有基线诊断，本次改动的 `useIotDeviceGroupManagement.ts`、`useIotDeviceScopeSidebar.ts`、`IotDeviceScopeSidebar.vue`、`IotDeviceAssetListView.vue` 无诊断，`unified/index.vue` 仅保留既有 3 项（`deviceScope.ts` `activeType: string`、156 行 `scope` 插槽隐式 `any`、跨模块 `@edge-master-ui` 类型导入），无新增诊断；工作区无独立 lint 脚本；`git -C runtime-ui/modules/device-manager-ui diff --check` 通过。
+  - 待验证项：已有环境重新初始化菜单并配置角色按钮后，需在浏览器中实测不同权限组合（仅查看、仅新增、仅编辑、仅删除、全部拥有）的按钮显隐与实际接口调用。
+  - Commit / PR：pending

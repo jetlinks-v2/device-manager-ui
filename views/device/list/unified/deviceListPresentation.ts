@@ -44,7 +44,7 @@ export const deviceAccess = (row: UnifiedDevice) => {
   return { gateway, text: gateway || access, detail: access }
 }
 export const deviceArea = (row: UnifiedDevice) => row.areaBindings?.map(item => item.area).filter(Boolean).join(' / ') || present(row.area)
-export const deviceGroup = (row: UnifiedDevice) => row.groupBindings?.map(group => group.name).filter(Boolean).join('、') || present(row.groupName)
+export const deviceGroup = (row: UnifiedDevice, locale = 'zh') => row.groupBindings?.map(group => group.name).filter(Boolean).join(locale.toLowerCase().startsWith('en') ? ', ' : '、') || present(row.groupName)
 export const deviceScopeIds = (row: UnifiedDevice, kind: DeviceScopeKind): string[] => kind === 'group'
   ? row.groupBindings?.map(group => group.id).filter(Boolean) || []
   : row.areaBindings?.length ? row.areaBindings.flatMap(binding => binding.areaId ? [binding.areaId] : []) : row.areaId ? [row.areaId] : []
@@ -68,5 +68,6 @@ export function deviceListColumns(model: UnifiedDeviceResultsModel, t: (key: str
   if (splitScope) columns.push({ title: t('UnifiedDeviceList.area'), key: 'area', width: 144 }, { title: t('UnifiedDeviceList.group'), key: 'group', width: 144 })
   else columns.push({ title: t(model.showArea ? 'UnifiedDeviceList.areaAndGroup' : 'UnifiedDeviceList.group'), key: 'scope', width: 184 })
   if (channel) columns.push({ title: t('UnifiedDeviceList.channel'), key: 'channel', width: 88 })
+  if (model.rows.some(row => row.latestValues !== undefined)) columns.push({ title: t('LatestValue.values'), key: 'latest', width: 240 })
   return columns
 }

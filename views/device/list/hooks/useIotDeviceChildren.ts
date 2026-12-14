@@ -89,7 +89,7 @@ export function useIotDeviceChildren(
     { title: $t('IotDeviceChildren.table.name'), dataIndex: 'name', key: 'name', ellipsis: true },
     { title: $t('IotDeviceChildren.table.product'), dataIndex: 'productName', key: 'productName', ellipsis: true },
     { title: $t('IotDeviceChildren.table.registryTime'), dataIndex: 'registryTime', key: 'registryTime', width: 180 },
-    { title: $t('IotDeviceChildren.table.status'), dataIndex: 'state', key: 'state', width: 120 },
+    { title: $t('IotDeviceChildren.table.status'), dataIndex: 'state', key: 'state', width: 130 },
     { title: $t('IotDeviceChildren.table.description'), dataIndex: 'describe', key: 'describe', ellipsis: true },
     { title: $t('IotDeviceChildren.table.action'), key: 'action', width: 156, fixed: 'right' },
   ]
@@ -99,7 +99,7 @@ export function useIotDeviceChildren(
     { title: $t('IotDeviceChildren.table.name'), dataIndex: 'name', key: 'name', ellipsis: true },
     { title: $t('IotDeviceChildren.table.product'), dataIndex: 'productName', key: 'productName', ellipsis: true },
     { title: $t('IotDeviceChildren.table.registryTime'), dataIndex: 'registryTime', key: 'registryTime', width: 180 },
-    { title: $t('IotDeviceChildren.table.status'), dataIndex: 'state', key: 'state', width: 120 },
+    { title: $t('IotDeviceChildren.table.status'), dataIndex: 'state', key: 'state', width: 130 },
   ]
 
   const rowSelection = computed(() => ({

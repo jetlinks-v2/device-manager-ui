@@ -118,6 +118,47 @@ test('route ID must resolve from authorized results; failure can retry the same 
   scope.stop()
 })
 
+test('restored authorized object is first without changing page order or keyword results', async () => {
+  const scope=effectScope(),selected=ref('restored'),emitted=[]
+  const state=scope.run(()=>useMetricNavigator(async(keyword,page,id)=>{
+    if(id)return {data:[{ownerId:id,label:'Resolved '+id,productName:'Product'}]}
+    if(keyword)return {data:[{ownerId:'match',label:'Match'}],hasMore:false}
+    return page===0?{data:[{ownerId:'a',label:'A'},{ownerId:'b',label:'B'}],hasMore:true}
+      :{data:[{ownerId:'restored',label:'Updated restored'},{ownerId:'c',label:'C'}],hasMore:false}
+  },selected,(value,origin)=>{emitted.push({value,origin});if(origin==='user')selected.value=value.ownerId}))
+  try{
+    await flush()
+    assert.deepEqual(state.nodes.value.map(row=>row.ownerId),['a','b'])
+    assert.deepEqual(state.visibleNodes.value.map(row=>row.ownerId),['restored','a','b'])
+    assert.equal(state.visibleNodes.value[0].productName,'Product')
+    assert.equal(state.select('restored'),true)
+    await state.loadMore()
+    assert.deepEqual(state.visibleNodes.value.map(row=>row.ownerId),['restored','a','b','c'])
+    assert.equal(state.visibleNodes.value[0].label,'Updated restored')
+    state.select('b');await flush()
+    assert.deepEqual(state.visibleNodes.value.map(row=>row.ownerId),['restored','a','b','c'],'normal clicks do not reorder the list')
+    state.keyword.value='match';await state.search()
+    assert.deepEqual(state.visibleNodes.value.map(row=>row.ownerId),['match'])
+    assert.equal(state.select('restored'),false,'a restored object cannot bypass an active search')
+  }finally{scope.stop()}
+})
+
+test('changing request context clears the restored object after selecting another object', async t => {
+  const scope=effectScope(),selected=ref('a'),emitted=[]
+  globalThis.__metricNavHeaders=ref({'X-Tenant-Id':'old'})
+  t.after(()=>{scope.stop();delete globalThis.__metricNavHeaders})
+  const state=scope.run(()=>useMetricNavigator(async(_keyword,_page,id)=>{
+    const tenant=globalThis.__metricNavHeaders.value['X-Tenant-Id']
+    return {data:[{ownerId:id || `list-${tenant}`,label:`${tenant}-${id || 'list'}`}]}
+  },selected,value=>emitted.push(value)))
+  await flush()
+  assert.deepEqual(state.visibleNodes.value.map(node=>node.ownerId),['a','list-old'])
+  selected.value='b';await flush()
+  globalThis.__metricNavHeaders.value={'X-Tenant-Id':'new'};await flush()
+  assert.deepEqual(state.visibleNodes.value.map(node=>node.ownerId),['list-new'])
+  assert.equal(emitted.at(-1).label,'new-b')
+})
+
 test('owner changes and disposal cancel old validation; page failures do not masquerade as empty results', async () => {
   const first=deferred(),second=deferred(), scope=effectScope(),selected=ref('a'),emitted=[]
   let page=0

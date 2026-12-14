@@ -68,6 +68,7 @@ import { useDeviceListProvider } from './useDeviceListProvider'
 import { useIotDeviceParentLink } from './useIotDeviceParentLink'
 import type { OverviewAccessSummary } from './useIotDeviceOverview'
 import { normalizeDeviceDetailTab, type DeviceDetailTab } from './deviceDetailTabs'
+import { deviceProcessingEntry, deviceProcessingEntryKey, getDeviceProcessingSections, resolveDeviceProcessingEntry } from '../../components/deviceProcessingTabs'
 import type { UnwrapRef } from 'vue'
 import { useInstanceStore } from '@device-manager-ui/store/instance'
 import type { DeviceInstance } from '@device-manager-ui/views/device/Instance/typings'
@@ -78,7 +79,7 @@ export interface IotDeviceDetailViewProps {
   embedded?: {
     deviceId: string
     deviceDetail?: Partial<DeviceInstance>
-    panel: 'thing-model' | 'data' | 'property-rules' | 'alarm'
+    panel: 'thing-model' | 'data' | 'property-rules' | 'alarm' | 'documents'
     updatePermission: boolean
   }
 }
@@ -250,6 +251,13 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
     return tab === 'property-rules' && !system.showThreshold ? 'overview' : tab
   })
   const activeExtension = computed(() => extensionTabs.value.find(tab => tab.key === activeTab.value))
+  const processingSections = computed(() => getDeviceProcessingSections('property-rules', system.showThreshold, extensionTabs.value.some(tab => tab.key === 'metrics')))
+  const primaryActiveTab = computed(() => deviceProcessingEntryKey(activeTab.value, processingSections.value))
+
+  function setPrimaryTab(tab: string) {
+    const leaf = resolveDeviceProcessingEntry(tab, processingSections.value)
+    if (leaf && primaryActiveTab.value !== tab) setActiveTab(leaf)
+  }
 
   function setActiveTab(tab: DeviceDetailTab) {
     if (normalizeDeviceDetailTab(tab, extensionTabs.value) !== tab) return
@@ -1015,11 +1023,12 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
     { key: 'thing-model', label: $t('IotDeviceDetail.detail.tab.thingModel'), icon: 'ApartmentOutlined' },
     { key: 'commands', label: $t('IotDeviceDetail.detail.tab.commands'), icon: 'CodeOutlined' },
     { key: 'data', label: $t('IotDeviceDetail.detail.tab.data'), icon: 'LineChartOutlined' },
-    ...(system.showThreshold ? [{ key: 'property-rules' as const, label: $t('PropertyRules.title'), icon: 'ControlOutlined' }] : []),
+    ...(processingSections.value.length ? [{ key: deviceProcessingEntry.key, label: $t(deviceProcessingEntry.labelKey), icon: deviceProcessingEntry.icon }] : []),
     { key: 'alarm', label: $t('DeviceAlarm.title.page'), icon: 'AlertOutlined' },
+    { key: 'documents', label: $t('DeviceDocuments.tab'), icon: 'FolderOpenOutlined' },
     ...(canViewInvalidData.value ? [{ key: 'invalid' as const, label: $t('Detail.index.957187-29'), icon: 'FileTextOutlined' }] : []),
     { key: 'logs', label: $t('IotDeviceDetail.detail.tab.logs'), icon: 'FileTextOutlined' },
-    ...extensionTabs.value.map(tab => ({ key: tab.key, label: tab.label(), icon: tab.icon })),
+    ...extensionTabs.value.filter(tab => tab.key !== 'metrics').map(tab => ({ key: tab.key, label: tab.label(), icon: tab.icon })),
   ])
 
   function eventLevelFromSeverity(severity: string): RealtimeEventLevel {
@@ -1658,6 +1667,9 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
     accessDetailRef,
     activeTab,
     setActiveTab,
+    primaryActiveTab,
+    setPrimaryTab,
+    processingSections,
     setInnerTab,
     openEditDrawer,
     ...parentDeviceLink,

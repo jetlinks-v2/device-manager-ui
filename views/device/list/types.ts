@@ -61,6 +61,7 @@ export interface IotDeviceAiSummary {
 }
 
 export interface IotDevice {
+  latestValues?: import('@device-manager-ui/api/deviceLatestData').LatestPageValue[]
   id: string
   projectId: string
   name: string

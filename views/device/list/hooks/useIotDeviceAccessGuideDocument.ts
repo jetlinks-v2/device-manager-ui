@@ -27,10 +27,13 @@ export function useIotDeviceAccessGuideDocument(props: Readonly<IotDeviceAccessG
     accessGuideLoading.value = true
     try {
       const documents = await queryDeviceProductDocuments_api(productId, 'access-guide')
-      const document = documents.find((item) => item.fileId)
-      if (!document?.fileId) return
+      // 接入页原位展示的是标准文本指南，多份用户文件在文档页维护。
+      const document = documents.find((item) => item.defaultBinding === true && (item.i18nFileId || item.fileId))
+        || documents.find((item) => item.defaultBinding === undefined && item.fileId)
+      const fileId = document?.i18nFileId || document?.fileId
+      if (!fileId) return
 
-      const content = await readDeviceDocumentFileText_api(document.fileId)
+      const content = await readDeviceDocumentFileText_api(fileId)
       // 设备切换时旧请求可能后返回，只允许最后一次请求写入右侧指南。
       if (requestId !== accessGuideRequestId) return
       accessGuideDocument.value = content || ''

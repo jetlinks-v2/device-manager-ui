@@ -455,7 +455,7 @@ test('rule query preserves stable identity and caller filters; global history re
   assert.equal(calls[0].url, '/alarm/record/device/_query')
   assert.deepEqual(calls[0].body.terms, [
     { column: 'alarmConfigId', termType: 'eq', value: 'product-property-id' },
-    { column: 'alarmConfigSource', termType: 'eq', value: 'device-property-preprocessor' },
+    { column: 'alarmConfigSource', termType: 'in', value: ['device-property-preprocessor', 'metric-config'] },
     { terms: [{ column: 'targetName', termType: 'like', value: '%device%' }] },
   ])
   await queryRuleRecords(undefined, { pageIndex: 0, pageSize: 10 })
@@ -635,6 +635,34 @@ test('record queries default to all; scope switches preserve search and discard 
   pending.at(-2)!.resolve(response('stale-filtered'))
   assert.equal((await filteredRequest).success, false)
   unmount()
+})
+
+test('all alarm records use combined source filtering and the server page without synthetic data', async () => {
+  const server = [
+    { id: 'metric-1', state: 'warning' }, { id: 'property-1', state: 'normal' }, { id: 'metric-2', state: 'normal' },
+  ]
+  const calls: Record<string, unknown>[] = []
+  setAlarmRequestHandler(async (_url, body) => {
+    calls.push(body)
+    const terms = body.terms as { column?: string; value?: string }[]
+    const rows = terms.some(term => term.column === 'alarmConfigId') ? server.filter(row => row.id.startsWith('metric')) : server
+    const start = Number(body.pageIndex) * Number(body.pageSize)
+    return { result: { data: rows.slice(start, start + Number(body.pageSize)), total: rows.length } }
+  })
+  const rule = ref<string>()
+  const { state, unmount } = mount(() => useDeviceAlarmRecords(rule, key => key))
+  const page = async (pageIndex: number) => (await state.table.value.request({ pageIndex, pageSize: 2 })).result!
+  try {
+    const first = await page(0)
+    assert.deepEqual(first.data.map(record => record.id), ['metric-1', 'property-1'])
+    assert.equal(first.total, 3)
+    assert.deepEqual((await page(1)).data.map(record => record.id), ['metric-2'])
+    assert.deepEqual(calls.map(item => item.pageIndex), [0, 1])
+    assert.ok(JSON.stringify(calls[0].terms).includes('metric-config'))
+    rule.value = 'metric-rule'
+    assert.equal((await page(0)).total, 2)
+    assert.ok(JSON.stringify(calls.at(-1)!.terms).includes('metric-rule'))
+  } finally { unmount() }
 })
 
 test('history opens on the chosen record, isolates tabs and invalidates closed modal requests', async () => {

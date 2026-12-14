@@ -14,12 +14,13 @@ const current = (id:string,name:[string,string],unit:string) => ({id,name,valueT
 /** Industrial decisions are ordinary editable declarations, not equipment-specific calculators. */
 export const industrialMonitoringStarters:MetricTemplateStarter[] = [
   scenario({
-    id:'specific-energy-deviation',name:['单位产出能耗偏差','Specific energy deviation'],group:'energy',icon:'ThunderboltOutlined',
+    id:'specific-energy-deviation',version:'2',name:['单位产出能耗偏差','Specific energy deviation'],group:'energy',icon:'ThunderboltOutlined',
     description:['在稳定生产时，对照基准观察当前每吨产出的耗电和持续偏差。','Compare current electricity per tonne against a calibrated baseline during steady production.'],
     notes:['绑定同一生产边界的有功功率(kW)和实际产出速度(t/h)，每1分钟评估一次，输入时间最多相差1秒。功率÷产出速度得到当前kWh/t，适合稳定生产；不是班次累计电量÷产量。低于最低产出速度时不判断，不将停机或缺数补成零。基准6kWh/t、最低0.1t/h仅为示例，须按产品和工况标定。偏高20%持续1分钟成立，回到偏高10%以内持续1分钟解除。',
       'Bind active power (kW) and actual production rate (t/h) for the same production boundary. Evaluate every minute with inputs within one second. Power/rate gives current kWh/t during steady production, not a shift total. Do not judge below minimum throughput or fill downtime/missing data with zero. Calibrate the example baseline 6 kWh/t and minimum rate 0.1 t/h by product and operating condition. Confirm 20% excess for one minute; clear below 10% excess for one minute.'],
     inputs:[current('power',['有功功率','Active power'],'kW'),current('productionRate',['实际产出速度','Actual production rate'],'t/h')],
-    parameters:[parameter('baseline',['正常单位产出能耗','Normal specific energy'],6,'kWh/t'),parameter('minimumRate',['最低产出速度','Minimum production rate'],.1,'t/h')],
+    parameters:[parameter('baseline',['正常单位产出能耗','Normal specific energy'],6,'kWh/t'),parameter('minimumRate',['最低产出速度','Minimum production rate'],.1,'t/h'),
+      parameter('excessRatio',['偏高比例','Excess ratio'],20,'%'),parameter('recoveryRatio',['解除比例','Recovery ratio'],10,'%')],
     rules:[{id:'specificEnergy',name:['当前单位产出能耗','Current specific energy'],type:'composite',dependsOn:['power','productionRate'],maxInputSkew:'PT1S',
       window:{mode:'none',emitPolicy:'onSchedule',emitInterval:'PT1M'},
       applicabilityTree:tree({type:'logical',operator:'and',operands:[binary('ge',ref('productionRate'),param('minimumRate')),binary('ge',ref('power'),literal(0))]}),
@@ -27,7 +28,7 @@ export const industrialMonitoringStarters:MetricTemplateStarter[] = [
       {id:'deviation',name:['高于基准比例','Excess above baseline'],type:'composite',dependsOn:['specificEnergy'],
         expressionTree:tree(binary('multiply',binary('subtract',binary('divide',ref('specificEnergy'),param('baseline')),literal(1)),literal(100)))},
       {id:'persistentExcess',name:['单位产出能耗持续偏高','Sustained excess specific energy'],dependsOn:['deviation'],temporalCondition:{
-        dwell:'PT1M',recovery:'PT1M',maxNoData:'PT2M',enterTree:tree(binary('gt',ref('deviation'),literal(20))),exitTree:tree(binary('lt',ref('deviation'),literal(10)))}}],
+        dwell:'PT1M',recovery:'PT1M',maxNoData:'PT2M',enterTree:tree(binary('gt',ref('deviation'),param('excessRatio'))),exitTree:tree(binary('lt',ref('deviation'),param('recoveryRatio')))}}],
     outputs:[{metricId:'specificEnergy',name:['当前单位产出能耗','Current specific energy'],valueType:'double',unit:'kWh/t'},
       {metricId:'deviation',name:['高于基准比例','Excess above baseline'],valueType:'double',unit:'%'},
       {metricId:'persistentExcess',name:['单位产出能耗持续偏高','Sustained excess specific energy'],valueType:'boolean'}],

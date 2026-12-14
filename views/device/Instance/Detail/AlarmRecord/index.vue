@@ -309,7 +309,7 @@ const columns =
             title: $t('Alarm.index.101383-11'),
             dataIndex: 'state',
             key: 'state',
-            width: 100,
+            width: 130,
             search: {
               type: 'select',
               options: [

@@ -25,7 +25,8 @@ export async function saveProductAccess(data: AccessSaveData, metadata: string) 
   const snapshot = cloneDeep(data)
   const { access, id, productTypeId } = snapshot
   const patch = buildProductAccessPatch(snapshot, metadata)
-  const response = await updateDevice(patch)
+  // 产品保存接口会校验名称；仅补必填字段，不回写产品快照的其他字段。
+  const response = await updateDevice({ ...patch, name: snapshot.product.name })
   if (!response.success) return response
   if (access.provider === 'plugin_gateway' && productTypeId) {
     await savePluginData('product', access.id, id, productTypeId)

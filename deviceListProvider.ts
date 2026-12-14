@@ -8,6 +8,7 @@ export type UnifiedDevice = IotDevice & {
   channelNumber?: number
   networkAddress?: string
   createdAt?: string
+  directoryCursor?: string
   lastReportTime?: number | null
 }
 export type DeviceCreateEntry = {

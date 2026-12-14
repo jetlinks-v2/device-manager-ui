@@ -63,6 +63,7 @@ export type DeviceQueryTerm = {
 }
 
 export type DeviceQueryParams = {
+  context?: Record<string, unknown>
   pageIndex?: number
   pageSize?: number
   terms?: DeviceQueryTerm[]
@@ -73,6 +74,8 @@ export type DeviceQueryParams = {
 }
 
 export type DeviceDetailResponse = {
+  directoryCursor?: string
+  latestValues?: import('../deviceLatestData').LatestPageValue[]
   id?: string
   name?: string
   productId?: string
@@ -139,6 +142,9 @@ export type DeviceDocumentType =
   | 'other'
 
 export type DeviceDocumentBind = {
+  defaultBinding?: boolean
+  i18nFileId?: string
+  i18nName?: string
   id?: string
   fileId?: string
   documentType?: DeviceDocumentType | string

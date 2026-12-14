@@ -20,14 +20,111 @@
       "buttons": [],
       "children": [
         {
+          "code": "system/Region",
+          "name": "地区管理",
+          "owner": "iot",
+          "id": "area-management",
+          "url": "/resources/regions",
+          "icon": "GlobalOutlined",
+          "sortIndex": 11,
+          "i18nMessages": {
+            "name": {
+              "zh_CN": "地区管理",
+              "en_US": "Regions",
+              "en": "Regions",
+              "ja": "地域管理",
+              "ja_JP": "地域管理"
+            }
+          },
+          "meta": {
+            "componentCode": "system/Region"
+          },
+          "options": {
+            "componentCode": "system/Region",
+            "meta": {
+              "componentCode": "system/Region"
+            }
+          },
+          "permissions": [
+            {
+              "permission": "area",
+              "actions": [
+                "query"
+              ]
+            }
+          ],
+          "showPage": [
+            "menu"
+          ],
+          "buttons": [
+            {
+              "id": "add",
+              "name": "新增",
+              "i18nMessages": {
+                "zh_CN": "新增",
+                "en_US": "Add",
+                "en": "Add",
+                "ja": "追加",
+                "ja_JP": "追加"
+              },
+              "permissions": [
+                {
+                  "permission": "area",
+                  "actions": [
+                    "save"
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "update",
+              "name": "编辑",
+              "i18nMessages": {
+                "zh_CN": "编辑",
+                "en_US": "Edit",
+                "en": "Edit",
+                "ja": "編集",
+                "ja_JP": "編集"
+              },
+              "permissions": [
+                {
+                  "permission": "area",
+                  "actions": [
+                    "save"
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "delete",
+              "name": "删除",
+              "i18nMessages": {
+                "zh_CN": "删除",
+                "en_US": "Delete",
+                "en": "Delete",
+                "ja": "削除",
+                "ja_JP": "削除"
+              },
+              "permissions": [
+                {
+                  "permission": "area",
+                  "actions": [
+                    "delete"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
           "code": "resources-devices",
           "name": "设备管理",
           "owner": "iot",
           "i18nMessages": {
             "name": {
               "zh_CN": "设备管理",
-              "en_US": "devices",
-              "en": "devices",
+              "en_US": "Devices",
+              "en": "Devices",
               "ja": "デバイス管理",
               "ja_JP": "デバイス管理"
             }
@@ -61,7 +158,11 @@
               "assetTypes": [
                 "product",
                 "deviceCategory",
-                "deviceGateway"
+                "deviceGateway",
+                "network",
+                "protocol",
+                "certificate",
+                "device"
               ],
               "showPage": [
                 "device-product"
@@ -535,6 +636,12 @@
               ],
               "permissions": [
                 {
+                  "permission": "device-mapping",
+                  "actions": [
+                    "query"
+                  ]
+                },
+                {
                   "permission": "device-instance",
                   "actions": [
                     "query"
@@ -634,8 +741,7 @@
                 {
                   "permission": "device-group",
                   "actions": [
-                    "query",
-                    "save"
+                    "query"
                   ]
                 },
                 {
@@ -822,6 +928,12 @@
                       },
                       "permissions": [
                           {
+                            "permission": "device-mapping",
+                            "actions": [
+                              "save"
+                            ]
+                          },
+                          {
                               "permission": "device-instance",
                               "actions": [
                                   "save"
@@ -891,6 +1003,12 @@
                           "ja_JP": "表示"
                       },
                       "permissions": [
+                          {
+                            "permission": "device-mapping",
+                            "actions": [
+                              "query"
+                            ]
+                          },
                           {
                               "permission": "device-instance",
                               "actions": [
@@ -1096,6 +1214,66 @@
                               ]
                           }
                       ]
+                  },
+                  {
+                      "id": "group-add",
+                      "name": "新增分组",
+                      "i18nMessages": {
+                          "zh_CN": "新增分组",
+                          "en_US": "Add Group",
+                          "en": "Add Group",
+                          "ja": "グループを追加",
+                          "ja_JP": "グループを追加"
+                      },
+                      "permissions": [
+                          {
+                              "permission": "device-group",
+                              "actions": [
+                                  "query",
+                                  "save"
+                              ]
+                          }
+                      ]
+                  },
+                  {
+                      "id": "group-update",
+                      "name": "编辑分组",
+                      "i18nMessages": {
+                          "zh_CN": "编辑分组",
+                          "en_US": "Edit Group",
+                          "en": "Edit Group",
+                          "ja": "グループを編集",
+                          "ja_JP": "グループを編集"
+                      },
+                      "permissions": [
+                          {
+                              "permission": "device-group",
+                              "actions": [
+                                  "query",
+                                  "save"
+                              ]
+                          }
+                      ]
+                  },
+                  {
+                      "id": "group-delete",
+                      "name": "删除分组",
+                      "i18nMessages": {
+                          "zh_CN": "删除分组",
+                          "en_US": "Delete Group",
+                          "en": "Delete Group",
+                          "ja": "グループを削除",
+                          "ja_JP": "グループを削除"
+                      },
+                      "permissions": [
+                          {
+                              "permission": "device-group",
+                              "actions": [
+                                  "query",
+                                  "delete"
+                              ]
+                          }
+                      ]
                   }
               ]
             }
@@ -1158,15 +1336,19 @@
           }
         ],
         "accessSupport": {
-          "text": "不支持",
-          "value": "unsupported"
+          "text": "支持",
+          "value": "support"
         },
-        "supportDataAccess": false
+        "supportDataAccess": true,
+        "assetType": "network",
+        "assetTypes": [
+          "network"
+        ]
       },
       {
         "code": "link/RuntimeMonitor",
         "name": "运行监控",
-        "i18nMessages": { "name": { "zh_CN": "运行监控", "en_US": "Runtime monitoring", "en": "Runtime monitoring", "ja": "稼働監視", "ja_JP": "稼働監視" } },
+        "i18nMessages": { "name": { "zh_CN": "运行监控", "en_US": "Runtime Monitoring", "en": "Runtime Monitoring", "ja": "稼働監視", "ja_JP": "稼働監視" } },
         "owner": "iot",
         "id": "runtime-instance-monitor",
         "sortIndex": 12,
@@ -1364,10 +1546,15 @@
               }
             ],
             "accessSupport": {
-              "text": "不支持",
-              "value": "unsupported"
+              "text": "支持",
+              "value": "support"
             },
-            "supportDataAccess": false
+            "supportDataAccess": true,
+            "assetType": "network",
+            "assetTypes": [
+              "network",
+              "certificate"
+            ]
           },
           {
             "code": "link/AccessConfig",
@@ -1586,10 +1773,19 @@
               }
             ],
             "accessSupport": {
-              "text": "不支持",
-              "value": "unsupported"
+              "text": "支持",
+              "value": "support"
             },
-            "supportDataAccess": false
+            "supportDataAccess": true,
+            "assetType": "deviceGateway",
+            "assetTypes": [
+              "deviceGateway",
+              "network",
+              "protocol",
+              "certificate",
+              "opc_ua_client",
+              "gbCascade"
+            ]
           },
           {
             "code": "link/Protocol",
@@ -1718,10 +1914,14 @@
               }
             ],
             "accessSupport": {
-              "text": "不支持",
-              "value": "unsupported"
+              "text": "支持",
+              "value": "support"
             },
-            "supportDataAccess": false
+            "supportDataAccess": true,
+            "assetType": "protocol",
+            "assetTypes": [
+              "protocol"
+            ]
           },
           {
             "code": "link/Certificate",
@@ -1729,8 +1929,8 @@
             "i18nMessages": {
               "name": {
                 "zh_CN": "证书管理",
-                "en_US": "Cert",
-                "en": "Cert",
+                "en_US": "Certificates",
+                "en": "Certificates",
                 "ja": "証明書管理",
                 "ja_JP": "証明書管理"
               }
@@ -1826,10 +2026,14 @@
               }
             ],
             "accessSupport": {
-              "text": "不支持",
-              "value": "unsupported"
+              "text": "支持",
+              "value": "support"
             },
-            "supportDataAccess": false
+            "supportDataAccess": true,
+            "assetType": "certificate",
+            "assetTypes": [
+              "certificate"
+            ]
           }
         ]
       },

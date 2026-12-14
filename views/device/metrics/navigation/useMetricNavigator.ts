@@ -1,4 +1,4 @@
-import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue'
 import { from, map } from 'rxjs'
 import { useStreamList } from '@jetlinks-web-core/hooks/useStreamList'
 import { getRequestHeaders } from '@jetlinks-web-core/utils/request-context'
@@ -38,6 +38,8 @@ export function useMetricNavigator(query: MetricNavigationQuery, selectedId: Ref
   let selectionVersion = 0
   let retryId: string | undefined
   let pendingList: Promise<MetricNavigationPage> | undefined
+  const entryId = selectedId.value
+  const entryObject = shallowRef<MetricNavigationNode>()
   let selectionRequest: AbortController | undefined
   const context = () => JSON.stringify(getRequestHeaders())
   const list = useStreamList<MetricNavigationNode, string, number>({
@@ -50,7 +52,12 @@ export function useMetricNavigator(query: MetricNavigationQuery, selectedId: Ref
   })
   const { items: nodes, hasMore, loading } = list
   const listError = computed(() => list.error.value !== undefined)
-  const visibleNodes = computed(() => tree ? filterMetricTree(nodes.value, keyword.value) : nodes.value)
+  const visibleNodes = computed(() => {
+    if (tree) return filterMetricTree(nodes.value, keyword.value)
+    if (!entryObject.value || list.query.value.trim()) return nodes.value
+    const first = nodes.value.find(node => node.ownerId === entryObject.value?.ownerId) || entryObject.value
+    return [first, ...nodes.value.filter(node => node.ownerId !== first.ownerId)]
+  })
   type TreeNode = MetricNavigationNode & { key:string; children?:TreeNode[] }
   const treeNode = (node:MetricNavigationNode):TreeNode => ({...node,key:node.ownerId,children:node.children?.map(treeNode)})
   const treeNodes = computed(() => visibleNodes.value.map(treeNode))
@@ -62,12 +69,14 @@ export function useMetricNavigator(query: MetricNavigationQuery, selectedId: Ref
     const controller = selectionRequest = new AbortController()
     const version = ++selectionVersion
     selectionError.value = false
+    if (id === entryId) entryObject.value = undefined
     if (!id) { emit(undefined, 'validation'); return }
     retryId = id
     try {
       const result = await (tree && loading.value && pendingList ? pendingList : query('', 0, id, controller.signal))
       if (version !== selectionVersion) return
       const node = findMetricNode(result.data, id)
+      if (!tree && id === entryId) entryObject.value = node
       retryId = undefined
       emit(node && { ownerId: node.ownerId, label: node.label, targetType: node.targetType, targetId: node.targetId }, 'validation')
     } catch {
@@ -75,7 +84,7 @@ export function useMetricNavigator(query: MetricNavigationQuery, selectedId: Ref
     }
   }
   function select(id: string) {
-    const node = findMetricNode(nodes.value, id)
+    const node = findMetricNode(visibleNodes.value, id)
     if (!node) return false
     selectionVersion += 1
     selectionRequest?.abort()
@@ -89,7 +98,7 @@ export function useMetricNavigator(query: MetricNavigationQuery, selectedId: Ref
   async function retry() { await Promise.all([list.loadMore(), validate(selectedId.value || retryId)]) }
   void search()
   watch(selectedId, id => { if (id || !selectionError.value) void validate(id) }, { immediate: true })
-  watch(context, () => { void validate(selectedId.value || retryId) }, { flush: 'sync' })
+  watch(context, () => { entryObject.value = undefined; void validate(selectedId.value || retryId) }, { flush: 'sync' })
   onScopeDispose(() => { selectionVersion += 1; selectionRequest?.abort() })
   return { nodes, visibleNodes, treeNodes, keyword, hasMore, loading, error, listError, selectionError, search: submitSearch, loadMore, select, retry }
 }

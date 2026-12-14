@@ -275,7 +275,7 @@ const columns = [
     title: $t('Type.index.196842-7'),
     dataIndex: 'state',
     key: 'state',
-    width: 120,
+    width: 130,
     ellipsis: true,
     scopedSlots: true,
     search: {

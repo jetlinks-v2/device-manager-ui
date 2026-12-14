@@ -10,10 +10,11 @@
         <span class="alarm-rule__badges">
           <StatusTag :text="stateLabel" :status="activeCount ? 'error' : 'disabled'" />
           <StatusTag :text="levelLabel" :status="levelStatus" />
+          <StatusTag v-if="ruleState" :text="ruleState" status="disabled" />
         </span>
       </span>
     </button>
-    <a-dropdown v-if="!readonly && (canEdit || canRemove)" :trigger="['click']" placement="bottomRight" :disabled="busy">
+    <a-dropdown v-if="!readonly && (canEdit || canRemove || stateAction)" :trigger="['click']" placement="bottomRight" :disabled="busy">
       <a-button class="alarm-rule__more" type="text" size="small" :disabled="busy"
                 :aria-label="$t('DeviceAlarm.action.more', { name: row.name })" @click.stop>
         <AIcon type="MoreOutlined" />
@@ -23,6 +24,10 @@
           <a-menu-item v-if="canEdit" key="edit" @click="emit('edit', row)">
             <AIcon type="FormOutlined" aria-hidden="true" />
             {{ $t('DeviceAlarm.action.edit') }}
+          </a-menu-item>
+          <a-menu-item v-if="stateAction" key="toggle" @click="emit('toggle', row)">
+            <AIcon :type="stateAction === 'enable' ? 'PlayCircleOutlined' : 'PauseCircleOutlined'" aria-hidden="true" />
+            {{ $t(`DeviceAlarm.metric.${stateAction}`) }}
           </a-menu-item>
           <a-menu-item v-if="canRemove" key="remove" danger @click="emit('remove', row)">
             <AIcon type="DeleteOutlined" aria-hidden="true" />
@@ -50,16 +55,19 @@ const props = defineProps<{
   canRemove?: boolean
   readonly?: boolean
   busy?: boolean
+  summaryText?: string
+  ruleState?: string
+  stateAction?: 'enable' | 'disable'
 }>()
 const emit = defineEmits<{
-  (event: 'select' | 'edit' | 'remove', row: DeviceAlarmRow): void
+  (event: 'select' | 'edit' | 'remove' | 'toggle', row: DeviceAlarmRow): void
 }>()
 const { t: $t } = useI18n()
 const levelLabel = computed(() => props.levels.find(level => level.value === props.row.level)?.label || String(props.row.level))
 const levelStatus = computed(() => props.row.level === 1 ? 'error' : props.row.level <= 3 ? 'warning' : 'info')
 const stateLabel = computed(() => props.activeCount === undefined ? $t('DeviceAlarm.workspace.unknown')
   : props.activeCount > 0 ? $t('DeviceAlarm.workspace.warningCount', { count: props.activeCount }) : $t('DeviceAlarm.workspace.normal'))
-const summary = computed(() => ruleSummary(props.row, $t))
+const summary = computed(() => props.summaryText || ruleSummary(props.row, $t))
 </script>
 
 <style scoped lang="less">

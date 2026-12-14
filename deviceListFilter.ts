@@ -6,7 +6,6 @@ import { createAssetOwnershipField } from '@jetlinks-web-core/components/AssetOw
 import { isPrivateDeployment } from '@jetlinks-web-core/utils/deployment'
 import { isNoCommunity } from '@jetlinks-web-core/utils/utils'
 import {
-  buildQueryFilter,
   createQueryNoPagingOptionSource,
   decodeConditionFilterQuery,
   type ConditionFilterField,
@@ -21,6 +20,8 @@ import type { ProjectArea } from './modules/defaults/types'
 import { getI18nText } from './utils/i18n'
 import { deviceStateList } from './views/device/data'
 import TagSearch from './views/device/Instance/components/TagSearch.vue'
+import { createLatestCatalogField } from './views/device/list/hooks/latestCatalogField'
+import { buildDeviceLatestQueryTerms } from './views/device/list/hooks/latestQueryTerms'
 
 type SearchOption = { label: string; value: string; children?: SearchOption[] }
 type SearchOptionSource = { id: string; name: string; children?: SearchOptionSource[]; [key: string]: unknown }
@@ -168,7 +169,7 @@ export function getDeviceListFilterFields(
         },
       })
     }
-    return fields
+    return [...fields, createLatestCatalogField((key, params = {}) => i18n.global.t(key, params))]
   }
 
   const productOptions = [...new Map(
@@ -225,6 +226,7 @@ export function getDeviceListFilterFields(
       },
     },
     ...commonFields,
+    createLatestCatalogField((key, params = {}) => i18n.global.t(key, params)),
   ]
 }
 
@@ -253,6 +255,6 @@ export function normalizeDeviceListSearchTerm(term: DeviceQueryTerm): DeviceQuer
 /** 将平台条件转为精确字段查询，保留条件组的 AND / OR 关系。 */
 export function getDeviceListSearchTerms(query: unknown, _areas: ProjectArea[] = []): DeviceQueryTerm[] {
   const fields = getDeviceListFilterFields()
-  const terms = buildQueryFilter(decodeConditionFilterQuery(query, fields), fields).terms as DeviceQueryTerm[]
+  const terms = buildDeviceLatestQueryTerms(decodeConditionFilterQuery(query, fields), fields) as DeviceQueryTerm[]
   return terms.map(normalizeDeviceListSearchTerm)
 }

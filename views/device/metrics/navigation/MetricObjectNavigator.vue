@@ -1,11 +1,11 @@
 <template>
   <div class="metric-object-navigation">
-    <a-input-search v-model:value="state.keyword.value" :placeholder="t('DeviceMetrics.searchObjects')" allow-clear @search="state.search" />
-    <a-alert v-if="state.selectionError.value || tree && state.listError.value && !state.nodes.value.length" type="error" :message="t('DeviceMetrics.objectLoadError')">
+    <a-flex align="center" :gap="8"><a-input-search v-model:value="state.keyword.value" style="flex:1;min-width:0" :placeholder="t('DeviceMetrics.searchObjects')" allow-clear @search="state.search" /><slot name="actions" /></a-flex>
+    <a-alert v-if="state.selectionError.value || tree && state.listError.value && !state.visibleNodes.value.length" type="error" :message="t('DeviceMetrics.objectLoadError')">
       <template #action><a-button size="small" @click="state.retry">{{ t('DeviceMetrics.retry') }}</a-button></template>
     </a-alert>
     <div class="metric-object-navigation__body" :aria-busy="state.loading.value">
-      <a-skeleton v-if="tree && state.loading.value && !state.nodes.value.length" active :title="false" :paragraph="{ rows:8 }" />
+      <a-skeleton v-if="tree && state.loading.value && !state.visibleNodes.value.length" active :title="false" :paragraph="{ rows:8 }" />
       <a-tree v-else-if="tree && state.treeNodes.value.length" class="metric-object-navigation__tree" :tree-data="state.treeNodes.value" :field-names="{ key: 'ownerId', title: 'label' }" :selected-keys="selectedId ? [selectedId] : []" block-node :show-line="{ showLeafIcon:false }" default-expand-all @select="selectTree">
         <template #title="node"><IotTreeNodeRow><template #icon><AIcon type="FolderOutlined" /></template><template #label>{{ node.label }}</template></IotTreeNodeRow></template>
       </a-tree>
@@ -35,10 +35,10 @@ const props = defineProps<{ selectedId?: string; tree?: boolean; query: MetricNa
 const emit = defineEmits<{ select: [selection?: MetricObjectSelection, origin?: MetricSelectionOrigin] }>()
 const { t } = useI18n()
 const state = useMetricNavigator(props.query, toRef(props, 'selectedId'), (selection, origin) => emit('select', selection, origin), props.tree)
-const listNodes = computed(() => state.nodes.value.map(node => ({ ...node,key:node.ownerId })))
+const listNodes = computed(() => state.visibleNodes.value.map(node => ({ ...node,key:node.ownerId })))
 const duplicateLabels = computed(() => {
   const seen = new Set<string>(), duplicates = new Set<string>()
-  for (const node of state.nodes.value) { if (seen.has(node.label)) duplicates.add(node.label); else seen.add(node.label) }
+  for (const node of state.visibleNodes.value) { if (seen.has(node.label)) duplicates.add(node.label); else seen.add(node.label) }
   return duplicates
 })
 const stateValue = (node: MetricNavigationNode) => typeof node.state === 'string' ? node.state : node.state?.value

@@ -24,6 +24,9 @@
           :assigned-group-device-count="assignedGroupDeviceCount"
           :show-area="spaceAreaSupported !== false"
           :action-busy="groupMoving || groupSaving"
+          :can-add-group="canAddGroup"
+          :can-update-group="canUpdateGroup"
+          :can-delete-group="canDeleteGroup"
           @change="handleScopeChange"
           @create-group="openCreateGroup"
           @create-child-group="openCreateChildGroup"
@@ -50,6 +53,7 @@
               </a-flex>
             </a-flex>
             <IotDeviceAssetTable
+            :show-latest="devices.some(device => device.latestValues !== undefined)"
               :selected-count="selectedRowKeys.length"
               :has-search="submittedTerms.some(hasFilterValue)"
               :load-error="loadError"
@@ -196,6 +200,9 @@ const {
 )
 
 const {
+  canAddGroup,
+  canUpdateGroup,
+  canDeleteGroup,
   deleteGroup,
   groupDialogError,
   groupDialogMode,
@@ -329,6 +336,7 @@ function handleScopeChange(scope: { type: 'area' | 'group'; id: string }) {
 }
 
 function confirmDeleteGroup(group: DeviceGroup) {
+  if (!canDeleteGroup.value) return
   Modal.confirm({
     title: $t('IotDeviceList.scope.deleteGroupTitle'),
     content: $t('IotDeviceList.scope.deleteGroupContent', { name: group.name }),
