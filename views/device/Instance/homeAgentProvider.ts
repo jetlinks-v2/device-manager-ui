@@ -12,6 +12,17 @@ import { getOrgList, queryDetails } from '../../../api/instance';
 import { findDeviceAgentMenu, isDeviceAgentMenuRoute } from '../../../agentCapabilities/deviceMenus';
 import { resolveDeviceAgentDetailNavigation } from '../../../agentCapabilities/deviceAgentNavigation';
 import { toDevice } from '../../../api/device';
+import { objectCatalogApi } from '@jetlinks-web-core/api/relation-objects';
+import {
+  attachCatalogReadingTerms,
+  catalogReadingCandidateQuery,
+  compactLatestValues,
+  readCatalogReadingConditions,
+  resolveCatalogReadings,
+  type CatalogReadingMatched,
+  type CatalogReadingProblem,
+  type CatalogReadingTerm,
+} from './catalogReadingSearch';
 
 const DEVICE_INSTANCE_SEARCH_TOOL = 'device_instance_search';
 const DEVICE_DETAIL_AGENT_CLIENT_ID = 'deviceDetailChat';
@@ -465,6 +476,7 @@ const compactDevice = (
     buildDeviceHandoffContext(item, userGoal, searchContext.sourceContext, searchContext),
   );
   const detailLink = target ? buildDeviceDetailLink(target) : undefined;
+  const latestValues = compactLatestValues(item.latestValues);
   return {
     id,
     name: item.name,
@@ -480,6 +492,7 @@ const compactDevice = (
     },
     accessProvider: item.accessProvider,
     createTime: item.createTime,
+    ...(latestValues ? { latestValues } : {}),
     detailRoute: target ? { routeName: target.routeName, params: target.params, query: target.query } : undefined,
     detailLink,
     markdownLink: detailLink ? `[${i18n.global.t('Instance.homeAgent.detailLink', [title])}](${detailLink})` : undefined,
@@ -496,6 +509,66 @@ const buildHomeReplyPolicy = () => [
   i18n.global.t('Instance.homeAgent.tool.search.handoffSingleDeviceDiagnosis'),
   i18n.global.t('Instance.homeAgent.tool.search.handoffNoReport'),
 ];
+
+const readingCompareType = {
+  type: 'object',
+  properties: [
+    {
+      id: 'op',
+      name: 'op',
+      valueType: {
+        type: 'enum',
+        elements: [
+          { value: 'eq' },
+          { value: 'not' },
+          { value: 'gt' },
+          { value: 'gte' },
+          { value: 'lt' },
+          { value: 'lte' },
+          { value: 'btw' },
+        ],
+      },
+    },
+    {
+      id: 'value',
+      name: 'value',
+      valueType: { type: 'string' },
+    },
+  ],
+};
+
+const readingSelectionResult = (problem: CatalogReadingProblem, pageSize: number) => ({
+  ok: true as const,
+  total: 0,
+  pageIndex: 0,
+  pageSize,
+  items: [] as [],
+  readingSelection: problem,
+  needsReadingSelection: true,
+  replyPolicy: buildHomeReplyPolicy(),
+  summary: i18n.global.t(`Instance.homeAgent.tool.search.reading.${problem.status}`),
+  instruction: i18n.global.t(`Instance.homeAgent.tool.search.reading.${problem.status}Instruction`),
+});
+
+const resolveReadingTerms = async (args: Record<string, any>) => {
+  const conditions = readCatalogReadingConditions(args.conditions);
+  if (!Array.isArray(conditions)) return conditions;
+  if (!conditions.length) return undefined;
+  const productId = firstTextArg(args, 'productId') || undefined;
+  const productName = firstTextArg(args, 'productName') || undefined;
+  const terms: CatalogReadingTerm[] = [];
+  const matched: CatalogReadingMatched[] = [];
+  for (const condition of conditions) {
+    const planned = resolveCatalogReadings([{
+      condition,
+      entries: await objectCatalogApi.candidates(catalogReadingCandidateQuery(condition.name)),
+    }], productId, productName);
+    if (!planned.ok) return planned.problem;
+    terms.push(...planned.terms);
+    matched.push(...planned.matched);
+  }
+  return { terms, matched };
+};
 
 const searchDevices = async (args: Record<string, any>, context: HomeAgentCapabilityContext) => {
   const menu = findDeviceAgentMenu(context, 'instance');
@@ -545,12 +618,18 @@ const searchDevices = async (args: Record<string, any>, context: HomeAgentCapabi
 
   const pageSize = clampPageSize(args.limit ?? args.pageSize);
   const pageIndex = toPageIndex(args.pageIndex);
-  const response = await queryDetails({
+  const readings = await resolveReadingTerms(args);
+  if (readings && !('terms' in readings)) {
+    return readingSelectionResult(readings, pageSize);
+  }
+  const matchedReadings: CatalogReadingMatched[] | undefined = readings?.matched;
+  const readingConstrained = !!matchedReadings?.length;
+  const response = await queryDetails(attachCatalogReadingTerms({
     paging: true,
     pageIndex,
     pageSize,
     filter: buildSearchFilter(args, organizationFilter.filter),
-  });
+  }, readings?.terms));
 
   if (response?.success === false) {
     throw new Error(response?.message || 'device instance search failed');
@@ -613,11 +692,16 @@ const searchDevices = async (args: Record<string, any>, context: HomeAgentCapabi
       nextStep: i18n.global.t('Instance.homeAgent.tool.search.handoffNextStep'),
       singleDeviceDiagnosis: i18n.global.t('Instance.homeAgent.tool.search.handoffSingleDeviceDiagnosis'),
     },
-    summary: i18n.global.t('Instance.homeAgent.tool.search.summary', [
-      total,
-      list.length,
-    ]),
-    instruction: i18n.global.t('Instance.homeAgent.tool.search.linkInstruction'),
+    ...(readingConstrained ? { matchedReadings, readingConstrained } : {}),
+    summary: i18n.global.t(
+      readingConstrained && total === 0
+        ? 'Instance.homeAgent.tool.search.readingConstrainedSummary'
+        : 'Instance.homeAgent.tool.search.summary',
+      [total, list.length],
+    ),
+    instruction: matchedReadings?.length
+      ? `${i18n.global.t('Instance.homeAgent.tool.search.reading.matchedInstruction')} ${i18n.global.t('Instance.homeAgent.tool.search.linkInstruction')}`
+      : i18n.global.t('Instance.homeAgent.tool.search.linkInstruction'),
   };
 };
 
@@ -759,6 +843,25 @@ const createDeviceInstanceTools = (): AiClientToolDefinition<HomeAgentCapability
         description: i18n.global.t('Instance.homeAgent.tool.search.organizationKeyword'),
         required: false,
         valueType: 'string',
+      },
+      {
+        id: 'conditions',
+        name: 'conditions',
+        description: i18n.global.t('Instance.homeAgent.tool.search.conditions'),
+        required: false,
+        valueType: {
+          type: 'array',
+          elementType: {
+            type: 'object',
+            properties: [
+              { id: 'name', name: 'name', valueType: { type: 'string' } },
+              { id: 'value', name: 'value', valueType: readingCompareType },
+              { id: 'time', name: 'time', valueType: readingCompareType },
+              { id: 'since', name: 'since', valueType: readingCompareType },
+              { id: 'duration', name: 'duration', valueType: readingCompareType },
+            ],
+          },
+        },
       },
       {
         id: 'limit',
