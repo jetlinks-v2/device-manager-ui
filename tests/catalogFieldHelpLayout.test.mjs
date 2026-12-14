@@ -20,11 +20,13 @@ const result = await build({ stdin: { resolveDir: root, contents: `
     plugin.onResolve({ filter: /^@jetlinks-web-core\/components\/I18n$/ }, () => ({ path: resolve(core, 'components/I18n/text.ts') }))
     plugin.onResolve({ filter: /useCatalogFieldSources|module-registry|^vue-i18n$|^layout-fixture$/ }, () => ({ path: 'layout', namespace: 'fixture' }))
     plugin.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: `
-      import { ref } from 'vue';
+      import { h, ref } from 'vue';
       const messages = ${JSON.stringify(helpMessages)};
       export const fixture = { entries: [], more: false, locale: 'zh' };
       export const useI18n = () => ({ locale: { get value() { return fixture.locale } }, t: (key, values={}) => Object.entries(values).reduce((text, [name,value]) => text.replaceAll('{'+name+'}',String(value)), messages[fixture.locale][key] || key) });
-      export const moduleRegistry = { onChange: () => () => {}, getAllModules: () => new Map() };
+      export const moduleRegistry = { onChange: () => () => {}, getAllModules: () => new Map([
+        ['fixture', { catalogFieldHelp: { 'custom-source': () => h('p', 'Source details') } }]
+      ]) };
       export const useCatalogFieldSources = () => ({ sources: ref(fixture.entries), hasMore: ref(fixture.more),
         loading: ref(false), error: ref(false), loaded: ref(true), loadMore: () => {} });` }))
     plugin.onLoad({ filter: /CatalogFieldHelp\.vue$/ }, async ({ path }) => {
@@ -36,7 +38,7 @@ const result = await build({ stdin: { resolveDir: root, contents: `
 const module = { exports: {} }
 new Function('require', 'module', 'exports', result.outputFiles[0].text)(createRequire(import.meta.url), module, module.exports)
 const { Help, fixture } = module.exports
-const entry = id => ({ id, name: 'Temperature', thingType: 'unknown', objectName: id, metadata: {} })
+const entry = id => ({ id, name: 'Temperature', thingType: 'custom-source', objectName: id, metadata: {} })
 const render = (props = {}) => renderToString(createSSRApp(Help, { column: 'semantic.group.mean', entry: fixture.entries[0], ...props }))
 
 test('one source shows its name once without an extra collapsed section', async () => {
@@ -45,6 +47,26 @@ test('one source shows its name once without an extra collapsed section', async 
   assert.match(html, /<h4[^>]*>Source A<\/h4>/)
   assert.equal(html.split('Source A').length - 1, 1)
   assert.doesNotMatch(html, /<details|<summary/)
+  assert.match(html, /Source details/)
+})
+
+test('sources without a registered help presenter do not leave empty headings', async () => {
+  fixture.more = false; fixture.locale = 'zh'
+  for (const thingType of ['device', 'custom-without-help']) {
+    fixture.entries = [{ ...entry('设备'), thingType }]
+    const html = await render({ column: 'semantic.state', stateLabel: '离线' })
+    assert.doesNotMatch(html, /<h4|<section|<details|<summary/)
+    assert.match(html, /只计算当前这一次的连续时长/)
+  }
+})
+
+test('sources without help do not force a supported source into a collapsed group', async () => {
+  fixture.entries = [entry('Source A'), { ...entry('Unavailable source'), thingType: 'custom-without-help' }]
+  fixture.more = false
+  const html = await render()
+  assert.match(html, /<h4[^>]*>Source A<\/h4>/)
+  assert.match(html, /Source details/)
+  assert.doesNotMatch(html, /Unavailable source|<details|<summary/)
 })
 
 test('multiple sources and incomplete source pages keep their individual disclosure controls', async () => {

@@ -37,9 +37,9 @@ export function latestCatalogSchema(column: string, entry: ObjectCatalogEntry, t
   const stateful = (entry.metadata.expands as Record<string, unknown> | undefined)?.valueSemantics === 'state'
   const kind = entry.memberType === 'tag' ? 'tag' : 'property'
   const sourceDescription = typeDefinition ? t('LatestValue.typeDefinition', { source: origin }) : metric ? t('LatestValue.definition', { source: definitionName }) : group
-    ? t(`LatestValue.scope.${kind}`, { field: name })
+    ? t(`LatestValue.${kind}`)
     : `${origin} · ${t(`LatestValue.${kind}`)}`
-  const description = `${t('LatestValue.intent.currentValue', { field: name })} · ${sourceDescription}`
+  const description = `${t('LatestValue.currentValueDescription')} · ${sourceDescription}`
   const example = isNumber ? `${name} > 40${unit ? ` ${unit}` : ''}`
     : selectable && options.length ? `${name} = ${options[0].label}`
         : isDate ? t('LatestValue.dateExample', { field: name }) : t('LatestValue.textExample', { field: name })
@@ -75,13 +75,12 @@ export function latestCatalogSchema(column: string, entry: ObjectCatalogEntry, t
 
 function latestCatalogDurationField(column: string, entry: ObjectCatalogEntry, t: Translate,
   state: string | number | boolean, label = String(state)): ConditionFilterField {
-  const base = latestCatalogSchema(column, entry, t)
   const derived = stateDurationColumn(column, state)
   const name = t('LatestValue.stateDuration', { state: label })
   return {
     dataIndex: derived,
     title: entry.definitionScope === 'type' ? name : t('LatestValue.fromProduct', { field: name, product: entry.objectName || entry.thingId || entry.thingType }),
-    description: t('LatestValue.stateDurationDescription', { field: base.title, state: label }),
+    description: t('LatestValue.stateDurationDescription'),
     icon: 'ClockCircleOutlined', help: () => h(CatalogFieldHelp, { column, entry, stateLabel: label }), example: t('LatestValue.stateDurationExample', { field: name }),
     search: {
       type: 'duration', routeAlias: derived, termTypeOptions: stateDurationOperations, defaultTermType: 'gt',

@@ -54,11 +54,12 @@ test('metadata translations drive enum choices, duration intent and examples acr
       const translate = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) =>
         text.replaceAll(`{${name}}`, String(value)), languageMessages[key] || key)
       const schema = api.latestCatalogSchema('semantic.' + value.id, value, translate)
+      assert.ok(schema.description.startsWith(`${languageMessages['LatestValue.currentValueDescription']} · `))
       assert.equal(schema.search.options[0].label, label)
       assert.match(schema.example, new RegExp(label))
       const duration = api.latestCatalogDurationFields('semantic.' + value.id, value, translate)[0]
       assert.match(duration.title, new RegExp(label))
-      assert.match(duration.description, new RegExp(label))
+      assert.equal(duration.description, languageMessages['LatestValue.stateDurationDescription'])
       const term = api.buildQueryFilter([{ column: duration.dataIndex, termType: 'gt', value: 86400000 }], [duration]).terms[0]
       assert.equal(term.value.find(term => term.column === 'value').value, 'offline')
       assert.equal(term.value.find(term => term.column === 'duration').value, 86400000)
@@ -92,8 +93,9 @@ test('keyword discovery returns one comparable group and both explicit sources w
   assert.equal(candidates.length, 3)
   assert.equal(candidates[0].field.dataIndex, 'semantic.group.' + 'c'.repeat(64))
   assert.equal(candidates[0].title, '温度（不限产品） · ℃')
+  assert.equal(candidates[0].description, '按最新值筛选 · 设备属性')
   assert.equal(candidates[0].field.example, '例如：温度 > 40 ℃')
-  assert.match(candidates[1].description, /^查找“温度”的最新值满足所设条件的设备/)
+  assert.match(candidates[1].description, /^按最新值筛选 · /)
   assert.ok(candidates[1].description.endsWith('产品A · 设备属性')); assert.ok(candidates[2].description.endsWith('产品B · 设备属性'))
   assert.equal(candidates[1].field.icon, 'DashboardOutlined')
   const help = candidates[1].field.help()
@@ -120,7 +122,7 @@ test('indicator fields keep stable references without merging distinct definitio
   assert.equal(candidates.length, 2)
   assert.equal(candidates[0].key, 'semantic.' + 'd'.repeat(64))
   assert.equal(candidates[0].title, '近1小时离线时长 · s')
-  assert.match(candidates[0].description, /^查找“近1小时离线时长”的最新值满足所设条件的设备/)
+  assert.match(candidates[0].description, /^按最新值筛选 · /)
   assert.ok(candidates[0].description.endsWith('设备状态时长 a · 指标'))
   assert.equal(candidates[0].field.icon, 'FunctionOutlined')
   const column = candidates[0].key
@@ -139,7 +141,7 @@ test('tag candidates reuse string conditions, route encoding and source help', a
   respondCandidates([value])
   const field = api.createLatestCatalogField(t)
   const { items: [candidate] } = await field.search.loadSuggestions('区域', { signal: new AbortController().signal, terms: [], field })
-  assert.match(candidate.description, /^查找“安装区域”的最新值满足所设条件的设备/)
+  assert.match(candidate.description, /^按最新值筛选 · /)
   assert.ok(candidate.description.endsWith('产品A · 设备标签'))
   assert.equal(candidate.field.icon, 'TagOutlined')
   assert.equal(candidate.field.search.type, 'string')
@@ -150,7 +152,9 @@ test('tag candidates reuse string conditions, route encoding and source help', a
   assert.deepEqual(api.buildQueryFilter(api.decodeConditionFilterQuery(api.encodeConditionFilterQuery(terms, [candidate.field]), []), []).terms[0].value, ['north', 'south'])
   for (const locale of ['zh', 'en', 'ja']) {
     const messages = JSON.parse(readFileSync(resolve(root, `locales/lang/${locale}.json`), 'utf8'))
-    for (const key of ['tag', 'scope.tag', 'help.tag']) assert.ok(messages[`LatestValue.${key}`])
+    for (const key of ['tag', 'help.tag']) assert.ok(messages[`LatestValue.${key}`])
+    const group = api.latestCatalogSchema('semantic.group.area', value, key => messages[key])
+    assert.equal(group.description, `${messages['LatestValue.currentValueDescription']} · ${messages['LatestValue.tag']}`)
   }
 })
 
@@ -226,7 +230,7 @@ test('type state is discovered once without a product or an instance and keeps i
   const candidate = page.items.find(item => item.key === `semantic.${state.id}`)
   assert.equal(candidate.key, `semantic.${state.id}`)
   assert.equal(candidate.field.title, '设备状态（设备）')
-  assert.match(candidate.description, /^查找“设备状态”的最新值满足所设条件的设备/)
+  assert.match(candidate.description, /^按最新值筛选 · /)
   assert.ok(candidate.description.endsWith('设备 · 内置字段'))
   assert.deepEqual(candidate.field.search.options.map(option => option.value), ['offline', 'online'])
   const latest = candidate.field.search
@@ -275,8 +279,7 @@ test('one state-duration candidate only edits elapsed time and submits the exist
   assert.equal(offline.search.defaultTermType, 'gt')
   assert.equal(offline.search.nestedFields, undefined)
   assert.equal(offline.search.termTypeOptions.includes('latest'), false)
-  assert.match(offline.description, /^查找当前为“离线”、且本次连续时长满足条件的设备/)
-  assert.ok(offline.description.includes('设备状态（设备）'))
+  assert.equal(offline.description, '按当前状态的连续时长筛选')
   const help = offline.help()
   assert.equal(help.props.stateLabel, '离线')
   assert.equal(help.props.column, column, 'source help stays bound to the original declaration, not the editing alias')

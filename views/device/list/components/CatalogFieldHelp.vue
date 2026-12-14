@@ -14,7 +14,6 @@ const intent = computed(() => props.stateLabel === undefined
   : t('LatestValue.help.durationIntent', { state: props.stateLabel }))
 const { sources, loading, error, hasMore, loaded, loadMore } = useCatalogFieldSources(props.column, props.entry)
 const grouped = computed(() => props.column.startsWith('semantic.group.'))
-const multiple = computed(() => grouped.value && (sources.value.length > 1 || hasMore.value))
 const expanded = ref(new Set<string>())
 const toggle = (id: string, event: Event) => {
   if ((event.target as HTMLDetailsElement).open) expanded.value.add(id)
@@ -26,6 +25,8 @@ const presenters = computed(() => {
   void revision.value
   return Object.assign({}, ...[...moduleRegistry.getAllModules().values()].map(module => module.catalogFieldHelp))
 })
+const helpSources = computed(() => sources.value.filter(source => presenters.value[source.thingType]))
+const multiple = computed(() => grouped.value && (helpSources.value.length > 1 || hasMore.value))
 onMounted(() => { if (grouped.value) void loadMore() })
 </script>
 
@@ -37,10 +38,10 @@ onMounted(() => { if (grouped.value) void loadMore() })
       <p class="catalog-field-help__hint">{{ t('LatestValue.help.durationExample', { state: stateLabel }) }}</p>
     </template>
     <p v-else class="catalog-field-help__hint">{{ t('LatestValue.help.sameRecord') }}</p>
-    <component :is="multiple ? 'details' : 'section'" v-for="source in sources" :key="source.id" class="catalog-field-help__source" @toggle="(event: Event) => toggle(source.id, event)">
+    <component :is="multiple ? 'details' : 'section'" v-for="source in helpSources" :key="source.id" class="catalog-field-help__source" @toggle="(event: Event) => toggle(source.id, event)">
       <component :is="multiple ? 'summary' : 'h4'" class="catalog-field-help__title">{{ source.objectName || source.i18nName || source.name }}</component>
       <template v-if="!multiple || expanded.has(source.id)">
-        <component v-if="presenters[source.thingType]" :is="presenters[source.thingType]" :entry="source" />
+        <component :is="presenters[source.thingType]" :entry="source" />
       </template>
     </component>
     <p v-if="error" role="status" class="catalog-field-help__hint">{{ t('LatestValue.help.failed') }} <a-button type="link" size="small" @click="loadMore">{{ t('LatestValue.help.retry') }}</a-button></p>
