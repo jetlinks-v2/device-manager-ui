@@ -55,7 +55,8 @@ export function useAlarmNotification(props: NotificationProps, requestMethods: (
   ])
   const channelOptions = computed(() => {
     const options = props.methods.map(method => {
-      const fixedHint = method.key === 'webhook' ? 'DeviceAlarm.notification.webhookRecipientHint' : 'DeviceAlarm.notification.robotRecipientHint'
+      const fixedHint = method.key === 'webhook' ? 'DeviceAlarm.notification.webhookRecipientHint'
+        : method.key === 'dingtalk' ? 'DeviceAlarm.notification.robotRecipientHint' : 'DeviceAlarm.notification.fixedRecipientHint'
       return { value: method.id, label: method.label, icon: method.icon, fixed: Boolean(method.fixedReceiver),
         templates: method.templates, description: t(method.fixedReceiver ? fixedHint : `DeviceAlarm.delivery.address.${method.key}`) }
     })
