@@ -56,12 +56,14 @@ test('metadata translations drive enum choices, duration intent and examples acr
       api.locale.value = language
       const translate = translator(language)
       const schema = api.latestCatalogSchema('semantic.' + value.id, value, translate)
-      assert.ok(schema.description.startsWith(`${translate('LatestValue.currentValueDescription')} · `))
+      assert.equal(schema.description, translate('LatestValue.currentState'))
+      assert.equal(schema.help().props.stateful, true)
       assert.equal(schema.search.options[0].label, label)
       assert.match(schema.example, new RegExp(label))
       const duration = api.latestCatalogDurationFields('semantic.' + value.id, value, translate)[0]
       assert.match(duration.title, new RegExp(label))
-      assert.equal(duration.description, translate('LatestValue.stateDurationDescription'))
+      assert.equal(duration.description, translate('LatestValue.stateDurationDescription', { state: label }))
+      assert.ok(duration.description.includes(label))
       const term = api.buildQueryFilter([{ column: duration.dataIndex, termType: 'gt', value: 86400000 }], [duration]).terms[0]
       assert.equal(term.value.find(term => term.column === 'value').value, 'offline')
       assert.equal(term.value.find(term => term.column === 'duration').value, 86400000)
@@ -95,10 +97,10 @@ test('keyword discovery returns one comparable group and both explicit sources w
   assert.equal(candidates.length, 3)
   assert.equal(candidates[0].field.dataIndex, 'semantic.group.' + 'c'.repeat(64))
   assert.equal(candidates[0].title, '温度（不限产品） · ℃')
-  assert.equal(candidates[0].description, '按最新值筛选 · 设备属性')
+  assert.equal(candidates[0].description, '设备属性 · 最新值')
   assert.equal(candidates[0].field.example, '例如：温度 > 40 ℃')
-  assert.match(candidates[1].description, /^按最新值筛选 · /)
-  assert.ok(candidates[1].description.endsWith('产品A · 设备属性')); assert.ok(candidates[2].description.endsWith('产品B · 设备属性'))
+  assert.equal(candidates[1].description, '产品A · 设备属性 · 最新值')
+  assert.equal(candidates[2].description, '产品B · 设备属性 · 最新值')
   assert.equal(candidates[1].field.icon, 'DashboardOutlined')
   const help = candidates[1].field.help()
   assert.equal(help.props.column, candidates[1].key)
@@ -124,17 +126,42 @@ test('indicator fields keep stable references without merging distinct definitio
   assert.equal(candidates.length, 2)
   assert.equal(candidates[0].key, 'semantic.' + 'd'.repeat(64))
   assert.equal(candidates[0].title, '近1小时离线时长 · s')
-  assert.match(candidates[0].description, /^按最新值筛选 · /)
-  assert.ok(candidates[0].description.endsWith('设备状态时长 a · 指标'))
+  assert.equal(candidates[0].description, '设备状态时长 a · 最新计算结果')
+  assert.deepEqual(candidates.map(item => item.field.title), ['近1小时离线时长（设备状态时长 a）', '近1小时离线时长（设备状态时长 c）'])
+  assert.equal(candidates[0].field.description, '最新计算结果 · s')
+  assert.equal(candidates[0].field.search.componentProps.addonAfter, 's')
+  assert.equal(candidates[0].field.help().props.metric, true)
   assert.equal(candidates[0].field.icon, 'FunctionOutlined')
   const column = candidates[0].key
   api.respond({ status: 200, result: [{ reference: { column }, declaration: { ...definition('a', 'd'), semanticKey: '8'.repeat(64) } }] })
   const restored = await field.search.resolveFields([column], { signal: new AbortController().signal })
-  assert.equal(restored[0].title, candidates[0].title)
+  assert.equal(restored[0].title, candidates[0].field.title)
+  assert.equal(restored[0].search.componentProps.addonAfter, 's')
   respondCandidates([definition('a', 'd'), { ...definition('c', 'e'), semanticKey: '8'.repeat(64) }])
   const { items: distinct } = await field.search.loadSuggestions('离线时长', { signal: new AbortController().signal, terms: [], field })
   assert.equal(distinct.length, 2, 'different declared meanings are not merged by their display names')
   assert.equal(distinct[0].key, candidates[0].key, 'calculation meaning does not change the selected field reference')
+})
+
+test('metrics without a distinct display source omit raw identifiers and duplicate names', async () => {
+  for (const objectName of [undefined, '   ', '  压力  ']) {
+    const value = { ...entry('private-key', 'a'), name: '压力', thingType: 'metric-template', objectName,
+      metadata: { valueType: { type: 'float', unit: 'kPa' } } }
+    respondCandidates([value])
+    const field = api.createLatestCatalogField(t)
+    const { items: [item] } = await field.search.loadSuggestions('', { signal: new AbortController().signal, terms: [], field })
+    assert.equal(item.title, '压力 · kPa')
+    assert.equal(item.description, '最新计算结果')
+    assert.equal(item.field.title, '压力')
+  }
+})
+
+test('a stateful metric qualifies its duration with the template only once', () => {
+  const value = { ...entry('A', 'a'), thingType: 'metric-template', name: '负载', objectName: '产能分析',
+    metadata: { expands: { valueSemantics: 'state' }, valueType: { type: 'boolean', trueText: '超限' } } }
+  const [duration] = api.latestCatalogDurationFields('semantic.' + value.id, value, t)
+  assert.equal(duration.title, '超限时长 · 负载（产能分析）')
+  assert.equal(duration.description, '从本次进入“超限”状态时算起')
 })
 
 test('tag candidates reuse string conditions, route encoding and source help', async () => {
@@ -143,8 +170,7 @@ test('tag candidates reuse string conditions, route encoding and source help', a
   respondCandidates([value])
   const field = api.createLatestCatalogField(t)
   const { items: [candidate] } = await field.search.loadSuggestions('区域', { signal: new AbortController().signal, terms: [], field })
-  assert.match(candidate.description, /^按最新值筛选 · /)
-  assert.ok(candidate.description.endsWith('产品A · 设备标签'))
+  assert.equal(candidate.description, '产品A · 设备标签 · 最新值')
   assert.equal(candidate.field.icon, 'TagOutlined')
   assert.equal(candidate.field.search.type, 'string')
   assert.ok(candidate.field.search.termTypeOptions.includes('in'))
@@ -156,7 +182,7 @@ test('tag candidates reuse string conditions, route encoding and source help', a
     const messages = JSON.parse(readFileSync(resolve(root, `locales/lang/${locale}.json`), 'utf8'))
     for (const key of ['tag', 'help.tag']) assert.ok(messages[`LatestValue.${key}`])
     const group = api.latestCatalogSchema('semantic.group.area', value, key => messages[key])
-    assert.equal(group.description, `${messages['LatestValue.currentValueDescription']} · ${messages['LatestValue.tag']}`)
+    assert.equal(group.description, `${messages['LatestValue.tag']} · ${messages['LatestValue.currentValue']}`)
   }
 })
 
@@ -231,12 +257,13 @@ test('type state is discovered once without a product or an instance and keeps i
   assert.equal(page.items.filter(item => item.key.startsWith(`semantic.${state.id}.duration.`)).length, 2)
   const candidate = page.items.find(item => item.key === `semantic.${state.id}`)
   assert.equal(candidate.key, `semantic.${state.id}`)
-  assert.equal(candidate.field.title, '设备状态（设备）')
-  assert.match(candidate.description, /^按最新值筛选 · /)
-  assert.ok(candidate.description.endsWith('设备 · 内置字段'))
+  assert.equal(candidate.field.title, '设备状态')
+  assert.equal(candidate.description, '当前状态')
   assert.deepEqual(candidate.field.search.options.map(option => option.value), ['offline', 'online'])
   const latest = candidate.field.search
   assert.equal(latest.nestedTermType, 'latest')
+  assert.deepEqual(latest.nestedFields.map(child => child.title), ['最新值', '记录时间', '已持续时长', '状态开始时间'])
+  assert.equal(latest.termOptions.find(option => option.value === 'latest').label, '组合筛选')
   assert.deepEqual(latest.nestedFields.map(child => child.dataIndex), ['value', 'timestamp', 'duration', 'valueSince'])
   assert.equal(latest.nestedFields.find(child => child.dataIndex === 'duration').search.type, 'duration')
   const requests = api.requests.slice(before)
@@ -281,7 +308,7 @@ test('one state-duration candidate only edits elapsed time and submits the exist
   assert.equal(offline.search.defaultTermType, 'gt')
   assert.equal(offline.search.nestedFields, undefined)
   assert.equal(offline.search.termTypeOptions.includes('latest'), false)
-  assert.equal(offline.description, '按当前状态的连续时长筛选')
+  assert.equal(offline.description, '从本次进入“离线”状态时算起')
   const help = offline.help()
   assert.equal(help.props.stateLabel, '离线')
   assert.equal(help.props.column, column, 'source help stays bound to the original declaration, not the editing alias')
@@ -377,7 +404,7 @@ test('equal state labels on different product fields keep their own names and qu
   const context = { signal: new AbortController().signal, terms: [], field }
   const { items } = await field.search.loadSuggestions('故障时长', context)
   assert.deepEqual(items.map(item => item.title), ['故障时长 · 电机状态（产品A）', '故障时长 · 阀门状态（产品A）'])
-  assert.ok(items.every(item => item.description === '按当前状态的连续时长筛选'))
+  assert.ok(items.every(item => item.description === '从本次进入“故障”状态时算起'))
   const result = await field.search.loadSuggestions('阀门状态', context)
   assert.deepEqual(result.items.map(item => item.key), [items[1].key])
   assert.equal(api.parseStateDurationColumn(items[1].key).column, 'semantic.' + valve.id)
@@ -422,9 +449,11 @@ test('ordinary suggestions and selected fields share localized metadata names an
       const field = api.createLatestCatalogField(translate)
       const { items: [group, single] } = await field.search.loadSuggestions('', { signal: new AbortController().signal, terms: [], field })
       assert.equal(single.title, `${expected} · ℃`)
-      assert.equal(single.field.title, translate('LatestValue.fromProduct', { field: expected, product: value.objectName }) + ' · ℃')
+      assert.equal(single.field.title, translate('LatestValue.fromSource', { field: expected, source: value.objectName }))
+      assert.equal(single.field.search.componentProps.addonAfter, '℃')
       assert.equal(group.title, translate('LatestValue.anyProduct', { field: expected }) + ' · ℃')
-      assert.equal(group.title, group.field.title)
+      assert.equal(group.field.title, translate('LatestValue.anyProduct', { field: expected }))
+      assert.equal(group.field.search.componentProps.addonAfter, '℃')
     }
   } finally { api.locale.value = 'zh' }
 })

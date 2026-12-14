@@ -56,7 +56,7 @@ test('sources without a registered help presenter do not leave empty headings', 
     fixture.entries = [{ ...entry('设备'), thingType }]
     const html = await render({ column: 'semantic.state', stateLabel: '离线' })
     assert.doesNotMatch(html, /<h4|<section|<details|<summary/)
-    assert.match(html, /只计算当前这一次的连续时长/)
+    assert.match(html, /只计算设备本次处于“离线”状态的时长/)
   }
 })
 
@@ -79,11 +79,10 @@ test('multiple sources and incomplete source pages keep their individual disclos
 test('duration help leads with current-period intent and labels the threshold as an example before source information', async () => {
   fixture.entries = [{ ...entry('Device'), name: '设备状态' }]; fixture.more = false; fixture.locale = 'zh'
   const html = await render({ column: 'semantic.state', stateLabel: '离线' })
-  assert.match(html, /查找当前为“离线”、且本次连续保持该状态的时长满足所设条件的设备/)
-  assert.match(html, /只计算当前这一次的连续时长/)
-  assert.match(html, /起点未知时，不会匹配时长条件/)
-  assert.match(html, /例如，选择“超过 1 天”/)
-  assert.ok(html.indexOf('查找当前为') < html.indexOf('<h4'))
+  assert.match(html, /只计算设备本次处于“离线”状态的时长/)
+  assert.match(html, /状态变化后重新计时。开始时间未知的设备不会匹配时长条件/)
+  assert.match(html, /例如，“大于 1 天”表示设备已连续处于“离线”状态超过 24 小时/)
+  assert.ok(html.indexOf('只计算设备本次') < html.indexOf('<h4'))
   assert.equal(html.split('Device').length - 1, 1)
   assert.doesNotMatch(html, /semantic\.state|canonical|SQL|LatestValue\./)
 })
@@ -91,10 +90,29 @@ test('duration help leads with current-period intent and labels the threshold as
 test('value and source-time help explains that one latest record must satisfy both conditions', async () => {
   fixture.entries = [entry('Product A')]; fixture.more = false; fixture.locale = 'zh'
   const html = await render({ column: 'semantic.temperature' })
-  assert.match(html, /查找“Temperature”的最新值满足所设条件的设备/)
-  assert.match(html, /两个条件必须由同一条最新记录满足/)
-  assert.match(html, /该值的来源时间在所选时段内/)
-  assert.ok(html.indexOf('查找“Temperature”') < html.indexOf('<h4'))
+  assert.match(html, /按“Temperature”的最新值筛选设备/)
+  assert.match(html, /同时设置最新值和记录时间时，两者必须来自同一条最新记录/)
+  assert.doesNotMatch(html, /状态开始时间|统计时段/)
+  assert.ok(html.indexOf('按“Temperature”') < html.indexOf('<h4'))
+})
+
+test('state and metric help rely on the declared semantics even without a source presenter', async () => {
+  fixture.entries = [{ ...entry('Source'), name: '读数', thingType: 'unknown' }]
+  fixture.more = false
+  try {
+    for (const [locale, stateText, metricText, periodText] of [
+      ['zh', '状态开始时间不变', '最新计算结果', '以上次计算的时段为准'],
+      ['en', 'state start time stays the same', 'latest calculated value', 'the latest calculation determines'],
+      ['ja', '状態の開始時刻は変わりません', '最新の計算結果', '直近の計算で使われた期間'],
+    ]) {
+      fixture.locale = locale
+      const state = await render({ stateful: true })
+      const metric = await render({ metric: true })
+      assert.ok(state.includes(stateText) && !state.includes(periodText))
+      assert.ok(metric.includes(metricText) && metric.includes(periodText) && !metric.includes(stateText))
+      assert.doesNotMatch(state + metric, /LatestValue\.|<h4/)
+    }
+  } finally { fixture.locale = 'zh' }
 })
 
 test('help resolves stored metadata names in the current language', async () => {
@@ -103,7 +121,7 @@ test('help resolves stored metadata names in the current language', async () => 
   fixture.more = false
   try {
     fixture.locale = 'en'
-    assert.match(await render(), /Find devices whose latest “Device state”/)
+    assert.match(await render(), /Filter devices by the latest value of “Device state”/)
     fixture.locale = 'ja'
     assert.match(await render(), /デバイス状態/)
   } finally { fixture.locale = 'zh' }
@@ -113,9 +131,9 @@ test('state-period explanations use metadata labels in each language without off
   fixture.entries = [entry('Controller')]; fixture.more = false
   try {
     for (const [locale, label, intent, example] of [
-      ['zh', '运行', /查找当前为“运行”/, /例如，选择“超过 1 天”/],
-      ['en', 'Running', /Find devices currently “Running”/, /For example, “more than 1 day”/],
-      ['ja', '稼働中', /現在「稼働中」/, /例えば「1 日を超える」/],
+      ['zh', '运行', /只计算设备本次处于“运行”状态的时长/, /例如，“大于 1 天”/],
+      ['en', 'Running', /current uninterrupted period in the “Running” state/, /For example, “greater than 1 day”/],
+      ['ja', '稼働中', /今回「稼働中」になってから/, /例えば「1 日を超える」/],
     ]) {
       fixture.locale = locale
       const html = await render({ column: 'semantic.state', stateLabel: label })

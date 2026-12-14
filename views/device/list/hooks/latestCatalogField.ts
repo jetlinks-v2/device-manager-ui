@@ -33,17 +33,16 @@ function catalogSuggestion(column: string, entry: ObjectCatalogEntry, t: Transla
       { value: false, label: i18nText(schema.falseText || t('LatestValue.false'), messages?.falseText, locale) }]
     : (schema.elements || []).map(item => ({ value: item.value,
       label: i18nText(item.text || String(item.value), item.textI18n || messages?.[`elements.${item.value}.text`], locale) }))
-  const origin = entry.objectName || entry.thingId || entry.thingType
   const group = column.startsWith('semantic.group.')
-  const definitionName = entry.objectName || name
   const metric = metricEntry(entry)
   const typeDefinition = entry.definitionScope === 'type'
   const stateful = (entry.metadata.expands as Record<string, unknown> | undefined)?.valueSemantics === 'state'
   const kind = entry.memberType === 'tag' ? 'tag' : 'property'
-  const sourceDescription = typeDefinition ? t('LatestValue.typeDefinition', { source: origin }) : metric ? t('LatestValue.definition', { source: definitionName }) : group
-    ? t(`LatestValue.${kind}`)
-    : `${origin} · ${t(`LatestValue.${kind}`)}`
-  const description = `${t('LatestValue.currentValueDescription')} · ${sourceDescription}`
+  const origin = entry.objectName?.trim()
+  const source = group || (typeDefinition && stateful) || origin === name ? undefined : origin
+  const meaning = t(metric ? 'LatestValue.latestResult' : stateful ? 'LatestValue.currentState' : 'LatestValue.currentValue')
+  const details = typeDefinition || metric ? meaning : `${t(`LatestValue.${kind}`)} · ${meaning}`
+  const description = source ? `${source} · ${details}` : details
   const example = isNumber ? `${name} > 40${unit ? ` ${unit}` : ''}`
     : selectable && options.length ? `${name} = ${options[0].label}`
         : isDate ? t('LatestValue.dateExample', { field: name }) : t('LatestValue.textExample', { field: name })
@@ -54,15 +53,16 @@ function catalogSuggestion(column: string, entry: ObjectCatalogEntry, t: Transla
     ...(unit ? { componentProps: { addonAfter: unit } } : {}),
   }
   const timeOperations = ['eq', 'not', 'gt', 'gte', 'lt', 'lte', 'btw', 'nbtw']
-  const scopedName = typeDefinition ? t('LatestValue.fromType', { field: name, source: origin })
-    : metric ? name
-    : group ? t('LatestValue.anyProduct', { field: name })
-    : t('LatestValue.fromProduct', { field: name, product: origin })
+  const scopedName = group ? t('LatestValue.anyProduct', { field: name })
+    : !typeDefinition && source ? t('LatestValue.fromSource', { field: name, source }) : name
   const suffix = unit ? ` · ${unit}` : ''
   const field: ConditionFilterField = {
-    dataIndex: column, title: scopedName + suffix,
-    description, icon: metric ? 'FunctionOutlined' : kind === 'tag' ? 'TagOutlined' : group ? 'AppstoreOutlined' : 'DashboardOutlined',
-    help: () => h(CatalogFieldHelp, { column, entry }),
+    // 数值条件由 ConditionFilter 在比较值旁显示单位，候选列表仍需显示单位。
+    dataIndex: column, title: isNumber ? scopedName : scopedName + suffix,
+    // 最近使用的字段直接显示已带来源的标题。
+    description: (typeDefinition ? description : details) + (isNumber ? suffix : ''),
+    icon: metric ? 'FunctionOutlined' : kind === 'tag' ? 'TagOutlined' : group ? 'AppstoreOutlined' : 'DashboardOutlined',
+    help: () => h(CatalogFieldHelp, { column, entry, metric, stateful }),
     example: t('LatestValue.example', { condition: example }),
     search: {
       ...valueSearch,
@@ -89,13 +89,10 @@ function latestCatalogDurationField(base: ConditionFilterField, entry: ObjectCat
   const column = base.dataIndex
   const derived = stateDurationColumn(column, state)
   const name = t('LatestValue.stateDuration', { state: label })
-  const source = metricEntry(entry) && entry.objectName
-    ? t('LatestValue.fromProduct', { field: base.title, product: entry.objectName })
-    : base.title
   return {
     dataIndex: derived,
-    title: entry.definitionScope === 'type' ? name : `${name} · ${source}`,
-    description: t('LatestValue.stateDurationDescription'),
+    title: entry.definitionScope === 'type' ? name : `${name} · ${base.title}`,
+    description: t('LatestValue.stateDurationDescription', { state: label }),
     icon: 'ClockCircleOutlined', help: () => h(CatalogFieldHelp, { column, entry, stateLabel: label }), example: t('LatestValue.stateDurationExample', { field: name }),
     search: {
       type: 'duration', routeAlias: derived, termTypeOptions: stateDurationOperations, defaultTermType: 'gt',

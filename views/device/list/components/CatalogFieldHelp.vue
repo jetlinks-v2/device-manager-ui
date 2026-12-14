@@ -6,10 +6,10 @@ import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
 import type { ObjectCatalogEntry } from '@jetlinks-web-core/api/relation-objects'
 import { useCatalogFieldSources } from '../hooks/useCatalogFieldSources'
 
-const props = defineProps<{ column: string; entry: ObjectCatalogEntry; stateLabel?: string }>()
+const props = defineProps<{ column: string; entry: ObjectCatalogEntry; stateLabel?: string; metric?: boolean; stateful?: boolean }>()
 const { t, locale } = useI18n()
 const intent = computed(() => props.stateLabel === undefined
-  ? t('LatestValue.intent.currentValue', { field: i18nText(props.entry.i18nName || props.entry.name,
+  ? t(props.metric ? 'LatestValue.intent.metric' : 'LatestValue.intent.currentValue', { field: i18nText(props.entry.i18nName || props.entry.name,
     (props.entry.metadata.expands as { i18nMessages?: I18nMessages } | undefined)?.i18nMessages?.name, String(locale.value)) })
   : t('LatestValue.help.durationIntent', { state: props.stateLabel }))
 const { sources, loading, error, hasMore, loaded, loadMore } = useCatalogFieldSources(props.column, props.entry)
@@ -37,7 +37,11 @@ onMounted(() => { if (grouped.value) void loadMore() })
       <p class="catalog-field-help__hint">{{ t('LatestValue.help.durationMeaning') }}</p>
       <p class="catalog-field-help__hint">{{ t('LatestValue.help.durationExample', { state: stateLabel }) }}</p>
     </template>
-    <p v-else class="catalog-field-help__hint">{{ t('LatestValue.help.sameRecord') }}</p>
+    <template v-else>
+      <p v-if="metric" class="catalog-field-help__hint">{{ t('LatestValue.help.metricPeriod') }}</p>
+      <p v-if="stateful" class="catalog-field-help__hint">{{ t('LatestValue.help.stateTimes') }}</p>
+      <p class="catalog-field-help__hint">{{ t('LatestValue.help.sameRecord') }}</p>
+    </template>
     <component :is="multiple ? 'details' : 'section'" v-for="source in helpSources" :key="source.id" class="catalog-field-help__source" @toggle="(event: Event) => toggle(source.id, event)">
       <component :is="multiple ? 'summary' : 'h4'" class="catalog-field-help__title">{{ source.objectName || source.i18nName || source.name }}</component>
       <template v-if="!multiple || expanded.has(source.id)">
