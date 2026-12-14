@@ -1,6 +1,7 @@
 import type { MetricTemplate, MetricTemplateStarter } from '@rule-engine-manager-ui/metric'
 import { addGatewayResultFacts } from './gatewayOperationalHealthFacts'
 import { starterJapanese } from './starterJapanese'
+import { healthLevelExpression, healthLevelName, healthLevelType, healthStatusIcon, type HealthStatusTone } from './healthLevel'
 import { text, type Text, ref, param, number, boolean, absent, binary, eq, ne, ge, le, lt, gt, and, or, when, tree, input, schedule, now, enabledAt, since, knownActivation, monitoring } from './healthRuleExpressions'
 
 const id = 'edge-gateway-operational-health'
@@ -9,15 +10,16 @@ const description = text('按资源运行、资源上报和平台连接稳定性
   'Assess edge node health from resource conditions, resource reporting and platform connection stability.',
   'リソースの状態、報告状況、プラットフォーム接続の安定性からエッジノードの健全性を評価します。')
 const notes = text(
-  '每分钟评估。除磁盘容量使用最新有效值外，资源异常需持续 5 分钟确认、2 分钟回落恢复。权重归一到 100 分；超过上报容忍时长扣部分分，超过最长未上报时长扣满对应项。资源异常与停报取较大扣分，不重复扣分。掉线波动和持续离线扣连接项分。必要维度无法判定时不出分。CPU I/O 等待、JVM 堆使用率、网络收发速率仅用于诊断。',
-  'Evaluates every minute. Disk capacity uses the latest valid value; other resource anomalies require 5 minutes to enter and 2 to recover. Weights are normalized to 100 points. Late reports deduct part of the dimension’s points; exceeding the maximum silence deducts them all. Use the greater of the resource and reporting deductions, not both. Disruptions and sustained outages deduct connection points. Withhold the score if any required dimension cannot be assessed. CPU I/O wait, JVM heap usage and network throughput are diagnostic only.',
-  '毎分評価します。ディスク容量は最新の有効値で判定し、その他のリソース異常は確定に 5 分、復旧に 2 分必要です。重みは合計 100 点に換算します。報告の猶予を超えると一部を、未報告の上限を超えると該当項目の全点を減点します。リソース異常と未報告は大きい方のみを減点します。接続の変動と継続的な切断も減点します。必須項目が判定不能の場合は採点しません。CPU I/O 待機、JVM ヒープ使用率、ネットワーク送受信速度は診断専用です。',
+  '每分钟评估。除磁盘容量使用最新有效值外，资源异常需持续 5 分钟确认、2 分钟回落恢复。权重归一到 100 分；超过上报容忍时长扣部分分，超过最长未上报时长扣满对应项。资源异常与停报取较大扣分，不重复扣分。持续离线按时长扣分。确认连续在线满 3 分钟后，若近 1 小时已确认的掉线次数达到阈值则扣部分连接分，否则不扣分；历史观测不足不阻塞评分。必要维度无法判定时不出分。CPU I/O 等待、JVM 堆使用率、网络收发速率仅用于诊断。',
+  'Evaluates every minute. Disk capacity uses the latest valid value; other resource anomalies require 5 minutes to enter and 2 to recover. Weights are normalized to 100 points. Late reports deduct part of the dimension’s points; exceeding the maximum silence deducts them all. Use the greater of the resource and reporting deductions, not both. Sustained outages deduct connection points based on their duration. After 3 confirmed minutes online, deduct part of the connection points only when the number of confirmed disconnects in the last hour reaches the threshold. Insufficient history does not block scoring. Withhold the score if any required dimension cannot be assessed. CPU I/O wait, JVM heap usage and network throughput are diagnostic only.',
+  '毎分評価します。ディスク容量は最新の有効値で判定し、その他のリソース異常は確定に 5 分、復旧に 2 分必要です。重みは合計 100 点に換算します。報告の猶予を超えると一部を、未報告の上限を超えると該当項目の全点を減点します。リソース異常と未報告は大きい方のみを減点します。継続的な切断は時間に応じて減点します。連続オンラインを 3 分間確認できれば、直近 1 時間の確認済み切断回数がしきい値に達した場合だけ接続項目を一部減点します。履歴データ不足でも採点できます。必須項目が判定不能の場合は採点しません。CPU I/O 待機、JVM ヒープ使用率、ネットワーク送受信速度は診断専用です。',
 )
 const messages: Record<string, Text> = { name, description, notes }
 const label = (key: string, value: Text) => { messages[key] = value; return value.zh }
 const suffix = (a: Text, b: Text) => text(`${a.zh}${b.zh}`, `${a.en} ${b.en}`, `${a.ja}${b.ja}`)
 const sum = (terms: object[]) => terms.reduce((a, b) => binary('add', a, b))
 const observedAge = 'PT3M'
+const onlineRecoverySeconds = 3 * 60
 const percent = '%'
 
 // 六项评分属性同时用于上报监测；诊断来源不进入这两条链路。
@@ -39,7 +41,7 @@ const dimensions = [
 ] as const
 const scoreName = text('健康度评分', 'Health score', '健全性スコア')
 const template: MetricTemplate = {
-  id: `iot-${id}`, version: '6', name: name.zh, thingType: 'device', enabled: true,
+  id: `iot-${id}`, version: '10', name: name.zh, thingType: 'device', enabled: true,
   inputDefinitions: readings.map(item => ({ id: item.key,
     name: label(`input.${item.key}.name`, item.name), presence: 'optional', valueType: { type: 'double' } })),
   parameterDefinitions: [], parameters: {}, definitions: [], outputs: [],
@@ -62,9 +64,10 @@ function output(key: string, names: Text, valueType: string, unit?: string) {
   template.outputs.push({ metricId: key, label: label(`output.${key}.label`, names), valueType, unit, persist: true, publish: false,
     ...(key === 'healthScore' ? { options: { explain: true } } : {}) })
 }
-function enumType(key: string, items: Text[]) {
+function enumType(key: string, items: Text[], tones: readonly HealthStatusTone[], put = label) {
   return { type: 'enum', valueType: { type: 'int' }, elements: items.map((item, value) => ({
-    value, text: label(`rule.${key}.result.enum.${value}`, item), textI18n: item,
+    value, text: put(`rule.${key}.result.enum.${value}`, item), textI18n: item,
+    icon: healthStatusIcon[tones[value] ?? 'unknown'],
   })) }
 }
 
@@ -111,13 +114,13 @@ const insufficient = text('数据不足，无法判断', 'Insufficient data', '�
 const currentResource = (key: string) => input(key, 'optional', observedAge)
 const isAbnormal = (key: string) => eq(ref(key), boolean(true))
 const isNormal = (key: string) => eq(ref(key), boolean(false))
-const resourceState = (key: string, names: Text, conditions: string[], states: Text[], expression: object) => {
-  rule(key, names, { inputs: conditions.map(currentResource), expressionTree: tree(expression), resultType: enumType(key, states) })
+const resourceState = (key: string, names: Text, conditions: string[], states: Text[], tones: readonly HealthStatusTone[], expression: object) => {
+  rule(key, names, { inputs: conditions.map(currentResource), expressionTree: tree(expression), resultType: enumType(key, states, tones) })
   output(key, names, 'enum')
 }
 const [cpuDimension, memoryDimension, diskCapacity, diskIo, networkDimension] = dimensions
 const singleResourceState = (key: string, names: Text, dimension: typeof cpuDimension | typeof memoryDimension | typeof networkDimension) => {
-  resourceState(key, names, [dimension.id], [normal, dimension.name, insufficient],
+  resourceState(key, names, [dimension.id], [normal, dimension.name, insufficient], ['normal', 'abnormal', 'unknown'],
     when(isAbnormal(dimension.id), number(1), when(isNormal(dimension.id), number(0), number(2))))
 }
 singleResourceState('cpuState', text('CPU 运行状态', 'CPU operating state', 'CPU 稼働状態'), cpuDimension)
@@ -128,6 +131,7 @@ const ioAbnormal = isAbnormal(diskIo.id)
 resourceState('diskState', text('磁盘运行状态', 'Disk operating state', 'ディスク稼働状態'), [diskCapacity.id, diskIo.id],
   [normal, text('空间不足', 'Low disk space', '空き容量不足'), text('I/O 持续压力', 'Sustained I/O pressure', 'I/O 負荷の継続'),
     text('空间不足且 I/O 持续压力', 'Low disk space and sustained I/O pressure', '空き容量不足と I/O 負荷の継続'), insufficient],
+  ['normal', 'abnormal', 'abnormal', 'critical', 'unknown'],
   when(capacityAbnormal, when(ioAbnormal, number(3), number(1)), when(ioAbnormal, number(2),
     when(and(isNormal(diskCapacity.id), isNormal(diskIo.id)), number(0), number(4)))))
 singleResourceState('networkState', text('网络运行状态', 'Network operating state', 'ネットワーク稼働状態'), networkDimension)
@@ -149,6 +153,7 @@ rule(offlineAge, text('启用后的连续离线时长', 'Continuous offline time
     when(lt(connectionSeconds, sinceEnabled), connectionSeconds, sinceEnabled), noPenalty)),
   resultType: { type: 'double' },
 })
+const monitoringTones = ['unknown', 'normal', 'attention', 'critical', 'unknown'] as const
 const reporting = readings.map(item => {
   const code = `${item.key}Reporting`
   const names = suffix(item.name, text('上报状态', 'reporting status', '報告状態'))
@@ -164,7 +169,7 @@ const reporting = readings.map(item => {
     resultType: enumType(code, [...monitoring,
       text('首次上报超出最长时长', 'First report exceeds maximum silence', '初回報告が最長時間を超過'),
       text('持续停报超出最长时长', 'Stopped reporting beyond maximum silence', '報告停止が最長時間を超過'),
-    ]),
+    ], [...monitoringTones, 'abnormal', 'critical']),
   })
   return code
 })
@@ -175,11 +180,11 @@ const reportingAvailability = 'reportingAvailability'
 rule(reportingAvailability, text('资源观测可用性', 'Resource observation availability', 'リソース観測の可用性'), {
   inputs: reporting.map(key => input(key, 'optional')),
   expressionTree: tree(when(reportIs(4), number(4), when(reportIs(0), number(0), when(allReports, number(1), number(4))))),
-  resultType: enumType(reportingAvailability, monitoring),
+  resultType: enumType(reportingAvailability, monitoring, monitoringTones),
 })
 rule('monitoringState', monitorName, { inputs: [...reporting.map(key => input(key, 'optional')), input(reportingAvailability)],
   expressionTree: tree(when(or(reportIs(3), reportIs(6)), number(3), when(or(reportIs(2), reportIs(5)), number(2), ref(reportingAvailability)))),
-  resultType: enumType('monitoringState', monitoring),
+  resultType: enumType('monitoringState', monitoring, monitoringTones),
 })
 output('monitoringState', monitorName, 'enum')
 
@@ -239,9 +244,6 @@ export function gatewayOperationalHealth(communication: MetricTemplate, duration
   const addParam = (key: string, names: Text, defaultValue: number, min: number, max: number, unit?: string) => {
     target.parameterDefinitions.push({ id: key, name: put(`parameter.${key}.name`, names), valueType: { type: 'int', min, max, unit }, expands: { defaultValue, editable: true } })
   }
-  const addEnum = (key: string, entries: Text[]) => ({ type: 'enum', valueType: { type: 'int' }, elements: entries.map((item, value) => ({
-    value, text: put(`rule.${key}.result.enum.${value}`, item), textI18n: item,
-  })) })
   const conn = text('当前连接', 'Current connection', '現在の接続')
   const stats = text('近一小时连接观测', 'Connection observations in the last hour', '直近 1 時間の接続観測')
   const offline = text('离线', 'Offline', 'オフライン')
@@ -250,7 +252,7 @@ export function gatewayOperationalHealth(communication: MetricTemplate, duration
   put('input.connectionState.enum.1', online)
   const unknown = text('无法判定', 'Unknown', '判定不能')
   addRule('connection', conn, { ...structuredClone(duration.definitions.find(item => item.id === 'connection')!), name: put('rule.connection.name', conn),
-    resultType: addEnum('connection', [offline, online]) })
+    resultType: enumType('connection', [offline, online], ['critical', 'normal'], put) })
   addRule('connectionStatistics', stats, { ...structuredClone(communication.definitions.find(item => item.id === 'connectionStatistics')!),
     name: put('rule.connectionStatistics.name', stats) })
   // Preserve names of the calculator result fields in the authoring form.
@@ -262,14 +264,22 @@ export function gatewayOperationalHealth(communication: MetricTemplate, duration
   const connectionHealth = text('连接稳定性', 'Connection stability', '接続の安定性')
   const dropsInHour = ref('connectionStatistics', 'inactiveCount')
   const coverage = ref('connectionStatistics', 'coverage')
+  const hasCurrentStatistics = eq(ref('metricValues', 'connectionStatistics', 'evaluationTime'), now)
+  const recoveryTime = number(onlineRecoverySeconds)
+  const inRecovery = and(ne(connectionSeconds, absent), lt(connectionSeconds, recoveryTime))
+  const onlineWithDisruptions = number(2)
   addParam('cd', text('近 1 小时掉线次数异常阈值', 'Disconnect threshold per hour', '1 時間の切断回数しきい値'), 3, 1, 60)
   addRule('connectionHealth', connectionHealth, { inputs: [input('connection', 'optional'), input('connectionStatistics', 'optional')],
-    expressionTree: tree(when(eq(ref('connection'), number(0)), number(0),
-      when(eq(ref('connection'), number(1)), when(and(ne(dropsInHour, absent), ge(dropsInHour, param('cd'))), number(2),
-        when(or(and(ne(coverage, absent), ge(coverage, number(0.9))),
-          and(ne(connectionSeconds, absent), ge(connectionSeconds, number(3600)))), number(1), number(3))), number(3)))),
-    resultType: addEnum('connectionHealth', [offline, text('稳定在线', 'Stably online', '安定してオンライン'),
-      text('在线但有波动', 'Online with disruptions', 'オンライン（接続変動あり）'), unknown]) })
+    expressionTree: tree(when(eq(connectionState, number(0)), number(0),
+      when(eq(connectionState, number(1)), when(inRecovery, number(5),
+        when(and(hasCurrentStatistics, ne(dropsInHour, absent), ge(dropsInHour, param('cd'))), onlineWithDisruptions,
+          when(or(and(hasCurrentStatistics, ne(coverage, absent), ge(coverage, number(0.9))),
+            and(ne(connectionSeconds, absent), ge(connectionSeconds, number(3600)))), number(1), number(4)))), number(3)))),
+    resultType: enumType('connectionHealth', [offline, text('稳定在线', 'Stably online', '安定してオンライン'),
+      text('在线但有波动', 'Online with disruptions', 'オンライン（接続変動あり）'), unknown,
+      text('在线 · 观察中', 'Online · Observing', 'オンライン（観測中）'),
+      text('在线 · 恢复观察中', 'Online · Confirming recovery', 'オンライン（復旧確認中）')],
+    ['critical', 'normal', 'attention', 'unknown', 'observing', 'observing'], put) })
   addOutput('connectionHealth', connectionHealth, 'enum', undefined, true)
   const durationName = text('当前连接时长', 'Current connection duration', '現在の接続継続時間')
   addRule('connectionDuration', durationName, { inputs: [input('connection')],
@@ -291,13 +301,16 @@ export function gatewayOperationalHealth(communication: MetricTemplate, duration
     return { key, weight: dimension.weight }
   })
   const connectionDeduction = 'connectionDeduction'
-  const connectionStateResult = ref('connectionHealth')
-  addRule(connectionDeduction, suffix(connectionHealth, text('扣分比例', 'deduction rate', '減点率')), {
+  // 已确认达到阈值的掉线才扣分；历史缺口既不阻塞评分，也不代表稳定。
+  addRule(connectionDeduction, suffix(conn, text('扣分比例', 'deduction rate', '減点率')), {
     inputs: [input('connection', 'optional'), input('connectionHealth', 'optional')],
-    expressionTree: tree(when(eq(connectionStateResult, number(0)), when(ne(connectionSeconds, absent),
-      when(gt(connectionSeconds, param('mt')), fullPenalty, when(gt(connectionSeconds, param('st')), partialPenalty, noPenalty)), absent),
-      when(eq(connectionStateResult, number(2)), partialPenalty,
-        when(eq(connectionStateResult, number(1)), noPenalty, absent)))),
+    expressionTree: tree(when(ne(connectionSeconds, absent),
+      when(eq(connectionState, number(0)),
+        when(gt(connectionSeconds, param('mt')), fullPenalty, when(gt(connectionSeconds, param('st')), partialPenalty, noPenalty)),
+        when(and(eq(connectionState, number(1)), ge(connectionSeconds, recoveryTime)),
+          when(and(eq(ref('metricValues', 'connectionHealth', 'evaluationTime'), now), eq(ref('connectionHealth'), onlineWithDisruptions)),
+            partialPenalty, noPenalty), absent)),
+      absent)),
     resultType: { type: 'int', min: 0, max: 100 },
   })
   deductions.push({ key: connectionDeduction, weight: 'wl' })
@@ -307,12 +320,23 @@ export function gatewayOperationalHealth(communication: MetricTemplate, duration
   const weightedScore = binary('divide', retained, totalWeight)
   // Deductions are clock decisions: their input observation may be old by design.
   // Require the current evaluation, not a recent source timestamp.
-  addRule('healthScore', scoreName, { inputs: deductions.map(item => input(item.key)),
+  const rawScoreKey = 'rawHealthScore'
+  addRule(rawScoreKey, text('取整前健康分', 'Unrounded health score', '丸め前の健全性スコア'), { inputs: deductions.map(item => input(item.key)),
     expressionTree: tree(when(and(timingsValid, gt(partialPenalty, noPenalty), lt(partialPenalty, fullPenalty),
       ...deductions.flatMap(item => [gt(param(item.weight), noPenalty), eq(ref('metricValues', item.key, 'evaluationTime'), now)])),
-      { type: 'call', function: 'math.round', arguments: [weightedScore] }, absent)),
+      weightedScore, absent)),
+    resultType: { type: 'double', min: 0, max: 100 },
+  })
+  const rawScore = ref(rawScoreKey)
+  const hasCurrentScore = and(ne(rawScore, absent), eq(ref('metricValues', rawScoreKey, 'evaluationTime'), now))
+  addRule('healthScore', scoreName, { inputs: [input(rawScoreKey, 'optional')],
+    expressionTree: tree(when(hasCurrentScore, { type: 'call', function: 'math.round', arguments: [rawScore] }, absent)),
     resultType: { type: 'int', min: 0, max: 100 },
   })
+  addRule('healthLevel', healthLevelName, { inputs: [input(rawScoreKey, 'optional')],
+    expressionTree: tree(healthLevelExpression(rawScore, hasCurrentScore)), resultType: healthLevelType(put),
+  })
+  addOutput('healthLevel', healthLevelName, 'enum')
   // The trial contains first-report timeout, online reporting gaps, extended offline and recovery.
   let stateSince = start - 3600_000
   let previousConnection = 1
