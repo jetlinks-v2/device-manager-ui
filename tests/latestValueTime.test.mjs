@@ -83,7 +83,7 @@ const Tag = defineComponent({ setup: (_, { slots }) => () => h('span', slots.def
 async function render(value, locale = 'zh', at = now) {
   const messages = JSON.parse(await readFile(resolve(root, `locales/lang/${locale}.json`), 'utf8'))
   const shared = JSON.parse(await readFile(resolve(core, `locales/lang/${locale}.json`), 'utf8'))
-  const app = createSSRApp(Readings, { values: [value], now: new Date(at) })
+  const app = createSSRApp(Readings, { values: value ? [value] : [], now: new Date(at) })
   app.use(createI18n({ legacy: false, locale, messages: { [locale]: { ...shared, ...messages } } }))
   app.component('a-popover', Popover); app.component('a-tag', Tag); app.component('a-button', Tag)
   return renderToString(app)
@@ -117,6 +117,20 @@ test('recorded timestamps have an explicit localized label regardless of source 
   }
 })
 
+test('only explicit time metadata supplies a reporting period and calculation cutoff', async () => {
+  const metric = { ...reading('metric'), name: '流量', attributes: undefined }
+  const html = await render(metric)
+  assert.match(html, /以上次计算的时段为准/)
+  assert.doesNotMatch(html, /计算截止时间|<dt[^>]*>统计时段/)
+  const property = await render({ ...reading('property'), name: '近1小时流量' })
+  assert.doesNotMatch(property, /计算|统计时段/)
+  const timed = await render(reading('metric'))
+  assert.match(timed, /计算截止时间/)
+  assert.match(timed, /统计时段/)
+  assert.match(timed, /数据时间范围/)
+  assert.doesNotMatch(timed, /以上次计算的时段为准/)
+})
+
 test('continuous readings use natural elapsed and start text without duplicate timestamps in all languages', async () => {
   const value = { ...reading('property'), name: '设备状态', value: 'online', valueSince: cutoff, durationMillis: 2434169 }
   for (const [locale, elapsed] of [['zh', '已持续 40 分钟 34 秒'], ['en', 'For 40 minutes 34 seconds'], ['ja', '40 分 34 秒 継続']]) {
@@ -138,7 +152,7 @@ test('different record times and calculation cutoffs keep their own meaning', as
   assert.match(html, /2026年12月4日 10:30:00 \(GMT\+8\)/)
   assert.match(html, /10:31:00/)
   html = await render({ ...reading(), attributes: { evaluationTime: cutoff }, valueSince: cutoff, durationMillis: 2434169 })
-  assert.match(html, /计算截至/)
+  assert.match(html, /计算截止时间/)
   assert.equal(html.match(/10:30:00/g)?.length, 2)
 })
 
@@ -165,9 +179,12 @@ test('empty values, invalid results and quality labels keep their distinct meani
   value.state = 'invalid'; value.value = null
   value.attributes.quality = { stale: true, estimated: true }
   let html = await render(value)
-  assert.match(html, /无效/); assert.match(html, /结果已过期/); assert.match(html, /估算值/)
+  assert.match(html, /数据无效/); assert.match(html, /已过期/); assert.match(html, /估算值/)
+  assert.doesNotMatch(html, /记录值为空|暂无记录/)
+  assert.match(await render(undefined), /暂无记录/)
+  assert.match(await render({ ...value, state: 'success' }), /记录值为空/)
   value.state = 'success'; value.value = 0; value.attributes = undefined; value.timestamp = undefined
   html = await render(value)
-  assert.match(html, />0<\/span>/); assert.match(html, /时间未知/)
-  assert.doesNotMatch(html, /结果已过期|截至|统计范围/)
+  assert.match(html, />0<\/span>/); assert.match(html, /暂无时间信息/)
+  assert.doesNotMatch(html, /已过期|截至|<dt[^>]*>统计时段|记录值为空|暂无记录/)
 })

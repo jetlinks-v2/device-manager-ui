@@ -37,6 +37,7 @@ const timeText = (time: number, full = false) => latestValueTimeText(time, local
             <template v-if="time.validUntil !== undefined"><dt>{{ t('LatestValue.time.validUntil') }}</dt><dd>{{ timeText(time.validUntil, true) }}</dd></template>
           </dl>
           <p v-if="time.evaluated" class="device-latest-values__hint">{{ t('LatestValue.time.hint') }}</p>
+          <p v-if="reading.source.kind === 'metric' && !time.window" class="device-latest-values__hint">{{ t('LatestValue.help.metricPeriod') }}</p>
         </template>
         <button class="device-latest-values__time" type="button" :aria-label="t('LatestValue.time.details', { field: reading.name })">
           <span v-if="duration">{{ t('LatestValue.time.elapsed', { duration }) }}</span>

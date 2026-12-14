@@ -14,6 +14,10 @@ const metricEntry = (entry: ObjectCatalogEntry) => entry.thingType === 'metric-t
 
 /** 字段身份与标签分开；比较、路由和值编辑均交给 ConditionFilter。 */
 export function latestCatalogSchema(column: string, entry: ObjectCatalogEntry, t: Translate): ConditionFilterField {
+  return catalogSuggestion(column, entry, t).field
+}
+
+function catalogSuggestion(column: string, entry: ObjectCatalogEntry, t: Translate) {
   const schema = entry.metadata.valueType! as ObjectValueType
   const locale = String(i18n.global.locale.value)
   const messages = schema.expands?.i18nMessages as I18nMessages | undefined
@@ -29,17 +33,16 @@ export function latestCatalogSchema(column: string, entry: ObjectCatalogEntry, t
       { value: false, label: i18nText(schema.falseText || t('LatestValue.false'), messages?.falseText, locale) }]
     : (schema.elements || []).map(item => ({ value: item.value,
       label: i18nText(item.text || String(item.value), item.textI18n || messages?.[`elements.${item.value}.text`], locale) }))
-  const origin = entry.objectName || entry.thingId || entry.thingType
   const group = column.startsWith('semantic.group.')
-  const definitionName = entry.objectName || name
   const metric = metricEntry(entry)
   const typeDefinition = entry.definitionScope === 'type'
   const stateful = (entry.metadata.expands as Record<string, unknown> | undefined)?.valueSemantics === 'state'
   const kind = entry.memberType === 'tag' ? 'tag' : 'property'
-  const sourceDescription = typeDefinition ? t('LatestValue.typeDefinition', { source: origin }) : metric ? t('LatestValue.definition', { source: definitionName }) : group
-    ? t(`LatestValue.scope.${kind}`, { field: name })
-    : `${origin} · ${t(`LatestValue.${kind}`)}`
-  const description = `${t('LatestValue.intent.currentValue', { field: name })} · ${sourceDescription}`
+  const origin = entry.objectName?.trim()
+  const source = group || (typeDefinition && stateful) || origin === name ? undefined : origin
+  const meaning = t(metric ? 'LatestValue.latestResult' : stateful ? 'LatestValue.currentState' : 'LatestValue.currentValue')
+  const details = typeDefinition || metric ? meaning : `${t(`LatestValue.${kind}`)} · ${meaning}`
+  const description = source ? `${source} · ${details}` : details
   const example = isNumber ? `${name} > 40${unit ? ` ${unit}` : ''}`
     : selectable && options.length ? `${name} = ${options[0].label}`
         : isDate ? t('LatestValue.dateExample', { field: name }) : t('LatestValue.textExample', { field: name })
@@ -50,10 +53,16 @@ export function latestCatalogSchema(column: string, entry: ObjectCatalogEntry, t
     ...(unit ? { componentProps: { addonAfter: unit } } : {}),
   }
   const timeOperations = ['eq', 'not', 'gt', 'gte', 'lt', 'lte', 'btw', 'nbtw']
-  return {
-    dataIndex: column, title: `${typeDefinition ? t('LatestValue.fromType', { field: name, source: origin }) : metric ? name : group ? t('LatestValue.anyProduct', { field: name }) : t('LatestValue.fromProduct', { field: name, product: origin })}${unit ? ` · ${unit}` : ''}`,
-    description, icon: metric ? 'FunctionOutlined' : kind === 'tag' ? 'TagOutlined' : group ? 'AppstoreOutlined' : 'DashboardOutlined',
-    help: () => h(CatalogFieldHelp, { column, entry }),
+  const scopedName = group ? t('LatestValue.anyProduct', { field: name })
+    : !typeDefinition && source ? t('LatestValue.fromSource', { field: name, source }) : name
+  const suffix = unit ? ` · ${unit}` : ''
+  const field: ConditionFilterField = {
+    // 数值条件由 ConditionFilter 在比较值旁显示单位，候选列表仍需显示单位。
+    dataIndex: column, title: isNumber ? scopedName : scopedName + suffix,
+    // 最近使用的字段直接显示已带来源的标题。
+    description: (typeDefinition ? description : details) + (isNumber ? suffix : ''),
+    icon: metric ? 'FunctionOutlined' : kind === 'tag' ? 'TagOutlined' : group ? 'AppstoreOutlined' : 'DashboardOutlined',
+    help: () => h(CatalogFieldHelp, { column, entry, metric, stateful }),
     example: t('LatestValue.example', { condition: example }),
     search: {
       ...valueSearch,
@@ -71,17 +80,19 @@ export function latestCatalogSchema(column: string, entry: ObjectCatalogEntry, t
       ],
     },
   }
+  // 单一来源已在说明中展示，跨产品范围则始终保留在标题中。
+  return { key: column, title: (group ? scopedName : name) + suffix, description, field }
 }
 
-function latestCatalogDurationField(column: string, entry: ObjectCatalogEntry, t: Translate,
+function latestCatalogDurationField(base: ConditionFilterField, entry: ObjectCatalogEntry, t: Translate,
   state: string | number | boolean, label = String(state)): ConditionFilterField {
-  const base = latestCatalogSchema(column, entry, t)
+  const column = base.dataIndex
   const derived = stateDurationColumn(column, state)
   const name = t('LatestValue.stateDuration', { state: label })
   return {
     dataIndex: derived,
-    title: entry.definitionScope === 'type' ? name : t('LatestValue.fromProduct', { field: name, product: entry.objectName || entry.thingId || entry.thingType }),
-    description: t('LatestValue.stateDurationDescription', { field: base.title, state: label }),
+    title: entry.definitionScope === 'type' ? name : `${name} · ${base.title}`,
+    description: t('LatestValue.stateDurationDescription', { state: label }),
     icon: 'ClockCircleOutlined', help: () => h(CatalogFieldHelp, { column, entry, stateLabel: label }), example: t('LatestValue.stateDurationExample', { field: name }),
     search: {
       type: 'duration', routeAlias: derived, termTypeOptions: stateDurationOperations, defaultTermType: 'gt',
@@ -91,12 +102,13 @@ function latestCatalogDurationField(column: string, entry: ObjectCatalogEntry, t
 }
 
 /** 有限状态各自产生一个时长编辑项，约束由原声明绑定。 */
-export function latestCatalogDurationFields(column: string, entry: ObjectCatalogEntry, t: Translate): ConditionFilterField[] {
+export function latestCatalogDurationFields(column: string, entry: ObjectCatalogEntry, t: Translate,
+  field?: ConditionFilterField): ConditionFilterField[] {
   if ((entry.metadata.expands as Record<string, unknown> | undefined)?.valueSemantics !== 'state') return []
-  const base = latestCatalogSchema(column, entry, t)
+  const base = field ?? latestCatalogSchema(column, entry, t)
   const options = Array.isArray(base.search?.options) ? base.search.options : []
   return options.filter(option => typeof option.value === 'string' || typeof option.value === 'boolean' || typeof option.value === 'number' && Number.isFinite(option.value))
-    .map(option => latestCatalogDurationField(column, entry, t, option.value, option.label || String(option.value)))
+    .map(option => latestCatalogDurationField(base, entry, t, option.value, option.label || String(option.value)))
 }
 
 export function createLatestCatalogField(t: Translate): ConditionFilterField {
@@ -130,18 +142,15 @@ export function createLatestCatalogField(t: Translate): ConditionFilterField {
       const groups = new Set<string>()
       for (const entry of entries.filter(scalar)) {
         const add = (column: string) => {
-          const field = latestCatalogSchema(column, entry, t)
-          const name = entry.i18nName || entry.name || t('LatestValue.unavailable')
-          const unit = entry.metadata.valueType?.unit
+          const suggestion = catalogSuggestion(column, entry, t)
           const addCandidate = (item: ConditionFieldSuggestion) => {
             const text = `${item.title} ${item.description || ''}`.toLocaleLowerCase()
             if (!keyword || matched.has(entry.id) || text.includes(keyword.toLocaleLowerCase())) candidates.push(item)
           }
-          latestCatalogDurationFields(column, entry, t).forEach(duration => addCandidate({
+          latestCatalogDurationFields(column, entry, t, suggestion.field).forEach(duration => addCandidate({
             key: duration.dataIndex, title: duration.title, description: duration.description, field: duration,
           }))
-          if (!keyword || matched.has(entry.id)) addCandidate({ key: column, title: column.startsWith('semantic.group.') ? field.title : `${name}${unit ? ` · ${unit}` : ''}`,
-            description: field.description, field })
+          if (!keyword || matched.has(entry.id)) addCandidate(suggestion)
         }
         if (metricEntry(entry) || entry.definitionScope === 'type') {
           add(`semantic.${entry.id}`)
@@ -164,17 +173,18 @@ export function createLatestCatalogField(t: Translate): ConditionFilterField {
         const original = source?.column || column
         const entry = declarations.get(original)
         if (!entry?.sourceKey || !scalar(entry)) return []
+        const base = latestCatalogSchema(original, entry, t)
         if (source) {
-          const candidates = latestCatalogDurationFields(original, entry, t).filter(field => field.dataIndex === column)
+          const candidates = latestCatalogDurationFields(original, entry, t, base).filter(field => field.dataIndex === column)
           if (candidates.length) return candidates
           const type = entry.metadata.valueType!.type
           const declaredState = (entry.metadata.expands as Record<string, unknown> | undefined)?.valueSemantics === 'state'
           const compatible = type === 'string' ? typeof source.state === 'string'
             : numeric.has(type) ? typeof source.state === 'number' && Number.isFinite(source.state)
               : type === 'date' && (typeof source.state === 'string' || typeof source.state === 'number')
-          return declaredState && compatible ? [latestCatalogDurationField(original, entry, t, source.state)] : []
+          return declaredState && compatible ? [latestCatalogDurationField(base, entry, t, source.state)] : []
         }
-        return [latestCatalogSchema(column, entry, t)]
+        return [base]
       })
     },
   } }
