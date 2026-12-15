@@ -9,21 +9,25 @@ import * as vue from 'vue'
 const require = createRequire(import.meta.url)
 const flush = async () => { await vue.nextTick(); await new Promise(resolve => setImmediate(resolve)); await vue.nextTick() }
 
-function harness(query = {}, permissions = {}) {
+const testTool = 'example-monitor'
+function harness(query = {}, permissions = {}, { extension = false, savedTool, register } = {}) {
   const route = vue.reactive({ path: '/infrastructure/runtime-monitor', query })
   const access = vue.ref({ enter: true, query: false, monitor: true, logs: true, threads: false, ...permissions })
   const user = vue.reactive({ userInfo: { id: 'alice' } })
   const projectId = vue.ref('p1'), monitorNodes = vue.ref([{ id: 'a' }]), calls = [], cache = new Map(), modules = new Map()
+  if (savedTool) cache.set('runtime-diagnostics:v1:alice:p1', JSON.stringify({ version: 1, tool: savedTool, nodes: {} }))
   let monitorLoader = async () => monitorNodes.value
   const runtime = { nodes: vue.ref([]), topologyVersion: vue.ref(0), error: vue.ref(false), updatedAt: vue.ref(''), refresh: () => calls.push('refresh') }
   const storage = { getItem: key => cache.get(key), setItem: (key, value) => cache.set(key, value), removeItem: key => cache.delete(key) }
   let preferenceContext
   const imports = id => {
-    if (id === 'vue') return { ...vue, provide() {}, onActivated() {} }
+    if (id === 'vue') return { ...vue, inject() {}, provide() {}, onActivated() {}, onDeactivated() {} }
     if (id === 'vue-router') return { useRoute: () => route, useRouter: () => ({ replace: async target => { route.query = target.query } }) }
     if (id === '@jetlinks-web-core/store/user') return { useUserStore: () => user }
     if (id === '@jetlinks-web-core/hooks/useProjectRouter') return { useProjectRouter: () => ({ projectId }) }
     if (id === '@jetlinks-web-core/utils/project-runtime') return { getProjectCodeFromLocation: () => '' }
+    if (id === '../utils/modules') return { modules: () => extension ? { example: { default: { getRegisterComponents: () => [extensionRegistration()] } } } : {} }
+    if (id === '@jetlinks-web-core/utils/components-registry') return load(resolve(import.meta.dirname, '../../../jetlinks-web-core/src/utils/components-registry.ts'))
     if (id.endsWith('/useDiagnosticsAccess')) return { useDiagnosticsAccess: () => access }
     if (id.endsWith('/useDiagnosticPreferences') && preferenceContext) return preferenceContext
     if (id.endsWith('/useSystemMonitorRuntime')) return { provideSystemMonitorRuntime: () => runtime }
@@ -46,10 +50,81 @@ function harness(query = {}, permissions = {}) {
   }
   const preferenceModule = load(resolve(import.meta.dirname, '../views/link/diagnostics/useDiagnosticPreferences.ts'))
   preferenceContext = { ...preferenceModule, provideDiagnosticPreferences: scope => preferenceModule.createDiagnosticPreferences(scope, () => storage) }
+  const { registerNodeDiagnosticTab } = load(resolve(import.meta.dirname, '../runtimeDiagnosticTabs.ts'))
+  const extensionRegistration = () => registerNodeDiagnosticTab({ code: testTool, labelKey: 'diagnostics.example', permission: 'monitor', component: {} })
+  const { componentsRegistry } = imports('@jetlinks-web-core/utils/components-registry')
+  componentsRegistry.batchRegister()
+  register?.(componentsRegistry, registerNodeDiagnosticTab)
   const hook = load(resolve(import.meta.dirname, '../views/link/RuntimeMonitor/useClusterWorkspace.ts'))
   const scope = vue.effectScope(), view = scope.run(() => hook.useClusterWorkspace())
   return { scope, view, route, access, user, projectId, monitorNodes, runtime, calls, cache, setMonitorLoader: loader => { monitorLoader = loader } }
 }
+
+test('an extension deep link is available only when registered and authorized', async () => {
+  const tool = testTool
+  for (const [extension, monitor, expected] of [[true, true, tool], [false, true, 'overview'], [true, false, 'overview']]) {
+    const h = harness({ nodeId: 'a', tool }, { query: true, monitor }, { extension, savedTool: 'logs' })
+    try {
+      assert.equal(h.view.tab.value, expected, 'a denied or missing tool cannot mount even before URL normalization')
+      await flush()
+      assert.equal(h.route.query.tool, expected)
+      const item = h.view.tabs.value.find(item => item.code === tool)
+      if (expected === tool) {
+        assert.equal(item.labelKey, 'diagnostics.example')
+        assert.ok(item.component)
+        h.access.value = { ...h.access.value, monitor: false }
+        assert.equal(h.view.tab.value, 'overview')
+        await flush()
+        assert.equal(h.route.query.tool, 'overview')
+        assert.ok(!h.view.tabs.value.some(item => item.code === tool))
+      } else assert.equal(item, undefined)
+    } finally { h.scope.stop() }
+  }
+})
+
+test('registered tabs restore a saved selection; unregistered or unauthorized saved tabs are ignored', async () => {
+  const tool = testTool
+  for (const [extension, monitor] of [[true, true], [false, true], [true, false]]) {
+    const h = harness({ nodeId: 'a' }, { monitor }, { extension, savedTool: tool })
+    try {
+      await flush()
+      assert.equal(h.view.tab.value, extension && monitor ? tool : 'overview')
+      assert.equal(h.route.query.tool, extension && monitor ? tool : undefined)
+      if (extension && monitor) {
+        h.view.selectTab('logs'); await flush()
+        h.view.selectTab(tool); await flush()
+        assert.equal(h.route.query.tool, tool)
+        assert.equal(JSON.parse(h.cache.get(h.view.preferences.key.value)).tool, tool)
+      }
+    } finally { h.scope.stop() }
+  }
+})
+
+test('an invalid node and missing extension are normalized by one navigation', async () => {
+  const h = harness({ nodeId: 'a', tool: 'logs' })
+  try {
+    await flush()
+    const queryChanges = []
+    const stop = vue.watch(() => h.route.query, query => queryChanges.push(query), { flush: 'sync' })
+    h.route.query = { nodeId: 'offline', tool: 'uninstalled-tab' }
+    await flush(); stop()
+    assert.equal(queryChanges.length, 2, 'only one replacement follows the incoming query')
+    assert.equal(h.route.query.nodeId, 'a')
+    assert.equal(h.route.query.tool, 'overview')
+  } finally { h.scope.stop() }
+})
+
+test('the registry slot orders extensions and rejects malformed and reserved codes', () => {
+  const h = harness({ nodeId: 'a' }, {}, { register(registry, tab) {
+    const registerTab = (code, order, permission = 'monitor') => registry.register(tab({ code, order, permission, labelKey: `label.${code}`, component: {} }))
+    registerTab('another-tab', 2); registerTab('first-tab', 1)
+    registerTab('mbean', -1); registerTab('sessions', -1); registerTab('bad/url', 0); registerTab('unsupported', 0, 'invoke')
+  } })
+  try {
+    assert.deepEqual(h.view.tabs.value.map(item => item.code), ['overview', 'mbean', 'logs', 'first-tab', 'another-tab'])
+    assert.equal(h.view.tabs.value.find(item => item.code === 'mbean').component, undefined)
+  } finally { h.scope.stop() }
+})
 
 test('all accessible nodes determine selector visibility; an invalid URL falls back safely', async () => {
   const h = harness({ nodeId: 'gone', tool: 'logs' })
