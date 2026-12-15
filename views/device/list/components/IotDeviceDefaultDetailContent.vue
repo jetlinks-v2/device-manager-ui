@@ -16,6 +16,9 @@
     <section class="dd-tab-shell" :aria-label="$t('IotDeviceDetail.detail.contentAria')">
       <DeviceProcessingTabs v-if="!embedded" :sections="processingSections" :active-key="activeTab" @change="setActiveTab" />
       <div class="dd-tab-content">
+        <div v-if="!embedded" v-show="activeTab === 'overview'">
+          <ObjectExtensionFields ref="extensions" type="device" :id="device.id" :writable="deviceUpdatePermission" />
+        </div>
         <IotDeviceOverviewTab
           v-if="activeTab === 'overview'"
           :device="device"
@@ -104,7 +107,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, toRefs, type PropType } from 'vue'
+import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
+import ObjectExtensionFields from '@jetlinks-web-core/entity-form/ObjectExtensionFields.vue'
+import { computed, defineAsyncComponent, ref, toRefs, type PropType } from 'vue'
 import IotDeviceAccessDetailTab from './device-detail/IotDeviceAccessDetailTab.vue'
 import IotDeviceCommandCenterTab from './device-detail/IotDeviceCommandCenterTab.vue'
 import IotDeviceDataTableTab from './device-detail/IotDeviceDataTableTab.vue'
@@ -147,6 +152,11 @@ const {
   activeExtension,
   onDetailContentChanged,
 } = toRefs(props.state)
+const extensions = ref<InstanceType<typeof ObjectExtensionFields>>()
+if (!props.embedded) {
+  onBeforeRouteLeave(() => extensions.value?.beforeLeave() ?? true)
+  onBeforeRouteUpdate((to, from) => to.path === from.path || (extensions.value?.beforeLeave() ?? true))
+}
 const DocumentWorkspace = defineAsyncComponent(() => import('../../Instance/Detail/DeviceDocument/DocumentWorkspace.vue'))
 const documentTarget = computed<DocumentTarget>(() => ({ kind: 'instance', id: device.value?.id || '', productId: device.value?.productId || device.value?.productKey }))
 </script>
