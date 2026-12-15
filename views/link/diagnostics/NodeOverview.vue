@@ -2,11 +2,11 @@
   <div ref="root" class="node-overview">
     <NodeBottleneckHints :issues="bottlenecks" :access="{ jvm: view.access.value.threads || view.access.value.jfr || view.access.value.heap, monitor: view.access.value.monitor, query: view.access.value.query }" @inspect="inspectIssue" />
     <a-skeleton v-if="!dashboard" active :paragraph="{ rows: 6 }" />
-    <DashBoardCanvas v-if="dashboard" :key="`${scopeKey}:${nodeId}:${layout}`" :model-value="dashboard" :catalog="catalog" :editable="false" layout-editable :preview-mode="false" :storage-key="layoutKey" :aria-busy="initialLoading">
+    <DashBoardCanvas v-if="dashboard" class="node-overview-canvas" :key="`${scopeKey}:${nodeId}:${layout}`" :model-value="dashboard" :catalog="catalog" :editable="false" layout-editable scroll-mode="page" :preview-mode="false" :storage-key="layoutKey" :aria-busy="initialLoading">
       <template #widget="{ widget }">
         <a-skeleton v-if="initialLoading" class="node-overview-skeleton" active :paragraph="{ rows: widget.type === 'summary' ? 1 : 4 }" />
         <NodeRuntimeSummary v-else-if="widget.type === 'summary'" :metric="nodeOverviewSummaryMetric(widget.id)" :communication="communication" :recording="recording.view.value" :session="trends.find(trend => trend.key === 'sessions')" :buffer="bufferSnapshot" :live="live" :stale="stale" />
-        <section v-else class="node-overview-group" :data-overview-group="widget.type" tabindex="-1">
+        <NodeOverviewGroup v-else :data-overview-group="widget.type">
         <NodeOperationalSignals v-if="widget.type === 'device'" compact :active="active" :trends="trends" :communication="communication" :recording="recording.view.value" :config="deviceRuntimeConfig" @retry-recording="recording.refresh" @peak="selectPeak" @live="recording.live" @configure="configureDeviceRuntime" :signals="view.operational.signals.value" :state="view.operational.state.value" @session="emit('session')" @inspect="value => emit('inspect', value)" />
         <RuntimeMBeanOverview v-else-if="widget.type === 'buffer'" compact :beans="view.bufferBeans.value" :history="view.bufferHistory.value" :state="view.bufferState.value" :show-lifetime="false" :config="bufferConfig" :reset-access="view.bufferResetAccess.value" :reset-state="view.bufferReset.state.value" @reset="view.bufferReset.reset" @update:config="configureBuffer" @refresh="view.refreshBuffers" @settings="emit('settings')" @inspect="value => emit('inspect', value)">
           <template #buffer-details><NodeBufferHistory :beans="view.bufferBeans.value" :history="view.bufferHistory.value" :node-id="nodeId" :scope-key="scopeKey" :active="active" :permitted="view.access.value.monitor" :reset-access="view.bufferResetAccess.value" :reset-state="view.bufferReset.state.value" @reset="view.bufferReset.reset" @inspect="value => emit('inspect', value)" /></template>
@@ -15,7 +15,7 @@
           <template #metrics />
           <template #default="{ expanded }"><NodeResourceSummary :compact="!expanded" :live="live" :metrics="resourceMetrics" /></template>
         </RuntimeMetricsPanel></div>
-      </section></template>
+      </NodeOverviewGroup></template>
     </DashBoardCanvas>
     <RuntimeMBeanExtensions v-if="view.access.value.monitor" :entries="extensions.entries.value" :target="nodeId" :active="active" @refresh="extensions.refresh" @inspect="value => emit('inspect', value)" />
   </div>
@@ -26,7 +26,7 @@ import { useElementSize } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { Skeleton as ASkeleton } from 'ant-design-vue'
 import { DashBoardCanvas } from '@jetlinks-web-core/components/DashBoardCanvas'
-import { nodeOverviewCatalog, nodeOverviewDashboard, nodeOverviewLayout, nodeOverviewLayoutKey, nodeOverviewSummaryMetric, nodeResourceChartCapacity, type NodeOverviewGroup, type NodeOverviewLayout } from './overview/nodeOverviewDashboard'
+import { nodeOverviewCatalog, nodeOverviewDashboard, nodeOverviewLayout, nodeOverviewLayoutKey, nodeOverviewSummaryMetric, nodeResourceChartCapacity, type NodeOverviewGroup as OverviewGroupType, type NodeOverviewLayout } from './overview/nodeOverviewDashboard'
 import './overview/nodeOverviewDashboard.css'
 import { RuntimeMetricsPanel, RuntimeMBeanOverview, RuntimeMBeanExtensions, type TimeWindow, type BufferDisplayConfig } from '@jetlinks-web-core/components/RuntimeDiagnostics'
 import type { RealtimeNode } from '../../../visDashboard/SystemMonitor/utils/realtimeResourceData'
@@ -34,6 +34,7 @@ import { useNodeMetricsContext } from './useNodeMetrics'
 import { useNodeMBeanOverviews } from './useNodeMBeanOverviews'
 import NodeResourceSummary from './NodeResourceSummary.vue'
 import NodeRuntimeSummary from './overview/NodeRuntimeSummary.vue'
+import NodeOverviewGroup from './overview/NodeOverviewGroup.vue'
 import NodeBufferHistory from './NodeBufferHistory.vue'
 import { useDiagnosticPreferences } from './useDiagnosticPreferences'
 import NodeOperationalSignals from './NodeOperationalSignals.vue'
@@ -82,7 +83,7 @@ const availableGroups = computed(() => [
   ...(view.access.value.monitor && (view.bufferBeans.value.length > 0 || !['ready', 'empty', 'unsupported'].includes(view.bufferState.value.status)) ? ['buffer'] : []),
   ...(view.access.value.query ? ['resources'] : []),
 ].join(','))
-const dashboard = computed(() => layout.value ? nodeOverviewDashboard(layout.value, availableGroups.value.split(',') as NodeOverviewGroup[], resourcesExpanded.value) : undefined)
+const dashboard = computed(() => layout.value ? nodeOverviewDashboard(layout.value, availableGroups.value.split(',') as OverviewGroupType[], resourcesExpanded.value) : undefined)
 const layoutKey = computed(() => layout.value ? nodeOverviewLayoutKey(preferences?.key.value, props.nodeId, layout.value) : undefined)
 const recording = useDeviceMessageRecording(toRef(props, 'nodeId'), computed(() => props.active && view.access.value.monitor && communication.value?.supported === true), toRef(props, 'scopeKey'), computed(() => preferences?.value.value.bufferIntervalSeconds), computed(() => communication.value?.history.findLast(point => point.startTime !== undefined)?.startTime))
 /** 定位同一真实时刻，设备曲线与资源历史共享排查范围。 */
@@ -100,7 +101,5 @@ function selectRange(value: TimeWindow) { if (view.access.value.query && Number.
 .node-overview { min-width:0; container-type:inline-size; }
 .node-overview-skeleton { box-sizing:border-box; height:100%; padding:20px 12px; overflow:hidden; }
 .node-history-anchor { scroll-margin-block-start:var(--space-3,12px); }
-.node-overview :deep(.dashboard-card-layout),.node-overview :deep(.dashboard-card-content) { height:auto; overflow-x:clip; overflow-y:visible; }
-.node-overview :deep(.dashboard-card-content) { scrollbar-gutter:auto; }.node-overview :deep(.dashboard-grid) { min-height:0; }
 .node-overview :deep(.history-toolbar) { margin-top:0; }
 </style>

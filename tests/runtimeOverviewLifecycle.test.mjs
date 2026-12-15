@@ -34,6 +34,7 @@ function harness(t) {
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
     '@vueuse/core': { useElementSize: () => vue.toRefs(sizes++ === 0 ? size : resourceSize) },
     '@jetlinks-web-core/components/DashBoardCanvas': { DashBoardCanvas: Canvas },
+    './overview/NodeOverviewGroup.vue': { __esModule: true, default: vue.defineComponent({ setup: (_, { slots }) => () => vue.h('section', slots.default?.()) }) },
     '@jetlinks-web-core/components/RuntimeDiagnostics': { RuntimeMetricsPanel: Panel, RuntimeMBeanExtensions: vue.defineComponent({ render: () => null }) },
     './overview/nodeOverviewDashboard': dashboard,
     './useNodeMetrics': { useNodeMetricsContext: () => view },
