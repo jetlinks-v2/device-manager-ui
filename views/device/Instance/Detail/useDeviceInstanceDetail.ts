@@ -1052,24 +1052,6 @@ export function useDeviceInstanceDetail(options: Readonly<DeviceInstanceDetailOp
         tab: $t('Detail.index.957187-21')
       })
     }
-    if (instanceStore.current?.protocol === 'modbus-tcp' && !keys.includes('Modbus')) {
-      list.value.push({
-        key: 'Modbus',
-        tab: $t('Detail.index.957187-22')
-      })
-    }
-    if (instanceStore.current?.protocol === 'opc-ua' && !keys.includes('OPCUA')) {
-      list.value.push({
-        key: 'OPCUA',
-        tab: $t('Detail.index.957187-22')
-      })
-    }
-    if (instanceStore.current?.protocol === 'collector-gateway' && !keys.includes('GateWay')) {
-      list.value.push({
-        key: 'GateWay',
-        tab: $t('Detail.index.957187-22')
-      })
-    }
     if (
       instanceStore.current?.deviceType?.value === 'gateway' &&
       !keys.includes('ChildDevice') &&
