@@ -372,6 +372,10 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
     if (!current.property) return t('DeviceAlarm.validation.property')
     const conditionError = validateAlarmConditions(current, propertyOptions.value.find(item => propertyIdOf(item) === current.property))
     if (conditionError) return t(conditionError)
+    return validateNotification(current)
+  }
+
+  function validateNotification(current: DeviceAlarmFormModel) {
     const hasChannel = Boolean(hasPersonnelNotification(current.notification) || hasFixedNotification(current.notification))
     const hasRecipient = hasNotificationRecipients(current.notification)
     if (current.notification.enabled && !hasChannel) {
@@ -469,13 +473,16 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
     searchKey,
     reloadKey,
     keyword: ruleSearch.keyword,
+    submittedKeyword: ruleSearch.submitted,
     levelOptions,
+    loadAlarmLevels,
     targetOptions,
     propertyOptions,
     selectedProductOption,
     selectedDeviceOption,
     ...permissions,
     canSave,
+    validateNotification,
     notifyMethods,
     notifyLoading,
     notifyFailed,

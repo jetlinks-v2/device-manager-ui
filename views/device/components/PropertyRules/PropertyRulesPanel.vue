@@ -14,7 +14,7 @@
       </a-input>
       <template v-if="presentation === 'detail'">
         <span class="property-rules-configuration">{{ $t('PropertyRules.configured') }} {{ configuredCount }}<span>{{ $t('PropertyRules.unconfigured') }} {{ unconfiguredCount }}</span></span>
-        <PropertyRulePicker v-if="canSave" :rows="unconfiguredRows" :disabled="loading || failed || busy" @select="addProperty" />
+        <PropertyRulePicker v-if="canSave && !canAddFromEmpty" :rows="unconfiguredRows" :disabled="loading || failed || busy" @select="addProperty" />
       </template>
       <a-radio-group v-else v-model:value="configurationFilter" size="small" button-style="solid">
         <a-radio-button value="all">{{ $t('PropertyRules.allProperties') }}</a-radio-button>
@@ -26,8 +26,12 @@
       <template #extra><a-button @click="load">{{ $t('PropertyRules.retry') }}</a-button></template>
     </a-result>
     <a-spin v-else :spinning="loading">
-      <a-empty v-if="!groups.length" :description="$t(keyword || configurationFilter !== 'all' ? 'PropertyRules.noMatches' : presentation === 'detail' && propertyRows.length ? 'PropertyRules.noConfigured' : 'PropertyRules.noProperties')" />
-      <a-collapse v-else :active-key="expandedGroups[0]" accordion ghost :destroy-inactive-panel="true" class="property-rule-groups" @change="setExpandedGroup">
+      <CloudEmpty v-if="!loading && !groups.length"
+        :heading="emptyDescription ? undefined : $t('PropertyRules.noConfigured')"
+        :description="emptyDescription || (canAddFromEmpty ? $t('PropertyRules.noConfiguredHint') : undefined)">
+        <PropertyRulePicker v-if="canAddFromEmpty" variant="empty" :rows="unconfiguredRows" :disabled="busy" @select="addProperty" />
+      </CloudEmpty>
+      <a-collapse v-else-if="groups.length" :active-key="expandedGroups[0]" accordion ghost :destroy-inactive-panel="true" class="property-rule-groups" @change="setExpandedGroup">
         <a-collapse-panel v-for="group in groups" :key="group.id" collapsible="header" :show-arrow="false">
           <template #header>
             <span class="property-rule-group-name"><AIcon type="RightOutlined" :rotate="expandedGroups[0] === group.id ? 90 : 0" aria-hidden="true" /><AIcon type="FolderOutlined" /> {{ group.name }}<span class="property-rule-group-count">{{ $t('PropertyRules.group.configured', { configured: group.configured, total: group.total }) }}</span></span>
@@ -78,6 +82,7 @@ import { useAuthStore } from '@jetlinks-web-core/store'
 import { computed, defineAsyncComponent, nextTick, reactive, ref, watch } from 'vue'
 import type { ThingModelProperty } from '../../alarm/types'
 import { propertyIdOf } from '../../alarm/utils'
+import CloudEmpty from '@jetlinks-web-core/components/CloudEmpty/index.vue'
 import type { RuleScope } from './service'
 import { usePropertyRules } from './usePropertyRules'
 import { usePropertyUnits } from '../../alarm/hooks/usePropertyUnits'
@@ -128,6 +133,13 @@ const cards = props.presentation === 'detail' ? usePropertyRuleCards(reactive({
 // Dirty neighbours remain reachable even when an external refresh removes their saved rules.
 watch(() => [...(cards?.editors ?? [])].filter(([, entry]) => entry.editor.pendingSave || entry.editor.saving).map(([id]) => id), ids => { draftIds.value = ids })
 const busy = computed(() => cards?.saving.value ?? editor?.saving ?? false)
+const emptyDescription = computed(() => {
+  if (keyword.value.trim() || configurationFilter.value !== 'all') return $t('PropertyRules.noMatches')
+  if (props.presentation !== 'detail' || !propertyRows.value.length) return $t('PropertyRules.noProperties')
+  return ''
+})
+const canAddFromEmpty = computed(() => !loading.value && !failed.value && !groups.value.length && !emptyDescription.value
+  && canSave.value && unconfiguredRows.value.length > 0)
 const alarmAvailable = computed(() => cards?.alarmAvailable.value ?? editor?.alarmAvailable ?? false)
 function editorFor(id: string) {
   return cards ? cards.editors.get(id)?.editor : editorOpen.value && selectedId.value === id ? editor : undefined
@@ -213,7 +225,7 @@ async function previewProperty(property: ThingModelProperty) {
   border: 0;
   border-radius: 0;
 
-  .property-rules-heading { margin-bottom: var(--space-4); }
+  .property-rules-heading { min-height: var(--space-8); margin-bottom: var(--space-4); }
   .property-rules-toolbar { gap: var(--space-3); margin-bottom: 0; padding-bottom: var(--space-4); }
   .property-rule-list :deep(.ant-list-items) { grid-template-columns: minmax(0, 1fr); gap: var(--panel-gap); }
   .property-rule-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: var(--panel-padding); border: 1px solid var(--line); border-radius: var(--panel-radius); background: var(--panel-background); }

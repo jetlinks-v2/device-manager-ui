@@ -12,6 +12,7 @@ export type ProductDetailTabKey =
   | 'MetadataMap'
   | 'Invalid'
   | 'Dashboard'
+  | 'Documents'
 
 export type ProductDetailTab = {
   key: ProductDetailTabKey
@@ -20,7 +21,7 @@ export type ProductDetailTab = {
   group: ProductDetailGroupKey
 }
 
-export type ProductDetailGroupKey = 'Access' | 'Model' | 'Processing' | 'Operations'
+export type ProductDetailGroupKey = 'Access' | 'Model' | 'Processing' | 'Operations' | 'Documents'
 export type ProductDetailGroup = { key: ProductDetailGroupKey; labelKey: string; icon: string }
 
 const groups: ProductDetailGroup[] = [
@@ -28,6 +29,7 @@ const groups: ProductDetailGroup[] = [
   { key: 'Model', labelKey: 'Detail.index.478940-10', icon: 'ApartmentOutlined' },
   { key: 'Processing', labelKey: 'Product.detail.processing', icon: 'ControlOutlined' },
   { key: 'Operations', labelKey: 'Product.detail.operations', icon: 'DashboardOutlined' },
+  { key: 'Documents', labelKey: 'DeviceDocuments.tab', icon: 'FolderOpenOutlined' },
 ]
 
 export function buildProductDetailGroups(tabs: ProductDetailTab[]): ProductDetailGroup[] {
@@ -45,6 +47,7 @@ const legacyTabMap: Record<string, ProductDetailTabKey> = {
   MetadataMap: 'MetadataMap',
   Invalid: 'Invalid',
   Dashboard: 'Dashboard',
+  documents: 'Documents',
 }
 
 export function supportsProductCodec(product: Partial<ProductItem>) {
@@ -81,6 +84,7 @@ export function buildProductDetailTabs(product: Partial<ProductItem>, options: {
   if (features.some(item => item.id === 'diffMetadataSameProduct')) {
     tabs.push({ key: 'MetadataMap', labelKey: 'Detail.index.478940-15', icon: 'SwapOutlined', group: 'Model' })
   }
+  tabs.push({ key: 'Documents', labelKey: 'DeviceDocuments.tab', icon: 'FolderOpenOutlined', group: 'Documents' })
   return tabs
 }
 

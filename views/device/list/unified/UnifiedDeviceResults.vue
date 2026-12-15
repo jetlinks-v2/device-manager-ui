@@ -13,7 +13,7 @@
     <div class="device-results__metadata">
       <a-tooltip :title="[record.productName, deviceBrandModel(record)].filter(Boolean).join(' · ')"><span class="device-results__product-name">{{ record.productName || t('UnifiedDeviceList.notConfigured') }}</span></a-tooltip>
       <Access v-if="!splitAccess" :record="record" />
-      <small v-else-if="!splitProduct && deviceBrandModel(record)">{{ deviceBrandModel(record) }}</small>
+      <small v-else-if="!splitProduct && deviceBrandModel(record)"><j-ellipsis class="device-results__field">{{ deviceBrandModel(record) }}</j-ellipsis></small>
     </div>
   </DefineProduct>
   <DefineAccess v-slot="{ record }">
@@ -81,19 +81,9 @@
             <DeviceLatestValues v-else-if="column.key === 'latest'" :values="record.latestValues || []" :now="now" />
             <Product v-else-if="column.key === 'product'" :record="record" />
             <Access v-else-if="column.key === 'access'" :record="record" />
-            <a-typography-text
-              v-else-if="column.key === 'manufacturer' || column.key === 'model'"
-              :ellipsis="{ tooltip: true }"
-              :type="
-                !record[column.key === 'manufacturer' ? 'productManufacturer' : 'productModel']
-                  ? 'secondary'
-                  : undefined
-              "
-              :content="
-                record[column.key === 'manufacturer' ? 'productManufacturer' : 'productModel'] ||
-                t('UnifiedDeviceList.notConfigured')
-              "
-            />
+            <j-ellipsis v-else-if="column.key === 'manufacturer' || column.key === 'model'" class="device-results__field" :class="{ 'is-unconfigured': !record[productField[column.key]] }">
+              {{ record[productField[column.key]] || t('UnifiedDeviceList.notConfigured') }}
+            </j-ellipsis>
             <Scope v-else-if="column.key === 'scope'" :record="record" />
             <ScopeItem v-else-if="column.key === 'area' || column.key === 'group'" :record="record" :kind="column.key === 'area' ? 'area' : 'group'" />
             <component v-else-if="column.key === 'monitor' && model.monitorCell" :is="model.monitorCell" :snapshot="model.monitorMetrics[record.id]" />
@@ -143,6 +133,7 @@ const { viewport, table, cards, compact, availableWidth, tableRowHeight, cardHei
 })
 function openDetail(record: UnifiedDevice) { captureReading(); emit('detail', record) }
 const columns = computed(() => deviceListColumns(props.model, t, availableWidth.value))
+const productField = { manufacturer: 'productManufacturer', model: 'productModel' } as const
 const splitProduct = computed(() => columns.value.some(column => column.key === 'manufacturer'))
 const splitAccess = computed(() => !compact.value && columns.value.some(column => column.key === 'access'))
 const tableWidth = computed(() => columns.value.reduce((total, column) => total + Number(column.width || 0), 40))
@@ -215,6 +206,8 @@ const [DefineEmpty, Empty] = createReusableTemplate()
 .device-results small { display:block; margin-top:2px; color:var(--jet-theme-text-secondary); font-size:12px; font-weight:400; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .device-results__metadata > span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .device-results__product-name { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.device-results__field { min-width:0; max-width:100%; white-space:normal; }
+.device-results__field.is-unconfigured { color:var(--jet-theme-text-secondary); }
 .device-results small.device-results__access, .device-results small.device-results__activity { display:flex; align-items:center; gap:5px; }
 .device-results__access > .anticon, .device-results__activity > .anticon { flex:none; }
 .device-results__access > span:last-child, .device-results__activity > span:last-child { min-width:0; overflow:hidden; text-overflow:ellipsis; }

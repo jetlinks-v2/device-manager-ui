@@ -142,6 +142,9 @@ export type DeviceDocumentType =
   | 'other'
 
 export type DeviceDocumentBind = {
+  defaultBinding?: boolean
+  i18nFileId?: string
+  i18nName?: string
   id?: string
   fileId?: string
   documentType?: DeviceDocumentType | string

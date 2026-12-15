@@ -1,6 +1,10 @@
 .device-detail-content-wrap :deep(> div) {
   height: 100%;
 }
+.device-detail-content-wrap :deep(> .device-processing-tabs) {
+  height: auto;
+  margin-bottom: var(--space-4);
+}
 .device-detail-content-wrap--skeleton {
   min-height: 420px;
   height: 100%;

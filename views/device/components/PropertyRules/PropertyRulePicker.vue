@@ -1,6 +1,6 @@
 <template>
-  <span class="rule-property-add-trigger">
-  <a-popover v-model:open="open" trigger="click" placement="bottomRight" :destroy-tooltip-on-hide="true">
+  <span class="rule-property-add-trigger" :class="{ 'is-toolbar': variant === 'toolbar' }">
+  <a-popover v-model:open="open" trigger="click" :placement="variant === 'empty' ? 'bottom' : 'bottomRight'" :destroy-tooltip-on-hide="true">
     <template #content>
       <div class="rule-property-picker" role="dialog" :aria-label="$t('PropertyRules.addProperty')" @keydown.esc="open = false">
         <a-input ref="searchInput" v-model:value="keyword" allow-clear :placeholder="$t('PropertyRules.search')">
@@ -17,7 +17,7 @@
         </div>
       </div>
     </template>
-    <a-button class="rule-property-add" :disabled="disabled || !rows.length"><template #icon><AIcon type="PlusOutlined" /></template>{{ $t('PropertyRules.addProperty') }}</a-button>
+    <a-button class="rule-property-add" :type="variant === 'empty' ? 'primary' : 'default'" :disabled="disabled || !rows.length"><template #icon><AIcon type="PlusOutlined" aria-hidden="true" /></template>{{ $t('PropertyRules.addProperty') }}</a-button>
   </a-popover>
   </span>
 </template>
@@ -25,7 +25,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { usePropertyRules } from './usePropertyRules'
-const props = defineProps<{ rows: ReturnType<typeof usePropertyRules>['unconfiguredRows']['value']; disabled?: boolean }>()
+const props = withDefaults(defineProps<{ rows: ReturnType<typeof usePropertyRules>['unconfiguredRows']['value']; disabled?: boolean; variant?: 'toolbar' | 'empty' }>(), { variant: 'toolbar' })
 const emit = defineEmits<{ select: [id: string] }>()
 const { t: $t } = useI18n()
 const open = ref(false)
@@ -53,7 +53,8 @@ function select(id: string) {
 </script>
 <style scoped>
 /* Keep toolbar alignment outside the disabled-button wrapper created by the popover. */
-.rule-property-add-trigger { display: inline-flex; margin-inline-start: auto; }
+.rule-property-add-trigger { display: inline-flex; }
+.rule-property-add-trigger.is-toolbar { margin-inline-start: auto; }
 .rule-property-add { height: 32px; font-size: 14px; }
 .rule-property-picker { width: min(360px, calc(100vw - 64px)); font-size: 14px; }
 .rule-property-options { max-height: 320px; overflow-y: auto; margin-top: var(--space-2); }

@@ -29,24 +29,38 @@ function navigation(store, routerModule, system = { showThreshold: true }) {
   })
 }
 
-test('four groups cover every existing leaf exactly once, including optional capabilities', () => {
+test('each leaf belongs to one group, with documents as a first-level tab', () => {
   const tabs = detail.buildProductDetailTabs(product, flags)
-  assert.deepEqual(detail.buildProductDetailGroups(tabs).map(group => group.key), ['Access', 'Model', 'Processing', 'Operations'])
+  assert.deepEqual(detail.buildProductDetailGroups(tabs).map(group => group.key), ['Access', 'Model', 'Processing', 'Operations', 'Documents'])
   const keys = group => tabs.filter(tab => tab.group === group).map(tab => tab.key)
   assert.deepEqual(keys('Access'), ['Device', 'DataAnalysis'])
   assert.deepEqual(keys('Model'), ['Metadata', 'MetadataMap'])
   assert.deepEqual(keys('Processing'), ['AlarmConfig', 'Metrics'])
   assert.deepEqual(keys('Operations'), ['Dashboard', 'AlarmRecord', 'Invalid', 'Firmware'])
-  assert.equal(new Set(tabs.map(tab => tab.key)).size, 10)
+  assert.deepEqual(keys('Documents'), ['Documents'])
+  assert.equal(detail.buildProductDetailGroups(tabs).at(-1).labelKey, 'DeviceDocuments.tab')
+  assert.equal(new Set(tabs.map(tab => tab.key)).size, 11)
 })
 
-test('unsupported capabilities and unavailable operations leave no empty group', () => {
+test('documents remain available while the empty operations group is hidden', () => {
   const tabs = detail.buildProductDetailTabs({}, { showRules: false, showAlarm: false, showFirmware: false, showDashboard: false, isNoCommunity: false })
-  assert.deepEqual(tabs.map(tab => tab.key), ['Device', 'Metadata', 'Metrics'])
-  assert.deepEqual(detail.buildProductDetailGroups(tabs).map(group => group.key), ['Access', 'Model', 'Processing'])
+  assert.deepEqual(tabs.map(tab => tab.key), ['Device', 'Metadata', 'Metrics', 'Documents'])
+  assert.deepEqual(detail.buildProductDetailGroups(tabs).map(group => group.key), ['Access', 'Model', 'Processing', 'Documents'])
   assert.equal(detail.resolveProductDetailTab('DataAnalysis', tabs), 'Device')
   assert.equal(detail.resolveProductDetailTab('MetadataMap', tabs), 'Device')
   assert.equal(detail.resolveProductDetailTab('Firmware', tabs), 'Device')
+})
+
+test('selecting the documents group keeps the existing route and resolves its only pane', () => {
+  const requests = [], store = vue.reactive({ current: structuredClone(product) })
+  const route = { query: { tab: 'Device', q: 'keep' } }
+  const { useProductDetailNavigation } = navigation(store, { useRoute: () => route, useRouter: () => ({ replace: value => requests.push(value) }) })
+  const state = useProductDetailNavigation()
+  state.handleGroupChange('Documents')
+  assert.deepEqual(requests[0].query, { tab: 'Documents', q: 'keep', ruleProperty: undefined, modelTab: undefined })
+  state.syncActiveTab(requests[0].query.tab)
+  assert.equal(state.activeGroup.value, 'Documents')
+  assert.deepEqual(state.sectionTabs.value.map(tab => tab.key), ['Documents'])
 })
 
 test('the parsing entry is hidden when the backend has no registered providers', () => {
@@ -60,6 +74,7 @@ test('all existing deep links retain their actual function and legacy aliases re
   for (const tab of tabs) assert.equal(detail.resolveProductDetailTab(tab.key, tabs), tab.key)
   assert.equal(detail.resolveProductDetailTab('Info', tabs), 'Device')
   assert.equal(detail.resolveProductDetailTab('Threshold', tabs), 'AlarmConfig')
+  assert.equal(detail.resolveProductDetailTab('documents', tabs), 'Documents')
   assert.equal(detail.resolveProductDetailTab('unknown', tabs), 'Device')
 })
 

@@ -388,7 +388,7 @@ function supportedMatcher(value: unknown): Record<string, any> | undefined {
   return value as Record<string, any>
 }
 
-function areComplementaryMatchers(left: Record<string, any>, right: Record<string, any>): boolean {
+export function areComplementaryMatchers(left: Record<string, any>, right: Record<string, any>): boolean {
   const condition = readCondition(left), recovery = readCondition(right)
   return Boolean(condition && recovery && JSON.stringify(buildCondition(invertCondition(condition))) === JSON.stringify(buildCondition(recovery)))
 }
@@ -531,7 +531,7 @@ function toOptionalNumber(value: unknown): number | undefined {
   return Number.isFinite(numberValue) ? numberValue : undefined
 }
 
-function buildNotifyConfig(form: DeviceAlarmFormModel) {
+export function buildNotifyConfig(form: DeviceAlarmFormModel) {
   const notification = normalizeNotification(form.notification)
   if (!isNotificationConfigured(notification)) {
     return undefined

@@ -9,7 +9,7 @@ const output = await mkdtemp(path.join(tmpdir(), 'iot-alarm-tests-'))
 try {
   const entry = path.join(output, 'alarmWorkspace.test.mjs')
   await build({ entryPoints: [
-    ...['alarmWorkspace', 'propertyRules', 'propertyRuleScope', 'propertyRuleStatistics', 'propertyCorrection', 'propertyExpression'].map(name => path.join(root, `tests/${name}.test.ts`)),
+    ...['alarmWorkspace', 'metricAlarm', 'propertyRules', 'propertyRuleScope', 'propertyRuleStatistics', 'propertyCorrection', 'propertyExpression'].map(name => path.join(root, `tests/${name}.test.ts`)),
     path.join(root, 'tests/propertyUnits.test.mjs'),
     path.join(root, 'tests/notificationMessage.test.mjs'),
   ], outdir: output,
@@ -31,6 +31,7 @@ try {
   process.exitCode = spawnSync(process.execPath, [
     '--test',
     entry,
+    path.join(output, 'metricAlarm.test.mjs'),
     path.join(output, 'propertyRules.test.mjs'),
     path.join(output, 'propertyCorrection.test.mjs'),
     path.join(output, 'propertyExpression.test.mjs'),
