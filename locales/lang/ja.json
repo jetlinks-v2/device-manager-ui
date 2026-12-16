@@ -10206,5 +10206,6 @@
   "RuntimeMonitor.runtimeSummary.retained": "前回サンプル",
   "RuntimeMonitor.runtimeSummary.retainedFailures": "失敗保持 {count} 件",
   "RuntimeMonitor.runtimeSummary.sessions": "デバイスセッション {count} 件",
-  "RuntimeMonitor.runtimeSummary.title": "現在の実行サマリー"
+  "RuntimeMonitor.runtimeSummary.title": "現在の実行サマリー",
+  "IotDeviceDetail.accessDetail.tab.mediaPlayback": "ストリーム状況"
 }

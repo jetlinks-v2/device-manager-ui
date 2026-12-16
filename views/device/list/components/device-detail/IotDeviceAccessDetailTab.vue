@@ -42,6 +42,10 @@
         </div>
       </a-tab-pane>
 
+      <a-tab-pane v-if="mediaPlaybackComponent && traceEnabled" key="media-playback" class="device-access-tab-pane" :tab="$t('IotDeviceDetail.accessDetail.tab.mediaPlayback')">
+        <component v-if="innerTab === 'media-playback'" :is="mediaPlaybackComponent" :device-id="device.id" />
+      </a-tab-pane>
+
       <a-tab-pane v-if="simulatorSupported" key="simulator" class="device-access-tab-pane" :tab="$t('InstanceDeviceAccess.codecDebug.title')">
         <div class="tab-pane-inner tab-pane-inner--simulator">
           <CodecSimulatorPanel v-if="innerTab === 'simulator'" :key="device.id" :device-id="device.id"
@@ -80,8 +84,10 @@
 
 <script lang="ts" setup>
 import DeviceDetailTabs from '@device-manager-ui/views/device/components/DeviceDetailTabs.vue'
-import type { PropType } from 'vue'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import type { Component, PropType } from 'vue'
+import { computed, onMounted, onScopeDispose, onUnmounted, ref, watch } from 'vue'
+import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
+import { useMenuStore } from '@jetlinks-web-core/store'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import type { DeviceTemplate } from '../../services/device-library/types'
@@ -95,7 +101,7 @@ import CodecSimulatorPanel from '../../../Instance/Detail/DeviceAccess/CodecSimu
 import { useDeviceSimulatorSupport } from './useDeviceSimulatorSupport'
 import { useIotDeviceAccessSessions } from './useIotDeviceAccessSessions'
 
-type DeviceAccessInnerTab = 'access' | 'trace' | 'parsing' | 'children' | 'simulator'
+type DeviceAccessInnerTab = 'access' | 'trace' | 'parsing' | 'children' | 'simulator' | 'media-playback'
 
 const props = defineProps({
   device: { type: Object as PropType<IotDevice>, required: true },
@@ -116,6 +122,15 @@ const accessDetail = ref<Record<string, any>>({})
 const deviceId = computed(() => props.device.id || undefined)
 const simulatorSupported = useDeviceSimulatorSupport(deviceId, computed(() => props.device.transport), computed(() => props.traceEnabled))
 const isOnline = computed(() => props.device.status === 'online')
+const menu = useMenuStore()
+const moduleRevision = ref(0)
+onScopeDispose(moduleRegistry.onChange(() => { moduleRevision.value++ }))
+const mediaPlaybackComponent = computed(() => {
+  void moduleRevision.value
+  const matches = moduleRegistry.getResourceItem<(device: IotDevice) => boolean>('jetlinks-media-ui', 'apis', 'matchesPlaybackStatusDevice')
+  return menu.hasMenu('video/resources') && matches?.(props.device)
+    ? moduleRegistry.getResourceItem<Component>('jetlinks-media-ui', 'components', 'MediaDevicePlaybackStatus') : undefined
+})
 // 跨模块可关闭重复的子设备入口；默认值保持设备详情现有行为。
 const canShowChildren = computed(() => props.showChildren && props.device.deviceTypeValue === 'gateway')
 const hasTransparentCodec = computed(() =>
@@ -165,7 +180,7 @@ const {
 } = useIotDeviceAccessSessions(deviceId, isOnline)
 
 onMounted(() => {
-  if (props.traceEnabled && isOnline.value && !accessConfigRequested.value && innerTab.value !== 'parsing' && innerTab.value !== 'children' && innerTab.value !== 'simulator') {
+  if (props.traceEnabled && isOnline.value && !accessConfigRequested.value && innerTab.value !== 'parsing' && innerTab.value !== 'children' && innerTab.value !== 'simulator' && innerTab.value !== 'media-playback') {
     innerTab.value = 'trace'
     if (props.sessionEnabled) void loadSessions()
   }
@@ -187,7 +202,7 @@ watch(
   (val, oldVal) => {
     if (val === oldVal) return
     if (val === 'online') {
-      if (props.traceEnabled && !accessConfigRequested.value && innerTab.value !== 'parsing' && innerTab.value !== 'children' && innerTab.value !== 'simulator') {
+      if (props.traceEnabled && !accessConfigRequested.value && innerTab.value !== 'parsing' && innerTab.value !== 'children' && innerTab.value !== 'simulator' && innerTab.value !== 'media-playback') {
         innerTab.value = 'trace'
       }
       if (props.sessionEnabled) void loadSessions()
