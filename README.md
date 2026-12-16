@@ -185,3 +185,9 @@ SaaS 网关新增/编辑弹窗在确认保存前，复用当前运行时的网�
 实现入口为 `utils/deviceTraceObservation.ts`、`components/DeviceTraceObservation.vue`，由两套设备详情的链路订阅及展示组件复用。ZLM 调用标明流媒体服务边界，分别展示 HTTP 状态与 ZLM 业务返回码，并保留媒体服务归属和错误类型；媒体服务返回不等同设备应答。实时和历史记录共用属性白名单，未知属性不进入面板。
 
 新旧调试表单通过 `utils/deviceMessageResult.ts` 判断设备指令结果。HTTP 接收成功不能覆盖单条或批量设备失败应答；只检查应答本身，不把业务输出或属性中的 `success=false` 当成指令失败。
+
+## 设备助手的记录交付
+
+两个设备详情入口共用 `views/device/agentTools/deviceLogRecords.ts` 和 `deviceLogFilters.ts`。日志方向优先使用来源字典。普通分页允许总数未知，有下一页也可以满足本页请求。全量读取要核对分页、总数和写入回执，缺少完整性证明时不把样本当作完整文件。保留旧工具调用和显式时间，缺省时间使用轮次时钟。
+
+设备消息统计通过 `completedSamples=true` 查询已闭合采样。已保存的日志数量和上、下行消息数由各自来源提供。服务未启用时不能把占位值解释成实测零值。

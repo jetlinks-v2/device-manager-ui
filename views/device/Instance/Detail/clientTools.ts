@@ -1,12 +1,18 @@
+import { createLogPageReader, legacyDeviceLogRecord, logPreview, readLogPage } from '../../agentTools/deviceLogRecords'
+import { logSorts, normalizeOnlineOfflineTypes, resolveQueryLogTypes, resolveLogOrder } from '../../agentTools/deviceLogFilters'
+import { domainAgentEnumValueType } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools'
 import {
   downloadRemoteSystemFile,
   getProperty,
   getPropertyData,
   getRemoteSystemWorkingDirectory,
   listRemoteSystemFiles,
-  queryLog
+  queryLog,
+  queryLogsType
 } from '../../../../api/instance'
 import {
+  cleanupPartialFile,
+  isAcceptedFileWrite,
   createAiClientToolRecordStream,
   createAiClientToolRuntime,
   defineAiClientTools,
@@ -280,7 +286,7 @@ const applyDateMath = (mathString: string, baseTime: number) => {
   return Number.isFinite(timestamp) ? timestamp : undefined
 }
 
-const parseDateMathValue = (value: unknown) => {
+const parseDateMathValue = (value: unknown, now = Date.now()) => {
   if (value === undefined || value === null || value === '' || typeof value === 'object') return undefined
 
   const raw = String(value).trim()
@@ -289,7 +295,7 @@ const parseDateMathValue = (value: unknown) => {
   const compact = raw.replace(/\s+/g, '')
   const nowMatched = compact.match(/^now(?:\(\))?(.*)$/i)
   if (nowMatched) {
-    return applyDateMath(nowMatched[1] || '', Date.now())
+    return applyDateMath(nowMatched[1] || '', now)
   }
 
   const separatorIndex = raw.indexOf('||')
@@ -300,9 +306,9 @@ const parseDateMathValue = (value: unknown) => {
   return applyDateMath(raw.slice(separatorIndex + 2).replace(/\s+/g, ''), base)
 }
 
-const toTimeValue = (value: unknown) => parseDateMathValue(value) ?? parsePlainTimeValue(value)
+const toTimeValue = (value: unknown, now = Date.now()) => parseDateMathValue(value, now) ?? parsePlainTimeValue(value)
 
-const normalizeRelativeTimeRange = (value: unknown): ResolvedTimeRange | undefined => {
+const normalizeRelativeTimeRange = (value: unknown, now = Date.now()): ResolvedTimeRange | undefined => {
   if (value === undefined || value === null || value === '') return undefined
   if (typeof value === 'object') return undefined
 
@@ -310,10 +316,9 @@ const normalizeRelativeTimeRange = (value: unknown): ResolvedTimeRange | undefin
   if (!raw) return undefined
 
   const normalized = raw.toLowerCase().replace(/\s+/g, '')
-  const now = Date.now()
-  const todayStart = startOfDay()
-  const weekStart = startOfWeek()
-  const monthStart = startOfMonth()
+  const todayStart = startOfDay(new Date(now))
+  const weekStart = startOfWeek(new Date(now))
+  const monthStart = startOfMonth(new Date(now))
 
   if (['today', '今日', '今天', '本日', '当天'].includes(normalized)) {
     return { start: todayStart, end: now }
@@ -371,20 +376,20 @@ const normalizeRelativeTimeRange = (value: unknown): ResolvedTimeRange | undefin
   return unitMs ? { start: now - amount * unitMs, end: now } : undefined
 }
 
-const resolveTimePoint = (value: unknown, boundary: 'start' | 'end') => {
-  const timestamp = toTimeValue(value)
+const resolveTimePoint = (value: unknown, boundary: 'start' | 'end', now = Date.now()) => {
+  const timestamp = toTimeValue(value, now)
   if (timestamp !== undefined) return timestamp
-  const range = normalizeRelativeTimeRange(value)
+  const range = normalizeRelativeTimeRange(value, now)
   return boundary === 'end' ? range?.end : range?.start
 }
 
-const toTimeRangeValue = (value: unknown): ResolvedTimeRange | undefined => {
-  const relative = normalizeRelativeTimeRange(value)
+const toTimeRangeValue = (value: unknown, now = Date.now()): ResolvedTimeRange | undefined => {
+  const relative = normalizeRelativeTimeRange(value, now)
   if (relative) return relative
 
   if (Array.isArray(value)) {
-    const start = resolveTimePoint(value[0], 'start')
-    const end = resolveTimePoint(value[1], 'end')
+    const start = resolveTimePoint(value[0], 'start', now)
+    const end = resolveTimePoint(value[1], 'end', now)
     return start === undefined && end === undefined ? undefined : { start, end }
   }
 
@@ -392,16 +397,16 @@ const toTimeRangeValue = (value: unknown): ResolvedTimeRange | undefined => {
     const record = value as Record<string, any>
     const startValue = record.start ?? record.from ?? record.startTime ?? record.begin ?? record.beginTime ?? record.windowStartTime ?? record.window_start_time
     const endValue = record.end ?? record.to ?? record.endTime ?? record.finish ?? record.finishTime ?? record.windowEndTime ?? record.window_end_time
-    const start = resolveTimePoint(startValue, 'start')
-    const end = resolveTimePoint(endValue, 'end')
+    const start = resolveTimePoint(startValue, 'start', now)
+    const end = resolveTimePoint(endValue, 'end', now)
     if (start !== undefined || end !== undefined) return { start, end }
 
     const nested = [record.timeRange, record.range, record.result, record.data]
       .find((item) => item && item !== value)
-    return nested ? toTimeRangeValue(nested) : undefined
+    return nested ? toTimeRangeValue(nested, now) : undefined
   }
 
-  const timestamp = toTimeValue(value)
+  const timestamp = toTimeValue(value, now)
   return timestamp === undefined ? undefined : { start: timestamp }
 }
 
@@ -411,12 +416,12 @@ const getTimeRangeArg = (args: Record<string, any>) => (
     .find((value) => value !== undefined && value !== null && value !== '')
 )
 
-const resolveTimeRange = (args: Record<string, any>): ResolvedTimeRange => {
-  const range = toTimeRangeValue(getTimeRangeArg(args))
-  const startRange = normalizeRelativeTimeRange(args.startTime)
-  const endRange = normalizeRelativeTimeRange(args.endTime)
-  const start = resolveTimePoint(args.startTime, 'start') ?? range?.start ?? (!args.startTime ? endRange?.start : undefined)
-  const end = resolveTimePoint(args.endTime, 'end') ?? startRange?.end ?? range?.end
+const resolveTimeRange = (args: Record<string, any>, now = Date.now()): ResolvedTimeRange => {
+  const range = toTimeRangeValue(getTimeRangeArg(args), now)
+  const startRange = normalizeRelativeTimeRange(args.startTime, now)
+  const endRange = normalizeRelativeTimeRange(args.endTime, now)
+  const start = resolveTimePoint(args.startTime, 'start', now) ?? range?.start ?? (!args.startTime ? endRange?.start : undefined)
+  const end = resolveTimePoint(args.endTime, 'end', now) ?? startRange?.end ?? range?.end
   if (start !== undefined && end !== undefined && start > end) {
     return { start: end, end: start }
   }
@@ -629,6 +634,8 @@ interface CollectPagedToolDataOptions<T> {
   maxWriteLimit?: number
   fetchPage: (pageIndex: number, pageSize: number) => Promise<any>
   normalizeRecord: (record: Record<string, any>) => T
+  prefix?: T[]
+  suffix?: T[]
 }
 
 // 普通对话只取预览页；传 writeToPath 时才分页采集，避免大结果直接走 WebSocket。
@@ -640,7 +647,9 @@ const collectPagedToolData = async <T = any>({
   defaultWriteLimit,
   maxWriteLimit,
   fetchPage,
-  normalizeRecord
+  normalizeRecord,
+  prefix = [],
+  suffix = []
 }: CollectPagedToolDataOptions<T>) => {
   const writeMode = isWriteToPathEnabled(args)
   const writeLimit = writeMode
@@ -657,46 +666,52 @@ const collectPagedToolData = async <T = any>({
   let firstRecord: T | undefined
   let lastRecord: T | undefined
   let fileWrite: ToolSessionFileWriteSummary | undefined
-  let fileAppend = false
-
-  for (let pageIndex = 0; returned < targetLimit; pageIndex += 1) {
-    const page = normalizePagedList(await fetchPage(pageIndex, actualPageSize))
-    if (pageIndex === 0) {
-      total = page.total
-      totalKnown = page.hasTotal
-    }
-    const remaining = targetLimit - returned
-    const normalizedPage = page.data.slice(0, remaining).map(normalizeRecord)
-    if (normalizedPage.length) {
-      firstRecord ??= normalizedPage[0]
-      lastRecord = normalizedPage[normalizedPage.length - 1]
-    }
-    returned += normalizedPage.length
-
-    if (writeMode && call) {
+  try {
+    for (let pageIndex = 0; returned < targetLimit; pageIndex += 1) {
+      const page = normalizePagedList(await fetchPage(pageIndex, actualPageSize))
+      if (pageIndex === 0) {
+        total = page.total
+        totalKnown = page.hasTotal
+      }
+      const remaining = targetLimit - returned
+      const normalizedPage = page.data.slice(0, remaining).map(normalizeRecord)
       if (normalizedPage.length) {
-        fileWrite = await writeNdjsonRecordsToSessionFile(args, call, normalizedPage, { append: fileAppend })
-        fileAppend = true
+        firstRecord ??= normalizedPage[0]
+        lastRecord = normalizedPage[normalizedPage.length - 1]
       }
-      if (data.length < inlineLimit) {
-        data.push(...normalizedPage.slice(0, inlineLimit - data.length))
+      returned += normalizedPage.length
+
+      if (writeMode && call) {
+        const rows = pageIndex === 0 && prefix.length ? [...prefix, ...normalizedPage] : normalizedPage
+        if (rows.length) {
+          fileWrite = await writeNdjsonRecordsToSessionFile(args, call, rows, { append: !!fileWrite })
+        }
+        if (data.length < inlineLimit) {
+          data.push(...normalizedPage.slice(0, inlineLimit - data.length))
+        }
+      } else {
+        data.push(...normalizedPage)
       }
-    } else {
-      data.push(...normalizedPage)
+
+      if (
+        !writeMode
+        || !page.data.length
+        || page.data.length < actualPageSize
+        || (page.hasTotal && total > 0 && returned >= total)
+      ) {
+        break
+      }
     }
 
-    if (
-      !writeMode
-      || !page.data.length
-      || page.data.length < actualPageSize
-      || (page.hasTotal && total > 0 && returned >= total)
-    ) {
-      break
+    if (writeMode && call && (suffix.length || !fileWrite)) {
+      fileWrite = await writeNdjsonRecordsToSessionFile(args, call, suffix, { append: !!fileWrite })
     }
-  }
-
-  if (writeMode && call && !fileWrite) {
-    fileWrite = await writeNdjsonRecordsToSessionFile(args, call, [], { append: false })
+  } catch (error) {
+    // Only compensate after this invocation successfully opened the destination.
+    if (fileWrite && call?.sessionFiles) {
+      await cleanupPartialFile(call.sessionFiles, fileWrite.writeToPath, 'opened')
+    }
+    throw error
   }
 
   const resolvedTotal = totalKnown ? total : returned
@@ -861,16 +876,7 @@ const normalizePropertyHistoryRecord = (item: Record<string, any>, propertyId: s
   formatValue: item[`${propertyId}_format`]
 })
 
-const normalizeDeviceLogRecord = (item: Record<string, any>) => ({
-  id: item.id,
-  type: {
-    value: enumValue(item.type),
-    text: enumText(item.type)
-  },
-  timestamp: item.timestamp ?? item.createTime,
-  messageId: item.messageId,
-  content: compactInlineValue(item.content, 1600)
-})
+const normalizeDeviceLogRecord = (item: Record<string, any>) => logPreview(legacyDeviceLogRecord(item), 1600)
 
 const writeToPathInput = () => ({
   id: 'writeToPath',
@@ -980,6 +986,7 @@ const createSessionFileWriteSummary = (
   filePath: string,
   file?: Record<string, any>
 ): ToolSessionFileWriteSummary => {
+  if (!isAcceptedFileWrite(file)) throw new Error(currentT('DeviceDetail.agentTools.common.errors.sessionFileWriteFailed'))
   const normalizedFile = normalizeSessionFileInfo(file, filePath)
   const actualPath = String(normalizedFile.path || filePath).trim()
   const fileUri = resolveSessionFileUri(sessionFiles, actualPath, normalizedFile)
@@ -1083,6 +1090,7 @@ const writeToolResultToSessionFile = async (
   const file = typeof sessionFiles.upload === 'function'
     ? await sessionFiles.upload(writeToPath, content, { append: false, charset: 'UTF-8' })
     : await sessionFiles.writeText(writeToPath, content, { charset: 'UTF-8' })
+  if (!isAcceptedFileWrite(file)) throw new Error(currentT('DeviceDetail.agentTools.common.errors.sessionFileWriteFailed'))
   const filePath = String(file.path || writeToPath || '').trim()
   const fileUri = String(file.uri || (typeof sessionFiles.toUri === 'function' ? sessionFiles.toUri(filePath) : '') || `fs://${filePath}`).trim()
   const fileName = filePath.split('/').filter(Boolean).pop() || filePath || 'result'
@@ -1109,60 +1117,7 @@ const writeToolResultToSessionFile = async (
   }
 }
 
-const DEVICE_ONLINE_OFFLINE_TYPES = ['online', 'offline'] as const
-
-const normalizeDeviceLogTypeToken = (value: unknown) => {
-  const raw = String(value ?? '').trim()
-  if (!raw) return undefined
-  const normalized = raw.toLowerCase().replace(/[\s_\-./|,，、]+/g, '')
-  const alias = ({
-    online: 'online',
-    on: 'online',
-    up: 'online',
-    connect: 'online',
-    connected: 'online',
-    '上线': 'online',
-    '在线': 'online',
-    '接入': 'online',
-    offline: 'offline',
-    off: 'offline',
-    down: 'offline',
-    disconnect: 'offline',
-    disconnected: 'offline',
-    '离线': 'offline',
-    '下线': 'offline',
-    '断开': 'offline',
-  } as Record<string, string>)[normalized]
-  if (alias) return alias
-  if (['上下线', '上线离线', '在线离线', '上下线记录', '上下线日志', 'onlineoffline', 'both'].includes(normalized)) {
-    return DEVICE_ONLINE_OFFLINE_TYPES
-  }
-  return raw
-}
-
-const normalizeDeviceLogTypes = (value: unknown) => {
-  const values = Array.isArray(value)
-    ? value
-    : String(value ?? '')
-      .split(/[,\s，、/|]+/)
-      .filter(Boolean)
-  const normalized = values.flatMap((item) => {
-    const type = normalizeDeviceLogTypeToken(item)
-    return Array.isArray(type) ? type : (type ? [type] : [])
-  })
-  return Array.from(new Set(normalized))
-}
-
-const normalizeOnlineOfflineTypes = (value: unknown) => {
-  const types = normalizeDeviceLogTypes(value)
-    .filter((type): type is typeof DEVICE_ONLINE_OFFLINE_TYPES[number] => (
-      DEVICE_ONLINE_OFFLINE_TYPES.includes(type as any)
-    ))
-  return types.length ? types : [...DEVICE_ONLINE_OFFLINE_TYPES]
-}
-
-const buildDeviceLogTerms = (args: Record<string, any>, resolved = resolveTimeRange(args)) => {
-  const types = normalizeDeviceLogTypes(args.type ?? args.types)
+const buildDeviceLogTerms = (args: Record<string, any>, resolved: ResolvedTimeRange, types: string[]) => {
   const typeTerm = buildSimpleTerm('type', types.length > 1 ? types : types[0])
   return [
     ...buildTimeTerms(args, 'timestamp', resolved),
@@ -1176,7 +1131,8 @@ const booleanInput = (value: unknown) => value === true || String(value || '').t
 const readPreviousDeviceLogBoundary = async (
   deviceId: string,
   args: Record<string, any>,
-  range: ResolvedTimeRange
+  range: ResolvedTimeRange,
+  types: string[]
 ) => {
   if (!booleanInput(args.includePreviousBoundary) || range.start === undefined) return undefined
   const response = await queryLog(deviceId, {
@@ -1184,10 +1140,10 @@ const readPreviousDeviceLogBoundary = async (
     pageIndex: 0,
     pageSize: 1,
     sorts: [{ name: 'timestamp', order: 'desc' }],
-    terms: buildDeviceLogTerms(args, { end: Math.max(0, range.start - 1) })
+    terms: buildDeviceLogTerms(args, { end: Math.max(0, range.start - 1) }, types)
   })
   const item = normalizePagedList(response).data[0]
-  return item ? normalizeDeviceLogRecord(item) : undefined
+  return item ? legacyDeviceLogRecord(item) : undefined
 }
 
 const readBlobText = async (response: any, maxBytes: number, mode = 'head') => {
@@ -1741,11 +1697,11 @@ export const createDeviceDetailClientToolRuntime = (
       ],
       output: { type: 'object' },
       help: t('DeviceDetail.agentTools.onlineOfflineSummary.help'),
-      execute: async (args, context) => {
+      execute: async (args, context, call) => {
         const deviceId = getDeviceId(context)
         if (!deviceId) throw new Error(currentT('DeviceDetail.agentTools.common.errors.deviceIdMissing'))
         const sampleLimit = clampNumber(args.sampleLimit, 1, 10, 5)
-        const timeRange = resolveTimeRange(args)
+        const timeRange = resolveTimeRange(args, call?.environment?.turnStartedAt)
         const types = normalizeOnlineOfflineTypes(args.type)
         const buildTermsByTypes = (targetTypes: string[]) => {
           const typeTerm = buildSimpleTerm('type', targetTypes.length > 1 ? targetTypes : targetTypes[0])
@@ -1782,9 +1738,9 @@ export const createDeviceDetailClientToolRuntime = (
             terms: buildTermsByTypes(types)
           })
         ])
-        const online = onlineResult ? normalizePagedList(onlineResult).total : undefined
-        const offline = offlineResult ? normalizePagedList(offlineResult).total : undefined
-        const samples = normalizePagedList(sampleResult)
+        const online = onlineResult ? readLogPage(onlineResult).total : undefined
+        const offline = offlineResult ? readLogPage(offlineResult).total : undefined
+        const samples = readLogPage(sampleResult)
         const counts = {
           ...(online !== undefined ? { online } : {}),
           ...(offline !== undefined ? { offline } : {})
@@ -1808,6 +1764,13 @@ export const createDeviceDetailClientToolRuntime = (
       ...DEVICE_LOG_SUMMARY_CONTRACT,
       description: t('DeviceDetail.agentTools.logsSummary.description'),
       inputs: [
+        {
+          id: 'direction',
+          name: 'direction',
+          description: t('IotDeviceDetailAgent.inputs.direction'),
+          required: false,
+          valueType: domainAgentEnumValueType(['up', 'down'])
+        },
         {
           id: 'type',
           name: 'type',
@@ -1847,20 +1810,20 @@ export const createDeviceDetailClientToolRuntime = (
       ],
       output: { type: 'object' },
       help: t('DeviceDetail.agentTools.logsSummary.help'),
-      execute: async (args, context) => {
+      execute: async (args, context, call) => {
         const deviceId = getDeviceId(context)
         if (!deviceId) throw new Error(currentT('DeviceDetail.agentTools.common.errors.deviceIdMissing'))
         const sampleLimit = clampNumber(args.sampleLimit, 1, 10, 3)
-        const timeRange = resolveTimeRange(args)
-        const types = normalizeDeviceLogTypes(args.type ?? args.types)
+        const timeRange = resolveTimeRange(args, call?.environment?.turnStartedAt)
+        const types = await resolveQueryLogTypes(args, queryLogsType, true)
         const resp = await queryLog(deviceId, {
           paging: true,
           pageIndex: 0,
           pageSize: sampleLimit,
           sorts: [{ name: 'timestamp', order: 'desc' }],
-          terms: buildDeviceLogTerms(args, timeRange)
+          terms: buildDeviceLogTerms(args, timeRange, types)
         })
-        const result = normalizePagedList(resp)
+        const result = readLogPage(resp)
         return withDeviceLogSummaryEvidence({
           deviceId,
           type: types.length > 1 ? types : types[0],
@@ -1878,6 +1841,13 @@ export const createDeviceDetailClientToolRuntime = (
       ...DEVICE_LOG_RECORDS_CONTRACT,
       description: t('DeviceDetail.agentTools.logsQuery.description'),
       inputs: withWriteToPathInput([
+        {
+          id: 'direction',
+          name: 'direction',
+          description: t('IotDeviceDetailAgent.inputs.direction'),
+          required: false,
+          valueType: domainAgentEnumValueType(['up', 'down'])
+        },
         {
           id: 'type',
           name: 'type',
@@ -1921,6 +1891,13 @@ export const createDeviceDetailClientToolRuntime = (
           required: false,
           valueType: 'boolean'
         },
+        {
+          id: 'order',
+          name: 'order',
+          description: t('IotDeviceDetailAgent.inputs.order'),
+          required: false,
+          valueType: domainAgentEnumValueType(['asc', 'desc'])
+        },
         writeLimitInput()
       ]),
       output: { type: 'object' },
@@ -1929,36 +1906,33 @@ export const createDeviceDetailClientToolRuntime = (
         const deviceId = getDeviceId(context)
         if (!deviceId) throw new Error(currentT('DeviceDetail.agentTools.common.errors.deviceIdMissing'))
         const inlineLimit = clampNumber(args.limit, 1, 20, 10)
-        const timeRange = resolveTimeRange(args)
-        const types = normalizeDeviceLogTypes(args.type ?? args.types)
+        const timeRange = resolveTimeRange(args, call?.environment?.turnStartedAt)
+        const types = await resolveQueryLogTypes(args, queryLogsType, true)
+        const previousBoundary = await readPreviousDeviceLogBoundary(deviceId, args, timeRange, types)
+        const before = resolveLogOrder(args) === 'asc'
+        const fetch = (pageIndex: number, pageSize: number) => queryLog(deviceId, {
+          paging: true, pageIndex, pageSize, sorts: logSorts(args), terms: buildDeviceLogTerms(args, timeRange, types)
+        }, call?.signal)
+        const readPage = createLogPageReader(fetch)
         const collected = await collectPagedToolData({
-          args,
-          call,
-          inlineLimit,
-          fetchPage: (pageIndex, pageSize) => queryLog(deviceId, {
-            paging: true,
-            pageIndex,
-            pageSize,
-            sorts: [{ name: 'timestamp', order: 'desc' }],
-            terms: buildDeviceLogTerms(args, timeRange)
-          }),
-          normalizeRecord: normalizeDeviceLogRecord
+          args, call, inlineLimit,
+          fetchPage: isWriteToPathEnabled(args)
+            ? async (index, size) => ({ result: await readPage(index, size) })
+            : fetch,
+          normalizeRecord: legacyDeviceLogRecord,
+          prefix: before && previousBoundary ? [previousBoundary] : [],
+          suffix: !before && previousBoundary ? [previousBoundary] : [],
         })
-        const previousBoundary = await readPreviousDeviceLogBoundary(deviceId, args, timeRange)
-        let resultFile = collected.file
-        if (previousBoundary) {
-          collected.boundaryRecords.push(previousBoundary)
-          if (resultFile) {
-            resultFile = await writeNdjsonRecordsToSessionFile(args, call, [previousBoundary], { append: true })
-          }
-        }
+        const resultFile = collected.file
+        if (previousBoundary) collected.boundaryRecords.push(previousBoundary)
         const deliveredRecordCount = collected.returned + (previousBoundary ? 1 : 0)
-        // The boundary record is outside the requested range and must not consume its preview quota.
         const inlineRangeRecords = collected.data.slice(0, inlineLimit)
-        const previewData = [
-          ...inlineRangeRecords,
-          ...(previousBoundary ? [previousBoundary] : [])
-        ]
+        const previewData = inlineRangeRecords.map(row => logPreview(row, 1600))
+        if (previousBoundary) {
+          const preview = logPreview(previousBoundary, 1600)
+          if (before) previewData.unshift(preview)
+          else previewData.push(preview)
+        }
         const base = {
           deviceId,
           type: types.length > 1 ? types : types[0],

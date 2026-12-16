@@ -1,3 +1,4 @@
+import { parseJsonResponseWithPrecision } from '@jetlinks-web-core/utils/json'
 import i18n from '@jetlinks-web-core/locales'
 
 import { request, wsClient } from '@jetlinks-web/core'
@@ -110,8 +111,10 @@ export const iotDeviceDetailRealApi = {
   queryPropertyMetric: (deviceId: string, data: any) => request.post(`/device-instance/${deviceId}/metric/properties`, data),
   queryEvent: (deviceId: string, eventId: string, data: Record<string, any>) =>
     request.post(`/device-instance/${deviceId}/event/${eventId}`, data),
-  queryLog: (deviceId: string, data: Record<string, any>) => request.post(`/device-instance/${deviceId}/logs`, data),
-  queryOverviewSummary: (data: Record<string, any>) => request.post('/device/summary/_overview', data),
+  queryLog: (deviceId: string, data: Record<string, any>, signal?: AbortSignal) =>
+    request.post(`/device-instance/${deviceId}/logs`, data, { signal, transformResponse: parseJsonResponseWithPrecision }),
+  queryOverviewSummary: (data: Record<string, any>, completedSamples = false) =>
+    request.post('/device/summary/_overview', data, { params: completedSamples ? { completedSamples } : undefined }),
   queryLogsType: () => request.get('/dictionary/device-log-type/items'),
   queryAlarmByDevice: (data: Record<string, any>) => request.post('/alarm/record/device/_query', data),
   handleAlarmByDevice: (data: Record<string, any>) => request.post('/alarm/record/device/_handle', data),
