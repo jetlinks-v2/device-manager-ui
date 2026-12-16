@@ -10368,5 +10368,5 @@
   "Region.map.boundariesFailed": "Boundary update failed. Retry",
   "AccessConfig.index.viewSubGateway": "Click to view sub-gateway configuration",
   "device-manager-ui.index.106686-1": "Quick Add",
-  "IotDeviceDetail.accessDetail.tab.mediaPlayback": "Stream activity"
+  "IotDeviceDetail.accessDetail.tab.mediaPlayback": "Stream logs"
 }
