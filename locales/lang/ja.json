@@ -10207,5 +10207,16 @@
   "RuntimeMonitor.runtimeSummary.retainedFailures": "失敗保持 {count} 件",
   "RuntimeMonitor.runtimeSummary.sessions": "デバイスセッション {count} 件",
   "RuntimeMonitor.runtimeSummary.title": "現在の実行サマリー",
-  "IotDeviceDetail.accessDetail.tab.mediaPlayback": "ストリームログ"
+  "IotDeviceDetail.accessDetail.tab.mediaPlayback": "ストリームログ",
+  "Tracing.history.source": "デバイス通信履歴の一部",
+  "Tracing.history.partial": "短期トレースに記録がありません。以下はデバイスとTrace IDが一致する保存済みSpanで、デバイスとプロトコルの処理のみを含み、システム全体のトレースではありません。",
+  "Tracing.history.loading": "このデバイスの同じTraceの通信履歴を取得しています。",
+  "Tracing.history.empty": "短期トレースと通信履歴に一致する記録がありません。保存期限切れと未収集は区別できません。",
+  "Tracing.history.disabled": "一致する履歴がありません。現在このデバイスの通信履歴保存は無効です。有効にしても過去の記録は復元されません。",
+  "Tracing.history.unavailable": "この環境ではデバイス通信履歴の保存機能を利用できません。",
+  "Tracing.history.forbidden": "このデバイスの通信履歴を読み取る権限がありません。",
+  "Tracing.history.failed": "通信履歴の取得に失敗しました。再試行できます。",
+  "Tracing.history.progress": "履歴Span {loaded} / {total} 件を取得済み",
+  "Tracing.history.loadMore": "履歴をさらに読み込む",
+  "Tracing.history.retryMore": "読み込みに失敗しました。再試行"
 }
