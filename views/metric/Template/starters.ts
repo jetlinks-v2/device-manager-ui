@@ -4,6 +4,7 @@ import { starterJapanese, starterJapaneseGroups } from './starterJapanese'
 import { scopeConnectivity } from './scopeConnectivity'
 import { gatewayOperationalHealth } from './gatewayOperationalHealthStarter'
 import { collectionPointReportingHealth } from './collectionPointReportingHealth'
+import { periodicReportingQuality } from './periodicReportingQuality'
 import { processStarters } from './processStarters'
 import { signalQualityStarters } from './signalQualityStarters'
 import { industrialMonitoringStarters } from './industrialMonitoringStarters'
@@ -841,6 +842,11 @@ const declarations: MetricTemplateStarter[] = [
         {
           "metricId": "communicationState",
           "label": "当前通信状态",
+          "displayHint": {
+            "zh": "以平台连接为准。启用静默评估后，在线且超过设定阈值会提示通信静默；没有有效会话时间则提示评估条件不足。",
+            "en": "Based on the platform connection. If silence assessment is enabled, an online device is marked silent after the configured threshold, or not assessable without a valid session timestamp.",
+            "ja": "プラットフォームの接続状態が基準です。通信途絶の評価を有効にすると、オンラインで設定した時間を超えた場合に通信途絶を表示します。有効なセッション時刻がない場合は評価条件不足と表示します。"
+          },
           "metricKind": "state",
           "persist": true,
           "publish": true,
@@ -861,6 +867,11 @@ const declarations: MetricTemplateStarter[] = [
         {
           "metricId": "observedOnlineRatio",
           "label": "已观测时段在线率",
+          "displayHint": {
+            "zh": "近 1 小时内，在线时长占已确认在线或离线时长的比例，不含未知时段。",
+            "en": "Share of time confirmed online among periods confirmed online or offline in the past hour. Unknown periods are excluded.",
+            "ja": "直近1時間のうち、オンラインまたはオフラインを確認できた時間に占めるオンライン時間の割合です。不明な時間帯は含みません。"
+          },
           "unit": "%",
           "metricKind": "ratio",
           "persist": true,
@@ -881,6 +892,11 @@ const declarations: MetricTemplateStarter[] = [
         {
           "metricId": "windowOfflineSeconds",
           "label": "近1小时离线时长",
+          "displayHint": {
+            "zh": "近 1 小时内确认离线的累计时长，不含未知时段。",
+            "en": "Total time confirmed offline in the past hour, excluding unknown periods.",
+            "ja": "直近1時間にオフラインと確認できた時間の合計です。不明な時間帯は含みません。"
+          },
           "unit": "s",
           "metricKind": "duration",
           "persist": false,
@@ -904,6 +920,11 @@ const declarations: MetricTemplateStarter[] = [
         {
           "metricId": "windowDisconnectCount",
           "label": "近1小时确认掉线次数",
+          "displayHint": {
+            "zh": "近 1 小时内确认从在线转为离线的次数。观测中断不算掉线。",
+            "en": "Confirmed transitions from online to offline in the past hour. Gaps in observation do not count.",
+            "ja": "直近1時間にオンラインからオフラインへの切り替わりを確認した回数です。観測の途切れは数えません。"
+          },
           "metricKind": "numeric",
           "persist": false,
           "publish": true,
@@ -926,6 +947,11 @@ const declarations: MetricTemplateStarter[] = [
         {
           "metricId": "currentConnection",
           "label": "当前连接状态",
+          "displayHint": {
+            "zh": "平台记录的在线或离线状态，不代表设备正在上报数据。",
+            "en": "Online or offline as recorded by the platform. This does not indicate whether the device is reporting data.",
+            "ja": "プラットフォームが記録したオンライン・オフラインの状態です。デバイスがデータを送信しているかは示しません。"
+          },
           "metricKind": "state",
           "persist": true,
           "publish": true,
@@ -946,6 +972,11 @@ const declarations: MetricTemplateStarter[] = [
         {
           "metricId": "windowUnknownSeconds",
           "label": "近1小时未知时长",
+          "displayHint": {
+            "zh": "近 1 小时内无法确认在线或离线的累计时长，不计为离线。",
+            "en": "Total time in the past hour when neither online nor offline could be confirmed. This time does not count as offline.",
+            "ja": "直近1時間にオンラインかオフラインかを確認できなかった時間の合計です。オフライン時間には含みません。"
+          },
           "unit": "s",
           "metricKind": "duration",
           "persist": false,
@@ -969,6 +1000,11 @@ const declarations: MetricTemplateStarter[] = [
         {
           "metricId": "communicationAgeSeconds",
           "label": "距最近会话通信",
+          "displayHint": {
+            "zh": "距最近一次会话通信的时长，不是网络延迟。没有有效会话时间时不显示时长。",
+            "en": "Time since the last session communication, not network latency. No duration is shown without a valid session timestamp.",
+            "ja": "最後のセッション通信からの経過時間です。ネットワーク遅延ではありません。有効なセッション時刻がない場合は表示しません。"
+          },
           "unit": "s",
           "metricKind": "duration",
           "persist": false,
@@ -994,6 +1030,10 @@ const declarations: MetricTemplateStarter[] = [
         "category": "connectivity",
         "icon": "WifiOutlined",
         "description": "查看当前连接、可选会话静默和历史观测事实。",
+        "inputHints": {
+          "connectionState": { "recommendedPropertyId": "$online" },
+          "lastCommunicationTime": { "recommendedPropertyId": "$lastCommunicationTime" }
+        },
         "notes": "绑定平台连接和最近会话通信。静默评估默认关闭，仅在协议有明确周期时启用。在线率=已观测在线时长/(已观测在线+离线时长)，未知时段单列；不等于完整时段可用率或SLA。每分钟更新滚动一小时，不跨重叠窗口求和。不提供无数据支持的丢包率、延迟或自定义综合评分。",
         "presentation": {
           "settings": {
@@ -3591,7 +3631,7 @@ const gatewayOperationalStarter = gatewayOperationalHealth(
   declarations.find(item => item.id === 'connection-duration')!.template,
 )
 
-export const iotMetricStarters: MetricTemplateStarter[] = [...declarations, scopeConnectivity, gatewayOperationalStarter, collectionPointReportingHealth, ...processStarters, ...signalQualityStarters, ...industrialMonitoringStarters].map(item => {
+export const iotMetricStarters: MetricTemplateStarter[] = [...declarations, scopeConnectivity, gatewayOperationalStarter, collectionPointReportingHealth, periodicReportingQuality, ...processStarters, ...signalQualityStarters, ...industrialMonitoringStarters].map(item => {
   const messages = (item.template.options?.i18nMessages || {}) as I18nMessages
   return {
     ...item,

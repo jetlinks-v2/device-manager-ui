@@ -47,18 +47,18 @@ test('both locales preserve template tokens and localize system text, never user
     assert.ok(trigger.includes(locale === 'en' ? 'Alarm triggered' : '触发告警'))
     assert.ok(relieve.includes(locale === 'en' ? 'Alarm cleared' : '解除告警'))
     assert.ok(trigger.includes('用户名称') && relieve.includes('用户名称'))
-    assert.ok(trigger.includes('90℃') && !trigger.includes('℃℃'))
+    assert.ok(trigger.includes('${propertyValueText}') && !trigger.includes('90℃'))
   }
 })
 
-test('event preview uses the recovery value, renders dates and leaves absent fields empty', () => {
+test('preview substitutes only known values and leaves runtime tokens intact', () => {
   const form = model()
   const labels = { 'DeviceAlarm.notification.preview.trigger': 'trigger', 'DeviceAlarm.notification.preview.relieve': 'relieve' }
   const t = key => labels[key] || key
   const template = '${event}|${propertyValue}|${alarmTime}|${relieveTime}|${notifyTime}|${missing}'
   setNotificationMessageTemplate(form.notification, template)
-  assert.equal(renderNotificationMessagePreview(template, form, t, 'trigger'), 'trigger|90|2026-01-01 12:00:00||2026-01-01 12:00:00|')
-  assert.equal(renderNotificationMessagePreview(template, form, t, 'relieve'), 'relieve|25|2026-01-01 12:00:00|2026-01-01 12:01:00|2026-01-01 12:01:00|')
+  assert.equal(renderNotificationMessagePreview(template, form, t, 'trigger'), 'trigger|${propertyValue}|${alarmTime}|${relieveTime}|${notifyTime}|${missing}')
+  assert.equal(renderNotificationMessagePreview(template, form, t, 'relieve'), 'relieve|${propertyValue}|${alarmTime}|${relieveTime}|${notifyTime}|${missing}')
   form.notification.parameters.variableDefinitions = [{ id: 'propertyValue', type: 'double', format: '%.2f' }]
-  assert.equal(renderNotificationMessagePreview('${propertyValue}', form, t, 'trigger'), '90.00')
+  assert.equal(renderNotificationMessagePreview('${propertyValue}', form, t, 'trigger'), '${propertyValue}')
 })

@@ -524,62 +524,6 @@ export const gatewayCatalog = <T>(thingId: string, kind: 'point' | 'collector' |
   ])
 
 /**
- * 查询边缘网关通道
- * @param deviceId
- * @param data
- * @returns
- */
-export const edgeChannel = (deviceId: string, data?: any) => request.post(`/edge/operations/${deviceId}/data-collector-channel-list/invoke`, data)
-
-/**
- * 查询边缘网关采集器
- * @param deviceId
- * @param data
- * @returns
- */
-export const edgeCollector = (deviceId: string, data?: any) => request.post(`/edge/operations/${deviceId}/data-collector-list/invoke`, data)
-
-/**
- * 查询边缘网关点位
- * @param deviceId
- * @param data
- * @returns
- */
-export const edgePoint = (deviceId: string, data?: any) => request.post(`/edge/operations/${deviceId}/data-collector-point-list/invoke`, data)
-
-/**
- *
- * @param deviceId
- * @param data
- * @returns
- */
-export const getEdgeMap = (deviceId: string, data?: any) => request.post(`/edge/operations/${deviceId}/device-collector-list/invoke`, data)
-
-/**
- *
- * @param deviceId
- * @param data
- * @returns
- */
-export const removeEdgeMap = (deviceId: string, data?: any) => request.post(`/edge/operations/${deviceId}/device-collector-delete/invoke`, data)
-
-/**
- *
- * @param deviceId
- * @param data
- * @returns
- */
-export const treeEdgeMap = (deviceId: string, data?: any) => request.post(`/edge/operations/${deviceId}/data-collector-channel-tree/invoke`, data)
-
-/**
- *
- * @param deviceId
- * @param data
- * @returns
- */
-export const saveEdgeMap = (deviceId: string, data?: any) => request.post(`/edge/operations/${deviceId}/device-collector-save/invoke`, data)
-
-/**
  * 查询属性详情
  * @param deviceId
  * @param params

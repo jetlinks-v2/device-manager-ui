@@ -6,7 +6,6 @@ export const tabs = {
   Child: defineAsyncComponent(() => import('./Child/index.vue')),
   Diagnose: defineAsyncComponent(() => import('./DeviceAccess/index.vue')),
   Function: defineAsyncComponent(() => import('./Function/index.vue')),
-  EdgeMap: defineAsyncComponent(() => import('./EdgeMap/index.vue')),
   Parsing: defineAsyncComponent(() => import('./Parsing/index.vue')),
   Log: defineAsyncComponent(() => import('./Log/index.vue')),
   MetadataMap: defineAsyncComponent(() => import('./MetadataMap/index.vue')),

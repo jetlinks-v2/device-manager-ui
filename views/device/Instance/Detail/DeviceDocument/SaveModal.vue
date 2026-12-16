@@ -3,6 +3,7 @@
     :open="true"
     :title="isEdit ? $t('DeviceDocument.Save.000001-0') : $t('DeviceDocument.Save.000001-1')"
     :confirmLoading="saving"
+    :ok-button-props="{ disabled: uploading || uploadError }"
     :maskClosable="false"
     @ok="handleOk"
     @cancel="emit('close')"
@@ -16,6 +17,7 @@
         <a-select
           v-model:value="form.documentType"
           :options="documentTypes"
+          :virtual="false"
           :disabled="isEdit"
           :placeholder="$t('DeviceDocument.Save.000001-3')"
         />
@@ -23,7 +25,7 @@
       <a-form-item
         name="name"
         :label="$t('DeviceDocument.Save.000001-4')"
-        :rules="[{ required: true, message: $t('DeviceDocument.Save.000001-5') }]"
+        :rules="[{ required: true, whitespace: true, message: $t('DeviceDocument.Save.000001-5') }]"
       >
         <a-input
           v-model:value="form.name"
@@ -43,7 +45,7 @@
           :maxCount="1"
           :fileList="fileList"
           :showUploadList="true"
-          @change="handleUploadChange"
+          @change="handleChange"
           @remove="handleRemove"
         >
           <a-button>
@@ -53,6 +55,7 @@
             {{ form.fileId ? $t('DeviceDocument.Save.000001-8') : $t('DeviceDocument.Save.000001-9') }}
           </a-button>
         </a-upload>
+        <a-alert v-if="uploadError" show-icon type="error" :message="$t('DeviceDocument.Save.000001-12')" />
       </a-form-item>
       <a-form-item
         name="sortIndex"
@@ -70,102 +73,21 @@
 </template>
 
 <script setup lang="ts">
-import type { UploadChangeParam } from 'ant-design-vue'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { ref } from 'vue'
+import type { FormInstance } from 'ant-design-vue'
 import { FileStaticPath } from '@jetlinks-web-core/api/comm'
 import { getUploadHeaders } from '@jetlinks-web-core/utils'
-import { useI18n } from 'vue-i18n'
+import type { DeviceDocument, DocumentDraft } from '@device-manager-ui/api/deviceDocuments'
+import { useDocumentUpload } from './useDocumentUpload'
 
-const props = defineProps<{
-  data?: Record<string, any>
-  documentTypes: Array<{ label: string; value: string }>
-  saving?: boolean
-}>()
+const props = defineProps<{ data?: DeviceDocument; documentTypes: Array<{ label: string; value: string }>; saving?: boolean }>()
+const emit = defineEmits<{ close: []; save: [draft: DocumentDraft] }>()
+const formRef = ref<FormInstance>()
+const isEdit = Boolean(props.data?.id)
+const { form, fileList, uploading, uploadError, handleChange, handleRemove, draft } = useDocumentUpload(props.data)
 
-const emit = defineEmits<{
-  (e: 'close'): void
-  (e: 'save', data: Record<string, any>): void
-}>()
-
-const { t: $t } = useI18n()
-const formRef = ref()
-const isEdit = computed(() => !!props.data?.id)
-const form = reactive({
-  documentType: '',
-  name: '',
-  fileId: '',
-  sortIndex: 0
-})
-const fileList = ref<any[]>([])
-
-const resolveFileId = (result: Record<string, any>) => {
-  const raw = result.id || result.fileId || result.url || result.accessUrl || ''
-  const text = String(raw).trim()
-  const marker = '/file/'
-  const index = text.indexOf(marker)
-  if (index < 0) return text
-
-  const fileId = text.slice(index + marker.length).split(/[?#]/)[0]
-  try {
-    return decodeURIComponent(fileId)
-  } catch {
-    return fileId
-  }
-}
-
-watch(
-  () => props.data,
-  (data) => {
-    form.documentType = data?.documentType || ''
-    form.name = data?.name || ''
-    form.fileId = data?.fileId || ''
-    form.sortIndex = Number(data?.sortIndex ?? 0)
-    fileList.value = form.fileId
-      ? [{
-        uid: form.fileId,
-        name: data?.fileName || data?.name || form.fileId,
-        status: 'done'
-      }]
-      : []
-  },
-  { immediate: true }
-)
-
-const handleUploadChange = (info: UploadChangeParam) => {
-  fileList.value = info.fileList.slice(-1)
-  if (info.file.status === 'done') {
-    const result = info.file.response?.result || info.file.response || {}
-    form.fileId = resolveFileId(result)
-    const fileName = result.filename || result.name || info.file.name
-    if (!form.name) {
-      form.name = fileName
-    }
-    fileList.value = [{
-      ...info.file,
-      uid: form.fileId || info.file.uid,
-      name: fileName,
-      status: 'done'
-    }]
-    onlyMessage($t('DeviceDocument.Save.000001-11'), 'success')
-  } else if (info.file.status === 'error') {
-    onlyMessage(info.file.response?.message || info.file.error?.message || $t('DeviceDocument.Save.000001-12'), 'error')
-  }
-}
-
-const handleRemove = () => {
-  form.fileId = ''
-  fileList.value = []
-  return true
-}
-
-const handleOk = async () => {
-  await formRef.value?.validate()
-  emit('save', {
-    ...props.data,
-    documentType: form.documentType,
-    name: form.name,
-    fileId: form.fileId,
-    sortIndex: Number(form.sortIndex || 0)
-  })
+async function handleOk() {
+  if (uploading.value || uploadError.value || props.saving) return
+  try { await formRef.value?.validate(); emit('save', draft()) } catch { /* 表单显示字段校验信息 */ }
 }
 </script>

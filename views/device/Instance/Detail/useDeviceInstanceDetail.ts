@@ -13,6 +13,7 @@ import { useSystemStore, useMenuStore, useAuthStore, useAIStore, useUserStore } 
 import { device } from '../../../../assets'
 import { useI18n } from 'vue-i18n'
 import { tabs } from './asyncComponent'
+import { deviceProcessingEntry, deviceProcessingEntryKey, getDeviceProcessingSections, resolveDeviceProcessingEntry } from '../../components/deviceProcessingTabs'
 import { useRegistryOptions } from '@jetlinks-web-core/hooks'
 import { deviceStateList } from '@device-manager-ui/views/device/data'
 import { isApplyDashboard } from '@device-manager-ui/utils/dashboardProject'
@@ -838,7 +839,7 @@ export function useDeviceInstanceDetail(options: Readonly<DeviceInstanceDetailOp
     const targetTab = resolveDeviceAgentLinkTab(href)
     if (!targetTab) return false
 
-    const exists = pageContainerTabList.value.some((item: any) => item?.key === targetTab)
+    const exists = orderedOptions.value.some(item => item.key === targetTab)
     if (!exists) {
       return isDeviceAgentTabLink(href)
     }
@@ -924,13 +925,15 @@ export function useDeviceInstanceDetail(options: Readonly<DeviceInstanceDetailOp
     ...extensionTabs.value.map(tab => ({ key: tab.key, tab: tab.label() })),
   ])
 
-  const pageContainerTabList = computed(() =>
-    detailPageLoading.value ? skeletonTabList : orderedOptions.value
-  )
+  const processingSections = computed(() => getDeviceProcessingSections('AlarmConfig',
+    builtinOrderedOptions.value.some(tab => tab.key === 'AlarmConfig'), extensionTabs.value.some(tab => tab.key === 'metrics')))
+  const pageContainerTabList = computed(() => detailPageLoading.value ? skeletonTabList : orderedOptions.value.flatMap(item => {
+    if (deviceProcessingEntryKey(item.key, processingSections.value) !== deviceProcessingEntry.key) return [item]
+    return item.key === processingSections.value[0]?.key ? [{ key: deviceProcessingEntry.key, tab: $t(deviceProcessingEntry.labelKey) }] : []
+  }))
 
-  const pageContainerTabActiveKey = computed(() =>
-    detailPageLoading.value ? SKELETON_TAB_FIRST_KEY : instanceStore.tabActiveKey
-  )
+  const pageContainerTabActiveKey = computed(() => detailPageLoading.value ? SKELETON_TAB_FIRST_KEY
+    : deviceProcessingEntryKey(instanceStore.tabActiveKey, processingSections.value))
 
   const resolveDefaultTabKey = (requestedTab?: string) => {
     const keys = (orderedOptions.value || [])
@@ -953,6 +956,9 @@ export function useDeviceInstanceDetail(options: Readonly<DeviceInstanceDetailOp
   const _arr = ['agent-device-gateway', 'agent-media-device-gateway']
 
   const contentStyle = computed(() => {
+    if (processingSections.value.length > 1 && pageContainerTabActiveKey.value === deviceProcessingEntry.key) {
+      return { height: '100%', minHeight: '0', padding: '0 var(--space-4) var(--space-4)', overflow: 'auto' } as const
+    }
     // 扩展内容采用自然高度；宿主承担滚动，保证通道表格的末行和分页可达。
     if (activeExtension.value) return { height: '100%', minHeight: '0', padding: '0', overflow: 'auto' } as const
     if (instanceStore.tabActiveKey === 'Dashboard') {
@@ -1071,16 +1077,6 @@ export function useDeviceInstanceDetail(options: Readonly<DeviceInstanceDetailOp
         })
       }
     }
-    if (
-      instanceStore.current?.accessProvider === 'edge-child-device' &&
-      instanceStore.current?.parentId &&
-      !keys.includes('EdgeMap')
-    ) {
-      list.value.push({
-        key: 'EdgeMap',
-        tab: $t('Detail.index.957187-24')
-      })
-    }
 
     if (
       instanceStore.current?.features?.find((item: any) => item?.id === 'diffMetadataSameProduct') &&
@@ -1156,8 +1152,15 @@ export function useDeviceInstanceDetail(options: Readonly<DeviceInstanceDetailOp
   }
 
   /** 保存原 Metadata/Child 离开确认；确认完成后再写 URL，列表范围参数保持不变。 */
-  const onTabChange = (key: string, writeQuery = true) => {
-    if (detailPageLoading.value || !orderedOptions.value.some(item => item.key === key)) return
+  const onTabChange = (entry: string, writeQuery = true) => {
+    if (entry === deviceProcessingEntry.key && entry === pageContainerTabActiveKey.value) return
+    const key = resolveDeviceProcessingEntry(entry, processingSections.value)
+    if (!key || detailPageLoading.value || !orderedOptions.value.some(item => item.key === key)) return
+    // 原规则页的离开确认由路由守卫负责，守卫通过后再切换内容。
+    if (writeQuery && instanceStore.tabActiveKey === 'AlarmConfig' && key !== 'AlarmConfig' && route.query.tab !== key) {
+      void router.replace({ query: { ...route.query, tab: key } })
+      return
+    }
     const deviceId = resolvedDeviceId.value
     const applyTab = () => {
       if (disposed || deviceId !== resolvedDeviceId.value || !orderedOptions.value.some(item => item.key === key)) return
@@ -1355,6 +1358,7 @@ export function useDeviceInstanceDetail(options: Readonly<DeviceInstanceDetailOp
     permissionStore,
     pageContainerTabList,
     pageContainerTabActiveKey,
+    processingSections,
     _arr,
     contentStyle,
     onTabChange,

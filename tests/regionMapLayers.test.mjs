@@ -39,11 +39,28 @@ test('zoom loads visible province/city detail, preserves parent context and reus
   assert.equal(mounted.state.features.value[0].properties.context,true)
   camera.value=view(2);await flush();assert.deepEqual(calls.map(x=>x[0]),['province','province','city'])
   assert.ok(mounted.state.features.value.some(x=>x.properties.areaId==='county'))
-  const count=calls.length
   camera.value=view(4);await flush();assert.ok(mounted.state.features.value.some(x=>x.properties.areaId==='county'),'hysteresis keeps detail at 200px')
+  const count=calls.length
   camera.value=view(100);await flush();assert.deepEqual(mounted.state.features.value.map(x=>x.properties.areaId),['province'])
   camera.value=view(10);await flush();assert.equal(calls.length,count)
   assert.equal(rootScene.value.area.id,'country');assert.equal(rootScene.value.children.features.length,1)
+  mounted.unmount()
+})
+
+test('the current outline appears before children and completed branches render without waiting for slower siblings',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']})
+  const pending=[]
+  const rootScene=vue.shallowRef(scene([feature('fast'),feature('slow')]))
+  const mounted=mount(rootScene,vue.ref(view(10)),(id,_width,_signal,options)=>new Promise(resolve=>pending.push({id,resolve,options})))
+  await flush()
+  assert.deepEqual(pending[0].options,{boundary:false,bounds:[0,0,10,10]})
+  pending.find(x=>x.id==='fast').resolve(response([feature('ready',.1,4)]))
+  await flush();t.mock.timers.tick(50);await flush()
+  assert.equal(mounted.state.loading.value,true)
+  assert.ok(mounted.state.features.value.some(x=>x.properties.areaId==='ready'))
+  assert.ok(mounted.state.features.value.some(x=>x.properties.areaId==='slow'))
+  pending.find(x=>x.id==='slow').resolve(response([]));await flush()
+  assert.equal(mounted.state.loading.value,false)
   mounted.unmount()
 })
 

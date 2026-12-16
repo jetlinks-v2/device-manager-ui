@@ -27,12 +27,14 @@
         <span class="directory-row">
         <span class="directory-name" :title="displayName(node)">{{ displayName(node) }}</span>
         <span class="directory-code">{{ node.code }}</span>
+        <StatusTag v-if="node.state?.value === 'disabled'" status="disabled" appearance="text" :text="node.state.text" />
         <a-dropdown v-if="hasPerm || canAdd || canDelete" :trigger="['click']">
           <a-button type="text" size="small" :aria-label="$t('Region.layout.actions', { name: displayName(node) })" @click.stop @keydown.stop><AIcon type="MoreOutlined" /></a-button>
           <template #overlay>
             <a-menu @click="onNodeAction($event, node)">
               <a-menu-item v-if="hasPerm" key="edit"><AIcon type="EditOutlined" />{{ $t('LeftTree.index.191696-2') }}</a-menu-item>
-              <a-menu-item v-if="canAdd" key="add"><AIcon type="PlusOutlined" />{{ $t('LeftTree.index.191696-3') }}</a-menu-item>
+              <a-menu-item v-if="canAdd" key="add" :disabled="node.state?.value === 'disabled'"><AIcon type="PlusOutlined" />{{ $t('LeftTree.index.191696-3') }}</a-menu-item>
+              <a-menu-item v-if="hasPerm && node.state" key="state" :disabled="changingStateId === node.id"><AIcon :type="node.state.value === 'disabled' ? 'CheckCircleOutlined' : 'StopOutlined'" />{{ $t(node.state.value === 'disabled' ? 'Region.state.enable' : 'Region.state.disable') }}</a-menu-item>
               <a-menu-item v-if="canDelete" key="delete" danger><AIcon type="DeleteOutlined" />{{ $t('LeftTree.index.191696-4') }}</a-menu-item>
             </a-menu>
           </template>
@@ -51,7 +53,7 @@ import { useRegionTree } from './useRegionTree'
 import { ref, nextTick } from 'vue'
 defineProps<{ compact?: boolean }>()
 const emit = defineEmits<{ (event: 'select', code?: string, node?: Record<string, any>): void; (event: 'close'): void; (event: 'loading', value: boolean): void }>()
-const { builtin, displayName, searchValue, filteredTreeData, treeExpandedKeys, detailFailed, retrySelection, reordering, onAdd, treeData, selectedKeys, onDrop, areaSelect, selectById, visible, mode, current, areaTree, onSave, onClose, openSave, hasPerm, canAdd, canDelete, onNodeAction, editSelected, treeLoading, treeFailed, handleSearch } = useRegionTree(emit)
+const { builtin, displayName, searchValue, filteredTreeData, treeExpandedKeys, detailFailed, retrySelection, reordering, changingStateId, onAdd, treeData, selectedKeys, onDrop, areaSelect, selectById, visible, mode, current, areaTree, onSave, onClose, openSave, hasPerm, canAdd, canDelete, onNodeAction, editSelected, treeLoading, treeFailed, handleSearch } = useRegionTree(emit)
 const autoTreeRef = ref<{ scrollTo(options: { key: string }): void }>()
 const treeFields = { key: 'id', title: 'name' }
 const treeLines = { showLeafIcon: false }

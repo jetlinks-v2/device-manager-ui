@@ -1,4 +1,5 @@
 import { request } from '@jetlinks-web/core'
+import type { RegionStatus } from './region'
 import { TOKEN_KEY } from '@jetlinks-web/constants'
 import { getToken } from '@jetlinks-web/utils'
 import { getBaseApi } from '@jetlinks-web-core/utils'
@@ -11,6 +12,7 @@ export interface MapArea {
   parentId?: string
   code?: string
   name: string
+  state?: RegionStatus
   level?: number
   catalogLevel?: number
   i18nMessages?: Record<string, Record<string, string>>
@@ -31,10 +33,11 @@ export interface AreaMapResponse {
   boundary: unknown
   children: unknown
   unavailable: MapArea[]
+  scope?: { areaId: string }
 }
 export const MAP_OBJECT_LIMIT = 2000
-export const getAreaMap = (id: string, width: number, signal: AbortSignal): Promise<{ success: boolean; status?: number; result: AreaMapResponse }> => request.get(
-  `/area/${encodeURIComponent(id)}/map`, { width }, { signal, hiddenError: true })
+export const getAreaMap = (id: string, width: number, signal: AbortSignal, options?: { boundary?: boolean; children?: boolean; bounds?: MapBounds }): Promise<{ success: boolean; status?: number; result: AreaMapResponse }> => request.get(
+  `/area/${encodeURIComponent(id)}/map`, { width, display: true, ...options, bounds: options?.bounds?.join(',') }, { signal, hiddenError: true })
 export const getGeoProvider = (signal: AbortSignal): Promise<{ success: boolean; result: { supportsRangeSearch?: boolean; supportsRangeAggregation: boolean } }> => request.get(
   '/geo/object/_provider', {}, { signal, hiddenError: true })
 
@@ -81,10 +84,12 @@ export function geoMapPoints(payload: unknown): GeoMapPoint[] {
 export async function streamMapObjects(shape: unknown, signal: AbortSignal,
   onBatch: (points: GeoMapPoint[]) => void, onComplete: (truncated: boolean) => void, viewport?: MapViewport) {
   const bounds = viewport?.bounds
+  const areaId = (shape as { areaId?: string } | undefined)?.areaId
+  const clip = bounds ? { left: `${bounds[0]},${bounds[3]}`, right: `${bounds[2]},${bounds[1]}` } : undefined
   const response = await fetch(`${getBaseApi()}/geo/object/device/_search/geo.json?limit=${MAP_OBJECT_LIMIT}`, {
     method: 'POST', signal, credentials: 'same-origin',
     headers: { Accept: 'text/event-stream', 'Content-Type': 'application/json', [TOKEN_KEY]: getToken() || '' },
-    body: JSON.stringify({ shape: bounds ? { ...shape as object, clip: { left: `${bounds[0]},${bounds[3]}`, right: `${bounds[2]},${bounds[1]}` } } : shape,
+    body: JSON.stringify({ areaId, shape: areaId ? (clip ? { clip } : undefined) : clip ? { ...shape as object, clip } : shape,
       filter: { paging: false, sorts: [{ name: 'timestamp', order: 'desc' }, { name: 'objectId', order: 'asc' }],
       terms: [{ column: 'shapeType', termType: 'eq', value: 'Point' }] } }),
   })

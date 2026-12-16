@@ -359,8 +359,9 @@ const closeBindDevice = (val: boolean) => {
 //     parentIds.value.concat(data.result)
 //   }
 // }
-const closeChildSave = () => {
+const closeChildSave = (saved?: boolean) => {
     childVisible.value = false;
+    if (saved) childDeviceRef.value?.reload();
 };
 onMounted(() => {
     console.log(detail.value.accessProvider);
