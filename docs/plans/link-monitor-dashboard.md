@@ -409,6 +409,10 @@ PR 隔离交付核验：沿用 [core#195](https://github.com/jetlinks-v2/jetlink
 
 沿用现有链路瀑布图，只按已知 `spanName` 格式识别 `/agent-proxy/{thingType}/{thingId}` 与 `/agent-command/{thingType}:{thingId}/…`；不增加后端属性，不修改设备会话代码。平台结果先展示，再通过现有 `/edge/{thingType}/{thingId}/_/system/trace/{traceId}` 代理补查直接关联的边缘，最多 8 个、每条链路并发 3 个，每次查询只展开一层。每个边缘独立保留加载、无记录、失败和重试状态；按真实 Trace / Span 身份合并，来源单独标记，边缘节点不匹配云端节点目录。按用户确认，前端沿用 `link/Tracing:query`，不新增独立边缘按钮；代理后端继续以现有注解校验 `edge-manager:proxy` 和边缘资产权限，拒绝只影响该边缘。账号、项目或链路读取权限改变清理全部证据并取消请求，离页取消而保留已完成数据。
 
+模块通过注册表公开 TraceEvidence 只读嵌入组件，接收已知 traceId、激活状态和可选云边节点。业务日志可在原处查看同一链路，复用 queryTrace/queryEdgeTrace、useTraceWorkspace、TraceTabPanel 与共享瀑布图；不要求注册额外导航入口，不提供跨节点运行操作。读取仍受 `/system/trace` 的 system-trace:query 及现有云边代理权限约束，不能以媒体设备权限替代；没有菜单不等于数据可读，拒绝由接口真实结果呈现。账号、项目、权限或目标变化清空本次证据；不可见暂停查询，已完成结果仅在同一次展开中保留。
+
+嵌入能力验收：生命周期、身份隔离及云边传输定向测试 12 项通过，新增组件脚本、模板和样式编译通过。本机国标错误日志读取到 57 个 Span、3 个异常 Span，正常日志读取到 24 个 Span；异常定位、堆栈、切换证据页签及收起后重新展开均通过。模块完整 vue-tsc 未通过（1558 项，新增组件及 register.ts 无报错）；较宽的追踪回归存在既有测试工具未处理 defineOptions 的失败，未据此宣称全套通过。真实在线云边拼接仍未验收。
+
 实施入口：`views/link/Tracing`、`store/traceWorkspace.ts`、`api/link/diagnostics.ts` 与 core `RuntimeDiagnostics` 的来源展示。集中验证识别边界、代理 URL / 返回契约、去重与父子挂接、独立失败、重试及取消竞态，再进行浏览器布局和交互走查；真实云边完整性需要有在线边缘及仍在保留期内的同一 Trace 数据。
 
 验证结果：host 链路 / 传输 / 权限定向 41/41、宿主回归 25/25、core 链路回归 43/43；core 诊断类型检查通过，host 仍为 167 个既有错误，归一化后错误身份新增 0。最终 `pnpm build -- --module-name device-manager-ui` 成功（32.17 秒），保留既有大 chunk 警告；工程无独立 lint 脚本。两轮 IAB 验收覆盖宽 / 窄布局、边缘子调用合并、失败单独重试、来源浮层及视图恢复。真实 Trace 验收识别到一个边缘，代理成功返回空数组，平台六个 Span 保留且边缘标明无记录；真实非空云边拼接仍缺样本，不能据样例声称已验收。截图为 `runtime-ui/output/playwright/runtime-edge-trace-real.png`，验证日志为 `/private/tmp/runtime-edge-{trace-tests,host-regression,core-tests,host-types,core-types,build}.log`。本轮未修改后端或设备会话代码，也未新增菜单按钮。
