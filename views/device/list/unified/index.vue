@@ -12,11 +12,24 @@
     </a-button>
   </DefineEmptyCreateAction2>
   <DefineStatuses>
-        <div class="unified-device-list__statuses" role="group" :aria-label="t('IotDeviceList.filter.status')">
-          <a-button v-for="option in statusOptions" :key="option.value" type="text" class="unified-device-list__status" :class="{ 'is-selected': status === option.value }" :aria-pressed="status === option.value" @click="changeStatus(option.value)">
-            <a-badge :status="statusTones[option.value]" /> {{ option.label }} <SkeletonText v-if="option.loading" :width="14" /><span v-else class="unified-device-list__status-count">{{ option.count }}</span>
-          </a-button>
-        </div>
+    <a-segmented
+      class="unified-device-list__statuses"
+      :value="status"
+      :options="statusOptions"
+      :aria-label="t('IotDeviceList.filter.status')"
+      @change="changeStatus(String($event))"
+      @click="handleStatusSegmentedClick"
+      @keydown="handleStatusSegmentedKeydown"
+    >
+      <template #label="{ payload }">
+        <span class="unified-device-list__status">
+          <a-badge :status="payload.tone" />
+          <span>{{ payload.label }}</span>
+          <SkeletonText v-if="payload.loading" :width="14" />
+          <span v-else class="unified-device-list__status-count">{{ payload.count }}</span>
+        </span>
+      </template>
+    </a-segmented>
   </DefineStatuses>
   <DefineActions>
         <RegistryComponent page-code="unified-device-list" code="toolbar-actions" :active-type="activeType" @saved="refresh" is="a-space" :size="8" class="unified-device-list__actions">
@@ -133,7 +146,7 @@ import DeviceExport from '../../Instance/Export/index.vue'
 import { isSaaS } from '@jetlinks-web-core/utils/consts'
 import UnifiedDeviceResults from './UnifiedDeviceResults.vue'
 import { useUnifiedDeviceWorkspace } from './useUnifiedDeviceWorkspace'
-const { t, guideProjectId, deviceMenuCode, menu, list, providers, isIotEntry, tabs, activeType, activeProvider, scope, filterFields, commonFilterFields, searchTerms, hasSearch, status, rows, total, loading, error, selectedIds, batchMode, providerOf, changeType, search, changeStatus, refresh, sidebarProps, spaceAreaSupported, scopeLoading, handleScopeChange, scopePanel, projectId, editing, editOpen, initialProductId, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, edit, toggle, remove, canDelete, batchToggle, batchRemove, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, configurationRequest, batchOperation, assignmentError, deviceExportOpen, bulkQuery, canAddGroup, canUpdateGroup, canDeleteGroup, groupDialogError, groupDialogMode, groupDialogOpen, groupEditing, groupSaving, groupMoving, moveGroup, openCreateChildGroup, openCreateGroup, openEditGroup, saveGroup, statusTones, statusOptions, canDeviceBatchAction, canConfigureGatewayPlugins, canConfigureGatewayAlgorithms, handleDeviceCreated, handleBatchChanged, handleBatchMenuClick, handleDeviceImportSaved, openCreateDrawer, confirmDeleteGroup, scopeTitle, resultsModel, updateVisibleIds, updateReadingIndex, selectDevices, openDeviceDetail } = useUnifiedDeviceWorkspace()
+const { t, guideProjectId, deviceMenuCode, menu, list, providers, isIotEntry, tabs, activeType, activeProvider, scope, filterFields, commonFilterFields, searchTerms, hasSearch, status, rows, total, loading, error, selectedIds, batchMode, providerOf, changeType, search, changeStatus, refresh, sidebarProps, spaceAreaSupported, scopeLoading, handleScopeChange, scopePanel, projectId, editing, editOpen, initialProductId, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, edit, toggle, remove, canDelete, batchToggle, batchRemove, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, configurationRequest, batchOperation, assignmentError, deviceExportOpen, bulkQuery, canAddGroup, canUpdateGroup, canDeleteGroup, groupDialogError, groupDialogMode, groupDialogOpen, groupEditing, groupSaving, groupMoving, moveGroup, openCreateChildGroup, openCreateGroup, openEditGroup, saveGroup, statusOptions, handleStatusSegmentedClick, handleStatusSegmentedKeydown, canDeviceBatchAction, canConfigureGatewayPlugins, canConfigureGatewayAlgorithms, handleDeviceCreated, handleBatchChanged, handleBatchMenuClick, handleDeviceImportSaved, openCreateDrawer, confirmDeleteGroup, scopeTitle, resultsModel, updateVisibleIds, updateReadingIndex, selectDevices, openDeviceDetail } = useUnifiedDeviceWorkspace()
 const { model: batchModel } = batchOperation
 const [DefineEmptyCreateAction1, EmptyCreateButtonAction1] = createReusableTemplate()
 const [DefineEmptyCreateAction2, EmptyCreateButtonAction2] = createReusableTemplate()
@@ -144,15 +157,15 @@ const toolbarTarget = ref<HTMLElement>(), toolbarDocked = ref(false)
 <style scoped lang="less">
 .unified-device-list { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; overflow:hidden; background:var(--jet-theme-bg-container); container-type:inline-size; }
 .unified-device-list__types { --slanted-tabs-background:transparent; --slanted-tabs-padding-inline:14px; --slanted-tabs-gap:4px; --slanted-tabs-min-width:0px; }
-.unified-device-list__statuses { display:inline-flex; flex-wrap:wrap; align-items:center; gap:2px; flex-shrink:0; max-width:100%; padding:2px; border-radius:var(--r-pill, 999px); background:var(--shell-control-bg, #f0f2f4); white-space:nowrap; }
-.unified-device-list__status { display:inline-flex; flex:none; align-items:center; gap:5px; height:28px; padding-inline:10px; border:0; border-radius:var(--r-pill, 999px); color:var(--shell-ink-2, var(--jet-theme-text-secondary)); font-size:13px; }
-.unified-device-list__status:hover:not(.is-selected) { color:var(--shell-ink-1, var(--jet-theme-text)); background:transparent; }
-.unified-device-list__status.is-selected,
-.unified-device-list__status.is-selected:hover,
-.unified-device-list__status.is-selected:active { color:var(--shell-ink-1, var(--primary-color)); background:var(--shell-surface-solid, #ffffff); font-weight:600; box-shadow:var(--shadow-shell-tab-active, none); }
-.unified-device-list__status:focus-visible { outline:2px solid var(--shell-input-focus-border, var(--primary-color)); outline-offset:1px; }
-.unified-device-list__status-count { display:inline-block; min-width:14px; color:var(--shell-ink-muted, var(--jet-theme-text-secondary)); font-size:12px; font-variant-numeric:tabular-nums; }
-.unified-device-list__status.is-selected .unified-device-list__status-count { color:var(--shell-ink-1, var(--jet-theme-text)); }
+.unified-device-list__statuses { flex-shrink: 0; max-width: 100%; }
+.unified-device-list__statuses :deep(.ant-segmented-item-label) { padding-inline: 10px; }
+.unified-device-list__statuses :deep(.ant-segmented-item:has(.ant-segmented-item-input:focus-visible)) {
+  outline: 2px solid var(--shell-input-focus-border, var(--primary-color));
+  outline-offset: 1px;
+}
+.unified-device-list__status { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; white-space: nowrap; }
+.unified-device-list__status-count { display: inline-block; min-width: 14px; color: var(--shell-ink-muted, var(--jet-theme-text-secondary)); font-size: 12px; font-variant-numeric: tabular-nums; }
+.unified-device-list__statuses :deep(.ant-segmented-item-selected) .unified-device-list__status-count { color: var(--shell-ink-1, var(--jet-theme-text)); }
 .unified-device-list__actions { flex:none; display:flex; flex-wrap:wrap; gap:8px; }
 .unified-device-list__batch { align-items:center; min-height:32px; gap:8px; }
 .unified-device-list__layout { flex:1 1 0; width:100%; min-height:0; align-items:stretch; }
