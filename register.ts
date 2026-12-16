@@ -103,8 +103,10 @@ export default {
       label: () => i18n.global.t('Detail.index.957187-22'),
       icon: 'DeploymentUnitOutlined',
       order: 30,
-      matches: device => device.protocol === 'collector-gateway',
-      component: defineAsyncComponent(() => import('./views/device/Instance/Detail/GateWay/index.vue')),
+      matches: device => device.protocol === 'collector-gateway' &&
+        !!device.features?.some(feature => feature.id === 'collectorReportMapping'),
+      component: defineAsyncComponent(() => import('./views/device/AgentChildMapping/AgentChildMappingTab.vue')),
+      props: (device) => ({ device, local: true }),
     } satisfies DeviceDetailTabProvider,
   },
   apis: {
