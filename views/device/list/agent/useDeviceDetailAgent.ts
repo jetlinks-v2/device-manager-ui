@@ -202,7 +202,6 @@ export function useDeviceDetailAgent(options?: UseDeviceDetailAgentOptions) {
         t('systemPrompt.subject', { device: device.name }),
         t('systemPrompt.readonly'),
         t('systemPrompt.evidence'),
-        t('systemPrompt.delivery'),
         t('systemPrompt.internal'),
         t('systemPrompt.navigation'),
         t('systemPrompt.tabs', { links: tabLinks }),

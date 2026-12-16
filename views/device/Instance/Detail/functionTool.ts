@@ -43,6 +43,7 @@ const normalizeFunctionCandidate = (
   inputs: deps.asArray<Record<string, any>>(func.inputs || func.properties).map((input) => ({
     id: input.id || input.key,
     name: input.name,
+    description: input.description,
     required: !!input.expands?.required,
     valueType: input.valueType?.type || input.valueType
   })),
