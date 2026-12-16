@@ -104,7 +104,7 @@ test('monitor settings retain the interval permission and preference contract an
   const calls = [], scope = vue.effectScope()
   const access = vue.ref({ enter: true, monitor: true, logs: true }), selected = vue.ref('node-a'), active = vue.ref(true)
   const preferences = { value: vue.ref({ bufferIntervalSeconds: 5 }), update: value => calls.push(value), clear: () => calls.push('clear') }
-  const view = { access, selected, active, preferences, showNodeSelector: vue.ref(false), scopeKey: vue.ref('scope-a'), tab: vue.ref('overview'), nodes: vue.ref([{ id: 'node-a' }]), runtime: { error: vue.ref(false), loading: vue.ref(false), updatedAt: vue.ref('') }, filtered: vue.ref([]) }
+  const view = { access, selected, active, preferences, showNodeSelector: vue.ref(false), scopeKey: vue.ref('scope-a'), tab: vue.ref('overview'), tabs: vue.ref([]), nodes: vue.ref([{ id: 'node-a' }]), runtime: { error: vue.ref(false), loading: vue.ref(false), updatedAt: vue.ref('') }, filtered: vue.ref([]) }
   const page = load('RuntimeMonitor/index.vue', {
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
     'vue-router': { useRoute: () => ({ query: {} }), useRouter: () => ({}) },
@@ -189,7 +189,8 @@ test('diagnostic controls share compact navigation, actionable capture confirmat
   assert.match(range, /class="history-range-trigger" type="text" size="small"/)
   assert.match(viewer, /@keydown\.esc\.stop="closeMenus\(true\)"/)
   assert.match(viewer, /class="log-disabled-action" tabindex="0" :aria-label="exportReason"/)
-  assert.match(viewer, /watch\(\(\) => props\.fileId, \(\) => \{ activeMatch\.value = ''; detailId\.value = ''; closeMenus\(\); reading\.reset\(\) \}\)/)
+  const fileChange = viewer.match(/watch\(\(\) => props\.fileId, \(\) => \{([^}]*)\}/)?.[1] ?? ''
+  for (const reset of ["activeMatch.value = ''", "detailId.value = ''", 'closeMenus()', 'reading.reset()']) assert.ok(fileChange.includes(reset), reset)
   assert.match(capture, /:ok-text="t\(kind === 'jfr' \? 'runtimeDiagnostics\.startRecording' : 'runtimeDiagnostics\.exportHeapSnapshot'\)"/)
   assert.match(diagnostics, /:active="active && tab === 'jvm'"/)
 })
@@ -223,9 +224,9 @@ test('the host composes one top file-picker entry and keeps real trace/time cont
   assert.deepEqual(calls, [traceId], 'rendering context never selects a file, navigates a directory or starts following')
 })
 
-test('node heading keeps the action independent of lifetime fields and exposes sampling time through keyboard metadata', async () => {
+function nodeDiagnostics() {
   const tool = { useI18n: () => ({ t: (key, values) => values?.time ? `Updated at ${values.time}` : key }) }
-  const panel = load('diagnostics/NodeDiagnostics.vue', {
+  return load('diagnostics/NodeDiagnostics.vue', {
     'vue-i18n': tool,
     'vue-router': { useRoute: () => ({ query: {} }), useRouter: () => ({}) },
     '@jetlinks-web-core/components/RuntimeDiagnostics': {},
@@ -233,23 +234,33 @@ test('node heading keeps the action independent of lifetime fields and exposes s
     './useJvmDiagnostics': { useJvmDiagnostics: () => ({}) },
     './useDeviceSessions': { useDeviceSessions: () => ({}) },
     './useDiagnosticsAccess': { useDiagnosticsAccess: () => vue.ref({ monitor: false, logs: false }) },
+    './useDiagnosticPreferences': { useDiagnosticPreferences: () => ({ key: vue.ref('preferences-a') }) },
     './diagnosis/useNodeBottlenecks': { useNodeBottlenecks: () => ({ issues: vue.ref([]) }) },
     './diagnosis/bottleneckRules': { nodeAttentionStatus: () => ({ count: 0, evidence: [], current: [], retained: [], level: 'default' }) },
     '../RuntimeMonitor/nodeSummary': { hasNodeMonitoringData: () => true },
     '../RuntimeMonitor/useClusterSessions': { useClusterSessionContext: () => undefined },
     '../useRuntimeWorkspace': { useRuntimeWorkspaceNavigation: () => undefined },
   }, true)
-  const app = vue.createSSRApp({ render: () => vue.h(panel, {
+}
+
+function diagnosticsApp(root) {
+  const app = vue.createSSRApp(root)
+  app.component('ATooltip', { inheritAttrs: false, setup: (_, { slots }) => () => slots.default?.() })
+  app.component('ABadge', { props: ['text'], setup: props => () => vue.h('span', { class: 'status' }, props.text) })
+  app.component('ATabs', { setup: (_, { slots }) => () => vue.h('div', slots.default?.()) })
+  app.component('ATabPane', { props: ['tab'], setup: props => () => vue.h('span', props.tab) })
+  for (const name of ['AAlert', 'AButton', 'AMenuItem', 'AMenu', 'ADropdown']) app.component(name, { render: () => null })
+  return app
+}
+
+test('node heading keeps the action independent of lifetime fields and exposes sampling time through keyboard metadata', async () => {
+  const panel = nodeDiagnostics()
+  const app = diagnosticsApp({ render: () => vue.h(panel, {
     nodeId: 'node-a', tab: 'logs', sampledAt: '15:30:24', metrics: [
       { key: 'startTime', label: 'Started', value: '2026-10-24 10:00:00' },
       { key: 'uptime', label: 'Uptime', value: '5h 30m' },
     ],
   }, { actions: () => vue.h('button', { class: 'gear' }, 'Settings') }) })
-  app.component('ATooltip', { inheritAttrs: false, setup: (_, { slots }) => () => slots.default?.() })
-  app.component('ABadge', { props: ['text'], setup: props => () => vue.h('span', { class: 'status' }, props.text) })
-  app.component('ATabs', { render: () => vue.h('div') })
-  app.component('ATabPane', { render: () => null })
-  app.component('AAlert', { render: () => null })
   const html = (await renderToString(app)).replace(/<!--.*?-->/g, '')
   assert.match(html, /<strong tabindex="0" aria-label="node-a · Updated at 15:30:24">node-a<\/strong>/)
   assert.match(html, /Started<\/span> 2026-10-24 10:00:00/)
@@ -257,4 +268,24 @@ test('node heading keeps the action independent of lifetime fields and exposes s
   assert.match(html, /runtimeDiagnostics.normal/)
   assert.match(html, /<\/div><span class="node-header-actions"><button class="gear">Settings<\/button><\/span><\/header>/)
   assert.doesNotMatch(html, /node-timestamp/)
+})
+
+test('node diagnostics loads only the active extension and forwards node and preference scope', async () => {
+  const calls = [], panel = nodeDiagnostics()
+  const component = vue.defineAsyncComponent(async () => {
+    calls.push('load')
+    return vue.defineComponent({
+      props: ['nodeId', 'scopeKey', 'preferenceKey', 'active'],
+      setup: props => () => vue.h('div', { class: 'extension' }, [props.nodeId, props.scopeKey, props.preferenceKey, props.active].join('/')),
+    })
+  })
+  const tabs = [{ code: 'mbean', label: 'MBean' }, { code: 'example', labelKey: 'diagnostics.example', component }]
+  const render = (tab, active) => renderToString(diagnosticsApp({ render: () => vue.h(panel, { tabs, tab, active, nodeId: 'node-a', scopeKey: 'scope-a' }) }))
+  assert.doesNotMatch(await render('logs', true), /class="extension"/)
+  assert.doesNotMatch(await render('example', false), /class="extension"/)
+  assert.deepEqual(calls, [])
+  const html = await render('example', true)
+  assert.match(html, />MBean<.*>diagnostics\.example</)
+  assert.match(html, /class="extension">node-a\/scope-a\/preferences-a\/true/)
+  assert.deepEqual(calls, ['load'])
 })

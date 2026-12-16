@@ -18,13 +18,13 @@
     />
     <template v-else>
       <div
-        v-if="compact || !fromParent"
+        v-if="compact || (!local && !fromParent)"
         class="source-summary"
       >
         {{ summary }}
       </div>
       <template v-else>
-        <div class="gateway">
+        <div v-if="!local" class="gateway">
           <AIcon
             type="GatewayOutlined"
             aria-hidden="true"
@@ -91,7 +91,7 @@
         :message="t('AgentMapping.pointMissing', { id: rule.originalId })"
       />
       <p
-        v-else-if="!compact && !fromParent"
+        v-else-if="!compact && !local && !fromParent"
         class="source-summary"
       >
         {{ t('AgentMapping.historicalSource') }}
@@ -104,7 +104,7 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { IotDevice } from '../list/types'
 import { catalog, reportType, type CatalogItem, type CatalogKind, type PropertyRule } from './mapping'
-const props = defineProps<{ rule: PropertyRule; compact: boolean; device: IotDevice }>()
+const props = defineProps<{ rule: PropertyRule; compact: boolean; device: IotDevice; local?: boolean }>()
 const emit = defineEmits<{ collector: [id?: string] }>()
 const { t } = useI18n()
 const gateway = shallowRef<CatalogItem>(),
@@ -114,8 +114,8 @@ const gateway = shallowRef<CatalogItem>(),
 const revision = ref(0),
   loading = ref(false),
   failed = ref(false)
-const sourceId = computed(() => props.rule.others?.sourceDeviceId)
-const fromParent = computed(() => !!sourceId.value && sourceId.value === props.device.parentId)
+const sourceId = computed(() => props.local ? props.rule.others?.sourceCollectorId : props.rule.others?.sourceDeviceId)
+const fromParent = computed(() => !props.local && !!sourceId.value && sourceId.value === props.device.parentId)
 const gatewayName = computed(() => (fromParent.value && props.device.parentName) || gateway.value?.name)
 const isReport = computed(() => props.rule.others?.mappingType === reportType && !!sourceId.value)
 type SourceNode = {
@@ -146,7 +146,7 @@ const route = computed(() => {
     {
       kind: 'collector',
       icon: 'ClusterOutlined',
-      id: p?.collectorId,
+      id: props.local ? sourceId.value : p?.collectorId,
       name: c?.name || p?.collectorName,
       fields: [
         [t('AgentMapping.pointCount'), c?.pointNumber],
@@ -169,7 +169,7 @@ const route = computed(() => {
   return nodes.filter((node) => node.id || node.name)
 })
 const summary = computed(() =>
-  [gatewayName.value || sourceId.value, ...route.value.map((node) => node.name || node.id)].filter(Boolean).join(' / ')
+  [!props.local && (gatewayName.value || sourceId.value), ...route.value.map((node) => node.name || node.id)].filter(Boolean).join(' / ')
 )
 watch(
   [sourceId, () => props.rule.originalId, isReport, fromParent, revision],
@@ -183,17 +183,17 @@ watch(
     loading.value = !!report
     failed.value = false
     if (!id || !report) return
-    const gatewayId = id
+    const gatewayId = props.local ? null : id
     async function read(kind: CatalogKind, entryId?: string, includes?: string[]) {
       if (!entryId) return
       try {
-        return (await catalog(kind, gatewayId, '', 0, 1, [{ column: 'id', value: entryId }], includes)).data[0]
+        return (await catalog(kind, gatewayId, props.local && kind === 'point' ? id : '', 0, 1, [{ column: 'id', value: entryId }], includes)).data[0]
       } catch {
         if (active) failed.value = true
       }
     }
     const [gw, p] = await Promise.all([
-      parent && props.device.parentName ? undefined : read('gateway', id),
+      props.local || (parent && props.device.parentName) ? undefined : read('gateway', id),
       read('point', address, [
         'id',
         'name',
@@ -210,11 +210,11 @@ watch(
     if (!active) return
     gateway.value = gw
     point.value = p
-    emit('collector', p?.collectorId)
-    // 以保存点位的外键读取同一网关的目录，不靠点位名称、列表页或排序定位来源。
+    emit('collector', props.local ? id : p?.collectorId)
+    // 按所选来源读取目录，不靠点位名称、列表页或排序定位来源。
     const [c, ch] = await Promise.all([
-      read('collector', p?.collectorId),
-      parent ? read('channel', p?.channelId) : undefined
+      read('collector', props.local ? id : p?.collectorId),
+      props.local || parent ? read('channel', p?.channelId) : undefined
     ])
     if (!active) return
     collector.value = c

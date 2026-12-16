@@ -29,7 +29,7 @@ test('300-node host isolates clock, Buffer and session updates and keeps tree id
   const updated = [], nodes = vue.shallowRef(Array.from({ length: 300 }, (_, index) => ({ id: `node-${index}` })))
   const view = {
     access: vue.ref({ enter: true, monitor: true, query: true }), active: vue.ref(true), search: vue.ref(''),
-    membership: { state: vue.ref({ status: 'ready' }) }, selected: vue.ref('node-0'), tab: vue.ref('overview'),
+    membership: { state: vue.ref({ status: 'ready' }) }, selected: vue.ref('node-0'), tab: vue.ref('overview'), tabs: vue.ref([]),
     nodes, nodeIds: vue.computed(() => nodes.value.map(node => node.id)), filtered: nodes, current: vue.computed(() => nodes.value[0]),
     showNodeSelector: vue.ref(true), scopeKey: vue.ref('scope'), discoveryScope: vue.ref('scope'),
     runtime: { error: vue.ref(false), loading: vue.ref(false), updatedAt: vue.ref('00:00:00') },

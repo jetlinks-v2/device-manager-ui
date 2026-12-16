@@ -30,7 +30,7 @@
         </span>
         <span v-if="mode === 'single' && !editable && properties.length">{{ t('AgentMapping.readOnly') }}</span>
       </div>
-      <p v-if="mode !== 'single'">{{ t(mode === 'match' ? 'AgentMapping.batchHint' : 'AgentMapping.unbindHint') }}</p>
+      <p v-if="mode !== 'single'">{{ t(mode === 'match' ? (local ? 'AgentMapping.localBatchHint' : 'AgentMapping.batchHint') : 'AgentMapping.unbindHint') }}</p>
     </header>
     <a-alert
       v-if="loadError"
@@ -66,11 +66,12 @@
       />
       <CloudEmpty
         v-if="!properties.length"
-        :description="t('AgentMapping.noProperties')"
+        :description="t(local ? 'AgentMapping.localNoProperties' : 'AgentMapping.noProperties')"
       />
       <BatchUnbind
         v-else-if="mode === 'unbind'"
         :properties="mapped"
+        :local="local"
         :device="device"
         :busy="busy"
         @confirm="persist({ mode: 'unbind', unbind: $event })"
@@ -85,8 +86,8 @@
           <span>{{ t('AgentMapping.preserve', { n: mapped.length }) }}</span>
         </div>
         <SourceWizard
-          :key="device.parentId"
-          :gateway-id="device.parentId"
+          :key="gatewayId"
+          :gateway-id="gatewayId"
           :gateway-name="device.parentName"
           :batch="true"
           :unmapped="unmapped"
@@ -101,11 +102,11 @@
       >
         <aside
           class="attribute-pane"
-          :aria-label="t('AgentMapping.attributes')"
+          :aria-label="t(local ? 'AgentMapping.localAttributes' : 'AgentMapping.attributes')"
         >
           <div class="attribute-tools">
             <header class="attribute-heading">
-              <h4>{{ t('AgentMapping.attributes') }}</h4>
+              <h4>{{ t(local ? 'AgentMapping.localAttributes' : 'AgentMapping.attributes') }}</h4>
               <BatchDropdown
                 v-if="editable"
                 class="list-batch"
@@ -183,7 +184,7 @@
             @click="mobileDetail = false"
           >
             <AIcon type="ArrowLeftOutlined" />
-            {{ t('AgentMapping.attributes') }}
+            {{ t(local ? 'AgentMapping.localAttributes' : 'AgentMapping.attributes') }}
           </a-button>
           <header
             v-if="active || editable"
@@ -215,6 +216,7 @@
             <CurrentSource
               v-if="active.customMapping"
               :rule="active"
+              :local="local"
               :device="device"
               :compact="editable && replacing"
               @collector="savedCollector = $event"
@@ -270,8 +272,8 @@
             </CurrentSource>
             <SourceWizard
               v-if="editable && (!active.customMapping || replacing)"
-              :key="`${device.parentId}:${active.metadataId}`"
-              :gateway-id="device.parentId"
+              :key="`${gatewayId}:${active.metadataId}`"
+              :gateway-id="gatewayId"
               :gateway-name="device.parentName"
               :property="active"
               :batch="false"
@@ -292,7 +294,7 @@
           </template>
           <CloudEmpty
             v-else
-            :description="t('AgentMapping.selectProperty')"
+            :description="t(local ? 'AgentMapping.localSelectProperty' : 'AgentMapping.selectProperty')"
           />
         </article>
       </div>
@@ -326,7 +328,8 @@ import {
   type Unbinding
 } from './mapping'
 
-const props = defineProps<{ deviceId: string; device: IotDevice }>()
+const props = defineProps<{ deviceId: string; device: IotDevice; local?: boolean }>()
+const gatewayId = computed(() => props.local ? null : props.device.parentId || undefined)
 const can = useDeviceDetailPermissions(toRef(props, 'device')),
   editable = computed(() => can('update'))
 const { t } = useI18n()
@@ -359,7 +362,7 @@ const batchActions = computed<BatchActionsType[]>(() => [
     key: 'match',
     text: t('AgentMapping.batch'),
     icon: 'ClusterOutlined',
-    disabled: busy.value || !props.device.parentId || !unmapped.value.length,
+    disabled: busy.value || gatewayId.value === undefined || !unmapped.value.length,
     onClick: () => switchMode('match')
   },
   {
@@ -501,7 +504,7 @@ async function load() {
     finishEditing()
     reveal(written.changes[0].metadataId)
   } catch (error) {
-    if (alive) loadError.value = (error instanceof Error && error.message) || t('AgentMapping.loadFailed')
+    if (alive) loadError.value = (error instanceof Error && error.message) || t(props.local ? 'AgentMapping.localLoadFailed' : 'AgentMapping.loadFailed')
   } finally {
     if (alive) reading.value = false
   }
@@ -540,7 +543,7 @@ async function persist(request: WriteRequest) {
           return
         }
       }
-      if (!props.device.parentId || changes.some((change) => change.others.sourceDeviceId !== props.device.parentId)) {
+      if (!props.local && (!props.device.parentId || changes.some((change) => change.others.sourceDeviceId !== props.device.parentId))) {
         notice.value = { type: 'warning', text: t('AgentMapping.parentChanged') }
         return
       }
