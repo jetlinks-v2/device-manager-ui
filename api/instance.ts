@@ -530,7 +530,7 @@ export const gatewayCatalog = <T>(thingId: string, kind: 'point' | 'collector' |
  * @param params
  * @returns
  */
-export const getPropertyData = (deviceId: string,property:string, params: Record<string, unknown>) => request.post(`/device/instance/${deviceId}/property/${property}/_query`, params)
+export { getPropertyData } from './propertyHistory'
 
 /**
  * 聚合查询设备属性

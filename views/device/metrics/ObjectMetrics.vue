@@ -1,5 +1,5 @@
 <template>
-  <RemoteComponent :key="context.ownerType + ':' + context.ownerId" remote-name="rule-engine-manager-ui" component-name="MetricScopePanel" :component-props="{ context: panelContext }">
+  <RemoteComponent :key="context.ownerType + ':' + context.ownerId" remote-name="rule-engine-manager-ui" component-name="MetricScopePanel" :component-props="{ context: panelContext, compactToolbar: true }">
     <template v-if="alarmSettings" #configuration-action="{ configuration }">
       <a-menu-item v-if="alarmAction?.supports(configuration, context.ownerId)" key="metric-alarm-settings" @click="alarmSettings.open(configuration)">
         <template #icon><AIcon type="AlertOutlined" /></template>
