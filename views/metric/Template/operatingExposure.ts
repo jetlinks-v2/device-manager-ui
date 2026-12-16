@@ -18,7 +18,7 @@ const temporalRisk = 'temporalRisk'
 const observationFact = 'operatingObservationFact'
 const minute = 60_000
 const template: MetricTemplate = {
-  id: `iot-${id}`, version: '5', thingType: 'device', name: name.zh, enabled: true,
+  id: `iot-${id}`, version: '6', thingType: 'device', name: name.zh, enabled: true,
   inputDefinitions: [{ id: point, name: local('input.point.name', text('工况观测值', 'Operating observation', '観測値')),
     valueType: { type: 'double' }, presence: 'optional' }],
   parameterDefinitions: [], parameters: {}, definitions: [], outputs: [],
@@ -49,7 +49,7 @@ const low = lt(value, lower), high = gt(value, upper)
 const exceed = or(low, high), extreme = or(lt(value, extremeLower), gt(value, extremeUpper))
 
 function output(key: string, names: Text, expression: object, options: {
-  hint: Text; states?: [Text, HealthStatusTone][]; unit?: string; persist?: boolean; unitFromInput?: string; differenceUnit?: boolean; observationLabel?: Text; extraInputs?: ReturnType<typeof input>[]
+  hint: Text; states?: [Text, HealthStatusTone][]; unit?: string; persist?: boolean; displayUnitFromInput?: { input: string; difference: boolean }; observationLabel?: Text; extraInputs?: ReturnType<typeof input>[]
 }) {
   const kind = options.states ? 'enum' : 'double'
   const resultType = options.states ? { type: kind, valueType: { type: 'int' }, elements: options.states.map(([title, tone], value) => ({
@@ -57,10 +57,11 @@ function output(key: string, names: Text, expression: object, options: {
   })) } : { type: kind, ...(options.unit ? { unit: options.unit } : {}) }
   template.definitions.push({ id: key, name: local(`rule.${key}.name`, names), type: 'composite', window: schedule,
     inputs: [evidence, ...(options.extraInputs ?? [])], expressionTree: tree(expression), resultType,
-    ...(options.unitFromInput ? { options: { unitFromInput: options.unitFromInput, ...(options.differenceUnit ? { differenceUnit: true } : {}) } } : {}) })
+  })
   template.outputs.push({ metricId: key, label: local(`output.${key}.label`, names), valueType: kind,
     ...(options.unit ? { unit: options.unit } : {}), displayHint: options.hint, persist: options.persist ?? true, publish: false,
-    ...(options.observationLabel ? { options: { cardReading: { observationLabel: options.observationLabel } } } : {}) })
+    ...(options.observationLabel ? { options: { cardReading: { observationLabel: options.observationLabel } } } : {}),
+    ...(options.displayUnitFromInput ? { options: { displayUnitFromInput: options.displayUnitFromInput } } : {}) })
 }
 
 output('condition', text('当前工况', 'Current operating condition', '現在の動作状態'),
@@ -76,7 +77,7 @@ output('condition', text('当前工况', 'Current operating condition', '現在�
     [text('需配置工况上下限', 'Set operating bounds', '運転範囲の上下限を設定'), 'attention']] })
 output('deviation', text('超限幅度', 'Excursion magnitude', '超過幅'),
   when(usable, when(low, binary('subtract', lower, value), when(high, binary('subtract', value, upper), number(0))), absent),
-  { unitFromInput: point, differenceUnit: true, hint: text('读数低于正常下限或高于正常上限的差值，沿用来源单位，百分数之差用百分点表示。正常时为 0，无法判断时显示「—」。',
+  { displayUnitFromInput: { input: point, difference: true }, hint: text('读数低于正常下限或高于正常上限的差值，沿用来源单位，百分数之差用百分点表示。正常时为 0，无法判断时显示「—」。',
     'Distance beyond the normal bound, in the source unit (percentage points for percentages). Zero within range; blank when unassessable.',
     '超えた側の正常境界からの差を属性と同じ単位で示します。百分率の差はパーセントポイントで示します。範囲内は 0、評価不能時は空欄です。') })
 output('observationAge', text('距上次观测', 'Age of last observation', '最終観測からの経過時間'),
@@ -102,7 +103,7 @@ output('risk', text('持续超限状态', 'Sustained excursion status', '連続�
 // 展示同轮实际判定用的读数；仅保留当前事实，不将其作为独立的历史指标。
 const observationFactName = text('工况判定读数', 'Operating condition reading', '動作状態の判定値')
 output(observationFact, observationFactName, when(usable, value, absent), {
-  unitFromInput: point, persist: false, hint: observationFactName,
+  persist: false, hint: observationFactName,
 })
 
 const device = 'example-exposure-device'

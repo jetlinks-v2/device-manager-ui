@@ -27,11 +27,12 @@ test('uses one numeric device property, with bounds in its unit and configurable
 test('uses existing formulas and temporal condition, without a custom calculator or a closed-window output', () => {
   assert.ok(template.definitions.every(({ calculator, window }) => !calculator && window.emitPolicy === 'onSchedule'))
   assert.equal(template.definitions.find(({ id }) => id === 'temporalRisk').temporalCondition.recovery, 'PT2M')
-  assert.equal(template.version, '5')
+  assert.equal(template.version, '6')
   assert.equal(simulation.configuration.templateVersion, template.version)
-  assert.deepEqual(template.definitions.filter(rule => rule.options?.unitFromInput).map(rule => [rule.id, rule.options]),
-    [['deviation', { unitFromInput:'point', differenceUnit:true }], ['operatingObservationFact', { unitFromInput:'point' }]])
-  assert.equal(template.outputs.find(output => output.metricId === 'deviation').unit, undefined)
+  assert.ok(template.definitions.every(rule => !rule.options?.unitFromInput && !rule.options?.differenceUnit))
+  const deviation = template.outputs.find(output => output.metricId === 'deviation')
+  assert.deepEqual(deviation.options.displayUnitFromInput, { input:'point', difference:true })
+  assert.equal(deviation.unit, undefined)
   assert.deepEqual(template.outputs.map(({ metricId, label }) => [metricId, label]), [
     ['condition', '当前工况'], ['deviation', '超限幅度'], ['observationAge', '距上次观测'], ['risk', '持续超限状态'], ['operatingObservationFact', '工况判定读数'],
   ])
