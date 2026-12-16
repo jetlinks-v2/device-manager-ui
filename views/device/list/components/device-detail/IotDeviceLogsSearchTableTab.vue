@@ -61,6 +61,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import {
+  logDirectionGroups,
+  type LogDirection,
+} from '../../../deviceLogTypes'
 import ConditionFilter from '@jetlinks-web-core/components/ConditionFilter'
 import {
   buildQueryFilter,
@@ -82,64 +86,6 @@ interface LogRow {
   raw: any
 }
 
-type LogDirection = 'up' | 'down'
-
-// DeviceLogType does not persist a direction field. Keep the query-side type
-// groups aligned with the direction shown in the log table.
-const DOWNLINK_LOG_TYPES = [
-  'readProperty',
-  'writeProperty',
-  'functionInvoke',
-  'readFirmware',
-  'pullFirmware',
-  'upgradeFirmware',
-  'stateCheck',
-  'disconnect',
-  'readCollectorData',
-  'writeCollectorData',
-] as const
-
-const UPLINK_LOG_TYPES = [
-  'event',
-  'writePropertyReply',
-  'reportProperty',
-  'readPropertyReply',
-  'child',
-  'childReply',
-  'functionReply',
-  'register',
-  'unregister',
-  'readFirmwareReply',
-  'reportFirmware',
-  'pullFirmwareReply',
-  'upgradeFirmwareReply',
-  'upgradeFirmwareProgress',
-  'log',
-  'tag',
-  'offline',
-  'online',
-  'other',
-  'direct',
-  'acknowledge',
-  'metadata',
-  'stateCheckReply',
-  'disconnectReply',
-  'reportCollectorData',
-  'readCollectorDataReply',
-  'writeCollectorDataReply',
-  'broadcast',
-  'batch',
-  'module',
-  'unknown',
-] as const
-
-const LOG_TYPES_BY_DIRECTION: Record<LogDirection, readonly string[]> = {
-  up: UPLINK_LOG_TYPES,
-  down: DOWNLINK_LOG_TYPES,
-}
-const DOWNLINK_LOG_TYPE_SET = new Set<string>(DOWNLINK_LOG_TYPES)
-const UPLINK_LOG_TYPE_SET = new Set<string>(UPLINK_LOG_TYPES)
-
 const props = defineProps<{
   device: IotDevice
   logs: IotDeviceLog[]
@@ -147,6 +93,7 @@ const props = defineProps<{
 
 const { t: $t } = useI18n()
 const tableRef = ref()
+const directionGroups = ref(logDirectionGroups([]))
 const logTypeOptions = ref<Array<{ label: string; value: string }>>([])
 const filterTerms = ref<ConditionFilterTerm[]>([])
 // Keep editing terms separate from submitted terms so the table refresh is explicit.
@@ -176,7 +123,7 @@ const filterFields = computed<ConditionFilterField[]>(() => [
         ...term,
         column: 'type',
         termType: 'in',
-        value: LOG_TYPES_BY_DIRECTION[term.value as LogDirection] ?? [],
+        value: directionGroups.value[term.value as LogDirection] ?? [],
       }),
     },
   },
@@ -212,7 +159,9 @@ watch(
 
 async function loadLogTypes() {
   const resp: any = await iotDeviceDetailRealApi.queryLogsType()
-  logTypeOptions.value = extractRows(resp?.result ?? resp)
+  const items = extractRows(resp?.result ?? resp)
+  directionGroups.value = logDirectionGroups(items)
+  logTypeOptions.value = items
     .map((item: any) => ({
       label: item.text || item.label || item.value,
       value: String(item.value),
@@ -287,8 +236,8 @@ function mapFallbackLog(log: IotDeviceLog): LogRow {
 }
 
 function inferDirection(type = '', typeText = '', content = ''): LogDirection {
-  if (DOWNLINK_LOG_TYPE_SET.has(type)) return 'down'
-  if (UPLINK_LOG_TYPE_SET.has(type)) return 'up'
+  if (directionGroups.value.down.includes(type)) return 'down'
+  if (directionGroups.value.up.includes(type)) return 'up'
   // Keep the existing content-based fallback for local or unknown log rows.
   return /下发|调用|WRITE|INVOKE|down/i.test(`${typeText} ${content}`) ? 'down' : 'up'
 }

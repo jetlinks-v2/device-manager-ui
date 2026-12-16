@@ -1,5 +1,6 @@
 import { request } from '@jetlinks-web/core'
 import { handlePreconditioning, queryByDevice, queryLogList, queryPreHandleHistory } from '../../../api/rule-engine/log'
+import { METRIC_ALARM_SOURCE } from './metricAlarm'
 import type { DeviceAlarmEvent, HistoryTab } from './workspaceTypes'
 
 export interface AlarmQuery {
@@ -8,6 +9,9 @@ export interface AlarmQuery {
   terms?: Record<string, unknown>[]
   sorts?: { name: string; order: string }[]
 }
+
+const iotRuleSource = () => ({ column: 'alarmConfigSource', termType: 'in',
+  value: ['device-property-preprocessor', METRIC_ALARM_SOURCE] })
 
 function unwrap(response: unknown): unknown {
   return response && typeof response === 'object' && 'result' in response ? response.result : response
@@ -27,7 +31,7 @@ export async function queryRuleRecords(ruleId: string | undefined, query: AlarmQ
     ...(deviceId ? [
       { column: 'sourceId', termType: 'eq', value: deviceId },
       { column: 'targetType', termType: 'eq', value: 'device' },
-    ] : [{ column: 'alarmConfigSource', termType: 'eq', value: 'device-property-preprocessor' }]),
+    ] : [iotRuleSource()]),
     { terms: query.terms || [] },
   ] }))
 }
@@ -48,7 +52,7 @@ export async function queryActiveRuleCounts(ruleIds: string[], deviceId?: string
     filter: { terms: [
       { column: 'state', termType: 'eq', value: 'warning' },
       ...(deviceId ? [{ column: 'sourceId', termType: 'eq', value: deviceId }, { column: 'targetType', termType: 'eq', value: 'device' }] : []),
-      { column: 'alarmConfigSource', termType: 'eq', value: 'device-property-preprocessor' },
+      iotRuleSource(),
       { column: 'alarmConfigId', termType: 'in', value: ruleIds },
     ] },
   }))

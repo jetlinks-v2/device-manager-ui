@@ -54,7 +54,7 @@
             }
           ],
           "showPage": [
-            "menu"
+            "area"
           ],
           "buttons": [
             {
@@ -1279,7 +1279,10 @@
             }
           ]
         }
-      ]
+      ],
+    "options": {
+      "app": { "code":"device-ops" }
+    }
   },
   {
     "code": "link",
@@ -1299,6 +1302,9 @@
     "icon": "icon-yunweizhongxin",
     "permissions": [],
     "sortIndex": 6,
+    "options": {
+      "app": { "code":"ops" }
+    },
     "children": [
       {
         "code": "link/DashBoard",
@@ -2477,7 +2483,10 @@
           "supportDataAccess": false
         }]
       }
-    ]
+    ],
+    "options": {
+      "app": { "code":"system" }
+    }
   },
   {
     "code": "alarm-center",

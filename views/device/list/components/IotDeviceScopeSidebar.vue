@@ -175,6 +175,12 @@ function openAreaManagement() { if (areaManagementCode.value) void menu.jumpPage
   overflow: hidden;
 }
 
+.iot-device-scope :deep(header.splitter-pane__row .splitter-pane__row-content) {
+  flex-wrap: nowrap;
+  gap: 6px;
+  padding: 10px 12px;
+}
+
 .iot-device-scope__body {
   display: flex;
   flex-direction: column;
@@ -184,37 +190,60 @@ function openAreaManagement() { if (areaManagementCode.value) void menu.jumpPage
   padding-bottom: var(--space-4);
 }
 
-.iot-device-scope__tabs { flex:1; min-width:0; }
+.iot-device-scope__tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  border-radius: var(--r-pill, 999px);
+}
 
 .iot-device-scope__shortcuts {
   display: grid;
   width: 100%;
   gap: 2px;
   flex-shrink: 0;
-  padding: var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--line);
+  padding: var(--space-2) 12px;
+  border-bottom: 1px solid var(--shell-border, var(--line));
 }
 
-.iot-device-scope__shortcut {
+.iot-device-scope__shortcut.ant-btn.ant-btn-text.ant-btn-block {
   display: block;
   height: var(--iot-device-scope-row-height);
-  padding-inline: var(--space-2);
+  padding-inline: var(--space-3, 12px);
+  border-radius: var(--r-pill, 999px);
   text-align: start;
 }
 
-.iot-device-scope__shortcut.is-selected {
-  color: var(--primary-color);
-  background: var(--jet-theme-color-primary-bg, var(--info-bg));
+.iot-device-scope__shortcut.is-selected,
+.iot-device-scope .iot-device-scope__shortcuts .iot-device-scope__shortcut.ant-btn.ant-btn-text.ant-btn-block.is-selected:is(:hover, :active) {
+  color: var(--primary-color, #0a59f7);
+  font-weight: 600;
+  background: var(--primary-color-1, #edf4ff);
+}
+
+.iot-device-scope__shortcut.is-selected :deep(.iot-tree-node-row__icon),
+.iot-device-scope__shortcut.is-selected :deep(.iot-tree-node-row__count) {
+  color: var(--primary-color, #0a59f7);
 }
 
 .iot-device-scope__shortcut :deep(.iot-tree-node-row) { width: 100%; }
 .iot-device-scope__shortcut:not(.is-selected) :deep(.iot-tree-node-row__icon) { color: var(--jet-theme-text-secondary); }
 
-.iot-device-scope__tree, .iot-device-scope__empty { margin-inline: var(--space-4); }
+.iot-device-scope__tree, .iot-device-scope__empty { margin-inline: 12px; }
+.iot-device-scope .iot-device-scope__tree :deep(.navigation-tree-native-node-content-wrapper) {
+  border-radius: var(--r-pill, 999px);
+  padding-inline: var(--space-2, 8px);
+}
 .iot-device-scope__empty { display: flex; flex: 1; min-height: 0; align-items: center; }
 .iot-device-scope__empty-hint { margin: var(--space-2) 0; color: var(--jet-theme-text-secondary); font-size: var(--fs-12); }
 .iot-device-scope__meta { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 1.5rem; height: 1.5rem; }
-.iot-device-scope__count { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 1.25rem; color: var(--jet-theme-text-secondary); font-size: var(--fs-12); line-height: 1; font-variant-numeric: tabular-nums; }
+.iot-device-scope__count { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 1.25rem; color: var(--shell-ink-muted, var(--jet-theme-text-secondary)); font-size: var(--fs-12); line-height: 1; font-variant-numeric: tabular-nums; }
+.iot-device-scope :deep(.navigation-tree-native-node-selected) .iot-device-scope__count {
+  padding: 0 6px;
+  border-radius: var(--r-pill, 999px);
+  background: var(--primary-color-2, #d9e8ff);
+  color: var(--primary-color, #0a59f7);
+  font-weight: 600;
+}
 .iot-device-scope__skeleton { padding:16px; }
 .iot-device-scope__count-label { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .iot-device-scope__action { position: absolute; inset: 0; display: inline-flex; align-items: center; justify-content: center; width: 100%; min-width: 0; height: 100%; padding: 0; opacity: 0; }

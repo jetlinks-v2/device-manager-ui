@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
-const page = await readFile(new URL('../views/device/alarm/index.vue', import.meta.url), 'utf8')
+const page = await readFile(new URL('../views/device/alarm/DeviceAlarmWorkspace.vue', import.meta.url), 'utf8')
+const pageStyle = await readFile(new URL('../views/device/alarm/DeviceAlarmWorkspace.less', import.meta.url), 'utf8')
 const recordCard = await readFile(new URL('../views/device/alarm/components/DeviceAlarmRecordCard.vue', import.meta.url), 'utf8')
 const workspaceTypes = await readFile(new URL('../views/device/alarm/workspaceTypes.ts', import.meta.url), 'utf8')
 const workspaceUtils = await readFile(new URL('../views/device/alarm/workspaceUtils.ts', import.meta.url), 'utf8')
@@ -20,19 +21,19 @@ const recipientHook = await readFile(new URL('../views/device/alarm/hooks/useAla
 
 test('alarm sidebar top rows use the visual alarm dimensions and spacing', () => {
   assert.match(page, /class="alarm-rule-heading__content">\s*<strong>/)
-  assert.match(page, /\.alarm-rule-heading \{[\s\S]*?min-height: var\(--visual-alarm-control-row-height\);[\s\S]*?align-items: center;/)
-  assert.match(page, /\.alarm-rule-heading__content \{[\s\S]*?align-items: baseline;[\s\S]*?gap: var\(--space-2\);/)
-  assert.match(page, /\.alarm-rule-heading__content strong \{[^}]*font-size: var\(--fs-18\);[^}]*font-weight: 700;/)
-  assert.match(page, /\.alarm-rule-search \{ height: var\(--visual-alarm-control-row-height\); flex: none; \}/)
-  assert.match(page, /\.alarm-rule-search :deep\(\.ant-input-affix-wrapper\) \{ height: 100%; \}/)
+  assert.match(pageStyle, /\.alarm-rule-heading \{[\s\S]*?min-height: var\(--visual-alarm-control-row-height\);[\s\S]*?align-items: center;/)
+  assert.match(pageStyle, /\.alarm-rule-heading__content \{[\s\S]*?align-items: baseline;[\s\S]*?gap: var\(--space-2\);/)
+  assert.match(pageStyle, /\.alarm-rule-heading__content strong \{[^}]*font-size: var\(--fs-18\);[^}]*font-weight: 700;/)
+  assert.match(pageStyle, /\.alarm-rule-search \{ height: var\(--visual-alarm-control-row-height\); flex: none; \}/)
+  assert.match(pageStyle, /\.alarm-rule-search :deep\(\.ant-input-affix-wrapper\) \{ height: 100%; \}/)
   assert.match(page, /class="alarm-all-records__icon">\s*<AIcon type="AlertOutlined"/)
   assert.match(page, /class="alarm-all-records__content">\s*<span class="alarm-all-records__title">\s*<strong>/)
-  assert.match(page, /\.alarm-all-records \{[\s\S]*?display: grid;/)
-  assert.match(page, /grid-template-columns: auto minmax\(0, 1fr\);/)
-  assert.match(page, /min-height: 3\.5rem;/)
-  assert.match(page, /padding: 0\.875rem;/)
-  assert.match(page, /\.alarm-all-records__icon \{[\s\S]*?width: 1\.5rem;[\s\S]*?height: 1\.5rem;[\s\S]*?font-size: var\(--fs-18\);/)
-  assert.match(page, /\.alarm-all-records__content strong \{[^}]*font-size: var\(--fs-14\);[^}]*font-weight: 600;/)
+  assert.match(pageStyle, /\.alarm-all-records \{[\s\S]*?display: grid;/)
+  assert.match(pageStyle, /grid-template-columns: auto minmax\(0, 1fr\);/)
+  assert.match(pageStyle, /min-height: 3\.5rem;/)
+  assert.match(pageStyle, /padding: 0\.875rem;/)
+  assert.match(pageStyle, /\.alarm-all-records__icon \{[\s\S]*?width: 1\.5rem;[\s\S]*?height: 1\.5rem;[\s\S]*?font-size: var\(--fs-18\);/)
+  assert.match(pageStyle, /\.alarm-all-records__content strong \{[^}]*font-size: var\(--fs-14\);[^}]*font-weight: 600;/)
 })
 
 test('alarm device name drills into the selected device alarm tab with source or device target id', () => {
@@ -82,4 +83,39 @@ test('alarm notification entry points share selected-name hydration and lazy can
   assert.match(recipientHook, /await cache\.load\(values\)/)
   assert.match(recipientHook, /queryDeviceAlarmNotifyUsers\(\{ keyword, pageIndex: page\?\.pageIndex, pageSize: 20 \}\)/)
   assert.match(recipientHook, /request !== selectedVersion/)
+})
+
+test('metric alarms reuse the ordinary create, editor, notification, and record surfaces', async () => {
+  const entry = await readFile(new URL('../views/device/alarm/index.vue', import.meta.url), 'utf8')
+  const target = await readFile(new URL('../views/device/alarm/components/metric/MetricAlarmTargetForm.vue', import.meta.url), 'utf8')
+  assert.match(entry, /<DeviceAlarmWorkspace \/>/)
+  assert.doesNotMatch(entry + page, /metricAlarmReview|LocalMetricAlarmActions|createLocal|#notification/)
+  assert.match(page, /const metric = reactive\(useMetricAlarmEditor/)
+  assert.doesNotMatch(page, /localStorage|import\.meta\.env\.DEV|LocalMetricAlarm/)
+  assert.equal((page.match(/DeviceAlarm.action.create/g) || []).length, 1)
+  assert.match(page, /#target-source[\s\S]*?metric\.active \? 'metric' : 'property'/)
+  assert.match(page, /:notify-methods="notifyMethods"/)
+  assert.match(page, /<DeviceAlarmRecordCard[^>]*:can-handle="canHandle"/)
+  assert.doesNotMatch(page + recordCard, /:preview|demoState|v-if="!preview"/)
+  assert.match(recordCard, /<template #bottom-tool>/)
+  assert.match(page, /useDeviceAlarmHistory\(\)/)
+  assert.match(page, /useDeviceAlarmRecords\(ruleId, \$t\)/)
+  assert.equal((target.match(/<SelectOption /g) || []).length, 2)
+})
+
+
+test('metric alarm configuration is hidden and skips capability discovery this release', async () => {
+  const alarm = await readFile(new URL('../views/device/alarm/metricAlarm.ts', import.meta.url), 'utf8')
+  const dimensions = await readFile(new URL('../metricDimensions.ts', import.meta.url), 'utf8')
+  const workspace = await readFile(new URL('../views/device/alarm/hooks/useDeviceAlarmWorkspace.ts', import.meta.url), 'utf8')
+  assert.match(alarm, /export const metricAlarmEnabled: boolean = false/)
+  assert.match(dimensions, /configurationAction: metricAlarmEnabled \? deviceMetricAlarmAction : undefined/)
+  assert.match(dimensions, /configurationAction: metricAlarmEnabled \? productMetricAlarmAction : undefined/)
+  assert.match(workspace, /async function loadMetricRules[^\n]*\{\s*if \(!metricAlarmEnabled\) return[\s\S]*?queryMetricAlarmCapabilities\(\)/)
+})
+
+test('record cards are top-aligned in the workspace scroll region', () => {
+  assert.match(pageStyle, /\.alarm-record-table \{ flex: 1 1 0; height: 0; min-height: 0; \}/)
+  assert.match(page, /class="alarm-record-filter">\s*<ConditionFilter/)
+  assert.match(pageStyle, /\.alarm-record-filter \{ flex: none; min-width: 0;/)
 })

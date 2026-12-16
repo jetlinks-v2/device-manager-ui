@@ -12,11 +12,24 @@
     </a-button>
   </DefineEmptyCreateAction2>
   <DefineStatuses>
-        <div class="unified-device-list__statuses" role="group" :aria-label="t('IotDeviceList.filter.status')">
-          <a-button v-for="option in statusOptions" :key="option.value" type="text" class="unified-device-list__status" :class="{ 'is-selected': status === option.value }" :aria-pressed="status === option.value" @click="changeStatus(option.value)">
-            <a-badge :status="statusTones[option.value]" /> {{ option.label }} <SkeletonText v-if="option.loading" :width="14" /><span v-else class="unified-device-list__status-count">{{ option.count }}</span>
-          </a-button>
-        </div>
+    <a-segmented
+      class="unified-device-list__statuses"
+      :value="status"
+      :options="statusOptions"
+      :aria-label="t('IotDeviceList.filter.status')"
+      @change="changeStatus(String($event))"
+      @click="handleStatusSegmentedClick"
+      @keydown="handleStatusSegmentedKeydown"
+    >
+      <template #label="{ payload }">
+        <span class="unified-device-list__status">
+          <a-badge :status="payload.tone" />
+          <span>{{ payload.label }}</span>
+          <SkeletonText v-if="payload.loading" :width="14" />
+          <span v-else class="unified-device-list__status-count">{{ payload.count }}</span>
+        </span>
+      </template>
+    </a-segmented>
   </DefineStatuses>
   <DefineActions>
         <RegistryComponent page-code="unified-device-list" code="toolbar-actions" :active-type="activeType" @saved="refresh" is="a-space" :size="8" class="unified-device-list__actions">
@@ -42,7 +55,7 @@
 						    </a-dropdown>
         </RegistryComponent>
   </DefineActions>
-  <PageChrome v-if="!isIotEntry && tabs.length > 1" flush><div ref="typeTabsElement"><SlantedTabs :fill="typeTabsFill" class="unified-device-list__types" :style="typeTabsStyle" :active-key="activeType" :options="tabs" @change="changeType(String($event))" /></div></PageChrome>
+  <PageChrome v-if="!isIotEntry && tabs.length > 1" flush><SlantedTabs class="unified-device-list__types" :active-key="activeType" :options="tabs" @change="changeType(String($event))" /></PageChrome>
   <div class="unified-device-list">
     <ResponsiveToolbar :dock-target="toolbarTarget" :reference-element="toolbarTarget?.parentElement || undefined" @docked-change="toolbarDocked = $event">
       <template #context>
@@ -60,9 +73,9 @@
         <a-tooltip :title="t('UnifiedDeviceList.refresh')"><a-button type="text" :loading="loading" :aria-label="t('UnifiedDeviceList.refresh')" @click="refresh"><template #icon><AIcon type="ReloadOutlined" /></template></a-button></a-tooltip>
       </template>
     </ResponsiveToolbar>
-    <ResponsiveSplitter ref="scopePanel" class="unified-device-list__layout" :default-size="240" :min="220" :max="360" :end-min="480" :panel-title="t('IotDeviceList.scope.aria')">
+    <ResponsiveSplitter ref="scopePanel" class="unified-device-list__layout" :default-size="240" :min="220" :max="360" :end-min="480" :panel-title="t('IotDeviceList.scope.aria')" collapse-on-drag>
       <template #start="{ compact, close }">
-        <div ref="scopeElement" class="unified-device-list__scope">
+        <div class="unified-device-list__scope">
           <IotDeviceScopeSidebar v-bind="sidebarProps" :can-add-group="canAddGroup" :can-update-group="canUpdateGroup" :can-delete-group="canDeleteGroup" :action-busy="groupMoving || groupSaving" @change="value => { handleScopeChange(value); if (compact) close() }" @create-group="openCreateGroup" @create-child-group="openCreateChildGroup" @edit-group="openEditGroup" @delete-group="confirmDeleteGroup" @move-group="moveGroup">
             <template v-if="!compact" #header-action><PanelCollapseButton :collapsed="false" :aria-controls="scopePanel?.startId" @toggle="scopePanel?.toggle()" /></template>
           </IotDeviceScopeSidebar>
@@ -115,8 +128,8 @@
 </template>
 <script setup lang="ts">
 import DocumentHelp from '@jetlinks-web-core/components/DocumentHelp'
-import { createReusableTemplate, useResizeObserver } from '@vueuse/core'
-import { computed, ref } from 'vue'
+import { createReusableTemplate } from '@vueuse/core'
+import { ref } from 'vue'
 import { PanelCollapseButton, ResponsiveSplitter } from '@jetlinks-web-core/components'
 import SlantedTabs from '@jetlinks-web-core/components/SlantedTabs'
 import ResponsiveToolbar from '@jetlinks-web-core/components/ResponsiveToolbar'
@@ -133,37 +146,31 @@ import DeviceExport from '../../Instance/Export/index.vue'
 import { isSaaS } from '@jetlinks-web-core/utils/consts'
 import UnifiedDeviceResults from './UnifiedDeviceResults.vue'
 import { useUnifiedDeviceWorkspace } from './useUnifiedDeviceWorkspace'
-const { t, guideProjectId, deviceMenuCode, menu, list, providers, isIotEntry, tabs, activeType, activeProvider, scope, filterFields, commonFilterFields, searchTerms, hasSearch, status, rows, total, loading, error, selectedIds, batchMode, providerOf, changeType, search, changeStatus, refresh, sidebarProps, spaceAreaSupported, scopeLoading, handleScopeChange, scopePanel, projectId, editing, editOpen, initialProductId, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, edit, toggle, remove, canDelete, batchToggle, batchRemove, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, configurationRequest, batchOperation, assignmentError, deviceExportOpen, bulkQuery, canAddGroup, canUpdateGroup, canDeleteGroup, groupDialogError, groupDialogMode, groupDialogOpen, groupEditing, groupSaving, groupMoving, moveGroup, openCreateChildGroup, openCreateGroup, openEditGroup, saveGroup, statusTones, statusOptions, canDeviceBatchAction, canConfigureGatewayPlugins, canConfigureGatewayAlgorithms, handleDeviceCreated, handleBatchChanged, handleBatchMenuClick, handleDeviceImportSaved, openCreateDrawer, confirmDeleteGroup, scopeTitle, resultsModel, updateVisibleIds, updateReadingIndex, selectDevices, openDeviceDetail } = useUnifiedDeviceWorkspace()
+const { t, guideProjectId, deviceMenuCode, menu, list, providers, isIotEntry, tabs, activeType, activeProvider, scope, filterFields, commonFilterFields, searchTerms, hasSearch, status, rows, total, loading, error, selectedIds, batchMode, providerOf, changeType, search, changeStatus, refresh, sidebarProps, spaceAreaSupported, scopeLoading, handleScopeChange, scopePanel, projectId, editing, editOpen, initialProductId, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, edit, toggle, remove, canDelete, batchToggle, batchRemove, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, configurationRequest, batchOperation, assignmentError, deviceExportOpen, bulkQuery, canAddGroup, canUpdateGroup, canDeleteGroup, groupDialogError, groupDialogMode, groupDialogOpen, groupEditing, groupSaving, groupMoving, moveGroup, openCreateChildGroup, openCreateGroup, openEditGroup, saveGroup, statusOptions, handleStatusSegmentedClick, handleStatusSegmentedKeydown, canDeviceBatchAction, canConfigureGatewayPlugins, canConfigureGatewayAlgorithms, handleDeviceCreated, handleBatchChanged, handleBatchMenuClick, handleDeviceImportSaved, openCreateDrawer, confirmDeleteGroup, scopeTitle, resultsModel, updateVisibleIds, updateReadingIndex, selectDevices, openDeviceDetail } = useUnifiedDeviceWorkspace()
 const { model: batchModel } = batchOperation
 const [DefineEmptyCreateAction1, EmptyCreateButtonAction1] = createReusableTemplate()
 const [DefineEmptyCreateAction2, EmptyCreateButtonAction2] = createReusableTemplate()
 const [DefineStatuses, Statuses] = createReusableTemplate()
 const [DefineActions, Actions] = createReusableTemplate()
 const toolbarTarget = ref<HTMLElement>(), toolbarDocked = ref(false)
-const typeTabsElement = ref<HTMLElement>(), scopeElement = ref<HTMLElement>()
-const typeTabsWidth = ref(0)
-useResizeObserver([typeTabsElement, scopeElement], () => {
-  const tabs = typeTabsElement.value?.getBoundingClientRect(), scope = scopeElement.value?.getBoundingClientRect()
-  typeTabsWidth.value = tabs && scope ? Math.max(0, scope.right - tabs.left) : 0
-})
-const typeTabsFill = computed(() => !scopePanel.value?.collapsed && !scopePanel.value?.compact && typeTabsWidth.value > 0)
-const typeTabsStyle = computed(() => ({ '--slanted-tabs-track-width': typeTabsFill.value ? `${typeTabsWidth.value}px` : undefined }))
 </script>
 <style scoped lang="less">
 .unified-device-list { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; overflow:hidden; background:var(--jet-theme-bg-container); container-type:inline-size; }
-.unified-device-list__types { --slanted-tabs-background:transparent; --slanted-tabs-padding-inline:12px; --slanted-tabs-min-width:0px; }
-.unified-device-list__statuses { display:inline-flex; flex-wrap:wrap; align-items:center; gap:4px; flex-shrink:0; max-width:100%; white-space:nowrap; }
-.unified-device-list__status { display:inline-flex; flex:none; align-items:center; gap:4px; height:28px; padding-inline:8px; border:1px solid transparent; }
-.unified-device-list__status.is-selected,
-.unified-device-list__status.is-selected:hover,
-.unified-device-list__status.is-selected:active { color:var(--primary-color); border-color:var(--primary-color-2); background:var(--primary-color-1); }
-.unified-device-list__status:focus-visible { outline:2px solid var(--primary-color-2); outline-offset:2px; }
-.unified-device-list__status-count { display:inline-block; min-width:14px; color:var(--jet-theme-text-secondary); font-size:12px; font-variant-numeric:tabular-nums; }
+.unified-device-list__types { --slanted-tabs-background:transparent; --slanted-tabs-padding-inline:14px; --slanted-tabs-gap:4px; --slanted-tabs-min-width:0px; }
+.unified-device-list__statuses { flex-shrink: 0; max-width: 100%; }
+.unified-device-list__statuses :deep(.ant-segmented-item-label) { padding-inline: 10px; }
+.unified-device-list__statuses :deep(.ant-segmented-item:has(.ant-segmented-item-input:focus-visible)) {
+  outline: 2px solid var(--shell-input-focus-border, var(--primary-color));
+  outline-offset: 1px;
+}
+.unified-device-list__status { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; white-space: nowrap; }
+.unified-device-list__status-count { display: inline-block; min-width: 14px; color: var(--shell-ink-muted, var(--jet-theme-text-secondary)); font-size: 12px; font-variant-numeric: tabular-nums; }
+.unified-device-list__statuses :deep(.ant-segmented-item-selected) .unified-device-list__status-count { color: var(--shell-ink-1, var(--jet-theme-text)); }
 .unified-device-list__actions { flex:none; display:flex; flex-wrap:wrap; gap:8px; }
 .unified-device-list__batch { align-items:center; min-height:32px; gap:8px; }
 .unified-device-list__layout { flex:1 1 0; width:100%; min-height:0; align-items:stretch; }
 .unified-device-list :deep(.unified-device-list__scope), .unified-device-list :deep(.unified-device-list__scope > .ant-spin-container) { height:100%; min-height:0; }
-.unified-device-list__scope-title { max-width:128px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; font-weight:500; }
+.unified-device-list__scope-title { max-width:128px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; font-weight:600; color:var(--shell-ink-1, var(--jet-theme-text)); }
 .unified-device-list__result-region { display:flex; width:100%; height:100%; min-width:0; min-height:0; }
 .unified-device-list__toolbar-target { width:100%; min-width:0; }
 .unified-device-list__range-summary { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:500; }

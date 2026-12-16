@@ -10,6 +10,22 @@ const metadata = (id: string) => ({
   events: [], functions: [], tags: [],
 })
 
+test('schema lookup searches before limiting and preserves the legacy candidate reader', async () => {
+  const model = metadata('first')
+  model.properties.push(...metadata('target').properties)
+  const device = mapApiDevice({ id: 'device-1', metadata: JSON.stringify(model) }, 'project-1')
+  const service = createDeviceDetailAgentService(device, { getDevice: () => device })
+  try {
+    const args = { keyword: 'target', limit: 1 }
+    const result = await service.modelGet({ ...args, section: 'properties' })
+    const legacy = await service.modelSearch({ ...args, types: ['properties'] })
+    assert.equal(legacy.data[0].id, 'target')
+    assert.deepEqual((result.data.properties as { id: string }[]).map(item => item.id), ['target'])
+  } finally {
+    service.dispose()
+  }
+})
+
 test('detail tools reuse page metadata and observe replacement after a model refresh', async () => {
   let device = mapApiDevice({ id: 'device-1', metadata: JSON.stringify(metadata('temperature')) }, 'project-1')
   const service = createDeviceDetailAgentService(device, { getDevice: () => device })

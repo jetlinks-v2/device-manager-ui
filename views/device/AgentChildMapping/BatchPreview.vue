@@ -144,7 +144,7 @@ import { useLocalPagination } from '@jetlinks-web-core/components/CorePagination
 import { DEFAULT_PAGE_SIZE } from '@jetlinks-web-core/components/CorePagination/defaults'
 import { binding, matchingPoints, type Binding, type CatalogItem, type PropertyRule } from './mapping'
 
-const props = defineProps<{ gateway: string; collector: string; properties: PropertyRule[]; disabled: boolean }>()
+const props = defineProps<{ gateway: string | null; collector: string; properties: PropertyRule[]; disabled: boolean }>()
 const emit = defineEmits<{ select: [changes: Binding[]] }>()
 const { t } = useI18n()
 const groups = ['all', 'one', 'many', 'none'] as const
@@ -195,7 +195,7 @@ watch(
   (pairs) =>
     emit(
       'select',
-      pairs.map(([id, point]) => binding(id, props.gateway, point))
+      pairs.map(([id, point]) => binding(id, props.gateway, point, props.collector))
     )
 )
 watch(
@@ -217,7 +217,7 @@ watch(
       matches.value = items
       for (const row of results.value) if (row.kind === 'one') selected.value.set(row.id, row.hits[0].id)
     } catch (error) {
-      if (active) failed.value = (error instanceof Error && error.message) || t('AgentMapping.loadFailed')
+      if (active) failed.value = (error instanceof Error && error.message) || t(props.gateway === null ? 'AgentMapping.localLoadFailed' : 'AgentMapping.loadFailed')
     } finally {
       if (active) loading.value = false
     }

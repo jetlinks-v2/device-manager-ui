@@ -10,6 +10,16 @@ const load = createMetricLoader({ '@jetlinks-web/core':{request:{}} })
 const { findCalculator, interactiveCalculator, bindAlgorithmInput } = load('components/Metric/template/algorithm.ts')
 const { ruleExpression } = load('components/Metric/template/designer.ts')
 const descriptors = JSON.parse(readFileSync(resolve(sourceRoot,'tests/fixtures/metricCalculatorDocumentation.json'),'utf8'))
+// The shared documentation fixture only contains calculators with documented examples.
+descriptors.push({
+  id: 'historySampleCount',
+  configuration: {
+    provider: 'historySampleCount', providerVersion: '1',
+    inputTypes: { point: { type: 'array', elementType: { type: 'string' } } },
+    outputType: { type: 'long' }, parameters: {},
+  },
+  parameterDefinitions: [],
+})
 
 test('所有内置算法配置均能通过统一描述交互编辑，无需自定义声明',()=>{
   for (const starter of iotMetricStarters) for (const rule of starter.template.definitions) {

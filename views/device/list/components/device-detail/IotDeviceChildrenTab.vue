@@ -130,7 +130,7 @@
         </template>
       </template>
       <template #emptyText>
-        <CloudEmpty :description="$t('IotDeviceChildren.empty')" :search="hasSearch" :search-name="$t('Detail.index.957187-23')">
+        <CloudEmpty type="compact" :heading="$t('IotDeviceChildren.empty')" :search="hasSearch" :search-name="$t('Detail.index.957187-23')">
           <a-space><EmptyCreateButtonAction1 /><EmptyCreateButtonAction2 /></a-space>
         </CloudEmpty>
       </template>

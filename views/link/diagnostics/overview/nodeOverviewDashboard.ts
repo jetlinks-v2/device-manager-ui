@@ -1,4 +1,4 @@
-import { defineAsyncComponent, markRaw } from 'vue'
+import { defineAsyncComponent, markRaw, type Component } from 'vue'
 import type { DashboardCatalog, DashboardValue } from '@jetlinks-web-core/components/DashBoardCanvas'
 
 export const nodeOverviewGroups = ['device', 'buffer', 'resources'] as const
@@ -29,9 +29,28 @@ export function nodeOverviewCatalog(t: (key: string) => string): DashboardCatalo
     resources: defineAsyncComponent(() => import('@jetlinks-web-core/components/RuntimeDiagnostics/RuntimeMetricsPanel.vue')),
     summary: defineAsyncComponent(() => import('./NodeRuntimeSummary.vue')),
   }
-  return markRaw({ groups: [{ id: 'node-overview', name: t('runtimeDiagnostics.overview') }], components: Object.fromEntries(Object.entries(components).map(([type, component]) => [type, {
-    component: markRaw(component), configs: [], groupId: 'node-overview', defaultConfig: { type, componentProps: {} },
+  return nodeDashboardCatalog('node-overview', t('runtimeDiagnostics.overview'), components)
+}
+
+export function nodeDashboardCatalog(groupId: string, name: string, components: Record<string, Component>): DashboardCatalog {
+  return markRaw({ groups: [{ id: groupId, name }], components: Object.fromEntries(Object.entries(components).map(([type, component]) => [type, {
+    component: markRaw(component), configs: [], groupId, defaultConfig: { type, componentProps: {} },
   }])) })
+}
+
+export const nodeDashboardGrid = { rowHeight: 10, marginHorizontal: 8, marginVertical: 6 }
+
+export function nodeSummaryWidgets(mode: NodeOverviewLayout, metrics: readonly string[], visible: readonly string[] = metrics) {
+  const columns = mode === 'narrow' || mode === 'compact' ? 2 : 4
+  const height = mode === 'narrow' ? 10 : 9
+  const widgets = metrics.map(metric => {
+    const index = visible.indexOf(metric), row = Math.floor(Math.max(0, index) / columns)
+    const width = 12 / (Math.min(columns, visible.length - row * columns) || 1)
+    return { id: `summary-${metric}`, type: 'summary', visible: index >= 0, componentProps: { gridItem: {
+      x: Math.max(0, index) % columns * width, y: row * height, w: width, h: height, minW: 12 / columns, minH: height, maxH: 24,
+    } } }
+  })
+  return { widgets, bottom: Math.ceil(visible.length / columns) * height }
 }
 
 /** 宽窄屏使用独立布局；至少留出两张图、组标题和辅助读数的空间。 */
@@ -40,17 +59,10 @@ export function nodeOverviewDashboard(mode: NodeOverviewLayout, available: reado
   const heights = narrow ? { device: 30, buffer: 28, resources: 32 } : { device: 17, buffer: 15, resources: 17 }
   if (wide) heights.buffer = heights.device
   if (expanded) heights.resources = narrow ? 78 : 48
-  const summaryColumns = narrow || mode === 'compact' ? 2 : 4, summaryHeight = narrow ? 10 : 9
   const summaryGroup: Record<NodeSummaryMetric, NodeOverviewGroup> = { messages: 'device', backlog: 'buffer', cpu: 'resources', heap: 'resources' }
   const visibleSummaries = nodeOverviewSummaryMetrics.filter(metric => available.includes(summaryGroup[metric]))
-  const summaries = nodeOverviewSummaryMetrics.map(metric => {
-    const index = visibleSummaries.indexOf(metric), row = Math.floor(Math.max(0, index) / summaryColumns)
-    const columns = Math.min(summaryColumns, visibleSummaries.length - row * summaryColumns) || 1, w = 12 / columns
-    return { id: `summary-${metric}`, type: 'summary', visible: index >= 0, componentProps: { gridItem: {
-      x: Math.max(0, index) % summaryColumns * w, y: row * summaryHeight, w, h: summaryHeight, minW: summaryColumns === 2 ? 6 : 3, minH: summaryHeight, maxH: 24,
-    } } }
-  })
-  let y = Math.ceil(visibleSummaries.length / summaryColumns) * summaryHeight
+  const summaries = nodeSummaryWidgets(mode, nodeOverviewSummaryMetrics, visibleSummaries)
+  let y = summaries.bottom
   const groupTop = y
   const groups = nodeOverviewGroups.map(type => {
     const h = heights[type], visible = available.includes(type), paired = wide && available.includes('device') && available.includes('buffer') && type !== 'resources'
@@ -58,7 +70,7 @@ export function nodeOverviewDashboard(mode: NodeOverviewLayout, available: reado
     if (visible) y = paired ? Math.max(y, groupTop + h) : y + h
     return { id: type, type, visible, componentProps: { gridItem: { x, y: position, w: paired ? 6 : 12, h, minW: wide ? 6 : 12, minH: h, maxH: 100 } } }
   })
-  return { canvas: { backgroundColor: 'transparent', gridLayout: { rowHeight: 10, marginHorizontal: 8, marginVertical: 6 } }, components: [...summaries, ...groups] }
+  return { canvas: { backgroundColor: 'transparent', gridLayout: nodeDashboardGrid }, components: [...summaries.widgets, ...groups] }
 }
 
 /** 只保存个人坐标；未取得账号范围时不写缓存，不共享不同节点或窄屏坐标。 */

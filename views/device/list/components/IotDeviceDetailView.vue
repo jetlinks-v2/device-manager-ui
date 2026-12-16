@@ -18,10 +18,10 @@
 					size="auto"
 					class="iot-device-detail__tabs"
 					v-if="!detailContent"
-					:active-key="state.activeTab"
+					:active-key="state.primaryActiveTab"
 					:options="state.tabOptions"
 					:keyboard="false"
-					@change="state.setActiveTab(String($event))"
+					@change="state.setPrimaryTab(String($event))"
 				>
                     <template #tab-extra="{ option }">
                         <DocumentHelp v-if="['alarm', 'invalid'].includes(String(option.key))" code="iot-user-device-list" :help-key="`tabs.${option.key}`" />
