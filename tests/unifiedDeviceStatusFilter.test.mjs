@@ -149,3 +149,29 @@ test('无路由状态时不选中，切换与取消保留其他条件，并支�
   changeStatus('disabled')
   assert.equal(status.value, 'all')
 })
+
+test('右侧工具栏与列表头不再重复渲染范围标题，收起侧栏时仅按需挂载展开按钮插槽', () => {
+  assert.doesNotMatch(page, /unified-device-list__scope-title|unified-device-list__range-summary|\bscopeTitle\b/)
+  assert.match(page, /<template v-if="scopePanel\?\.collapsed" #context>/)
+  assert.match(page, /<PanelCollapseButton :collapsed="true" :aria-controls="scopePanel\?\.startId" @toggle="scopePanel\?\.toggle\(\)" \/>/)
+})
+
+test('设备名称默认使用正文色且悬停切换为主题色，状态列复用无边框胶囊 StatusTag', async () => {
+  const results = await readFile(new URL('../views/device/list/unified/UnifiedDeviceResults.vue', import.meta.url), 'utf8')
+  const filename = 'unified/UnifiedDeviceResults.vue'
+  const id = 'data-v-unified-results-name'
+  const { descriptor, errors } = parse(results, { filename })
+  assert.deepEqual(errors, [])
+  const script = compileScript(descriptor, { id })
+  const template = compileTemplate({ source: descriptor.template.content, filename, id, scoped: true, compilerOptions: { bindingMetadata: script.bindings } })
+  assert.deepEqual(template.errors, [])
+  const [style] = descriptor.styles
+  assert.ok(style.scoped)
+  const css = await compileStyleAsync({ source: style.content, filename, id, scoped: style.scoped, preprocessLang: style.lang })
+  assert.deepEqual(css.errors, [])
+  assert.match(css.code, /\.device-results__name\.ant-btn\.ant-btn-link\[data-v-unified-results-name\]\s*\{[^}]*color:\s*var\(--jet-theme-text\);/)
+  assert.match(css.code, /\.device-results__name\.ant-btn\.ant-btn-link\[data-v-unified-results-name\]:not\(:disabled\):is\(:hover,\s*:focus-visible\)\s*\{[^}]*color:\s*var\(--primary-color,\s*var\(--jet-theme-primary\)\);/)
+  assert.doesNotMatch(results, /<a-badge\b/)
+  assert.equal((results.match(/<StatusTag\b[^>]*:bordered="false"/g) || []).length, 2)
+  assert.match(results, /row\.connectionStatus === 'disabled'\s*\?\s*'disabled'/)
+})

@@ -58,9 +58,8 @@
   <PageChrome v-if="!isIotEntry && tabs.length > 1" flush><SlantedTabs class="unified-device-list__types" :active-key="activeType" :options="tabs" @change="changeType(String($event))" /></PageChrome>
   <div class="unified-device-list">
     <ResponsiveToolbar :dock-target="toolbarTarget" :reference-element="toolbarTarget?.parentElement || undefined" @docked-change="toolbarDocked = $event">
-      <template #context>
-          <PanelCollapseButton v-if="scopePanel?.collapsed" :collapsed="true" :aria-controls="scopePanel?.startId" @toggle="scopePanel?.toggle()" />
-          <a-tooltip :title="scopeTitle"><strong class="unified-device-list__scope-title">{{ scopeTitle }}</strong></a-tooltip>
+      <template v-if="scopePanel?.collapsed" #context>
+          <PanelCollapseButton :collapsed="true" :aria-controls="scopePanel?.startId" @toggle="scopePanel?.toggle()" />
       </template>
       <template #leading>
         <Statuses />
@@ -88,9 +87,8 @@
             <div v-show="toolbarDocked" ref="toolbarTarget" class="unified-device-list__toolbar-target" />
             <template v-if="!toolbarDocked && !batchMode">
               <PanelCollapseButton v-if="collapsed" :collapsed="true" :aria-controls="startId" @toggle="toggleScope" />
-              <strong class="unified-device-list__range-summary">{{ scopeTitle }}</strong>
               <span class="unified-device-list__result-total"><SkeletonText v-if="list.statusCountsLoading.value" :width="60" /><template v-else-if="total !== undefined">{{ t('UnifiedDeviceList.totalCount', { count: total }) }}</template></span>
-              <a-button type="text" :loading="loading" :aria-label="t('UnifiedDeviceList.refresh')" @click="refresh"><template #icon><AIcon type="ReloadOutlined" /></template></a-button>
+              <a-button class="unified-device-list__refresh" type="text" :loading="loading" :aria-label="t('UnifiedDeviceList.refresh')" @click="refresh"><template #icon><AIcon type="ReloadOutlined" /></template></a-button>
             </template>
             <a-flex v-if="batchMode" wrap="wrap" :gap="8" class="unified-device-list__batch">
               <PanelCollapseButton v-if="collapsed && !toolbarDocked" :collapsed="true" :aria-controls="startId" @toggle="toggleScope" />
@@ -146,7 +144,7 @@ import DeviceExport from '../../Instance/Export/index.vue'
 import { isSaaS } from '@jetlinks-web-core/utils/consts'
 import UnifiedDeviceResults from './UnifiedDeviceResults.vue'
 import { useUnifiedDeviceWorkspace } from './useUnifiedDeviceWorkspace'
-const { t, guideProjectId, deviceMenuCode, menu, list, providers, isIotEntry, tabs, activeType, activeProvider, scope, filterFields, commonFilterFields, searchTerms, hasSearch, status, rows, total, loading, error, selectedIds, batchMode, providerOf, changeType, search, changeStatus, refresh, sidebarProps, spaceAreaSupported, scopeLoading, handleScopeChange, scopePanel, projectId, editing, editOpen, initialProductId, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, edit, toggle, remove, canDelete, batchToggle, batchRemove, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, configurationRequest, batchOperation, assignmentError, deviceExportOpen, bulkQuery, canAddGroup, canUpdateGroup, canDeleteGroup, groupDialogError, groupDialogMode, groupDialogOpen, groupEditing, groupSaving, groupMoving, moveGroup, openCreateChildGroup, openCreateGroup, openEditGroup, saveGroup, statusOptions, handleStatusSegmentedClick, handleStatusSegmentedKeydown, canDeviceBatchAction, canConfigureGatewayPlugins, canConfigureGatewayAlgorithms, handleDeviceCreated, handleBatchChanged, handleBatchMenuClick, handleDeviceImportSaved, openCreateDrawer, confirmDeleteGroup, scopeTitle, resultsModel, updateVisibleIds, updateReadingIndex, selectDevices, openDeviceDetail } = useUnifiedDeviceWorkspace()
+const { t, guideProjectId, deviceMenuCode, menu, list, providers, isIotEntry, tabs, activeType, activeProvider, scope, filterFields, commonFilterFields, searchTerms, hasSearch, status, rows, total, loading, error, selectedIds, batchMode, providerOf, changeType, search, changeStatus, refresh, sidebarProps, spaceAreaSupported, scopeLoading, handleScopeChange, scopePanel, projectId, editing, editOpen, initialProductId, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, edit, toggle, remove, canDelete, batchToggle, batchRemove, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, configurationRequest, batchOperation, assignmentError, deviceExportOpen, bulkQuery, canAddGroup, canUpdateGroup, canDeleteGroup, groupDialogError, groupDialogMode, groupDialogOpen, groupEditing, groupSaving, groupMoving, moveGroup, openCreateChildGroup, openCreateGroup, openEditGroup, saveGroup, statusOptions, handleStatusSegmentedClick, handleStatusSegmentedKeydown, canDeviceBatchAction, canConfigureGatewayPlugins, canConfigureGatewayAlgorithms, handleDeviceCreated, handleBatchChanged, handleBatchMenuClick, handleDeviceImportSaved, openCreateDrawer, confirmDeleteGroup, resultsModel, updateVisibleIds, updateReadingIndex, selectDevices, openDeviceDetail } = useUnifiedDeviceWorkspace()
 const { model: batchModel } = batchOperation
 const [DefineEmptyCreateAction1, EmptyCreateButtonAction1] = createReusableTemplate()
 const [DefineEmptyCreateAction2, EmptyCreateButtonAction2] = createReusableTemplate()
@@ -170,9 +168,8 @@ const toolbarTarget = ref<HTMLElement>(), toolbarDocked = ref(false)
 .unified-device-list__batch { align-items:center; min-height:32px; gap:8px; }
 .unified-device-list__layout { flex:1 1 0; width:100%; min-height:0; align-items:stretch; }
 .unified-device-list :deep(.unified-device-list__scope), .unified-device-list :deep(.unified-device-list__scope > .ant-spin-container) { height:100%; min-height:0; }
-.unified-device-list__scope-title { max-width:128px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; font-weight:600; color:var(--shell-ink-1, var(--jet-theme-text)); }
 .unified-device-list__result-region { display:flex; width:100%; height:100%; min-width:0; min-height:0; }
 .unified-device-list__toolbar-target { width:100%; min-width:0; }
-.unified-device-list__range-summary { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:500; }
 .unified-device-list__result-total { flex:none; color:var(--jet-theme-text-secondary); font-size:12px; }
+.unified-device-list__refresh { margin-inline-start:auto; }
 </style>
