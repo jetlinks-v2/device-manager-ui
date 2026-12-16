@@ -176,6 +176,14 @@ const [DefineEmpty, Empty] = createReusableTemplate()
 </script>
 <style scoped lang="less">
 .device-results__viewport { flex:1; min-width:0; min-height:0; overflow:hidden; }
+.device-results :deep(.ant-table-thead > tr > th),
+.device-results :deep(.ant-table-thead > tr > td) {
+  background:var(--shell-table-head-bg, var(--jet-theme-bg-container, #ffffff));
+  color:var(--shell-table-head-ink, var(--shell-ink-muted, var(--jet-theme-text-secondary)));
+  font-weight:600;
+  border-bottom-color:var(--line);
+}
+.device-results :deep(.ant-table-thead > tr > th::before) { display:none; }
 .device-results__cards { display:flex; flex-direction:column; height:100%; min-height:0; container:device-cards / inline-size; }
 .device-results__select-loaded { height:48px; flex:none; display:flex; align-items:center; padding:0 var(--space-4,16px); border-bottom:1px solid var(--line); background:var(--jet-theme-bg-container); }
 .device-results__card-scroll { flex:1 1 0; min-height:0; background:var(--jet-theme-bg-layout); }
@@ -193,7 +201,7 @@ const [DefineEmpty, Empty] = createReusableTemplate()
 .device-results__identity { min-width:0; width:100%; }
 .device-results__name-row { display:flex; align-items:center; gap:6px; min-width:0; }
 .device-results__name { min-width:0; height:auto; padding:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:500; }
-.device-results__name-row :deep(.ant-tag) { flex-shrink:0; margin-inline-end:0; font-size:12px; }
+.device-results__name-row :deep(.ant-tag) { flex-shrink:0; margin-inline-end:0; font-size:12px; border-radius:6px; background:var(--shell-control-bg, #f3f5f8); color:var(--shell-ink-2, var(--jet-theme-text-secondary)); }
 .device-results__metadata, .device-results__identity > small { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .device-results small { display:block; margin-top:2px; color:var(--jet-theme-text-secondary); font-size:12px; font-weight:400; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .device-results__metadata > span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

@@ -1,12 +1,12 @@
 import { computed, inject, onActivated, onDeactivated, provide, ref, watch, type InjectionKey, type Ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 import { useDiagnosticQuery } from '@jetlinks-web-core/hooks/useDiagnosticQuery'
 import { useDiagnosticScope } from '../diagnostics/useDiagnosticScope'
 import { requestNode } from '../../../api/link/dashboard'
 import { diagnosticResult, queryMonitorNodes, type DiagnosticNode } from '../../../api/link/diagnostics'
 import { useDiagnosticsAccess } from '../diagnostics/useDiagnosticsAccess'
 import { provideDiagnosticPreferences } from '../diagnostics/useDiagnosticPreferences'
-import { diagnosticTools, type DiagnosticTool } from '../diagnostics/preferences'
+import { availableDiagnosticTabs } from '../../../runtimeDiagnosticTabs'
 import { provideSystemMonitorRuntime } from '../../../visDashboard/SystemMonitor/hooks/useSystemMonitorRuntime'
 import { hasNodeMonitoringData } from './nodeSummary'
 import { isRuntimeMonitorRoute } from './routeScope'
@@ -25,12 +25,15 @@ function createClusterWorkspace(viewActive?: Ref<boolean>, workspaceActive?: Ref
   const membership = useDiagnosticQuery<DiagnosticNode[]>({ retainOnDeactivate: true })
   const discoveryScope = ref('')
   const search = ref('')
-  const requested = ref(''), tab = ref('overview')
-  // 隐藏集群保持最后节点/工具，只由当前集群 URL 更新本地快照。
+  const requested = ref(''), requestedTool = ref('')
+  const tabs = computed(() => availableDiagnosticTabs(access.value))
+  const allowedTool = (tool: string) => tabs.value.some(item => item.code === tool)
+  const tab = computed(() => allowedTool(requestedTool.value) ? requestedTool.value : 'overview')
+  // 隐藏集群保持最后节点/工具请求，只由当前集群 URL 更新本地快照。
   watch([active, () => route.query.nodeId, () => route.query.tool], () => {
     if (!active.value) return
     requested.value = typeof route.query.nodeId === 'string' ? route.query.nodeId : ''
-    tab.value = typeof route.query.tool === 'string' ? route.query.tool : 'overview'
+    requestedTool.value = typeof route.query.tool === 'string' ? route.query.tool : ''
   }, { immediate: true, flush: 'sync' })
   const selected = computed(() => !access.value.enter || !scope.value.accountId ? '' : nodes.value.length ? (nodes.value.some(node => node.id === requested.value) ? requested.value : '') : !canDiscover.value ? requested.value : '')
   const canDiscover = computed(() => ownerActive.value && !!scope.value.accountId && (access.value.monitor || access.value.query))
@@ -63,9 +66,6 @@ function createClusterWorkspace(viewActive?: Ref<boolean>, workspaceActive?: Ref
     preferences.update({ nodeId })
     void router.replace({ query: { ...route.query, nodeId, traceId: undefined, spanId: undefined, bean: undefined } })
   }
-  function allowedTool(tool: string): tool is DiagnosticTool {
-    return diagnosticTools.includes(tool as DiagnosticTool) && (tool === 'overview' || tool === 'jvm' && (access.value.threads || access.value.jfr || access.value.heap) || tool === 'mbean' && access.value.monitor || tool === 'logs' && access.value.logs)
-  }
   function selectTab(tool: string) {
     if (!active.value || !access.value.enter || !allowedTool(tool)) return
     preferences.update({ tool })
@@ -80,20 +80,22 @@ function createClusterWorkspace(viewActive?: Ref<boolean>, workspaceActive?: Ref
   }, { immediate: true })
   onDeactivated(() => { activated.value = false })
   onActivated(() => { activated.value = true; if (canDiscover.value && !membership.data.value && membership.state.value.status !== 'loading') void loadNodes() })
-  watch([nodes, requested, active], ([values]) => {
-    if (!active.value || !access.value.enter || !values.length) return
-    const cached = preferences.value.value.nodeId
-    const next = values.some(node => node.id === requested.value) ? requested.value : values.some(node => node.id === cached) ? cached! : values[0].id
-    if (next !== requested.value) select(next)
-    else preferences.update({ nodeId: next })
-  }, { immediate: true })
-  watch([tab, access, active], () => {
+  // 节点与工具一次归一，避免两个 router.replace 互相取消。
+  watch([nodes, requested, tabs, active, () => route.query.tool], ([values]) => {
     if (!active.value || !access.value.enter) return
-    const cached = preferences.value.value.tool
-    const next = typeof route.query.tool === 'string' && allowedTool(tab.value) ? tab.value : cached && allowedTool(cached) ? cached : 'overview'
-    if (tab.value !== next || route.query.tool === undefined && next !== 'overview') selectTab(next)
-  }, { immediate: true })
-  return { runtime, access, membership, discoveryScope, search, selected, tab, nodes, nodeIds, filtered, current, showNodeSelector, canDiscover, scopeKey, active, ownerActive, preferences, select, selectTab, loadNodes }
+    const cached = preferences.value.value
+    const patch: LocationQueryRaw = {}
+    if (values.length) {
+      const nodeId = values.find(node => node.id === requested.value)?.id ?? values.find(node => node.id === cached.nodeId)?.id ?? values[0].id
+      if (nodeId !== cached.nodeId) preferences.update({ nodeId })
+      if (nodeId !== requested.value) Object.assign(patch, { nodeId, traceId: undefined, spanId: undefined, bean: undefined })
+    }
+    const { tool } = route.query
+    if (tool !== undefined && (typeof tool !== 'string' || !allowedTool(tool))) patch.tool = 'overview'
+    else if (tool === undefined && cached.tool && cached.tool !== 'overview' && allowedTool(cached.tool)) patch.tool = cached.tool
+    if (Object.keys(patch).length) void router.replace({ query: { ...route.query, ...patch } })
+  }, { immediate: true, flush: 'post' })
+  return { runtime, access, membership, discoveryScope, search, selected, tab, tabs, nodes, nodeIds, filtered, current, showNodeSelector, canDiscover, scopeKey, active, ownerActive, preferences, select, selectTab, loadNodes }
 }
 export function useClusterWorkspace() { return inject(workspaceContext, undefined) ?? createClusterWorkspace() }
 export function provideClusterWorkspace(...args: Parameters<typeof createClusterWorkspace>) { const value = createClusterWorkspace(...args); provide(workspaceContext, value); return value }

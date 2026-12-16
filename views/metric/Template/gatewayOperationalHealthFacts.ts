@@ -1,5 +1,6 @@
 import type { MetricTemplate, MetricTemplateStarter } from '@rule-engine-manager-ui/metric'
 import { input, text, type Text } from './healthRuleExpressions'
+import { healthLevelHint } from './healthLevel'
 
 const snapshotId = 'operationalResultFacts'
 const diagnostics = [
@@ -68,10 +69,7 @@ export function addGatewayResultFacts(
     monitoringState: { kind: 'reporting', sources: readings.map(({ key, name }) => ({ name, state: `${key}Reporting`, last: `last_${key}` })) },
   }
   const cardReadings: Record<string, object> = {
-    healthScore: { levelOutput: 'healthLevel', note: text(
-      '90 分及以上：健康；80 至不足 90 分：需关注；60 至不足 80 分：异常；不足 60 分：严重异常。',
-      '90 and above: healthy; 80–<90: needs attention; 60–<80: abnormal; below 60: critical.',
-      '90 点以上：健全、80 点以上 90 点未満：要注意、60 点以上 80 点未満：異常、60 点未満：重大な異常。') },
+    healthScore: { levelOutput: 'healthLevel', levelHint: healthLevelHint },
     cpuState: { percent: 'cpu', threshold: 'cr', states: [0, 1], note: text(
       '达到阈值持续 5 分钟判为高占用，低于阈值持续 2 分钟后恢复。',
       'High after 5 min at or above the threshold; recovers after 2 min below it.',
