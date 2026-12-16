@@ -1,12 +1,12 @@
 import dayjs from 'dayjs';
 import i18n from '@jetlinks-web-core/locales';
-import { encodeQuery } from '@jetlinks-web-core/utils';
-import {
-  registerHomeAgentCapabilityProvider,
-  type HomeAgentCapabilityContext,
-  type HomeAgentCapabilityProvider,
-  type HomeAgentWorkflowGuide,
-} from '@jetlinks-web-core/layout/components/AiChat/homeAgentCapabilities';
+import { encodeQuery } from '@jetlinks-web-core/utils/encodeQuery';
+import { registerHomeAgentCapabilityProvider } from '@jetlinks-web-core/layout/components/AiChat/homeAgentRegistry';
+import type {
+  HomeAgentCapabilityContext,
+  HomeAgentCapabilityProvider,
+  HomeAgentWorkflowGuide,
+} from '@jetlinks-web-core/layout/components/AiChat/homeAgentContracts';
 import type { AiClientToolDefinition } from '@jetlinks-web-core/layout/components/AiChat/clientTools';
 import {
   clientToolOutput,
@@ -26,6 +26,7 @@ import {
 } from '../../../api/dashboard';
 import { findDeviceAgentMenu, isDeviceAgentMenuRoute } from '../../../agentCapabilities/deviceMenus';
 import { createDeviceMessageTrendFields } from '../../../agentCapabilities/deviceTrendFields';
+import { createDeviceStateFields } from '../../../agentCapabilities/deviceStateFields';
 
 const DEVICE_DASHBOARD_OVERVIEW_TOOL = 'device_dashboard_get_overview';
 const DEVICE_DASHBOARD_PRODUCT_STATS_TOOL = 'device_dashboard_get_product_stats';
@@ -421,15 +422,16 @@ const getDashboardOverview = async () => {
   };
 };
 
+const dashboardStatistics = { name: 'dashboard-statistics', shape: 'device.dashboard.statistics' };
+
 /** Declare summary and reusable series separately so quantities cannot be mistaken for row counts. */
 const defineDashboardTool = <TResult extends Record<string, unknown>>(
   id: string,
   localeKey: string,
   query: (args: Record<string, any>) => Promise<TResult>,
-  trend?: { output: ClientToolOutput<TResult>; measure: 'uplink_messages' | 'online_devices' },
+  options?: { output: ClientToolOutput<TResult>; measure?: 'uplink_messages' | 'online_devices' },
 ) => {
-  const seriesOutput = trend?.output;
-  const timeScope = seriesOutput ? dashboardTimeScope() : undefined;
+  const timeScope = options?.measure ? dashboardTimeScope() : undefined;
   return defineClientTool<Record<string, any>, HomeAgentCapabilityContext, TResult>({
     id,
     description: {
@@ -442,15 +444,13 @@ const defineDashboardTool = <TResult extends Record<string, unknown>>(
       progressText: i18n.global.t(`DashBoard.homeAgent.tool.${localeKey}.progressText`),
     },
     inputs: timeScope?.inputs || [],
-    ...(trend && timeScope ? {
+    ...(options?.measure && timeScope ? {
       inputAlternatives: timeScope.inputAlternatives,
       temporal: timeScope.temporal,
-      analytical: dashboardTrendCapability(trend.measure, trend.output.name),
+      analytical: dashboardTrendCapability(options.measure, options.output.name),
     } : {}),
     effect: { kind: 'READ' },
-    output: seriesOutput || clientToolOutput.detail({
-      name: 'dashboard-statistics', shape: 'device.dashboard.statistics',
-    }),
+    output: options?.output ?? clientToolOutput.detail(dashboardStatistics),
     owner: { module: 'device-manager-ui', group: 'device-dashboard' },
     execute: async (args, context) => {
       if (!isDashboardToolAvailable(context, id)) {
@@ -460,7 +460,7 @@ const defineDashboardTool = <TResult extends Record<string, unknown>>(
       const { series, summary, ...statistics } = value;
       return clientToolResult.success(value, {
         summary: { ...statistics, ...(typeof summary === 'string' ? { description: summary } : {}) },
-        ...(seriesOutput && Array.isArray(series) ? {
+        ...(timeScope && Array.isArray(series) ? {
           cardinality: {
             kind: 'aggregate-series', bucketCount: series.length,
             populatedBucketCount: series.length, measurementCount: series.length,
@@ -524,7 +524,13 @@ const createDeviceDashboardTools = (): AiClientToolDefinition<HomeAgentCapabilit
   })),
   defineDashboardTool(DEVICE_DASHBOARD_DEVICE_STATS_TOOL, 'deviceStats', async () => ({
     ok: true, device: await getDeviceStats(),
-  })),
+  }), {
+    output: clientToolOutput.detail({
+      ...dashboardStatistics,
+      recordPath: '$.device',
+      fields: createDeviceStateFields().filter(field => ['total', 'online', 'offline', 'onlineRate'].includes(field.name)),
+    }),
+  }),
   defineDashboardTool(DEVICE_DASHBOARD_ONLINE_TREND_TOOL, 'onlineTrend', queryOnlineTrend,
     { output: dashboardSeriesOutput<Awaited<ReturnType<typeof queryOnlineTrend>>>('device-online-trend', 'gauge'), measure: 'online_devices' }),
   defineDashboardTool(DEVICE_DASHBOARD_MESSAGE_AGGREGATION_TOOL, 'messageAggregation', analyzeMessageAggregation,
