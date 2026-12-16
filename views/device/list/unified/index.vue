@@ -157,10 +157,6 @@ const toolbarTarget = ref<HTMLElement>(), toolbarDocked = ref(false)
 .unified-device-list__types { --slanted-tabs-background:transparent; --slanted-tabs-padding-inline:14px; --slanted-tabs-gap:4px; --slanted-tabs-min-width:0px; }
 .unified-device-list__statuses { flex-shrink: 0; max-width: 100%; }
 .unified-device-list__statuses :deep(.ant-segmented-item-label) { padding-inline: 10px; }
-.unified-device-list__statuses :deep(.ant-segmented-item:has(.ant-segmented-item-input:focus-visible)) {
-  outline: 2px solid var(--shell-input-focus-border, var(--primary-color));
-  outline-offset: 1px;
-}
 .unified-device-list__status { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; white-space: nowrap; }
 .unified-device-list__status-count { display: inline-block; min-width: 14px; color: var(--shell-ink-muted, var(--jet-theme-text-secondary)); font-size: 12px; font-variant-numeric: tabular-nums; }
 .unified-device-list__statuses :deep(.ant-segmented-item-selected) .unified-device-list__status-count { color: var(--shell-ink-1, var(--jet-theme-text)); }

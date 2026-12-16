@@ -42,13 +42,15 @@
           @drop="handleGroupDrop"
         >
           <template #node-meta="node">
-            <span class="iot-device-scope__meta" :class="{ 'iot-device-scope__meta--actionable': node.group && canManageGroups }">
+            <span class="iot-device-scope__meta">
               <span class="iot-device-scope__count"><SkeletonText v-if="countsLoading" :width="24" /><AIcon v-else-if="countsError" type="ExclamationCircleOutlined" /><template v-else><span v-if="node.isRoot || countValue(node.count) > 0" aria-hidden="true">{{ $t('IotDeviceList.scope.deviceCountShort', { count: countValue(node.count) }) }}</span><span class="iot-device-scope__count-label">{{ $t('IotDeviceList.scope.deviceCountTip', { count: countValue(node.count) }) }}</span></template></span>
-              <a-dropdown v-if="node.group && canManageGroups" :trigger="['click']">
-                <a-button type="text" size="small" class="iot-device-scope__action" :disabled="actionBusy" :aria-label="$t('IotDeviceList.scope.groupActions', { name: node.group.name })" @click.stop><AIcon type="EllipsisOutlined" aria-hidden="true" /></a-button>
-                <template #overlay><IotDeviceGroupNodeMenu :group="node.group" :disabled="actionBusy" :permissions="groupPermissions" @action="action => handleGroupAction(action, node.group)" /></template>
-              </a-dropdown>
             </span>
+          </template>
+          <template v-if="scopeType === 'group' && canManageGroups" #node-suffix="node">
+            <a-dropdown v-if="node.group" :trigger="['click']">
+              <a-button type="text" size="small" class="iot-device-scope__action" :disabled="actionBusy" :aria-label="$t('IotDeviceList.scope.groupActions', { name: node.group.name })" @click.stop><AIcon type="EllipsisOutlined" aria-hidden="true" /></a-button>
+              <template #overlay><IotDeviceGroupNodeMenu :group="node.group" :disabled="actionBusy" :permissions="groupPermissions" @action="action => handleGroupAction(action, node.group)" /></template>
+            </a-dropdown>
           </template>
           <template v-if="scopeType === 'group' && canManageGroups" #node-menu="node"><IotDeviceGroupNodeMenu :group="node.group" :disabled="actionBusy" :permissions="groupPermissions" @action="action => handleGroupAction(action, node.group)" /></template>
           <template v-if="scopeType === 'group' && groupPermissions.add" #root-menu><IotDeviceGroupNodeMenu :disabled="actionBusy" :permissions="groupPermissions" @action="handleGroupAction" /></template>
@@ -193,7 +195,6 @@ function openAreaManagement() { if (areaManagementCode.value) void menu.jumpPage
 .iot-device-scope__tabs {
   flex: 1 1 auto;
   min-width: 0;
-  border-radius: var(--r-pill, 999px);
 }
 
 .iot-device-scope__shortcuts {
@@ -229,34 +230,12 @@ function openAreaManagement() { if (areaManagementCode.value) void menu.jumpPage
 .iot-device-scope__shortcut:not(.is-selected) :deep(.iot-tree-node-row__icon) { color: var(--jet-theme-text-secondary); }
 
 .iot-device-scope__tree, .iot-device-scope__empty { margin-inline: 12px; }
-.iot-device-scope .iot-device-scope__tree :deep(.navigation-tree-native-node-content-wrapper) {
-  border-radius: var(--r-pill, 999px);
-  padding-inline: var(--space-2, 8px);
-}
 .iot-device-scope__empty { display: flex; flex: 1; min-height: 0; align-items: center; }
 .iot-device-scope__empty-hint { margin: var(--space-2) 0; color: var(--jet-theme-text-secondary); font-size: var(--fs-12); }
-.iot-device-scope__meta { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 1.5rem; height: 1.5rem; }
-.iot-device-scope__count { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 1.25rem; color: var(--shell-ink-muted, var(--jet-theme-text-secondary)); font-size: var(--fs-12); line-height: 1; font-variant-numeric: tabular-nums; }
-.iot-device-scope :deep(.navigation-tree-native-node-selected) .iot-device-scope__count {
-  padding: 0 6px;
-  border-radius: var(--r-pill, 999px);
-  background: var(--primary-color-2, #d9e8ff);
-  color: var(--primary-color, #0a59f7);
-  font-weight: 600;
-}
+.iot-device-scope__meta, .iot-device-scope__count { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; }
 .iot-device-scope__skeleton { padding:16px; }
 .iot-device-scope__count-label { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.iot-device-scope__action { position: absolute; inset: 0; display: inline-flex; align-items: center; justify-content: center; width: 100%; min-width: 0; height: 100%; padding: 0; opacity: 0; }
-.iot-device-scope__action.ant-btn-text,
-.iot-device-scope__action.ant-btn-text:hover,
-.iot-device-scope__action.ant-btn-text:active { background: transparent; border-color: transparent; box-shadow: none; color: var(--jet-theme-text-secondary); }
-.iot-device-scope__action.ant-btn-text:focus-visible { color: var(--primary-color); }
-.iot-device-scope :deep(.navigation-tree__row:hover) .iot-device-scope__action,
-.iot-device-scope__meta:focus-within .iot-device-scope__action,
-.iot-device-scope__action.ant-dropdown-open { opacity: 1; }
-.iot-device-scope :deep(.navigation-tree__row:hover) .iot-device-scope__meta--actionable .iot-device-scope__count,
-.iot-device-scope__meta--actionable:focus-within .iot-device-scope__count,
-.iot-device-scope__meta--actionable:has(.ant-dropdown-open) .iot-device-scope__count { opacity: 0; }
+.iot-device-scope__action { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; }
 
 @media (pointer: coarse) {
   .iot-device-scope { --iot-device-scope-row-height: 44px; }
