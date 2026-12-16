@@ -4,7 +4,7 @@ import { useAuthStore, useMenuStore } from '@jetlinks-web-core/store'
 import type { MetricDimensionProvider } from '@rule-engine-manager-ui/metric'
 import MetricObjectNavigator from './views/device/metrics/navigation/MetricObjectNavigator.vue'
 import { queryMetricGroupTree, queryMetricOwnerPage, resolveMetricObjects } from './api/metricNavigation'
-import { matchesMetricAlarmScope } from './views/device/alarm/metricAlarm'
+import { matchesMetricAlarmScope, metricAlarmEnabled } from './views/device/alarm/metricAlarm'
 
 export const deviceMetricAlarmAction: NonNullable<MetricDimensionProvider['configurationAction']> = {
   label: () => i18n.global.t('DeviceAlarm.metric.settings'),
@@ -42,7 +42,7 @@ export default {
       return { name: useMenuStore().getMenu(code)?.routeName || code, query: { scopeType: 'group', scopeId: selection.ownerId } }
     },
   },
-  product: { ownerType: 'product', configurationAction: productMetricAlarmAction, label: () => i18n.global.t('DeviceMetrics.products'), icon: 'AppstoreOutlined', order: 30,
+  product: { ownerType: 'product', configurationAction: metricAlarmEnabled ? productMetricAlarmAction : undefined, label: () => i18n.global.t('DeviceMetrics.products'), icon: 'AppstoreOutlined', order: 30,
     resolveObjects: ids => resolveMetricObjects('product', ids),
     readScopes: () => deviceMenu() ? [{ memberType:'device', label:i18n.global.t('DeviceMetrics.devices'), icon:'DesktopOutlined' }] : [],
     inheritance: () => ({ targetType: 'device', label: i18n.global.t('DeviceMetrics.deviceInheritance') }),
@@ -53,7 +53,7 @@ export default {
       return { name: menu.getMenu('device/Product/Detail')?.routeName || 'device/Product/Detail', params: { id: selection.ownerId }, query: { tab: 'Metrics' } }
     },
   },
-  device: { ownerType: 'device', configurationAction: deviceMetricAlarmAction, label: () => i18n.global.t('DeviceMetrics.devices'), icon: 'DesktopOutlined', order: 0,
+  device: { ownerType: 'device', configurationAction: metricAlarmEnabled ? deviceMetricAlarmAction : undefined, label: () => i18n.global.t('DeviceMetrics.devices'), icon: 'DesktopOutlined', order: 0,
     resolveObjects: ids => resolveMetricObjects('device', ids),
     available: () => Boolean(deviceMenu()), canEdit: () => has(deviceCodes, 'update'), navigator: navigator('device'),
     toBusiness: selection => {

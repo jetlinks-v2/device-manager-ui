@@ -2,6 +2,8 @@ import { buildCondition, readCondition, recoveryCondition } from './conditions'
 import { areComplementaryMatchers, buildNotifyConfig, createEmptyNotification, formatTriggerText, normalizeNotification } from './utils'
 import type { DeviceAlarmFormModel, DeviceAlarmRow, ThingModelProperty, ThingModelValueType } from './types'
 
+// 暂缓发布指标告警，保留配置组件以便后续接入。
+export const metricAlarmEnabled: boolean = false
 export const METRIC_ALARM_SOURCE = 'metric-config'
 
 export interface MetricAlarmOption { id: string; name: string }

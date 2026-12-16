@@ -69,7 +69,7 @@ export function addGatewayResultFacts(
     monitoringState: { kind: 'reporting', sources: readings.map(({ key, name }) => ({ name, state: `${key}Reporting`, last: `last_${key}` })) },
   }
   const cardReadings: Record<string, object> = {
-    healthScore: { levelOutput: 'healthLevel', levelHint: healthLevelHint },
+    healthScore: { levelOutput: 'healthLevel', levelHint: healthLevelHint, levelFirst: true },
     cpuState: { percent: 'cpu', threshold: 'cr', states: [0, 1], note: text(
       '达到阈值持续 5 分钟判为高占用，低于阈值持续 2 分钟后恢复。',
       'High after 5 min at or above the threshold; recovers after 2 min below it.',

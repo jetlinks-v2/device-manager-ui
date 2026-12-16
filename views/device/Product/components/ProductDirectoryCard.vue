@@ -15,7 +15,7 @@
       ><RegistryComponent page-code="device/Product" code="name-badges" :record="product"
     /></template>
     <template #status
-      ><div @keydown.stop>
+      ><div @click.stop @keydown.stop>
         <a-dropdown :trigger="['click']" placement="bottomRight"
           ><a-button type="text" size="small" :aria-label="t('Product.directory.manageProduct', { name })"
             ><AIcon type="EllipsisOutlined" /></a-button
@@ -266,7 +266,7 @@ const number = (value: number) => new Intl.NumberFormat(locale.value).format(val
   flex-direction: column;
   padding: var(--space-1);
   border-radius: var(--r-2);
-  background: var(--bg-solid);
+  background: var(--bg-elev);
   box-shadow: var(--shadow-2);
 }
 .product-action-menu .ant-btn {

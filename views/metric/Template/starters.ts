@@ -3,8 +3,10 @@ import type { I18nMessages } from '@jetlinks-web-core/components/I18n/types'
 import { starterJapanese, starterJapaneseGroups } from './starterJapanese'
 import { scopeConnectivity } from './scopeConnectivity'
 import { gatewayOperationalHealth } from './gatewayOperationalHealthStarter'
-import { collectionPointReportingHealth } from './collectionPointReportingHealth'
 import { periodicReportingQuality } from './periodicReportingQuality'
+import { operatingExposure } from './operatingExposure'
+import { manholeLevelTrend } from './manholeLevelTrend'
+import { batteryEndurance } from './batteryEndurance'
 import { processStarters } from './processStarters'
 import { signalQualityStarters } from './signalQualityStarters'
 import { industrialMonitoringStarters } from './industrialMonitoringStarters'
@@ -3631,7 +3633,7 @@ const gatewayOperationalStarter = gatewayOperationalHealth(
   declarations.find(item => item.id === 'connection-duration')!.template,
 )
 
-export const iotMetricStarters: MetricTemplateStarter[] = [...declarations, scopeConnectivity, gatewayOperationalStarter, collectionPointReportingHealth, periodicReportingQuality, ...processStarters, ...signalQualityStarters, ...industrialMonitoringStarters].map(item => {
+export const iotMetricStarters: MetricTemplateStarter[] = [...declarations, scopeConnectivity, gatewayOperationalStarter, periodicReportingQuality, operatingExposure, manholeLevelTrend, batteryEndurance, ...processStarters, ...signalQualityStarters, ...industrialMonitoringStarters].map(item => {
   const messages = (item.template.options?.i18nMessages || {}) as I18nMessages
   return {
     ...item,
