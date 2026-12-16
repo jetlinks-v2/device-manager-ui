@@ -1,4 +1,4 @@
-import { gatewayCatalog, getMetadataMapById, metadataMapById, query as queryDevices } from '../../../api/instance'
+import { gatewayCatalog, localCollectorCatalog, getMetadataMapById, metadataMapById, query as queryDevices } from '../../../api/instance'
 import type { ConditionFilterTerm } from '@jetlinks-web-core/components/ConditionFilter'
 
 export interface PropertyRule {
@@ -7,7 +7,7 @@ export interface PropertyRule {
   metadataName?: string
   originalId: string
   customMapping: boolean
-  others?: { mappingType?: string; sourceDeviceId?: string }
+  others?: { mappingType?: string; sourceDeviceId?: string; sourceCollectorId?: string }
 }
 export interface CatalogItem {
   id: string
@@ -44,13 +44,15 @@ export async function readProperties(deviceId: string): Promise<PropertyRule[]> 
   const rows: PropertyRule[] = result(await getMetadataMapById('device', deviceId))
   return rows.filter((row) => row.metadataType === 'property')
 }
-export function binding(propertyId: string, gatewayId: string, pointId: string) {
+// null 专指平台本机目录；没有父网关的 Agent 不进入目录选择。
+export type GatewayScope = string | null
+export function binding(propertyId: string, gatewayId: GatewayScope, pointId: string, collectorId: string) {
   // 上报地址是点位实体 ID；pointKey 仅供用户区分同名点位。
   return {
     metadataType: 'property' as const,
     metadataId: propertyId,
     originalId: pointId,
-    others: { mappingType: reportType, sourceDeviceId: gatewayId }
+    others: { mappingType: reportType, ...(gatewayId === null ? { sourceCollectorId: collectorId } : { sourceDeviceId: gatewayId }) }
   }
 }
 export type Binding = ReturnType<typeof binding>
@@ -66,13 +68,14 @@ export function sameSource(rule: PropertyRule | undefined, change: Pick<Property
     !!rule?.customMapping &&
     rule.originalId === change.originalId &&
     rule.others?.mappingType === change.others?.mappingType &&
-    rule.others?.sourceDeviceId === change.others?.sourceDeviceId
+    rule.others?.sourceDeviceId === change.others?.sourceDeviceId &&
+    rule.others?.sourceCollectorId === change.others?.sourceCollectorId
   )
 }
 
 export async function catalog(
   kind: CatalogKind,
-  gateway: string,
+  gateway: GatewayScope,
   collector: string,
   pageIndex: number,
   pageSize: number,
@@ -90,11 +93,15 @@ export async function catalog(
   if (filter.length) terms.push({ terms: filter })
   const query = { pageIndex, pageSize, terms, sorts: [{ name: 'id', order: 'asc' }], includes }
   if (kind === 'gateway') return result(await queryDevices(query))
-  return result(await gatewayCatalog(encodeURIComponent(gateway), kind, query))
+  if (gateway === null) return result(await localCollectorCatalog(kind, query))
+  // 精简网关和完整 Edge 都提供数采命令，只有完整 Edge 装配了 HTTP 代理。
+  const [page] = result(await gatewayCatalog<CatalogPage>(gateway, kind, query))
+  if (!page) throw new Error()
+  return result(page)
 }
 
 /** 分批按名称查所选采集器，并读完每组的全部页；不能把当前页的第一个同名点判成唯一。 */
-export async function matchingPoints(gateway: string, collector: string, rows: PropertyRule[], active: () => boolean) {
+export async function matchingPoints(gateway: GatewayScope, collector: string, rows: PropertyRule[], active: () => boolean) {
   const names = [...new Set(rows.flatMap((row) => (!row.customMapping && row.metadataName ? [row.metadataName] : [])))]
   const byName = new Map<string, CatalogItem[]>()
   const seen = new Set<string>()
@@ -121,7 +128,7 @@ export async function matchingPoints(gateway: string, collector: string, rows: P
 
 /** 同名点排在整个点表前面，而非仅在当前页置顶。其余点位仍用原目录分页，不拉全表。 */
 export function rankedPointPages(
-  gateway: string,
+  gateway: GatewayScope,
   collector: string,
   name: string,
   size: number,

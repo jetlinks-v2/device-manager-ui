@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { compileScript, parse } from 'vue/compiler-sfc'
+import { compileScript, compileStyle, parse } from 'vue/compiler-sfc'
 import { transformSync } from 'esbuild'
 import * as vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
@@ -65,6 +65,15 @@ async function render({ props = {}, menus = [], permissions = [] } = {}) {
   return renderToString(app)
 }
 
+test('scoped shortcut and tree pills override the default row radius without !important', () => {
+  const [style] = descriptor.styles
+  assert.ok(style.scoped)
+  const { code, errors } = compileStyle({ source: style.content, filename: descriptor.filename, id: 'data-v-scope', scoped: style.scoped })
+  assert.deepEqual(errors, [])
+  assert.match(code, /\.iot-device-scope__shortcut\.ant-btn\.ant-btn-text\.ant-btn-block\[data-v-scope\]\s*\{[^}]*border-radius:\s*var\(--r-pill, 999px\);/)
+  assert.match(code, /\.iot-device-scope \.iot-device-scope__tree\[data-v-scope\] \.navigation-tree-native-node-content-wrapper\s*\{[^}]*border-radius:\s*var\(--r-pill, 999px\);/)
+})
+
 test('empty spaces replace the entire directory and show a management guide only for an accessible menu', async () => {
   const html = await render({ menus: ['space/AreaManagement'], permissions: ['space/AreaManagement:view'] })
   assert.match(html, /暂无空间/)
@@ -80,13 +89,13 @@ test('empty spaces replace the entire directory and show a management guide only
 })
 
 test('empty groups keep the existing creation action without inventing a group-management route', async () => {
-  const options = { props: { activeType: 'group' }, permissions: ['iot-user-device-list:update'] }
+  const options = { props: { activeType: 'group', canAddGroup: true } }
   const html = await render(options)
   assert.match(html, /暂无分组/)
   assert.equal((html.match(/>新增顶级分组</g) || []).length, 1)
   assert.doesNotMatch(html, /分组目录|全部分组|data-tree/)
-  for (const props of [{ activeType: 'group' }, { activeType: 'group', showGroupActions: false }]) {
-    const denied = await render({ props, permissions: props.showGroupActions === false ? options.permissions : [] })
+  for (const props of [{ activeType: 'group' }, { ...options.props, showGroupActions: false }]) {
+    const denied = await render({ props })
     assert.match(denied, /暂无分组/)
     assert.doesNotMatch(denied, /新增顶级分组|可新增分组组织设备/)
   }
@@ -124,7 +133,7 @@ test('scope layout strings exist in every shipped locale', () => {
 
 test('the shared tree renders adjacent device badges and permission-aware group actions', async () => {
   const props = { activeType: 'group', groups: [{ id: 'g1', name: '产线' }], groupDeviceCounts: { g1: 12 } }
-  const allowed = await render({ props, permissions: ['iot-user-device-list:update'] })
+  const allowed = await render({ props: { ...props, canUpdateGroup: true } })
   assert.match(allowed, /navigation-tree__meta[^]*iot-device-scope__count[^]*?aria-hidden="true">12台<\/span>/)
   assert.match(allowed, /iot-device-scope__count-label[^>]*>12 台设备<\/span>/)
   assert.doesNotMatch(allowed, /navigation-tree__suffix/, 'group actions reuse the count position')
@@ -134,7 +143,7 @@ test('the shared tree renders adjacent device badges and permission-aware group 
   assert.equal((allowed.match(/data-node-draggable="false"/g) || []).length, 1, 'the synthetic root remains a drop target but cannot start dragging')
   const denied = await render({ props })
   assert.doesNotMatch(denied, /iot-device-scope__action"|新增顶级分组|\sdraggable="true"/)
-  const busy = await render({ props: { ...props, actionBusy: true }, permissions: ['iot-user-device-list:update'] })
+  const busy = await render({ props: { ...props, canUpdateGroup: true, actionBusy: true } })
   assert.doesNotMatch(busy, /\sdraggable="true"/, 'saving disables native dragging')
 })
 
@@ -146,11 +155,10 @@ test('ordinary zero counts stay accessible without repeated visible zeros, while
 
 test('shared layout cells do not change with scope or group-management permissions', async () => {
   const data = { areas: [{ id: 'a1', name: '园区' }], groups: [{ id: 'g1', name: '产线' }] }
-  for (const [activeType, permissions, showGroupActions] of [
-    ['area', [], true], ['group', [], true], ['group', ['iot-user-device-list:update'], true],
-    ['group', ['iot-user-device-list:update'], false],
+  for (const [activeType, canUpdateGroup, showGroupActions] of [
+    ['area', false, true], ['group', false, true], ['group', true, true], ['group', true, false],
   ]) {
-    const html = await render({ props: { ...data, activeType, showGroupActions }, permissions })
+    const html = await render({ props: { ...data, activeType, canUpdateGroup, showGroupActions } })
     assert.doesNotMatch(html, /iot-tree-node-row--with-action/, 'shortcuts have no actions to reserve a column for')
     assert.equal([...html.matchAll(/class="iot-device-scope__meta(?: iot-device-scope__meta--actionable)?"/g)].length, 2, 'root and child always use the same metadata cell')
     for (const [, attrs, content] of html.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/g)) {
