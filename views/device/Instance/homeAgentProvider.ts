@@ -1,3 +1,4 @@
+import type { ObjectReference } from '@jetlinks-web-core/object-capability/types';
 import i18n from '@jetlinks-web-core/locales';
 import {
   registerHomeAgentCapabilityProvider,
@@ -467,6 +468,7 @@ const compactDevice = (
   const detailLink = target ? buildDeviceDetailLink(target) : undefined;
   return {
     id,
+    ...(id ? { reference: { type: 'device', id } satisfies ObjectReference } : {}),
     name: item.name,
     productId: item.productId,
     productName: item.productName,

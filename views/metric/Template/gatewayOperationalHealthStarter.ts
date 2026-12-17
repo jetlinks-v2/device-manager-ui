@@ -41,7 +41,7 @@ const dimensions = [
 ] as const
 const scoreName = text('健康度评分', 'Health score', '健全性スコア')
 const template: MetricTemplate = {
-  id: `iot-${id}`, version: '10', name: name.zh, thingType: 'device', enabled: true,
+  id: `iot-${id}`, version: '11', name: name.zh, thingType: 'device', enabled: true,
   inputDefinitions: readings.map(item => ({ id: item.key,
     name: label(`input.${item.key}.name`, item.name), presence: 'optional', valueType: { type: 'double' } })),
   parameterDefinitions: [], parameters: {}, definitions: [], outputs: [],
@@ -224,9 +224,9 @@ export function gatewayOperationalHealth(communication: MetricTemplate, duration
   const put = (key: string, value: Text) => { i18n[key] = value; return value.zh }
   const lastMinute = 30
   target.options!.presentation = { settings: { primaryOutput: 'healthScore', summaryOutputs: ['connectionHealth', 'connectionDuration', 'monitoringState'] } }
-  const connectionNotes = text('连接来源选择本边缘节点的平台连接状态。子设备属性请使用独立的「采集点位上报健康」模板。',
-    'Bind the platform connection state of this edge node. Use the separate Collection point reporting health template for child-device properties.',
-    'このエッジノードのプラットフォーム接続状態を指定します。子デバイスのプロパティには「収集点の報告健全性」を使用します。')
+  const connectionNotes = text('连接来源选择本边缘节点的平台连接状态。子设备属性的周期上报请使用「属性周期上报质量」模板。',
+    'Bind the platform connection state of this edge node. Use the Periodic property reporting quality template for periodic reports from child-device properties.',
+    'このエッジノードのプラットフォーム接続状態を指定します。子デバイスのプロパティの定期報告には「プロパティの定期報告品質」を使用します。')
   target.options!.notes = put('notes', { zh: `${notes.zh} ${connectionNotes.zh}`, en: `${notes.en} ${connectionNotes.en}`, ja: `${notes.ja} ${connectionNotes.ja}` })
   const mappings = simulation.configuration.inputMappings
   // Keep the graph small: use the same state calculator and tracking as the connection examples.

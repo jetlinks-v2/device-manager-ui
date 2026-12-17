@@ -142,11 +142,42 @@ function confirmDeleteGroup(group: DeviceGroup) {
   if (!canDeleteGroup.value) return
   Modal.confirm({ title: t('IotDeviceList.scope.deleteGroup'), onOk: () => deleteGroup(group) })
 }
-// 这组三个快捷筛选允许重复点击当前项清除，不能改用不可再次点击的单选分段控件。
+// a-segmented 负责切换动效，重复点击当前项则清除筛选，回到 all。
 const statusTones: Record<string, 'success' | 'error' | 'default'> = { online: 'success', offline: 'error', disabled: 'default' }
-const statusOptions = computed(() => ['online', 'offline', 'disabled'].map(value => ({
-  value, label: t(`UnifiedDeviceList.${value}`), count: statusCounts.value[value], loading: list.statusCountsLoading.value,
-})))
+// 顶层 label 会覆盖 Ant Design Vue 的 #label 插槽，文案只放在 title 和 payload 中。
+const statusOptions = computed(() => ['online', 'offline', 'disabled'].map(value => {
+  const label = t(`UnifiedDeviceList.${value}`)
+  return {
+    value,
+    title: label,
+    payload: {
+      label,
+      tone: statusTones[value],
+      count: statusCounts.value[value],
+      loading: list.statusCountsLoading.value,
+    },
+  }
+}))
+
+// 只在标签点击时检查原选中态，跳过标签转发给 input 的点击，避免新选项立即被清除。
+function handleStatusSegmentedClick(event: MouseEvent) {
+  if (event.target instanceof HTMLInputElement) return
+  const item = event.target instanceof Element ? event.target.closest('.ant-segmented-item') : null
+  const input = item?.querySelector<HTMLInputElement>('input.ant-segmented-item-input')
+  if (input?.checked && status.value !== 'all') {
+    event.preventDefault()
+    changeStatus(status.value)
+  }
+}
+
+// 已选中的单选框不会触发 change，允许键盘用户再次激活以取消筛选。
+function handleStatusSegmentedKeydown(event: KeyboardEvent) {
+  if ((event.key === ' ' || event.key === 'Enter') && event.target instanceof HTMLInputElement
+    && event.target.checked && status.value !== 'all') {
+    event.preventDefault()
+    changeStatus(status.value)
+  }
+}
 
 const scopeTitle = computed(() => {
   const id = scope.scopeId.value
@@ -193,5 +224,5 @@ const resultsModel = computed(() => ({
     areas: buildAreaTreeData(sidebarProps.value.areas), groups: buildDeviceGroupTreeData(sidebarProps.value.groups), save: saveDeviceScope },
 }))
 
-return { t, guideProjectId, deviceMenuCode, menu, list, providers, isIotEntry, tabs, activeType, activeProvider, scope, filterFields, commonFilterFields, searchTerms, hasSearch, status, rows, total, loading, error, selectedIds, batchMode, providerOf, changeType, search, changeStatus, refresh, gatewayMonitorCell, gatewayMetrics, sidebarProps, spaceAreaSupported, scopeLoading, scopeLoadError, handleScopeChange, scopePanel, projectId, editing, editOpen, initialProductId, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, openDetail, edit, toggle, remove, canDelete, batchToggle, batchRemove, batchOperation, assignmentError, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, configurationRequest, deviceExportOpen, bulkQuery, canAddGroup, canUpdateGroup, canDeleteGroup, groupDialogError, groupDialogMode, groupDialogOpen, groupEditing, groupSaving, groupMoving, moveGroup, openCreateChildGroup, openCreateGroup, openEditGroup, saveGroup, statusTones, statusOptions, canDeviceBatchAction, canConfigureGatewayPlugins, canConfigureGatewayAlgorithms, handleDeviceCreated, handleBatchChanged, handleBatchMenuClick, handleDeviceImportSaved, openCreateDrawer, confirmDeleteGroup, scopeTitle, resultsModel, updateVisibleIds, updateReadingIndex, selectDevices, openDeviceDetail }
+return { t, guideProjectId, deviceMenuCode, menu, list, providers, isIotEntry, tabs, activeType, activeProvider, scope, filterFields, commonFilterFields, searchTerms, hasSearch, status, rows, total, loading, error, selectedIds, batchMode, providerOf, changeType, search, changeStatus, refresh, gatewayMonitorCell, gatewayMetrics, sidebarProps, spaceAreaSupported, scopeLoading, scopeLoadError, handleScopeChange, scopePanel, projectId, editing, editOpen, initialProductId, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, openDetail, edit, toggle, remove, canDelete, batchToggle, batchRemove, batchOperation, assignmentError, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, configurationRequest, deviceExportOpen, bulkQuery, canAddGroup, canUpdateGroup, canDeleteGroup, groupDialogError, groupDialogMode, groupDialogOpen, groupEditing, groupSaving, groupMoving, moveGroup, openCreateChildGroup, openCreateGroup, openEditGroup, saveGroup, statusOptions, handleStatusSegmentedClick, handleStatusSegmentedKeydown, canDeviceBatchAction, canConfigureGatewayPlugins, canConfigureGatewayAlgorithms, handleDeviceCreated, handleBatchChanged, handleBatchMenuClick, handleDeviceImportSaved, openCreateDrawer, confirmDeleteGroup, scopeTitle, resultsModel, updateVisibleIds, updateReadingIndex, selectDevices, openDeviceDetail }
 }

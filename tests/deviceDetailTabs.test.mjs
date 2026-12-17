@@ -95,8 +95,11 @@ test('metrics coexist with capability-based mapping and collector gateway tabs',
   assert.deepEqual(keys(ordinary), ['metrics'])
   assert.deepEqual(keys({ ...ordinary, features: [{ id: 'transparentCodec' }] }), ['metrics'])
   assert.deepEqual(keys(supported), ['MetadataMap', 'metrics'])
-  assert.deepEqual(keys(collector), ['GateWay', 'metrics'])
-  assert.deepEqual(keys({ ...collector, features: supported.features }), ['MetadataMap', 'GateWay', 'metrics'])
+  assert.deepEqual(keys(collector), ['metrics'])
+  const local = { ...collector, features: [{ id: 'collectorReportMapping' }] }
+  assert.deepEqual(keys(local), ['GateWay', 'metrics'])
+  assert.equal(mappingProviders.find(tab => tab.key === 'GateWay').props(local).local, true)
+  assert.deepEqual(keys({ ...local, features: [...supported.features, ...local.features] }), ['MetadataMap', 'GateWay', 'metrics'])
 })
 
 test('only an Agent child using the collector report feature exposes the source mapping workspace', () => {
@@ -114,7 +117,7 @@ test('mapping deep links restore on load and fall back after switching to an uns
   const tabs = computed(() => selectDeviceDetailTabs(device.value, mappingProviders))
   for (const key of ['MetadataMap', 'GateWay']) {
     assert.equal(normalizeDeviceDetailTab(key, tabs.value), 'overview')
-    device.value = { id: 'supported', protocol: 'collector-gateway', features: [{ id: 'diffMetadataSameProduct' }] }
+    device.value = { id: 'supported', protocol: 'collector-gateway', features: [{ id: 'diffMetadataSameProduct' }, { id: 'collectorReportMapping' }] }
     assert.equal(normalizeDeviceDetailTab(key, tabs.value), key)
     device.value = { id: 'ordinary', protocol: 'mqtt', features: [] }
     assert.equal(normalizeDeviceDetailTab(key, tabs.value), 'overview')

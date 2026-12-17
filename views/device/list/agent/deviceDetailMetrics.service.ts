@@ -44,7 +44,7 @@ const numberValue = (value: unknown) => {
 const formatAggregationTime = (timestamp: number) => {
   const date = new Date(timestamp)
   const pad = (value: number) => String(value).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.000`
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${String(date.getMilliseconds()).padStart(3, '0')}`
 }
 
 export const scaleDeviceMetricValue = (value: number, divisor: number) => {
@@ -179,6 +179,7 @@ export const createDeviceDetailMetricsService = (device: IotDevice) => {
   const queryOverview = async (
     args: DeviceDetailAgentArgs,
     columns: MetricColumn[],
+    completedSamples = false,
   ) => {
     const range = resolveDomainAgentTimeRange(args)
     const interval = resolveInterval(args, range)
@@ -194,10 +195,15 @@ export const createDeviceDetailMetricsService = (device: IotDevice) => {
         to: formatAggregationTime(range.end),
       },
       limit: resolveDeviceMetricQueryLimit(range, interval),
+      // The overview service keys its buckets from the aligned origin. Restrict the
+      // underlying measurements separately so the first bucket cannot widen the query.
       filter: {
-        terms: [{ column: 'deviceId', termType: 'eq', value: device.id }],
+        terms: [
+          { column: 'deviceId', termType: 'eq', value: device.id },
+          { column: 'timestamp', termType: 'btw', value: [range.start, range.end] },
+        ],
       },
-    })
+    }, completedSamples)
     return { range, interval, clipRange, overview: asRecord(unwrapResult(response)) }
   }
 
@@ -218,6 +224,7 @@ export const createDeviceDetailMetricsService = (device: IotDevice) => {
     }
     return createDomainAgentToolResult({
       domain: 'device',
+      subject: { type: 'device', id: device.id },
       timeRange: range,
       summary: { deviceId: device.id, ...data, points: undefined },
       data,
@@ -231,7 +238,7 @@ export const createDeviceDetailMetricsService = (device: IotDevice) => {
     const { range, interval, clipRange, overview } = await queryOverview(args, [
       { column: 'upstreamMessages', alias: 'upstreamMessages', aggregation: 'SUM' },
       { column: 'downstreamMessages', alias: 'downstreamMessages', aggregation: 'SUM' },
-    ])
+    ], true)
     const upstream = asRecord(overview.upstream)
     const downstream = asRecord(overview.downstream)
     const { points, cardinality } = summarizeDeviceMetricPoints(
@@ -239,17 +246,29 @@ export const createDeviceDetailMetricsService = (device: IotDevice) => {
       ['upstream', 'downstream'],
       clipRange,
     )
+    if (!cardinality.measurementCount) {
+      // A disabled legacy overview returns an empty placeholder with zero totals.
+      return createDomainAgentToolResult({
+        domain: 'device', subject: { type: 'device', id: device.id },
+        timeRange: range, status: 'unavailable', data: {}, summary: {},
+      })
+    }
+    const upstreamTotal = normalizeDomainAgentMeasurement(upstream.total)
+    const downstreamTotal = normalizeDomainAgentMeasurement(downstream.total)
     const data = {
-      upstreamTotal: numberValue(upstream.total),
-      downstreamTotal: numberValue(downstream.total),
-      total: numberValue(upstream.total) + numberValue(downstream.total),
-      upstreamPeak: numberValue(upstream.peak),
-      downstreamPeak: numberValue(downstream.peak),
+      upstreamTotal,
+      downstreamTotal,
+      total: upstreamTotal === undefined || downstreamTotal === undefined ? undefined : upstreamTotal + downstreamTotal,
+      upstreamPeak: normalizeDomainAgentMeasurement(upstream.peak),
+      downstreamPeak: normalizeDomainAgentMeasurement(downstream.peak),
+      sampledThrough: overview.sampledThrough,
+      sampleIntervalMillis: overview.sampleIntervalMillis,
       interval,
       points,
     }
     return createDomainAgentToolResult({
       domain: 'device',
+      subject: { type: 'device', id: device.id },
       timeRange: range,
       summary: { deviceId: device.id, ...data, points: undefined },
       data,
@@ -281,6 +300,7 @@ export const createDeviceDetailMetricsService = (device: IotDevice) => {
     }
     return createDomainAgentToolResult({
       domain: 'device',
+      subject: { type: 'device', id: device.id },
       timeRange: range,
       summary: { deviceId: device.id, ...data, points: undefined },
       data,

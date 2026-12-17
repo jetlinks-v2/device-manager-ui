@@ -1,4 +1,5 @@
 import i18n from '@jetlinks-web-core/locales';
+import type { ObjectReference } from '@jetlinks-web-core/object-capability/types';
 import {
   registerHomeAgentCapabilityProvider,
   type HomeAgentCapabilityContext,
@@ -135,6 +136,7 @@ const compactProduct = (item: Record<string, any>) => {
   const detailLink = `#route=${encodeURIComponent(DEVICE_PRODUCT_DETAIL_ROUTE)}&menu=${encodeURIComponent(DEVICE_PRODUCT_MENU_CODE)}&id=${encodeURIComponent(id)}`;
   return {
     id,
+    ...(id ? { reference: { type: 'product', id } satisfies ObjectReference } : {}),
     name: item.name,
     deviceType: {
       value: enumValue(item.deviceType),

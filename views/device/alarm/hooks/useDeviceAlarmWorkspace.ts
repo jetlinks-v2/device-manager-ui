@@ -2,6 +2,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useDeviceAlarmPage } from './useDeviceAlarmPage'
 import { useMetricAlarmRuleList } from './useMetricAlarmRuleList'
 import { changeMetricAlarmState, deleteMetricAlarm, queryMetricAlarmCapabilities } from '../metricAlarmApi'
+import { metricAlarmEnabled } from '../metricAlarm'
 import { queryActiveRuleCounts } from '../workspaceApi'
 import type { DeviceAlarmRow } from '../types'
 
@@ -12,6 +13,7 @@ export function useDeviceAlarmWorkspace(t: (key: string, params?: Record<string,
   const metricWritable = ref(false)
   let metricDiscovery: ReturnType<typeof queryMetricAlarmCapabilities> | undefined
   async function loadMetricRules(reset: boolean) {
+    if (!metricAlarmEnabled) return
     // 部署未启用指标或当前用户无指标权限时，属性规则与历史记录独立可用。
     metricDiscovery ??= queryMetricAlarmCapabilities().catch(() => {
       metricDiscovery = undefined
