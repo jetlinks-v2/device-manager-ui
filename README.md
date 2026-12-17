@@ -1,5 +1,11 @@
 # Device Manager UI
 
+## 设备列表查询
+
+设备列表与首页助手的设备搜索共用 `api/instance.ts` 的 `deviceListQueryContext`。两者使用原有详情分页接口和资产范围，只取列表需要的设备和产品信息。标签、绑定、关系、固件与父级信息由需要它们的详情调用按原权限读取。
+
+两个设备搜索入口在 `agentCapabilities/deviceSearchResult.ts` 共用记录列声明，保留原始枚举和对象引用，状态及设备类型另提供显示值。导航、交接和时间口径说明供对应功能使用，不作为表格列。
+
 ## 快速创建
 
 `views/resource/QuickCreate/components/AccessCard/index.vue` 的接入卡片背景图位于本模块的 `assets/resource/`，由 Vite 通过 `@device-manager-ui` 模块别名解析并打包。网络接入和插件接入共用同一张背景图。

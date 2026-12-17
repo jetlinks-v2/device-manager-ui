@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { request } from '@jetlinks-web/core'
+import type { AiClientToolOutputField } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi'
+import type { HomeAgentCapabilityContext } from '@jetlinks-web-core/layout/components/AiChat/homeAgentContracts'
+import { deviceDashboardHomeAgentProvider } from '../views/device/DashBoard/homeAgentProvider'
 
 import {
   createDomainAgentAggregateCardinality,
@@ -20,6 +24,39 @@ const stateSummary = {
 }
 
 const stateSummaryFields = Object.keys(stateSummary)
+
+test('dashboard keeps its detail object and binds only the four returned state measures', async () => {
+  const menu = { code: 'device/Instance', name: 'Devices', title: 'Devices', breadcrumb: [], keywords: [] }
+  const context: HomeAgentCapabilityContext = {
+    currentRoute: {}, menus: [menu], capabilities: [],
+    findMenu: value => value === menu.code ? menu : undefined,
+    navigateToMenu: () => false, navigateToRoute: () => false,
+  }
+  const tools = deviceDashboardHomeAgentProvider.getClientTools?.(context)
+  const tool = Array.isArray(tools) && tools.find(item => item.id === 'device_dashboard_get_device_stats')
+  if (!tool || !('execute' in tool)) throw new Error('Device statistics tool unavailable')
+  const output = tool._meta?.clientToolContract?.outputs[0]
+  const general = createDeviceAnalysisTools().find(item => item.id === 'device_get_state_summary')!.build()
+  const fields: AiClientToolOutputField[] = output?.fields
+  const commonFields: AiClientToolOutputField[] = general._meta?.clientToolContract.outputs[0].fields
+  const device = { total: 3, online: 1, offline: 2, onlineRate: 33.33 }
+  assert.equal(output?.shape, 'device.dashboard.statistics')
+  assert.equal(output?.recordPath, '$.device')
+  assert.deepEqual(fields.map(field => field.name), Object.keys(device))
+  assert.deepEqual(fields, commonFields.filter(field => Object.hasOwn(device, field.name)))
+  const originalGet = request.get
+  const counts = [device.total, device.online, device.offline]
+  request.get = (async () => ({ status: 200, result: counts.shift() })) as typeof request.get
+  try {
+    const result = await tool.execute({}, context, { id: 'dashboard-stats-call', toolName: tool.id })
+    assert.deepEqual(result.__clientToolOutputs.output0, { ok: true, device })
+    assert.deepEqual(result.summary.device, device)
+    assert.equal(result.outputBindings[0].recordPath, '$.device')
+    assert.deepEqual(result.outputBindings[0].fields, output?.fields)
+  } finally {
+    request.get = originalGet
+  }
+})
 
 test('device state summary declares exact user-visible fields for terminal narrative evidence', () => {
   const factory = createDeviceAnalysisTools().find(item => item.id === 'device_get_state_summary')
