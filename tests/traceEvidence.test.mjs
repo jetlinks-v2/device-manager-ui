@@ -9,7 +9,7 @@ import * as vue from 'vue'
 const require = createRequire(import.meta.url), root = resolve(import.meta.dirname, '..')
 const flush = async () => { await vue.nextTick(); await new Promise(done => setImmediate(done)); await vue.nextTick() }
 const first = 'abcdef0123456789abcdef0123456789', second = 'fedcba9876543210fedcba9876543210'
-function harness(visible = true) {
+function harness(visible = true, communicationsOnly = false) {
   const scope = vue.effectScope(), identity = vue.ref({ accountId: 'admin', projectId: 'one' })
   const auth = vue.reactive({ permissions: {} }), calls = [], cache = new Map()
   const traceId = vue.ref(first), active = vue.ref(visible), node = vue.ref(), device = vue.ref(), historyCalls = [], configCalls = []
@@ -32,10 +32,36 @@ function harness(visible = true) {
     cache.set(path, module.exports); return module.exports
   }
   const { useTraceEvidence } = load(resolve(root, 'components/TraceEvidence/useTraceEvidence.ts'))
-  const view = scope.run(() => useTraceEvidence(traceId, active, node, device))
+  const view = scope.run(() => useTraceEvidence(traceId, active, node, device, communicationsOnly))
   return { view, scope, identity, auth, calls, traceId, active, node, device, historyCalls, configCalls }
 }
 const span = (id, spanId = 'one') => ({ traceId: id, spanId, name: 'request', startWithNanos: '1', endWithNanos: '2' })
+
+test('communication mode excludes system and other-device spans and does not scan unrelated edges', async () => {
+  const h = harness(false, true)
+  h.device.value = 'camera'; h.active.value = true; await flush()
+  h.calls[0].resolve([
+    { ...span(first, 'sql'), name: '/_sql/select', attributes: { deviceId: 'camera' } },
+    { ...span(first, 'other'), name: '/device/other/downstream' },
+    { ...span(first, 'sip'), name: '/device/camera/downstream', attributes: { message: 'INVITE sip:camera SIP/2.0' } },
+    { ...span(first, 'protocol'), name: '/protocol/gb28181/camera/send' },
+  ]); await flush()
+  assert.deepEqual(h.view.tab.value.data.map(value => value.spanId), ['sip', 'protocol'])
+  assert.equal(h.historyCalls.length, 0); assert.equal(h.calls.length, 1)
+  h.scope.stop()
+})
+
+test('system spans without device communication still fall back to exact device history', async () => {
+  const h = harness(false, true)
+  h.device.value = 'camera'; h.active.value = true; await flush()
+  h.calls[0].resolve([{ ...span(first), name: '/java/service/start' }]); await flush()
+  assert.equal(h.historyCalls[0].device, 'camera'); assert.equal(h.historyCalls[0].id, first)
+  h.active.value = false; await flush()
+  assert.equal(h.historyCalls[0].signal.aborted, true)
+  h.historyCalls[0].resolve({ spans: [span(first)], count: 1, total: 1 }); await flush()
+  assert.equal(h.view.tab.value.data, undefined)
+  h.scope.stop()
+})
 
 test('embedded trace queries only the saved identity and cancels hidden, replaced and disposed requests', async () => {
   const h = harness(false)

@@ -6,14 +6,15 @@ import { useTraceWorkspace } from '../../views/link/Tracing/useTraceWorkspace'
 import { useDiagnosticScope } from '../../views/link/diagnostics/useDiagnosticScope'
 import { diagnosticErrorState } from '../../views/link/diagnostics/status'
 import { queryTraceHistory, traceHistorySavingEnabled } from '../../api/link/traceHistory'
+import { isDeviceCommunicationSpan } from '../../api/link/deviceCommunication'
 
 /** 已知链路的只读嵌入；权限由原追踪/代理端点校验，不借用宿主的业务权限。 */
-export function useTraceEvidence(traceId: Ref<string>, active: Ref<boolean>, proxyNodeId: Ref<string | undefined>, deviceId: Ref<string | undefined> = ref()) {
+export function useTraceEvidence(traceId: Ref<string>, active: Ref<boolean>, proxyNodeId: Ref<string | undefined>, deviceId: Ref<string | undefined> = ref(), communicationsOnly = false) {
   const scope = useDiagnosticScope(), auth = useAuthStore()
   const history = ref<{ loaded: number; total: number; page: number; savingEnabled?: boolean; loadingMore?: boolean; moreError?: boolean }>()
   let moreRequest: AbortController | undefined
   const cancelMore = () => { moreRequest?.abort(); moreRequest = undefined; if (history.value) history.value.loadingMore = false }
-  const valid = () => /^(?:[a-f\d]{16}|[a-f\d]{32})$/i.test(traceId.value) && !!scope.value.accountId
+  const valid = () => /^(?:[a-f\d]{16}|[a-f\d]{32})$/i.test(traceId.value) && !!scope.value.accountId && (!communicationsOnly || !!deviceId.value)
   const workspace = useTraceWorkspace({
     limit: 1,
     allowed: valid,
@@ -21,7 +22,8 @@ export function useTraceEvidence(traceId: Ref<string>, active: Ref<boolean>, pro
     load: async (id, signal) => {
       const device = deviceId.value, proxy = proxyNodeId.value
       const target: EdgeTraceTarget | undefined = proxy ? { key: `device:${proxy}`, thingType: 'device', thingId: proxy } : undefined
-      const spans = target ? await queryEdgeTrace(target, id, signal).then(values => values.map(span => ({ ...span, edgeSource: target }))) : await queryTrace(id, signal)
+      const values = target ? await queryEdgeTrace(target, id, signal).then(values => values.map(span => ({ ...span, edgeSource: target }))) : await queryTrace(id, signal)
+      const spans = communicationsOnly ? values.filter(span => isDeviceCommunicationSpan(span, device || '')) : values
       if (signal.aborted) return []
       history.value = undefined
       if (spans.length || !device) return spans
@@ -35,7 +37,7 @@ export function useTraceEvidence(traceId: Ref<string>, active: Ref<boolean>, pro
       }
       return page.spans
     },
-    edge: { load: queryEdgeTrace },
+    edge: communicationsOnly ? undefined : { load: queryEdgeTrace },
   })
   watch([traceId, proxyNodeId, deviceId, () => scope.value.accountId, () => scope.value.projectId, () => auth.permissions], () => {
     cancelMore(); history.value = undefined

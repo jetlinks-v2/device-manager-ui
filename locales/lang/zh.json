@@ -10379,5 +10379,12 @@
   "Tracing.history.failed": "设备通信历史读取失败，可重试。",
   "Tracing.history.progress": "已载入 {loaded} / {total} 个历史 Span",
   "Tracing.history.loadMore": "加载更多历史",
-  "Tracing.history.retryMore": "加载失败，重试"
+  "Tracing.history.retryMore": "加载失败，重试",
+  "DeviceCommunicationEvidence.history": "已保存的设备通信",
+  "DeviceCommunicationEvidence.retry": "重试",
+  "DeviceCommunicationEvidence.forbidden": "没有权限读取对应设备的通信数据。",
+  "DeviceCommunicationEvidence.unavailable": "当前环境未提供通信历史读取能力。",
+  "DeviceCommunicationEvidence.failed": "通信数据读取失败。",
+  "DeviceCommunicationEvidence.notSaved": "此记录未保存对应设备的通信报文。",
+  "DeviceCommunicationEvidence.empty": "未找到本次记录对应的设备通信报文；可能未采集或已过期。"
 }

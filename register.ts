@@ -122,6 +122,7 @@ export default {
   },
   components: {
     TraceEvidence: defineAsyncComponent(() => import('./components/TraceEvidence/index.vue')),
+    DeviceCommunicationEvidence: defineAsyncComponent(() => import('./components/DeviceCommunicationEvidence/index.vue')),
     MetadataValueTypeEditor: defineAsyncComponent(() => import('./components/Metadata/ValueTypeEditor.vue')),
     MetadataObjectParams: defineAsyncComponent(() => import('./components/Metadata/components/Object/index.vue')),
     DeviceDetailName: defineAsyncComponent(() => import('./components/device-detail/DeviceDetailName.vue')),

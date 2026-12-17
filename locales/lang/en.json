@@ -10379,5 +10379,12 @@
   "Tracing.history.failed": "Failed to read device communication history. You can retry.",
   "Tracing.history.progress": "Loaded {loaded} / {total} historical spans",
   "Tracing.history.loadMore": "Load more history",
-  "Tracing.history.retryMore": "Loading failed. Retry"
+  "Tracing.history.retryMore": "Loading failed. Retry",
+  "DeviceCommunicationEvidence.history": "Saved device communication",
+  "DeviceCommunicationEvidence.retry": "Retry",
+  "DeviceCommunicationEvidence.forbidden": "You cannot read communication for this device.",
+  "DeviceCommunicationEvidence.unavailable": "Communication history is unavailable in this environment.",
+  "DeviceCommunicationEvidence.failed": "Could not read communication data.",
+  "DeviceCommunicationEvidence.notSaved": "This record has no saved communication for this device.",
+  "DeviceCommunicationEvidence.empty": "No matching device communication was found. It may not have been captured or may have expired."
 }

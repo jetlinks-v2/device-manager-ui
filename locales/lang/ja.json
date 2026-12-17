@@ -10218,5 +10218,12 @@
   "Tracing.history.failed": "通信履歴の取得に失敗しました。再試行できます。",
   "Tracing.history.progress": "履歴Span {loaded} / {total} 件を取得済み",
   "Tracing.history.loadMore": "履歴をさらに読み込む",
-  "Tracing.history.retryMore": "読み込みに失敗しました。再試行"
+  "Tracing.history.retryMore": "読み込みに失敗しました。再試行",
+  "DeviceCommunicationEvidence.history": "保存済みデバイス通信",
+  "DeviceCommunicationEvidence.retry": "再試行",
+  "DeviceCommunicationEvidence.forbidden": "このデバイスの通信データを読む権限がありません。",
+  "DeviceCommunicationEvidence.unavailable": "この環境では通信履歴を読み取れません。",
+  "DeviceCommunicationEvidence.failed": "通信データの読み取りに失敗しました。",
+  "DeviceCommunicationEvidence.notSaved": "この記録に該当デバイスの通信電文は保存されていません。",
+  "DeviceCommunicationEvidence.empty": "該当する通信電文がありません。未収集または保存期限切れの可能性があります。"
 }
