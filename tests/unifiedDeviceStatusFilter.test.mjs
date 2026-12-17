@@ -25,6 +25,22 @@ test('统一设备列表脚本、模板和 scoped Less 可编译', async () => {
   const css = await compileStyleAsync({ source: style.content, filename, id, scoped: style.scoped, preprocessLang: style.lang })
   assert.deepEqual(css.errors, [])
   assert.doesNotMatch(css.code, /\.ant-segmented-thumb/)
+  assert.match(css.code, /\.unified-device-list\[[^\]]+\]\s*\{[^}]*padding:\s*18px 24px 16px/)
+  assert.match(css.code, /@container\s*\(max-width:\s*768px\)\s*\{[^}]*padding:\s*12px 16px/)
+  assert.match(css.code, /\.unified-device-list__result-region\.is-split[^{]*\{[^}]*padding-inline-start:\s*24px/)
+  assert.match(css.code, /\.responsive-toolbar\.is-undocked\s*\{[^}]*--responsive-toolbar-undocked-padding:\s*0 0 12px/)
+  assert.match(css.code, /:not\(\.is-stacked\) \.responsive-toolbar__search\s*\{[^}]*max-width:\s*440px/)
+})
+
+test('设备结果的头部和底栏对齐视口，移动端全选行不绘制横线', async () => {
+  const filename = 'UnifiedDeviceResults.vue'
+  const source = await readFile(new URL('../views/device/list/unified/' + filename, import.meta.url), 'utf8')
+  const [style] = parse(source, { filename }).descriptor.styles
+  const css = await compileStyleAsync({ source: style.content, filename, id: 'data-v-results', scoped: style.scoped, preprocessLang: style.lang })
+  assert.deepEqual(css.errors, [])
+  assert.match(css.code, /--splitter-pane-header-padding:\s*0 0 12px 0;/)
+  assert.match(css.code, /--splitter-pane-footer-padding:\s*12px 0 0 0;/)
+  assert.doesNotMatch(css.code, /\.device-results__select-loaded[^{]*\{[^}]*border-bottom/)
 })
 
 test('状态分段控件使用受控值、插槽和重复激活事件', () => {

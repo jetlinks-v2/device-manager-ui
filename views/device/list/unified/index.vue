@@ -26,7 +26,7 @@
           <a-badge :status="payload.tone" />
           <span>{{ payload.label }}</span>
           <SkeletonText v-if="payload.loading" :width="14" />
-          <span v-else class="unified-device-list__status-count">{{ payload.count }}</span>
+          <span v-else class="unified-device-list__status-count" :class="{ 'is-zero': payload.count === 0 }">{{ payload.count }}</span>
         </span>
       </template>
     </a-segmented>
@@ -56,7 +56,8 @@
         </RegistryComponent>
   </DefineActions>
   <PageChrome v-if="!isIotEntry && tabs.length > 1" flush><SlantedTabs class="unified-device-list__types" :active-key="activeType" :options="tabs" @change="changeType(String($event))" /></PageChrome>
-  <div class="unified-device-list">
+  <div class="unified-device-list-container">
+   <div class="unified-device-list">
     <ResponsiveToolbar :dock-target="toolbarTarget" :reference-element="toolbarTarget?.parentElement || undefined" @docked-change="toolbarDocked = $event">
       <template v-if="scopePanel?.collapsed" #context>
           <PanelCollapseButton :collapsed="true" :aria-controls="scopePanel?.startId" @toggle="scopePanel?.toggle()" />
@@ -72,16 +73,16 @@
         <a-tooltip :title="t('UnifiedDeviceList.refresh')"><a-button type="text" :loading="loading" :aria-label="t('UnifiedDeviceList.refresh')" @click="refresh"><template #icon><AIcon type="ReloadOutlined" /></template></a-button></a-tooltip>
       </template>
     </ResponsiveToolbar>
-    <ResponsiveSplitter ref="scopePanel" class="unified-device-list__layout" :default-size="240" :min="220" :max="360" :end-min="480" :panel-title="t('IotDeviceList.scope.aria')" collapse-on-drag>
+    <ResponsiveSplitter ref="scopePanel" class="unified-device-list__layout" :default-size="256" :min="228" :max="360" :end-min="480" :panel-title="t('IotDeviceList.scope.aria')" collapse-on-drag>
       <template #start="{ compact, close }">
-        <div class="unified-device-list__scope">
+        <div class="unified-device-list__scope" :class="{ 'is-compact': compact }">
           <IotDeviceScopeSidebar v-bind="sidebarProps" :can-add-group="canAddGroup" :can-update-group="canUpdateGroup" :can-delete-group="canDeleteGroup" :action-busy="groupMoving || groupSaving" @change="value => { handleScopeChange(value); if (compact) close() }" @create-group="openCreateGroup" @create-child-group="openCreateChildGroup" @edit-group="openEditGroup" @delete-group="confirmDeleteGroup" @move-group="moveGroup">
             <template v-if="!compact" #header-action><PanelCollapseButton :collapsed="false" :aria-controls="scopePanel?.startId" @toggle="scopePanel?.toggle()" /></template>
           </IotDeviceScopeSidebar>
         </div>
       </template>
-      <template #end="{ collapsed, toggle: toggleScope, startId }">
-        <div class="unified-device-list__result-region">
+      <template #end="{ collapsed, compact, toggle: toggleScope, startId }">
+        <div class="unified-device-list__result-region" :class="{ 'is-split': !collapsed && !compact }">
         <UnifiedDeviceResults :model="resultsModel" @selection-change="selectDevices" @visible-change="updateVisibleIds" @reading-change="updateReadingIndex" @load-more="list.loadMore" @refresh="refresh" @detail="openDeviceDetail" @toggle="toggle" @retry-details="list.retryDetails">
           <template #header>
             <div v-show="toolbarDocked" ref="toolbarTarget" class="unified-device-list__toolbar-target" />
@@ -109,6 +110,7 @@
         </div>
       </template>
     </ResponsiveSplitter>
+   </div>
     <component v-for="provider in providers.filter(item => item.listGuide)" :key="`guide-${provider.id}`"
       :is="provider.listGuide" :active="activeType === provider.id" :request="guideRequest"
       :configuration-request="configurationRequest" :project-id="guideProjectId" @refresh="refresh" />
@@ -153,19 +155,32 @@ const [DefineActions, Actions] = createReusableTemplate()
 const toolbarTarget = ref<HTMLElement>(), toolbarDocked = ref(false)
 </script>
 <style scoped lang="less">
-.unified-device-list { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; overflow:hidden; background:var(--jet-theme-bg-container); container-type:inline-size; }
+.unified-device-list-container { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; container-type:inline-size; }
+.unified-device-list { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; box-sizing:border-box; padding:18px 24px 16px; overflow:hidden; background:var(--jet-theme-bg-container); }
+@container (max-width: 768px) {
+  .unified-device-list { padding:12px 16px; }
+}
+.unified-device-list > :deep(.responsive-toolbar.is-undocked) { --responsive-toolbar-undocked-padding: 0 0 12px; }
+.unified-device-list :deep(.responsive-toolbar:not(.is-stacked)) { flex-wrap:nowrap; }
+.unified-device-list :deep(.responsive-toolbar:not(.is-stacked) .responsive-toolbar__search) { flex:1 1 240px; max-width:440px; }
+.unified-device-list :deep(.responsive-toolbar.is-stacked .responsive-toolbar__search) { max-width:none; flex-basis:100%; }
 .unified-device-list__types { --slanted-tabs-background:transparent; --slanted-tabs-padding-inline:14px; --slanted-tabs-gap:4px; --slanted-tabs-min-width:0px; }
 .unified-device-list__statuses { flex-shrink: 0; max-width: 100%; }
 .unified-device-list__statuses :deep(.ant-segmented-item-label) { padding-inline: 10px; }
 .unified-device-list__status { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; white-space: nowrap; }
 .unified-device-list__status-count { display: inline-block; min-width: 14px; color: var(--shell-ink-muted, var(--jet-theme-text-secondary)); font-size: 12px; font-variant-numeric: tabular-nums; }
-.unified-device-list__statuses :deep(.ant-segmented-item-selected) .unified-device-list__status-count { color: var(--shell-ink-1, var(--jet-theme-text)); }
+.unified-device-list__statuses :deep(.ant-segmented-item-selected) .unified-device-list__status-count:not(.is-zero) { color: var(--shell-ink-1, var(--jet-theme-text)); }
+.unified-device-list__status-count.is-zero { color: var(--shell-btn-disabled-ink, #c9cdd4); }
 .unified-device-list__actions { flex:none; display:flex; flex-wrap:wrap; gap:8px; }
 .unified-device-list__batch { align-items:center; min-height:32px; gap:8px; }
 .unified-device-list__layout { flex:1 1 0; width:100%; min-height:0; align-items:stretch; }
-.unified-device-list :deep(.unified-device-list__scope), .unified-device-list :deep(.unified-device-list__scope > .ant-spin-container) { height:100%; min-height:0; }
-.unified-device-list__result-region { display:flex; width:100%; height:100%; min-width:0; min-height:0; }
+.unified-device-list__scope { height:100%; min-height:0; box-sizing:border-box; }
+.unified-device-list__scope :deep(.iot-device-scope) { --iot-device-scope-pad-start: 0px; --iot-device-scope-pad-end: 16px; }
+.unified-device-list__scope.is-compact { padding-top:12px; }
+.unified-device-list__scope.is-compact :deep(.iot-device-scope) { --iot-device-scope-pad-start: 16px; }
+.unified-device-list__result-region { display:flex; width:100%; height:100%; min-width:0; min-height:0; box-sizing:border-box; padding-inline-start:0; }
+.unified-device-list__result-region.is-split { padding-inline-start:24px; }
 .unified-device-list__toolbar-target { width:100%; min-width:0; }
-.unified-device-list__result-total { flex:none; color:var(--jet-theme-text-secondary); font-size:12px; }
+.unified-device-list__result-total { font-variant-numeric:tabular-nums; flex:none; color:var(--jet-theme-text-secondary); font-size:12px; }
 .unified-device-list__refresh { margin-inline-start:auto; }
 </style>

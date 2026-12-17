@@ -1,9 +1,6 @@
 <template>
     <PageChrome>
-        <a-button class="router-detail-back" type="text" @click="menuStore.jumpPage('link/Certificate')">
-            <template #icon><AIcon type="LeftOutlined" /></template>
-            {{ $t('Certificate.detail.backToList') }}
-        </a-button>
+        <PageBack :label="$t('Certificate.detail.backToList')" @back="menuStore.jumpPage('link/Certificate')" />
     </PageChrome>
     <j-page-container>
         <FullPage class="certificate-detail" :fixed="false" margin="0">
@@ -98,6 +95,7 @@
 </template>
 
 <script lang="ts" setup>
+import PageBack from '@jetlinks-web-core/components/PageBack/index.vue'
 import { link } from '../../../../assets'
 import CertificateFile from './CertificateFile.vue';
 import type { UploadChangeParam } from 'ant-design-vue';

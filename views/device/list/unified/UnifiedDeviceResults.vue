@@ -134,7 +134,7 @@ const { viewport, table, cards, compact, availableWidth, tableRowHeight, cardHei
 })
 function openDetail(record: UnifiedDevice) { captureReading(); emit('detail', record) }
 const columns = computed(() => deviceListColumns(props.model, t, availableWidth.value))
-const productField = { manufacturer: 'productManufacturer', model: 'productModel' } as const
+const productField: Record<string, keyof UnifiedDevice> = { manufacturer: 'productManufacturer', model: 'productModel' }
 const splitProduct = computed(() => columns.value.some(column => column.key === 'manufacturer'))
 const splitAccess = computed(() => !compact.value && columns.value.some(column => column.key === 'access'))
 const tableWidth = computed(() => columns.value.reduce((total, column) => total + Number(column.width || 0), 40))
@@ -184,17 +184,26 @@ const [DefineChannel, Channel] = createReusableTemplate<{ record: UnifiedDevice 
 const [DefineEmpty, Empty] = createReusableTemplate()
 </script>
 <style scoped lang="less">
+.device-results {
+  --splitter-pane-header-padding: 0 0 12px 0;
+  --splitter-pane-footer-padding: 12px 0 0 0;
+}
 .device-results__viewport { flex:1; min-width:0; min-height:0; overflow:hidden; }
+.device-results :deep(.ant-table-wrapper .ant-table tr .ant-table-selection-column) {
+  padding-inline-start: 4px;
+  text-align: start;
+}
 .device-results :deep(.ant-table-thead > tr > th),
 .device-results :deep(.ant-table-thead > tr > td) {
-  background:var(--shell-table-head-bg, var(--jet-theme-bg-container, #ffffff));
-  color:var(--shell-table-head-ink, var(--shell-ink-muted, var(--jet-theme-text-secondary)));
-  font-weight:600;
-  border-bottom-color:var(--line);
+  background: var(--shell-table-head-bg, transparent);
+  color: var(--shell-table-head-ink, var(--shell-ink-muted, var(--jet-theme-text-secondary)));
+  font-size: 12.5px;
+  font-weight: 500;
+  border-bottom-color: var(--shell-divider, var(--line));
 }
 .device-results :deep(.ant-table-thead > tr > th::before) { display:none; }
 .device-results__cards { display:flex; flex-direction:column; height:100%; min-height:0; container:device-cards / inline-size; }
-.device-results__select-loaded { height:48px; flex:none; display:flex; align-items:center; padding:0 var(--space-4,16px); border-bottom:1px solid var(--line); background:var(--jet-theme-bg-container); }
+.device-results__select-loaded { height:48px; flex:none; display:flex; align-items:center; padding-inline:var(--space-4,16px); }
 .device-results__card-scroll { flex:1 1 0; min-height:0; background:var(--jet-theme-bg-layout); }
 .device-results__card { height:calc(100% - 12px); margin:6px 0; box-sizing:border-box; padding:12px var(--space-4,16px); border-block:1px solid var(--line); background:var(--jet-theme-bg-container); display:flex; flex-direction:column; gap:8px; }
 .device-results__card.is-selected { background:var(--jet-theme-color-primary-bg, var(--info-bg)); }
@@ -216,6 +225,12 @@ const [DefineEmpty, Empty] = createReusableTemplate()
 .device-results__name-row :deep(.ant-tag) { flex-shrink:0; margin-inline-end:0; font-size:12px; border-radius:6px; background:var(--shell-control-bg, #f3f5f8); color:var(--shell-ink-2, var(--jet-theme-text-secondary)); }
 .device-results__metadata, .device-results__identity > small { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .device-results small { display:block; margin-top:2px; color:var(--jet-theme-text-secondary); font-size:12px; font-weight:400; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.device-results__identity > small {
+  margin-top: 3px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--shell-ink-muted, var(--jet-theme-text-secondary));
+}
 .device-results__metadata > span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .device-results__product-name { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .device-results__field { min-width:0; max-width:100%; white-space:normal; }

@@ -71,12 +71,24 @@ function reload() {
 defineExpose({ reload })
 </script>
 <style scoped>
-.product-results { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+.product-results { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden; padding-inline: 24px; background: transparent; }
+@container (max-width: 768px) {
+  .product-results { padding-inline: 16px; }
+}
 .product-results__scroll { flex: 1; min-width: 0; min-height: 0; }
-.product-results__card-row { display: grid; gap: var(--space-4); padding: 0 var(--space-4) var(--space-4); height: var(--product-card-row-height); }
-.product-results { padding-top: var(--space-4); background: var(--surface-soft, var(--bg-trans-4)); }
-.product-results__footer { flex: none; display: grid; place-items: center; height: 44px; box-sizing: border-box; padding-inline: var(--space-3); color: var(--ink-3); font-size: var(--fs-12); border-top: 1px solid var(--line); }
+/* VirtualScroll 在后接底栏时会默认绘制底线。 */
+.product-results .product-results__scroll:not(:last-child) { border-bottom: 0; }
+.product-results__card-row, .product-results__skeleton { display: grid; gap: var(--space-4); padding-bottom: var(--space-4); box-sizing: border-box; }
+.product-results__card-row { height: var(--product-card-row-height); }
+.product-results__footer { flex: none; display: grid; place-items: center; height: 44px; box-sizing: border-box; color: var(--ink-3); font-size: var(--fs-12); }
 .product-results__empty { min-height: 200px; display: grid; place-items: center; flex: 1; }
-.product-results__skeleton { display: grid; gap: var(--space-4); padding: 0 var(--space-4) var(--space-4); flex: 1; min-height: 0; overflow: hidden; }
-.product-results__skeleton > .ant-skeleton { height: calc(var(--product-card-row-height) - var(--space-4)); padding: var(--space-4); box-sizing: border-box; border: 1px solid var(--line); border-radius: var(--r-3); background: var(--bg-solid); }
+.product-results__skeleton { flex: 1; min-height: 0; overflow: hidden; }
+.product-results__skeleton > .ant-skeleton {
+  height: calc(var(--product-card-row-height) - var(--space-4));
+  padding: var(--space-4);
+  box-sizing: border-box;
+  border: 1px solid var(--shell-border, var(--line));
+  border-radius: var(--r-6, 16px);
+  background: var(--shell-surface-solid, var(--bg-solid));
+}
 </style>

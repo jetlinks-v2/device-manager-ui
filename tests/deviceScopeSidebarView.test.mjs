@@ -72,6 +72,7 @@ test('shortcut pills stay local and directory rows use the shared tree skin', ()
   assert.deepEqual(errors, [])
   assert.match(code, /\.iot-device-scope__shortcut\.ant-btn\.ant-btn-text\.ant-btn-block\[data-v-scope\]\s*\{[^}]*border-radius:\s*var\(--r-pill, 999px\);/)
   assert.doesNotMatch(code, /\.navigation-tree-native-/)
+  assert.doesNotMatch(code, /\.iot-device-scope__shortcuts\[data-v-scope\]\s*\{[^}]*border-(bottom|block)/)
 })
 
 test('empty spaces replace the entire directory and show a management guide only for an accessible menu', async () => {
