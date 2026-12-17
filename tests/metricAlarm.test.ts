@@ -65,13 +65,16 @@ test('create, edit, list, state and delete use the device metric alarm API', asy
   })
   assert.equal(await saveMetricAlarm(payload), 'r/1')
   assert.equal(await saveMetricAlarm(payload, 'r/1'), 'r/1')
-  assert.deepEqual(await queryMetricAlarmRules(2, 15, 'score'), { total: 0, data: [] })
+  assert.deepEqual(await queryMetricAlarmRules(2, 15, ' score '), { total: 0, data: [] })
   await changeMetricAlarmState('r/1', false)
   await deleteMetricAlarm('r/1')
   assert.deepEqual(calls, [
     ['/metric/alarms', payload],
     ['/metric/alarms/r%2F1', { method: 'PUT', ...payload }],
-    ['/metric/alarms/_query', { pageIndex: 2, pageSize: 15, keyword: 'score', targetType: 'device' }],
+    ['/metric/alarms/_query', { pageIndex: 2, pageSize: 15, terms: [
+      { column: 'targetType', termType: 'eq', value: 'device' },
+      { column: 'name', termType: 'like', value: '%score%' },
+    ] }],
     ['/metric/alarms/r%2F1/state?enabled=false', { method: 'PATCH' }],
     ['/metric/alarms/r%2F1', { method: 'DELETE' }],
   ])
@@ -92,6 +95,8 @@ test('capability and config-specific paging use the shared rule API', async () =
   assert.equal((await queryMetricAlarmRules(0, 12, '', 'config/1')).data[0].id, 'same-rule')
   assert.deepEqual(calls, [
     ['/metric/alarms/capabilities', { method: 'GET' }],
-    ['/metric/alarms/config/config%2F1/_query', { pageIndex: 0, pageSize: 12, keyword: '', targetType: 'device' }],
+    ['/metric/alarms/config/config%2F1/_query', { pageIndex: 0, pageSize: 12, terms: [
+      { column: 'targetType', termType: 'eq', value: 'device' },
+    ] }],
   ])
 })

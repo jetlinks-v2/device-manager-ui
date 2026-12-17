@@ -43,8 +43,11 @@ test('product cards, loading placeholders and action menus use concentric radii'
   const menu = declarations(card, '.product-action-menu[data-v-products]')
   for (const surface of [panel, skeleton, workspace, menu]) {
     assert.equal(surface['border-radius'], 'var(--r-6, 16px)')
+  }
+  for (const surface of [panel, skeleton, workspace]) {
     assert.equal(surface.background, 'var(--shell-surface-solid, var(--bg-solid))')
   }
+  assert.equal(menu.background, 'var(--shell-surface-solid, var(--bg-elev))')
   assert.equal(panel['--panel-radius'], panel['border-radius'])
   assert.equal(panel['--card-shell-shadow'], 'none')
   const avatar = declarations(card, '.product-directory-card__avatar.ant-avatar[data-v-products]')

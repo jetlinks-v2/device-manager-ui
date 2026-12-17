@@ -160,7 +160,7 @@
   gap: 2px;
   padding: 6px;
   border-radius: var(--r-6, 16px);
-  background: var(--shell-surface-solid, var(--bg-solid));
+  background: var(--shell-surface-solid, var(--bg-elev));
   box-shadow: var(--shadow-shell-menu, var(--shadow-pop));
 }
 .product-action-menu :deep(.ant-btn),

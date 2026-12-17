@@ -16,10 +16,12 @@ import {
   inputError,
   isCommandFailure,
   normalizeText,
+  pageCoverage,
   pageResult,
   runDetailTool,
   safePayload,
   safeText,
+  sourceCount,
   withDeviceDetailModelSample,
   type DeviceDetailAgentArgs,
 } from './deviceDetailAgent.shared'
@@ -38,22 +40,8 @@ const buildTimeTerm = (range: { start: number; end: number }, column = 'alarmTim
   value: [range.start, range.end],
 })
 
-const buildAlarmRecordTerms = (
-  deviceId: string,
-  args: DeviceDetailAgentArgs,
-  range: { start: number; end: number },
-  timeColumn = 'alarmTime',
-) => {
-  const terms: Array<Record<string, unknown>> = [
-    {
-      type: 'and',
-      terms: [
-        { column: 'sourceId', termType: 'eq', value: deviceId },
-        { column: 'targetType', termType: 'eq', value: 'device' },
-      ],
-    },
-    buildTimeTerm(range, timeColumn),
-  ]
+const alarmRecordFilters = (args: DeviceDetailAgentArgs) => {
+  const terms: Array<Record<string, unknown>> = []
   const state = normalizeAlarmState(args.state)
   if (state) terms.push({ column: 'state', termType: 'eq', value: state })
   if (args.level !== undefined && args.level !== '') {
@@ -118,13 +106,21 @@ export const createDeviceDetailAlarmService = (device: IotDevice) => {
     pageIndex,
     pageSize,
     sorts: [{ name: 'alarmTime', order: 'desc' }],
-    terms: [...buildAlarmRecordTerms(device.id, args, range), ...extraTerms],
+    terms: [
+      { type: 'and', terms: [
+        { column: 'sourceId', termType: 'eq', value: device.id },
+        { column: 'targetType', termType: 'eq', value: 'device' },
+      ] },
+      buildTimeTerm(range),
+      ...alarmRecordFilters(args),
+      ...extraTerms,
+    ],
   }))
 
-  const requireRecord = async (recordId: string) => {
+  const requireRecord = async (recordId: string, filters: DeviceDetailAgentArgs = {}) => {
     if (!recordId) throw inputError('DEVICE_ALARM_RECORD_REQUIRED', 'alarmRecordIdRequired')
     const range = { start: 0, end: Date.now() }
-    const page = await queryRecordPage({}, range, 0, 1, [
+    const page = await queryRecordPage(filters, range, 0, 1, [
       { column: 'id', termType: 'eq', value: recordId },
     ])
     const record = page.data.map(mapAlarmRecord).find(item => item.id === recordId)
@@ -138,21 +134,13 @@ export const createDeviceDetailAlarmService = (device: IotDevice) => {
     const pageSize = resolveDomainAgentInteger(args.pageSize ?? args.limit, { name: 'pageSize', defaultValue: 20, min: 1, max: 50 })
     const page = await queryRecordPage(args, range, pageIndex, pageSize)
     const data = page.data.map(mapAlarmRecord)
-    const hasNext = (pageIndex + 1) * pageSize < page.total
     return createDomainAgentToolResult({
       domain: 'device',
       timeRange: range,
       filters: { state: args.state, level: args.level, keyword: args.keyword },
       summary: { deviceId: device.id, returned: data.length, total: page.total },
       data,
-      total: page.total,
-      cardinality: createDomainAgentRecordSetCardinality({
-        returnedCount: data.length,
-        totalCount: page.total,
-      }),
-      truncated: hasNext,
-      nextPage: hasNext ? pageIndex + 1 : undefined,
-      supportsAbsenceClaim: page.total === 0 && !hasNext,
+      ...pageCoverage(page, pageIndex, pageSize),
     })
   })
 
@@ -161,7 +149,7 @@ export const createDeviceDetailAlarmService = (device: IotDevice) => {
     const sampleLimit = resolveDomainAgentInteger(args.sampleLimit, { name: 'sampleLimit', defaultValue: 5, min: 1, max: 20 })
     const recordLimit = resolveDomainAgentInteger(args.recordLimit, { name: 'recordLimit', defaultValue: 10, min: 1, max: 20 })
     const recordId = normalizeText(args.alarmRecordId)
-    if (recordId) await requireRecord(recordId)
+    if (recordId) await requireRecord(recordId, args)
     const records = recordId
       ? [{ id: recordId }]
       : (await queryRecordPage(args, range, 0, recordLimit)).data.map(mapAlarmRecord)
@@ -176,25 +164,25 @@ export const createDeviceDetailAlarmService = (device: IotDevice) => {
       }))
       return { alarmRecordId: id, total: page.total, data: page.data.map(mapAlarmHistory) }
     }))
-    const totalResponse = recordId
+    // The device-wide counter only accepts the time range, not filters on the parent records.
+    const totalResponse = recordId || alarmRecordFilters(args).length
       ? undefined
       : await iotDeviceDetailRealApi.countAlarmHistoryByDevice(device.id, { terms: [buildTimeTerm(range)] })
     const total = recordId
-      ? histories.reduce((sum, item) => sum + item.total, 0)
-      : Number((asRecord(totalResponse).result ?? totalResponse) || 0)
+      ? histories[0]?.total
+      : sourceCount(asRecord(totalResponse).result ?? totalResponse)
     const samples = histories.flatMap(item => item.data)
       .sort((left, right) => Number(right.alarmTime || 0) - Number(left.alarmTime || 0))
       .slice(0, sampleLimit)
     return withDeviceDetailModelSample(createDomainAgentToolResult({
       domain: 'device',
       timeRange: range,
+      filters: { state: args.state, level: args.level, keyword: args.keyword },
       summary: { deviceId: device.id, alarmRecordId: recordId || undefined, total, sampleCount: samples.length },
       data: { total, records: histories.map(({ alarmRecordId, total: count }) => ({ alarmRecordId, total: count })), samples },
-      total,
-      cardinality: createDomainAgentRecordSetCardinality({
-        returnedCount: total,
-        totalCount: total,
-      }),
+      ...(total === undefined
+        ? { status: 'partial' as const }
+        : { total, cardinality: createDomainAgentRecordSetCardinality({ returnedCount: total, totalCount: total }) }),
       supportsAbsenceClaim: total === 0,
     }), samples.length)
   })
@@ -213,20 +201,12 @@ export const createDeviceDetailAlarmService = (device: IotDevice) => {
       terms: [buildTimeTerm(range)],
     }))
     const data = page.data.map(mapAlarmHistory)
-    const hasNext = (pageIndex + 1) * pageSize < page.total
     return createDomainAgentToolResult({
       domain: 'device',
       timeRange: range,
       summary: { deviceId: device.id, alarmRecordId: recordId, returned: data.length, total: page.total },
       data,
-      total: page.total,
-      cardinality: createDomainAgentRecordSetCardinality({
-        returnedCount: data.length,
-        totalCount: page.total,
-      }),
-      truncated: hasNext,
-      nextPage: hasNext ? pageIndex + 1 : undefined,
-      supportsAbsenceClaim: page.total === 0 && !hasNext,
+      ...pageCoverage(page, pageIndex, pageSize),
     })
   })
 

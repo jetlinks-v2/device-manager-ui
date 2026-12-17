@@ -1,3 +1,4 @@
+import { parseJsonResponseWithPrecision } from '@jetlinks-web-core/utils/json'
 import { request, ndJson } from '@jetlinks-web/core'
 import {getToken} from '@jetlinks-web/utils'
 import {TOKEN_KEY_URL} from '@jetlinks-web/constants'
@@ -529,7 +530,7 @@ export const gatewayCatalog = <T>(thingId: string, kind: 'point' | 'collector' |
  * @param params
  * @returns
  */
-export const getPropertyData = (deviceId: string,property:string, params: Record<string, unknown>) => request.post(`/device/instance/${deviceId}/property/${property}/_query`, params)
+export { getPropertyData } from './propertyHistory'
 
 /**
  * 聚合查询设备属性
@@ -614,7 +615,7 @@ export const delDeviceCode = (productId: string, deviceId: string) => request.re
  * @returns
  */
 export const delProductCode = (productId: string) => request.remove(`/device/transparent-codec/${productId}`)
-export const queryLog = (deviceId: string, data: Record<string, unknown>) => request.post(`/device-instance/${deviceId}/logs`, data)
+export const queryLog = (deviceId: string, data: Record<string, unknown>, signal?: AbortSignal) => request.post(`/device-instance/${deviceId}/logs`, data, { signal, transformResponse: parseJsonResponseWithPrecision })
 
 /**
  * 查询设备日志类型

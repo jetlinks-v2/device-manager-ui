@@ -17,11 +17,12 @@ const sliceFunction = (source, marker, nextMarkers) => {
   return from.slice(0, end)
 }
 
-test('both device detail entries narrow builtin groups without replacing the deployment allow-list', async () => {
+test('both device detail entries enable object reads and retain deployment delivery groups', async () => {
   const parameters = await readRelative('../views/device/list/agent/deviceDetailAgent.parameters.ts')
   const unified = await readRelative('../views/device/list/agent/useDeviceDetailAgent.ts')
   const instance = await readRelative('../views/device/Instance/Detail/useDeviceInstanceDetail.ts')
   assert.match(parameters, /'builtinToolGroup\.media\.enabled': false/)
+  assert.match(parameters, /'builtinToolGroup\.objects\.enabled': true/)
   assert.match(parameters, /'builtinToolGroup\.validate\.enabled': false/)
   assert.doesNotMatch(parameters, /builtinToolGroups:/)
   assert.doesNotMatch(parameters, /builtinToolGroup\.(?:document|fs|chart|dataset|memory|script)\.enabled/)

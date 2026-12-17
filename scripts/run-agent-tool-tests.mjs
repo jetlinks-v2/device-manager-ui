@@ -24,11 +24,14 @@ try {
     bundle: true,
     platform: 'node',
     format: 'esm',
+    banner: { js: "import { createRequire as nodeRequire } from 'node:module'; const require = nodeRequire(import.meta.url)" },
     target: 'node22',
     sourcemap: 'inline',
     logLevel: 'warning',
-    loader: { '.png': 'dataurl' },
+    // Declaration tests import component barrels, but never mount Vue templates.
+    loader: { '.png': 'dataurl', '.vue': 'text' },
     define: {
+      'window.__MICRO_APP_ENVIRONMENT__': 'false',
       'import.meta.env.BASE_URL': JSON.stringify('/'),
       'import.meta.env.VITE_APP_BASE_API': JSON.stringify('/api'),
       'import.meta.env.VITE_APP_ENVIRONMENT': JSON.stringify(''),
@@ -106,7 +109,14 @@ try {
         buildApi.onLoad({
           filter: exactPathFilter(coreUtilsRequestContextEntry),
         }, () => ({
-          contents: "export const getBaseApi = () => '/api'; export const getRequestBaseApi = () => '/api'; export const getRequestHeaders = () => ({}); export const isFromCloud = () => false",
+          contents: `
+            export const getBaseApi = () => '/api'
+            export const getRequestBaseApi = getBaseApi
+            export const getRequestHeaders = () => ({})
+            export const isFromCloud = () => false
+            export const getRequestTenantDomain = () => undefined
+            export const stripEdgeRequestHeaders = () => { throw new Error('Browser request headers are unavailable') }
+          `,
           loader: 'js',
         }))
         buildApi.onLoad({

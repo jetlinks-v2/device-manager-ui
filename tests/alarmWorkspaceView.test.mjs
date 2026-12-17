@@ -104,6 +104,16 @@ test('metric alarms reuse the ordinary create, editor, notification, and record 
 })
 
 
+test('metric alarm configuration is hidden and skips capability discovery this release', async () => {
+  const alarm = await readFile(new URL('../views/device/alarm/metricAlarm.ts', import.meta.url), 'utf8')
+  const dimensions = await readFile(new URL('../metricDimensions.ts', import.meta.url), 'utf8')
+  const workspace = await readFile(new URL('../views/device/alarm/hooks/useDeviceAlarmWorkspace.ts', import.meta.url), 'utf8')
+  assert.match(alarm, /export const metricAlarmEnabled: boolean = false/)
+  assert.match(dimensions, /configurationAction: metricAlarmEnabled \? deviceMetricAlarmAction : undefined/)
+  assert.match(dimensions, /configurationAction: metricAlarmEnabled \? productMetricAlarmAction : undefined/)
+  assert.match(workspace, /async function loadMetricRules[^\n]*\{\s*if \(!metricAlarmEnabled\) return[\s\S]*?queryMetricAlarmCapabilities\(\)/)
+})
+
 test('record cards are top-aligned in the workspace scroll region', () => {
   assert.match(pageStyle, /\.alarm-record-table \{ flex: 1 1 0; height: 0; min-height: 0; \}/)
   assert.match(page, /class="alarm-record-filter">\s*<ConditionFilter/)

@@ -15,7 +15,7 @@
       ><RegistryComponent page-code="device/Product" code="name-badges" :record="product"
     /></template>
     <template #status
-      ><div @keydown.stop>
+      ><div @click.stop @keydown.stop>
         <a-dropdown :trigger="['click']" placement="bottomRight"
           ><a-button
             class="product-directory-card__icon-btn"

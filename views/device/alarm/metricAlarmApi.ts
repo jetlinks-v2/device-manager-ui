@@ -19,7 +19,10 @@ export async function queryMetricAlarmCapabilities(): Promise<MetricAlarmCapabil
 }
 
 export async function queryMetricAlarmRules(pageIndex: number, pageSize: number, keyword: string, configId?: string) {
-  const response = await http.post<{ data: MetricAlarmRule[]; total: number }>(`${base}${configId ? `/config/${path(configId)}` : ''}/_query`, { pageIndex, pageSize, keyword, targetType: 'device' }, options)
+  const terms = [{ column: 'targetType', termType: 'eq', value: 'device' }]
+  const name = keyword.trim()
+  if (name) terms.push({ column: 'name', termType: 'like', value: `%${name}%` })
+  const response = await http.post<{ data: MetricAlarmRule[]; total: number }>(`${base}${configId ? `/config/${path(configId)}` : ''}/_query`, { pageIndex, pageSize, terms }, options)
   ensureSuccess(response)
   if (!Array.isArray(response.result?.data) || !Number.isSafeInteger(response.result?.total)) throw new Error('Invalid metric alarm page')
   return response.result
