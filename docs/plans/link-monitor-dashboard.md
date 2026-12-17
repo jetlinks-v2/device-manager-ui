@@ -411,6 +411,8 @@ PR 隔离交付核验：沿用 [core#195](https://github.com/jetlinks-v2/jetlink
 
 设备通信由公开DeviceCommunicationEvidence承接，复用TraceChainList/TraceChainDetailDrawer/TracePayloadViewer，只读模式隐藏指令调试。提供entries（含空数组）时只展示记录快照，不读取历史或订阅实时消息；没有快照时仅调用/device/debug/log/{deviceId}/_query，按精确设备和Trace读取既有通信历史，同一proxyNodeId保持不变。账号、项目、权限、目标变化清空旧证据，隐藏取消请求；无权限、未开启、能力缺失与无匹配分别呈现，不自动开启保存、不查询系统Trace。
 
+媒体等业务需要按自身协议阶段组织通信时，使用公开只读组件DeviceCommunicationMessage逐条展示已授权归档的设备通信。该组件继续复用TracePayloadViewer、DeviceTraceObservation与标准时间格式，只接收entry及可选label，不查询或订阅任何数据；业务阶段归类由对应业务模块负责，不修改普通设备通信列表的分组规则。通信属性保留并显示SIP方法、SOAP action及可复制请求标识，便于关联SOAP正文和HTTP收发。该增量14项通信与字段测试通过，媒体正常/失败归档展开已实机核验。
+
 此前专为媒体日志增加的TraceEvidence及系统Trace到通信的转换和历史回退已删除，避免将通信记录与SQL/Java调用树混用。原平台追踪工作区及下方边缘链路能力保留。
 
 通信组件验证：16项通信/字段/消息关联检查通过，组件与媒体侧三个消费者SFC编译通过，六份语言JSON解析通过；完整vue-tsc保留1558项既有诊断，按文件与TS码新增0。本机正常播放20条、诊断3条、超时播放2条通信片段可直接只读展示，原报文详情仍可查看SIP与媒体服务请求，快照不发系统Trace或通信历史请求。账号/项目/权限切换、取消、分页失败由定向测试覆盖；真实在线云边未验收。

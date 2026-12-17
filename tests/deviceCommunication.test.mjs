@@ -71,6 +71,23 @@ test('history uses exact device/request/proxy and cancels hidden, replaced and d
   h.scope.stop(); assert.equal(h.calls.at(-1).signal.aborted, true)
 })
 
+test('public message viewer reuses payload and observation readers without a history subscription', async () => {
+  let content, observation
+  const local = loader({
+    'vue-i18n': { useI18n: () => ({ t: key => key }) },
+    './DeviceTraceObservation.vue': { props: ['observation'], setup: props => { observation = props.observation; return () => vue.h('div') } },
+    '../views/device/Instance/Detail/DeviceAccess/TracePayloadViewer.vue': { props: ['content'], setup: props => {
+      content = props.content; return () => vue.h('pre', props.content)
+    } },
+  })
+  const component = local(resolve(root, 'components/DeviceCommunicationMessage.vue')).default
+  const app = vue.createSSRApp({ render: () => vue.h(component, { entry: entry({ detail: { attrs: { protocol: 'GB28181', operation: 'ACK', 'sip.method': 'ACK', message: 'ACK sip:camera SIP/2.0' } } }), label: 'Platform → Device · ACK' }) })
+  for (const name of ['ACollapse', 'ACollapsePanel', 'AAlert']) app.component(name, { setup: (_, { slots }) => () => vue.h('div', [slots.header?.(), slots.default?.()]) })
+  const html = await renderToString(app)
+  assert.ok(html.includes('Platform → Device · ACK')); assert.ok(content.includes('ACK sip:camera SIP/2.0'))
+  assert.equal(observation['sip.method'], 'ACK')
+})
+
 test('identity and permission changes reject late pages and empty history explains saving without enabling it', async () => {
   const h = harness()
   h.identity.value = { accountId: 'admin', projectId: 'two' }; await flush(); assert.equal(h.calls[0].signal.aborted, true)
