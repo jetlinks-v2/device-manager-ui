@@ -1,0 +1,140 @@
+.trace-debug-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 100%;
+  padding: 10px 10px 12px;
+  border: 1px solid var(--ant-color-border-secondary, rgba(0, 0, 0, 0.06));
+  border-radius: 10px;
+  background: linear-gradient(
+    165deg,
+    rgba(22, 119, 255, 0.04) 0%,
+    var(--ant-color-bg-container, #fff) 42%
+  );
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+
+.trace-debug-panel__head {
+  flex-shrink: 0;
+  margin-bottom: 8px;
+}
+
+.trace-debug-panel__title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.trace-debug-panel__icon {
+  font-size: 16px;
+  color: rgba(22, 119, 255, 0.85);
+}
+
+.trace-debug-panel__title {
+  font-weight: 600;
+  font-size: 13px;
+  color: rgba(0, 0, 0, 0.88);
+  line-height: 1.35;
+}
+
+.trace-debug-panel__sub {
+  margin: 4px 0 0;
+  padding-left: 22px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: rgba(0, 0, 0, 0.45);
+}
+
+.trace-debug-panel__alert {
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+
+.trace-debug-panel__mode {
+  margin-bottom: 10px;
+}
+
+.trace-debug-panel__body {
+  flex: 1;
+  min-height: 120px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 2px;
+}
+
+.trace-debug-panel__section {
+  padding-bottom: 4px;
+}
+
+.trace-debug-form {
+  :deep(.ant-form-item) {
+    margin-bottom: 10px;
+  }
+
+  :deep(.ant-form-item-label) {
+    padding-bottom: 2px;
+  }
+
+  :deep(label) {
+    font-size: 12px;
+  }
+}
+
+.trace-debug-panel__inputs-label {
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.65);
+}
+
+.trace-debug-panel__invoke-mode {
+  margin: 2px 0 10px;
+}
+
+.trace-debug-result {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(0, 0, 0, 0.12);
+}
+
+.trace-debug-result__title {
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(0, 0, 0, 0.78);
+}
+
+.trace-debug-result__ok {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  padding: 2px 0;
+}
+
+.trace-debug-result__ok-time {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.55);
+}
+
+.trace-debug-result__payload {
+  margin-top: 6px;
+
+  pre {
+    margin: 0;
+    max-height: 160px;
+    overflow: auto;
+    padding: 8px;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.02);
+    font-size: 11px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+}
+
+:deep(.trace-debug-panel__body .ant-empty) {
+  margin: 16px 0;
+}

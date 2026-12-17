@@ -65,13 +65,14 @@ async function render({ props = {}, menus = [], permissions = [] } = {}) {
   return renderToString(app)
 }
 
-test('scoped shortcut and tree pills override the default row radius without !important', () => {
+test('shortcut pills stay local and directory rows use the shared tree skin', () => {
   const [style] = descriptor.styles
   assert.ok(style.scoped)
   const { code, errors } = compileStyle({ source: style.content, filename: descriptor.filename, id: 'data-v-scope', scoped: style.scoped })
   assert.deepEqual(errors, [])
   assert.match(code, /\.iot-device-scope__shortcut\.ant-btn\.ant-btn-text\.ant-btn-block\[data-v-scope\]\s*\{[^}]*border-radius:\s*var\(--r-pill, 999px\);/)
-  assert.match(code, /\.iot-device-scope \.iot-device-scope__tree\[data-v-scope\] \.navigation-tree-native-node-content-wrapper\s*\{[^}]*border-radius:\s*var\(--r-pill, 999px\);/)
+  assert.doesNotMatch(code, /\.navigation-tree-native-/)
+  assert.doesNotMatch(code, /\.iot-device-scope__shortcuts\[data-v-scope\]\s*\{[^}]*border-(bottom|block)/)
 })
 
 test('empty spaces replace the entire directory and show a management guide only for an accessible menu', async () => {
@@ -136,7 +137,7 @@ test('the shared tree renders adjacent device badges and permission-aware group 
   const allowed = await render({ props: { ...props, canUpdateGroup: true } })
   assert.match(allowed, /navigation-tree__meta[^]*iot-device-scope__count[^]*?aria-hidden="true">12台<\/span>/)
   assert.match(allowed, /iot-device-scope__count-label[^>]*>12 台设备<\/span>/)
-  assert.doesNotMatch(allowed, /navigation-tree__suffix/, 'group actions reuse the count position')
+  assert.match(allowed, /navigation-tree__tail[^]*navigation-tree__meta[^]*navigation-tree__suffix[^]*iot-device-scope__action/)
   assert.match(allowed, /aria-label="产线的分组操作"|aria-label="[^"]*产线[^"]*"/)
   assert.match(allowed, /draggable="true"/)
   assert.equal((allowed.match(/data-node-draggable="true"/g) || []).length, 1, 'only the real group can start dragging')
@@ -160,7 +161,7 @@ test('shared layout cells do not change with scope or group-management permissio
   ]) {
     const html = await render({ props: { ...data, activeType, canUpdateGroup, showGroupActions } })
     assert.doesNotMatch(html, /iot-tree-node-row--with-action/, 'shortcuts have no actions to reserve a column for')
-    assert.equal([...html.matchAll(/class="iot-device-scope__meta(?: iot-device-scope__meta--actionable)?"/g)].length, 2, 'root and child always use the same metadata cell')
+    assert.equal([...html.matchAll(/class="iot-device-scope__meta"/g)].length, 2, 'root and child always use the same metadata cell')
     for (const [, attrs, content] of html.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/g)) {
       if (attrs.includes('iot-device-scope__action')) assert.doesNotMatch(content, /iot-device-scope__count/, 'the action overlays the count instead of owning its layout')
     }

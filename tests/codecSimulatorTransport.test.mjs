@@ -74,10 +74,11 @@ test('only exposes packet simulation for transports supported end-to-end', () =>
   assert.equal(isCodecSimulatorTransportSupported(''), false)
 })
 
-test('hides packet simulation in both device-detail entries when transport is unsupported', () => {
+test('hides packet simulation in both device-detail entries when transport is unsupported', async () => {
   assert.doesNotMatch(currentDetailSource, /<CodecSimulatorPanel/)
   assert.match(legacyDetailSource, /v-if="canShowCodecSimulator"/)
-  assert.match(legacyDetailSource, /codecSimulateSupport\.value && isCodecSimulatorTransportSupported\(instanceStore\.current\?\.transport\)/)
+  const access = await readFile(new URL('../views/device/Instance/Detail/DeviceAccess/composables/useInstanceDeviceAccess.ts', import.meta.url), 'utf8')
+  assert.match(access, /codecSimulateSupport\.value && isCodecSimulatorTransportSupported\(instanceStore\.current\?\.transport\)/)
 })
 
 test('passes the device transport through the shared simulator panel', () => {

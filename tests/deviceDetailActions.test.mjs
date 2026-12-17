@@ -3,6 +3,24 @@ import test from 'node:test'
 import { defineComponent, h, nextTick, reactive } from 'vue'
 import { createComponentLoader, createComponentRenderer, textContent, walk } from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
 
+// 复用生产权限按钮，保留无权限时禁用按钮并移除点击监听的真实行为。
+const Button = defineComponent({
+  props: ['disabled', 'type'],
+  setup: (props, { slots }) => () => h('button', {
+    disabled: props.disabled, 'data-type': props.type,
+  }, [slots.icon?.(), slots.default?.()]),
+})
+const PermissionButton = createComponentLoader({
+  'ant-design-vue': { Button, Tooltip: { setup: (_, { slots }) => () => h('tooltip', slots.default?.()) } },
+  'ant-design-vue/es/button/buttonTypes': { buttonProps: () => ({ disabled: Boolean, type: String }) },
+  '@jetlinks-web/hooks': { usePermission: permission => ({ hasPerm: permission }) },
+})('components/PermissionButton/index.ts').default
+
+function registerButtons(app) {
+  app.component('a-button', Button)
+  app.component('j-permission-button', PermissionButton)
+}
+
 test('shared action groups preserve confirmation, permissions and the legacy inline presentation', async t => {
   let closed = 0
   const Group = defineComponent({ setup: (_, { slots }) => () => h('action-group', [slots.trigger?.({ open: false }), slots.default?.()]) })
@@ -16,7 +34,7 @@ test('shared action groups preserve confirmation, permissions and the legacy inl
   const events = []
   const view = createComponentRenderer()
   const app = view.renderer.createApp({ render: () => h(Actions, { ...props, onToggle: () => events.push('toggle'), onEdit: () => events.push('edit') }) })
-  app.component('a-button', { props:['disabled','type'], setup: (p,{slots}) => () => h('button',{disabled:p.disabled,'data-type':p.type},slots.default?.()) })
+  registerButtons(app)
   app.component('a-popconfirm', { setup: (_,{slots}) => () => h('confirmation',slots.default?.()) })
   app.component('AIcon', { render: () => h('i') })
   app.mount(view.root); t.after(() => app.unmount())
@@ -31,7 +49,10 @@ test('shared action groups preserve confirmation, permissions and the legacy inl
   assert.equal(walk(view.root,n=>n.type==='action-group').length,0)
   assert.ok(walk(view.root,n=>n.type==='button').every(n=>n.props['data-type']==='default'))
   props.permissions={update:false,action:false,delete:false}; await nextTick()
-  assert.equal(walk(view.root,n=>n.type==='button').length,0)
+  const denied = walk(view.root, n => n.type === 'button')
+  assert.equal(denied.length, 3)
+  assert.ok(denied.every(n => n.props.disabled && !n.props.onClick))
+  assert.deepEqual(walk(view.root, n => n.type === 'confirmation').map(n => n.props.disabled), [true, true])
 })
 
 test('metadata editing moves out of management while provider settings keep their own icon and permissions', async t => {
@@ -46,7 +67,7 @@ test('metadata editing moves out of management while provider settings keep thei
   let edited=0
   const view=createComponentRenderer()
   const app=view.renderer.createApp({render:()=>h(Actions,{...props,onEdit:()=>edited++},{more:()=>h('button','Open web interface')})})
-  app.component('a-button',{props:['disabled'],setup:(p,{slots})=>()=>h('button',{disabled:p.disabled},[slots.icon?.(),slots.default?.()])})
+  registerButtons(app)
   app.component('a-popconfirm',{setup:(_,{slots})=>()=>h('confirmation',slots.default?.())})
   app.component('AIcon',{props:['type'],setup:p=>()=>h('i',{'data-icon':p.type})})
   app.mount(view.root);t.after(()=>app.unmount())
@@ -63,6 +84,15 @@ test('metadata editing moves out of management while provider settings keep thei
   assert.ok(walk(view.root,n=>n.props['data-icon']==='CheckCircleOutlined').length)
   props.permissions.update=false;props.permissions.action=false;await nextTick()
   items=walk(view.root,n=>n.type==='action-item')
-  assert.deepEqual(items.map(n=>textContent(n).trim()),['Open web interface','IotDeviceDetail.detail.delete'])
+  assert.deepEqual(items.map(n => textContent(n).trim()), [
+    'Open web interface', 'IotDeviceDetail.header.accessSettings',
+    'IotDeviceDetail.detail.enable', 'IotDeviceDetail.detail.delete',
+  ])
+  const [settings, toggle, remove] = items.slice(1).map(item => walk(item, n => n.type === 'button')[0])
+  assert.equal(settings.props.disabled, true)
+  assert.equal(settings.props.onClick, undefined)
+  assert.equal(toggle.props.disabled, true)
+  assert.equal(remove.props.disabled, false)
+  assert.deepEqual(walk(view.root, n => n.type === 'confirmation').map(n => n.props.disabled), [true, false])
   assert.equal(edited,1)
 })
