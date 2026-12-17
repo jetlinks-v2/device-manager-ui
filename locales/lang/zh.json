@@ -10457,5 +10457,8 @@
   "DeviceDiagnostics.topic.general.verify": "确认触发条件已消失，检查后续几个采样周期是否稳定，并记录恢复时间和处理动作。",
   "DeviceDiagnostics.topic.general.next": "如果同时影响多台设备，再核对共用产品配置、网关和链路。",
   "DeviceDiagnostics.topic.general.section": "告警取证与恢复验证",
-  "DeviceDiagnostics.topic.general.excerpt": "处置前记录异常值、时间和作用范围。应以同一时间段的日志与属性值相互印证，再判断是否需要变更设备配置。"
+  "DeviceDiagnostics.topic.general.excerpt": "处置前记录异常值、时间和作用范围。应以同一时间段的日志与属性值相互印证，再判断是否需要变更设备配置。",
+  "DeviceRelationship.RelationshipEditModal.selectRelation": "请选择{name}",
+  "DeviceRelationship.TreeList.collapse": "收起",
+  "DeviceRelationship.TreeList.expand": "展开"
 }

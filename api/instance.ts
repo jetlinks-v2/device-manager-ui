@@ -42,6 +42,15 @@ export const detail = (id: string, hiddenError?: any) => request.get<DeviceInsta
  */
 export const query = (data?: Record<string, any>) => request.post('/device-instance/_query', data)
 
+// 列表只消费设备与产品字段，其他详情按需展开。
+export const deviceListQueryContext = {
+  includeTags: false,
+  includeBind: false,
+  includeRelations: false,
+  includeFirmwareInfos: false,
+  includeParent: false,
+} as const
+
 /**
  * 分页查询设备详情
  * @param data 分页搜索数据

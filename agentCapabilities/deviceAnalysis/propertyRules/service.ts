@@ -1,4 +1,5 @@
 import { notificationUserIds } from '../../../views/device/alarm/notificationRecipients'
+import { loadPropertyUnits } from '../../../views/device/alarm/hooks/usePropertyUnits'
 import i18n from '@jetlinks-web-core/locales'
 import { createDomainAgentRecordSetCardinality, createDomainAgentToolResult, resolveDomainAgentInteger } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools'
 import { queryDefaultAlarmLevels, queryDeviceAlarmNotifyMethods, queryDeviceAlarmNotifyUsers } from '../../../views/device/alarm/api'
@@ -38,6 +39,7 @@ export async function queryDevicePropertyRules(subject: PropertyRuleSubject, arg
     const resources: RuleResources = {}
     // These are display-only lookups, once per page. Failure cannot change the configured conditions.
     const auxiliary = await Promise.allSettled([
+      page.some(property => property.valueType?.unit) ? loadPropertyUnits() : Promise.resolve(),
       alarms.length ? queryDefaultAlarmLevels().then(levels => { resources.levels = levels }) : Promise.resolve(),
       notifications.length ? queryDeviceAlarmNotifyMethods().then(methods => { resources.methods = methods }) : Promise.resolve(),
       userIds.length ? queryDeviceAlarmNotifyUsers({ paging: false, userIds }).then(result => {

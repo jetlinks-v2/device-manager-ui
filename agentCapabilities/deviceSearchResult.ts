@@ -1,5 +1,40 @@
-import { clientToolResult } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi'
-import { createDomainAgentRecordSetCardinality } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools'
+import { clientToolOutput, clientToolResult } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi'
+import { createDomainAgentRecordSetCardinality, resolveDomainAgentMessage } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools'
+import { IOT_DEVICE_STATES } from './deviceAnalysis/constants'
+
+interface DeviceRow {
+  id?: string
+  state?: { value?: string; text?: string }
+  deviceType?: { text?: string }
+}
+
+// Only the producer knows which dictionary values and columns represent the device list.
+// Retain the original dictionaries, object reference and navigation for their existing consumers.
+export const deviceRecordSet = <T>(select: (result: T) => DeviceRow[]) => clientToolOutput.recordSet<T>({
+  name: 'device-records',
+  shape: 'tabular.records',
+  recordPath: '$',
+  fields: [
+    { name: 'name', type: 'string', role: 'label', label: resolveDomainAgentMessage('IotDeviceList.table.device') },
+    { name: 'id', type: 'string', role: 'identifier', label: resolveDomainAgentMessage('IotDeviceDetail.detail.deviceId') },
+    { name: 'stateText', type: 'string', role: 'state', label: resolveDomainAgentMessage('IotDeviceList.table.status') },
+    { name: 'productName', type: 'string', role: 'label', label: resolveDomainAgentMessage('IotDeviceList.table.productName') },
+    { name: 'deviceTypeText', type: 'string', role: 'label', label: resolveDomainAgentMessage('IotDeviceList.table.deviceType') },
+  ],
+  select,
+})
+
+export const withDeviceDisplayValues = <T extends DeviceRow>(row: T) => {
+  const code = row.state?.value
+  const stateText = IOT_DEVICE_STATES.some(value => value === code)
+    ? resolveDomainAgentMessage(`IotDeviceDetail.connection.status.${code}`)
+    : row.state?.text
+  return {
+    ...row,
+    ...(stateText ? { stateText } : {}),
+    ...(row.deviceType?.text ? { deviceTypeText: row.deviceType.text } : {}),
+  }
+}
 
 interface SearchItem {
   id: string

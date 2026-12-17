@@ -2,7 +2,7 @@
   <DefineIdentity v-slot="{ record }">
     <div class="device-results__identity">
       <div class="device-results__name-row">
-        <a-tooltip :title="[record.name, deviceTime(record.createdAt) && t('UnifiedDeviceList.createdOn', { time: deviceTime(record.createdAt) })].filter(Boolean).join(' · ')"><a-button type="link" class="device-results__name" @click="openDetail(record)">{{ record.name }}</a-button></a-tooltip>
+        <a-tooltip :title="[record.name, deviceTime(record.createdAt) && t('UnifiedDeviceList.createdOn', { time: deviceTime(record.createdAt) })].filter(Boolean).join(' · ')"><a-button type="link" class="device-results__name" data-translate @click="openDetail(record)">{{ record.name }}</a-button></a-tooltip>
         <RegistryComponent page-code="device/Instance" code="name-badges" :record="record" />
         <a-tag v-if="model.showCategory && model.categoryLabels[record.category]" :bordered="false">{{ model.categoryLabels[record.category] }}</a-tag>
       </div>

@@ -1,5 +1,7 @@
 import i18n from '@jetlinks-web-core/locales'
+import { deviceRecordSet } from '../deviceSearchResult'
 import { createDeviceMessageTrendFields } from '../deviceTrendFields'
+import { createDeviceStateFields } from '../deviceStateFields'
 import {
   clientToolOutput,
   defineClientTool,
@@ -307,7 +309,7 @@ const deviceOutputs = (id: string): ClientToolOutput<any> | ClientToolOutput<any
           ? result.data.map((item: any) => item?.id).filter(Boolean)
           : [],
       }),
-      clientToolOutput.recordSet({ name: 'device-records', shape: 'tabular.records', select: selectData }),
+      deviceRecordSet(selectData),
     ]
   }
   if (id === 'device_model_get') {
@@ -416,17 +418,7 @@ const deviceOutputs = (id: string): ClientToolOutput<any> | ClientToolOutput<any
     shape: 'tabular.summary',
     select: selectData,
     recordPath: '$',
-    fields: [
-      { name: 'total', type: 'integer', role: 'measure', label: t('metrics.totalDevices'), unit: 'count' },
-      { name: 'online', type: 'integer', role: 'measure', label: t('metrics.onlineDevices'), unit: 'count' },
-      { name: 'offline', type: 'integer', role: 'measure', label: t('metrics.offlineDevices'), unit: 'count' },
-      { name: 'disabled', type: 'integer', role: 'measure', label: t('metrics.disabledDevices'), unit: 'count' },
-      { name: 'noData', type: 'integer', role: 'measure', label: t('metrics.noDataDevices'), unit: 'count' },
-      {
-        name: 'onlineRate', type: 'number', role: 'measure', label: t('metrics.onlineRate'),
-        format: 'percent', unit: 'percent',
-      },
-    ],
+    fields: createDeviceStateFields(),
   })
 }
 
