@@ -10,7 +10,7 @@
         <template #icon><ObjectTypeIcon type-id="product" /></template>
       </a-avatar></template>
     <template #title
-      ><a href="" :title="name" @click.prevent.stop="emit('view', product.id)"
+      ><a href="" data-translate :title="name" @click.prevent.stop="emit('view', product.id)"
         ><AutoFitText :text="name" :min-size="14" :max-size="16" :tooltip="false" /></a
       ><RegistryComponent page-code="device/Product" code="name-badges" :record="product"
     /></template>

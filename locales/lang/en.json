@@ -10456,5 +10456,8 @@
   "DeviceDiagnostics.topic.general.verify": "Verify the trigger condition is no longer present, check stability over several intervals, and record the recovery time and actions taken.",
   "DeviceDiagnostics.topic.general.next": "If several devices are affected, also check their shared product configuration, gateway, and link.",
   "DeviceDiagnostics.topic.general.section": "Incident evidence and recovery checks",
-  "DeviceDiagnostics.topic.general.excerpt": "Record the observed value, time, and affected scope. Cross-check logs and property values from the same interval before changing device configuration."
+  "DeviceDiagnostics.topic.general.excerpt": "Record the observed value, time, and affected scope. Cross-check logs and property values from the same interval before changing device configuration.",
+  "DeviceRelationship.RelationshipEditModal.selectRelation": "Please select {name}",
+  "DeviceRelationship.TreeList.collapse": "Collapse",
+  "DeviceRelationship.TreeList.expand": "Expand"
 }

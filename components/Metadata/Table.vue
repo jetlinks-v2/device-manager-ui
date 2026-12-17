@@ -343,7 +343,9 @@ function onResize({width = 0, height}) {
         }
         return customData.index + 1
       },
-      width: props.serial?.width
+      width: props.serial?.width,
+      // 序号列不参与压缩
+      minWidth: props.serial?.width
     }
     newColumns = [serial, ...props.columns]
   }
