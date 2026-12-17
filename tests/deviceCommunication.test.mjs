@@ -26,62 +26,98 @@ function loader(extra = {}) {
     cache.set(filename, module.exports); return module.exports
   }
 }
-const load = loader(), { communicationGroups } = load(resolve(root, 'components/DeviceCommunicationEvidence/communicationSpans.ts'))
-const { isDeviceCommunicationSpan } = load(resolve(root, 'api/link/deviceCommunication.ts'))
 const traceId = '11111111111111111111111111111111'
-const span = extra => ({ traceId, spanId: 'device-span', name: '/device/camera/downstream',
-  startWithNanos: '1797400000000000001', endWithNanos: '1797400000015000001', attributes: {}, ...extra })
+const entry = extra => ({ type: 'data', traceId, spanId: 'device-entry', operation: 'downstream', startTime: 1797400000000,
+  endTime: 1797400000015, startTimeNano: '1797400000000000001', detail: { attrs: { message: 'INVITE sip:camera SIP/2.0', response: 'SIP/2.0 200 OK', 'sip.status': 200 } }, ...extra })
+const load = loader(), { communicationGroups } = load(resolve(root, 'components/DeviceCommunicationEvidence/communicationData.ts'))
+const flush = async () => { await vue.nextTick(); await new Promise(done => setImmediate(done)); await vue.nextTick() }
 
-test('communication scope matches exact DeviceTraceHelper prefixes and refuses contradictory identities', () => {
-  assert.ok(isDeviceCommunicationSpan(span(), 'camera'))
-  assert.ok(isDeviceCommunicationSpan(span({ name: '/protocol/gb28181/camera/sip/send' }), 'camera'))
-  for (const name of ['/device/camera-2/downstream', '/device/other/upstream', '/protocol/gb28181/other/send', '/java/service', '/_sql/select', '/http/GET/camera'])
-    assert.equal(isDeviceCommunicationSpan(span({ name, attributes: { deviceId: 'camera' } }), 'camera'), false)
-  assert.equal(isDeviceCommunicationSpan(span({ attributes: { deviceId: 'other' } }), 'camera'), false)
+function harness(visible = true) {
+  const calls = [], configCalls = [], identity = vue.ref({ accountId: 'admin', projectId: 'one' }), auth = vue.reactive({ permissions: {} })
+  const device = vue.ref('camera'), trace = vue.ref(traceId), proxy = vue.ref(), active = vue.ref(visible), scope = vue.effectScope()
+  const local = loader({
+    '@jetlinks-web-core/store/auth': { useAuthStore: () => auth },
+    '../../views/link/diagnostics/useDiagnosticScope': { useDiagnosticScope: () => identity },
+    '../../api/deviceCommunication': {
+      queryDeviceCommunication: (device, trace, page, signal, proxy) => new Promise((resolve, reject) => calls.push({ device, trace, page, signal, proxy, resolve, reject })),
+      communicationSavingEnabled: (device, signal, proxy) => new Promise(resolve => configCalls.push({ device, signal, proxy, resolve })),
+    },
+  })
+  const view = scope.run(() => local(resolve(root, 'components/DeviceCommunicationEvidence/useDeviceCommunication.ts')).useDeviceCommunication(device, trace, proxy, active))
+  return { view, calls, configCalls, identity, auth, device, trace, proxy, active, scope }
+}
+
+test('device communication preserves request/response, status, errors and time without accepting system Spans', () => {
+  const groups = communicationGroups([entry({ error: true, message: 'device offline' }), entry({ traceId: 'other' }),
+    { name: '/_sql/select', traceId, spanId: 'sql' }], 'camera', traceId)
+  assert.equal(groups[0].events.length, 1)
+  const value = groups[0].events[0]
+  assert.ok(value.detail.includes('INVITE')); assert.ok(value.detail.includes('SIP/2.0 200 OK'))
+  assert.equal(value.observation['sip.status'], 200); assert.equal(value.message, 'device offline'); assert.equal(value.error, true)
+  assert.equal(value.startTimeNano, '1797400000000000001')
+  assert.equal(communicationGroups([entry({ startTimeNano: 1797400000000000000 })], 'camera', traceId)[0].events[0].startTimeNano, undefined)
 })
 
-test('communication reuses device event formatting and preserves SIP request/response, errors and exact times', () => {
-  const packet = 'INVITE sip:camera SIP/2.0\r\nCall-ID: request-one\r\n\r\nv=0'
-  const groups = communicationGroups([span({ attributes: { message: packet, response: 'SIP/2.0 200 OK', protocol: 'GB28181', 'sip.status': 200 },
-    events: [{ name: 'exception', attributes: { 'exception.message': 'response timeout' } }] }),
-    span({ spanId: 'sql', name: '/_sql/select' }), span({ spanId: 'other-trace', traceId: 'other' })], 'camera', traceId)
-  assert.equal(groups.length, 1); assert.equal(groups[0].events.length, 1)
-  const event = groups[0].events[0]
-  assert.equal(event.operation, 'downstream'); assert.equal(event.downstream, true)
-  assert.ok(event.detail.includes(packet)); assert.ok(event.detail.includes('SIP/2.0 200 OK'))
-  assert.equal(event.observation['sip.status'], 200); assert.equal(event.message, 'response timeout'); assert.equal(event.error, true)
-  assert.equal(event.startTimeNano, '1797400000000000001')
+test('history uses exact device/request/proxy and cancels hidden, replaced and disposed reads', async () => {
+  const h = harness(false)
+  assert.equal(h.calls.length, 0)
+  h.proxy.value = 'edge'; h.active.value = true; await flush()
+  assert.deepEqual([h.calls[0].device, h.calls[0].trace, h.calls[0].page, h.calls[0].proxy], ['camera', traceId, 0, 'edge'])
+  h.active.value = false; await flush(); assert.equal(h.calls[0].signal.aborted, true)
+  h.calls[0].resolve({ entries: [entry()], count: 1, total: 1 }); await flush(); assert.equal(h.view.entries.value.length, 0)
+  h.active.value = true; await flush()
+  const pending = h.calls.at(-1)
+  h.device.value = 'other'; await flush(); assert.equal(pending.signal.aborted, true)
+  h.scope.stop(); assert.equal(h.calls.at(-1).signal.aborted, true)
 })
 
-test('saved normalized spans are scoped, empty evidence is honest, historical operations require a history source', () => {
-  assert.deepEqual(communicationGroups([span({ name: '/_sql/select' })], 'camera', traceId), [])
-  assert.deepEqual(communicationGroups([span({ name: 'downstream' })], 'camera', traceId), [])
-  assert.equal(communicationGroups([span({ name: 'downstream' })], 'camera', traceId, true).length, 1)
-  const archived = { id: 'saved', traceId, name: '/device/camera/request', startNanos: '1000001', endNanos: '2000001', attributes: { message: 'request' } }
-  assert.equal(communicationGroups([archived], 'camera', traceId)[0].events[0].spanId, 'saved')
-  const unsafe = communicationGroups([span({ startWithNanos: 1797400000000000000 })], 'camera', traceId)[0].events[0]
-  assert.equal(unsafe.startTimeNano, undefined); assert.equal(unsafe.startTime, 1797400000000)
+test('identity and permission changes reject late pages and empty history explains saving without enabling it', async () => {
+  const h = harness()
+  h.identity.value = { accountId: 'admin', projectId: 'two' }; await flush(); assert.equal(h.calls[0].signal.aborted, true)
+  h.auth.permissions = { changed: ['query'] }; await flush(); assert.equal(h.calls[1].signal.aborted, true)
+  h.calls.at(-1).resolve({ entries: [], count: 0, total: 0 }); await flush()
+  h.configCalls[0].resolve(false); await flush(); assert.equal(h.view.status.value, 'empty'); assert.equal(h.view.history.value.savingEnabled, false)
+  h.scope.stop()
 })
 
-test('provided snapshots never activate live reads and the reused communication list is read-only', async () => {
-  for (const spans of [[], [span()]]) {
-    let liveActive, listProps
+test('paging preserves communication on transient failures and clears it on permission rejection', async () => {
+  const h = harness()
+  h.calls[0].resolve({ entries: [entry()], count: 1, total: 3 }); await flush()
+  const more = h.view.loadMore(); await flush(); h.calls[1].reject({ status: 500 }); await more
+  assert.equal(h.view.entries.value.length, 1); assert.equal(h.view.history.value.moreError, true)
+  const retry = h.view.loadMore(); await flush(); h.calls[2].reject({ status: 403 }); await retry
+  assert.equal(h.view.status.value, 'forbidden'); assert.equal(h.view.entries.value.length, 0)
+  h.scope.stop()
+})
+
+test('provided snapshots including empty arrays never activate history and the list stays read-only', async () => {
+  for (const entries of [[], [entry()]]) {
+    let active, listProps
     const local = loader({
       'vue-i18n': { useI18n: () => ({ t: key => key }) },
-      '../TraceEvidence/useTraceEvidence': { useTraceEvidence: (_id, active) => {
-        liveActive = active.value; return { tab: vue.ref(), history: vue.ref(), refresh() {}, loadMore() {} }
+      './useDeviceCommunication': { useDeviceCommunication: (_device, _trace, _proxy, visible) => {
+        active = visible.value; return { entries: vue.ref([]), status: vue.ref('empty'), history: vue.ref(), refresh() {}, loadMore() {} }
       } },
       '../../views/device/Instance/Detail/DeviceAccess/TraceChainList.vue': { props: { traceGroups: Array, readOnly: Boolean }, setup: props => {
         listProps = props; return () => vue.h('div', 'communication messages')
       } },
     })
     const component = local(resolve(root, 'components/DeviceCommunicationEvidence/index.vue')).default
-    const app = vue.createSSRApp({ render: () => vue.h(component, { deviceId: 'camera', traceId, spans, active: true }) })
+    const app = vue.createSSRApp({ render: () => vue.h(component, { deviceId: 'camera', traceId, entries, active: true }) })
     app.component('AEmpty', { props: ['description'], setup: props => () => vue.h('p', props.description) })
     for (const name of ['ASkeleton', 'AAlert', 'AButton']) app.component(name, { setup: (_, { slots }) => () => vue.h('div', slots.default?.()) })
-    const html = await renderToString(app)
-    assert.equal(liveActive, false)
-    if (spans.length) { assert.equal(listProps.readOnly, true); assert.equal(listProps.traceGroups.length, 1) }
+    const html = await renderToString(app); assert.equal(active, false)
+    if (entries.length) assert.equal(listProps.readOnly, true)
     else assert.ok(html.includes('DeviceCommunicationEvidence.notSaved'))
   }
+})
+
+test('history transport queries only the scoped communication endpoint and rejects wrong request data', async () => {
+  const calls = [], replies = [{ status: 200, result: { data: [entry()], total: 1 } }, { status: 200, result: { data: [entry({ traceId: 'other' })], total: 1 } }]
+  const local = loader({ './instance': { queryDebugLogList: (...args) => { calls.push(args); return Promise.resolve(replies.shift()) } } })
+  const api = local(resolve(root, 'api/deviceCommunication.ts')), signal = new AbortController().signal
+  assert.equal((await api.queryDeviceCommunication('camera', traceId, 0, signal, 'edge')).entries[0].spanId, 'device-entry')
+  assert.deepEqual(calls[0][1].terms, [{ column: 'traceId', termType: 'eq', value: traceId }, { column: 'type', termType: 'eq', value: 'data' }])
+  assert.equal(calls[0][2].proxyNodeId, 'edge'); assert.equal(calls[0][2].signal, signal)
+  await assert.rejects(api.queryDeviceCommunication('camera', traceId, 0, signal))
 })
