@@ -40,9 +40,23 @@ test('initialized import button grants the save actions required by package reso
   }
 })
 
-test('menu initialization preserves parent and unrelated button permission boundaries', () => {
+test('menu initialization limits metric grants to product view and update and keeps import grants isolated', () => {
   assert.deepEqual(product.permissions, originalProduct.permissions)
-  for (const button of product.buttons.filter(button => button.id !== 'resource-package-import')) {
-    assert.deepEqual(button.permissions, originalProduct.buttons.find(original => original.id === button.id).permissions)
+  const metricGrants = new Map([
+    ['view', [
+      { permission: 'metric-config', actions: ['query'] },
+      { permission: 'metric-template', actions: ['query'] },
+    ]],
+    ['update', [
+      { permission: 'metric-config', actions: ['save', 'delete'] },
+      { permission: 'metric-template', actions: ['query'] },
+    ]],
+  ])
+  assert.deepEqual(product.buttons.map(button => button.id), originalProduct.buttons.map(button => button.id))
+  for (const original of originalProduct.buttons) {
+    const button = product.buttons.find(item => item.id === original.id)
+    const grants = metricGrants.get(original.id)
+    const expected = grants ? [...(original.permissions ?? []), ...grants] : original.permissions
+    assert.deepEqual(button.permissions, expected, original.id)
   }
 })
