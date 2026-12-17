@@ -141,7 +141,8 @@ test('complete chains preserve cleaning, calibration, filling, alarm and samplin
     { provider: 'fallback', configuration: { mode: 'previous', maxAgeMillis: 300000, includeMissing: true } },
     alarmRule(), { provider: 'interval-sampling', configuration: { intervalMillis: 10000 } },
   ] } }
-  const result = explainPropertyRule({ property, product }, resources, t)
+  const labeled = { ...property, valueType: { ...property.valueType, unitName: '℃' } }
+  const result = explainPropertyRule({ property: labeled, product }, resources, t)
   assert.equal(result.interpretation, 'complete')
   assert.deepEqual(result.steps.map(step => step.kind), ['values', 'scale', 'fallback', 'alarm', 'sampling'])
   assert.deepEqual(result.steps[1].parameters, { scale: '0.1', offset: '2' })
@@ -151,6 +152,7 @@ test('complete chains preserve cleaning, calibration, filling, alarm and samplin
   assert.equal(result.alarm?.recovery.condition?.value, 75)
   assert.equal(result.alarm?.recovery.mode, 'custom')
   assert.equal(result.alarm?.trigger.unit, '℃')
+  assert.equal(result.property.unit, '℃')
 })
 
 test('notification explanation distinguishes types, recipients, trigger/recovery templates and delivery policy', () => {
@@ -178,7 +180,8 @@ test('persisted recovery using the trigger topic keeps its actual template selec
 test('notification event policies follow effective switches rather than template availability', () => {
   const available = { ...resources, methods: [
     ...resources.methods,
-    { providerId: 'site', label: '站内信', templates: { trigger: 'unneeded', relieve: 'unneeded' } },
+    { id: 'inside-mail', providerId: 'inside-mail', key: 'inbox', label: '站内信', desc: '', icon: 'MailOutlined',
+      templates: { trigger: 'unneeded', relieve: 'unneeded' } },
   ] }
   for (const messages of [zh, en]) {
     for (const [enabled, includeRelieve, autoRelieve, triggerPolicy, relievePolicy] of [
@@ -188,11 +191,11 @@ test('notification event policies follow effective switches rather than template
       [true, true, true, 'first-alarm', 'successful-relieve'],
     ]) {
       const result = explainNotification({ ...alarmForm().notification, enabled, includeRelieve,
-        channelProviders: ['email', 'site'] }, available, autoRelieve, translate(messages))
+        channelProviders: ['email', 'inside-mail'] }, available, autoRelieve, translate(messages))
       assert.equal(result.triggerPolicy, triggerPolicy)
       assert.equal(result.relievePolicy, relievePolicy)
       assert.equal(result.includeRelieve, relievePolicy !== 'disabled')
-      assert.equal(result.types.find(type => type.id === 'site').templates.relieve, 'unneeded')
+      assert.equal(result.types.find(type => type.id === 'inside-mail').templates.relieve, 'unneeded')
       if (enabled && relievePolicy === 'disabled') {
         assert.ok(result.description.includes(messages['PropertyRuleAgent.excludeRelieve']))
       }
@@ -329,11 +332,16 @@ test('malformed or failed rule-list responses cannot masquerade as an empty conf
 
 test('notification resources load once per page, omit contact data and keep failed lookups partial', async () => {
   const originals = {
+    get: request.get, templates: deviceAlarmApi.queryNotifyTemplates,
     product: deviceAlarmApi.queryProductAlarmList, device: deviceAlarmApi.queryDeviceAlarmList,
     levels: deviceAlarmApi.queryDefaultAlarmLevels, types: deviceAlarmApi.queryNotifyTypes,
     channels: deviceAlarmApi.queryNotifyChannels, users: deviceAlarmApi.queryNotifyUsers,
   }
-  const calls = { levels: 0, types: 0, channels: 0, users: 0 }
+  const calls = { levels: 0, types: 0, channels: 0, users: 0, templates: [], lookups: [] }
+  request.get = async url => {
+    calls.lookups.push(url)
+    return { success: true, result: [{ id: 'celsius', symbol: '℃' }] }
+  }
   const properties = Array.from({ length: 3 }, (_, index) => ({ ...property, id: `p${index}` }))
   deviceAlarmApi.queryProductAlarmList = async () => properties.map(item => ({ ...alarmRule(), property: item.id }))
   deviceAlarmApi.queryDeviceAlarmList = async () => []
@@ -342,12 +350,17 @@ test('notification resources load once per page, omit contact data and keep fail
     return { result: { levels: [{ level: 3, title: 'Normal' }] } }
   })
   deviceAlarmApi.queryNotifyTypes = async () => { calls.types++; return [{ id: 'email', name: 'Email' }] }
-  deviceAlarmApi.queryNotifyChannels = (async () => {
-    calls.channels++
-    return ['alarm-device', 'alarm-device-relieve'].map(provider => ({ provider, state: 'enabled', channels: [
-      { id: provider, channelProvider: 'email', state: 'enabled', channelConfiguration: { templateId: 'template', notifierId: 'notifier' } },
-    ] }))
-  })
+  const providers = ['alarm-device', 'alarm-device-relieve'].map(provider => ({ id: 'id-' + provider, provider, state: 'enabled', channels: [
+    { id: provider, channelProvider: 'email', state: 'enabled', channelConfiguration: { templateId: 'template', notifierId: 'notifier' } },
+  ] }))
+  deviceAlarmApi.queryNotifyChannels = async () => { calls.channels++; return providers }
+  deviceAlarmApi.queryNotifyTemplates = async id => {
+    calls.templates.push(id)
+    const provider = providers.find(item => item.id === id)
+    return { result: { provider, channels: provider.channels.map(channel => ({
+      channel, template: { id: 'template', configId: 'notifier' },
+    })) } }
+  }
   deviceAlarmApi.queryNotifyUsers = (async args => {
     calls.users++
     assert.deepEqual(args.userIds, ['user-1', 'user-2'])
@@ -357,9 +370,16 @@ test('notification resources load once per page, omit contact data and keep fail
     const subject = { id: 'device-1', productId: 'product-1', properties }
     const result = await queryDevicePropertyRules(subject, {})
     assert.equal(result.success, true)
-    assert.deepEqual(calls, { levels: 1, types: 1, channels: 1, users: 1 })
+    assert.deepEqual(calls, { levels: 1, types: 1, channels: 1, users: 1,
+      templates: providers.map(item => item.id), lookups: ['/protocol/units'] })
+    assert.equal(result.data.every(item => item.property.unit === '℃' && item.alarm.trigger.unit === '℃'), true)
     assert.equal(result.data.every(item => item.alarm?.notification?.resolution === 'complete'), true)
     assert.equal(JSON.stringify(result).includes('private@example.com'), false)
+    deviceAlarmApi.queryNotifyTemplates = async () => { throw new Error('Not authorized') }
+    const unknown = await queryDevicePropertyRules(subject, {})
+    assert.equal(unknown.status, 'partial')
+    assert.equal(unknown.data[0].alarm.notification.types[0].templates.trigger, 'unknown')
+    assert.deepEqual(calls.lookups, ['/protocol/units'])
     deviceAlarmApi.queryNotifyUsers = async () => { throw new Error('Lookup unavailable') }
     deviceAlarmApi.queryNotifyChannels = async () => { throw new Error('Not authorized') }
     const partial = await queryDevicePropertyRules(subject, {})
@@ -374,6 +394,8 @@ test('notification resources load once per page, omit contact data and keep fail
     deviceAlarmApi.queryDefaultAlarmLevels = originals.levels
     deviceAlarmApi.queryNotifyTypes = originals.types
     deviceAlarmApi.queryNotifyChannels = originals.channels
+    deviceAlarmApi.queryNotifyTemplates = originals.templates
+    request.get = originals.get
     deviceAlarmApi.queryNotifyUsers = originals.users
   }
 })
