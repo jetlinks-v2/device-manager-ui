@@ -1,5 +1,4 @@
 import {normalizeDeviceTypeValue} from '../utils/deviceType'
-export {normalizeDeviceTypeValue} from '../utils/deviceType'
 import dayjs from 'dayjs'
 import { request } from '@jetlinks-web/core'
 import { TOKEN_KEY } from '@jetlinks-web/constants'

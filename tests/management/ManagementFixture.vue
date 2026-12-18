@@ -24,7 +24,7 @@
       </div>
     </section>
     <section v-if="view==='device'" class="fixture-devices" :style="{width:width+'px'}">
-      <UnifiedDeviceResults :model="model" @selection-change="selectedIds=$event" @load-more="state.loadMore" @visible-change="state.updateVisible" @refresh="reloadDevices" @retry-details="state.retryDetails" />
+      <UnifiedDeviceResults :model="model" v-on="deviceListeners" @selection-change="selectedIds=$event" @load-more="state.loadMore" @visible-change="state.updateVisible" @refresh="reloadDevices" @retry-details="state.retryDetails" />
     </section>
     <ProductSave ref="save" :is-add="mode" :title="mode===1?'新增产品':'编辑产品'" @success="success" />
   </main>
@@ -38,7 +38,7 @@ import ProductDirectoryResults from '../../views/device/Product/components/Produ
 import ProductCategoryTree from '../../views/device/Product/components/ProductCategoryTree.vue'
 import ProductSave from '../../views/device/Product/Save/index.vue'
 import UnifiedDeviceResults from '../../views/device/list/unified/UnifiedDeviceResults.vue'
-const {fixture,view,width,revision,mode,save,productsMounted,categoryTree,filterTerms,filterFields,commonFilterFields,selectedCategoryId,handleCategorySelect,handleUnclassifiedCategorySelect,handleFilterTermsUpdate,handleFilterSearch,productSearchParams,status,model,actions,create,edit,success,statusChanged,saved,selectedIds,reloadDevices,state,locale}=useManagementFixture()
+const {fixture,view,width,revision,mode,save,productsMounted,categoryTree,filterTerms,filterFields,commonFilterFields,selectedCategoryId,handleCategorySelect,handleUnclassifiedCategorySelect,handleFilterTermsUpdate,handleFilterSearch,productSearchParams,status,model,deviceListeners,actions,create,edit,success,statusChanged,saved,selectedIds,reloadDevices,state,locale}=useManagementFixture()
 </script>
 <style>
 body{margin:0;font:14px system-ui;color:#30343b;background:#f5f6f8}.fixture-controls{display:flex;gap:8px;padding:16px}.fixture-products{display:flex;height:650px;max-width:100%;background:white}.fixture-products>aside{width:200px;flex:none}.fixture-content{display:flex;flex-direction:column;min-width:0;flex:1}.fixture-search{padding:12px 24px}.fixture-actions{display:flex;gap:8px;padding:0 24px 12px}.fixture-devices{height:650px;max-width:100%;background:white}.fixture-devices>.device-results{height:100%}:root{--space-4:16px;--space-3:12px;--space-2:8px;--space-1:4px;--fs-14:14px;--fs-12:12px;--line:#e5e6eb;--jet-theme-border:#e5e6eb;--jet-theme-text:#30343b;--jet-theme-text-secondary:#677080;--jet-theme-text-disabled:#a9aeb8;--jet-theme-primary:#1677ff;--jet-theme-primary-soft:#e6f4ff;--jet-theme-bg-container:white;--jet-theme-bg-layout:#f5f6f8;--jet-theme-radius:6px}

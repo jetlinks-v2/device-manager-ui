@@ -135,7 +135,7 @@ export function useUnifiedDeviceList() {
     }
     void rowState.reload(retain)
   }
-  // 仅在用户打开设备详情前保留一份内存快照；返回后后台重验，不跨登录上下文复用。
+  // 打开设备详情或路由编辑页前保留一份内存快照；返回后后台重验，不跨登录上下文复用。
   function rememberList() {
     retainedList = { identity: cacheIdentity(), snapshot: rowState.snapshot(), readingIndex: readingIndex.value, readingOffset: readingOffset.value }
   }

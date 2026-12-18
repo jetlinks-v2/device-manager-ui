@@ -40,6 +40,46 @@
       <a-tooltip v-else :title="activityHint(record)"><small class="device-results__activity"><AIcon type="HistoryOutlined" /><span>{{ activityText(record) }}</span></small></a-tooltip>
     </div>
   </DefineState>
+  <DefineRowActions v-slot="{ record }">
+    <TableActions>
+      <TableActionsItem common>
+        <j-permission-button
+          type="link"
+          :hasPermission="model.rowActions.canEdit(record)"
+          :disabled="model.rowActions.disabled"
+          :tooltip="{ title: t('IotDeviceList.action.editShort') }"
+          :aria-label="t('IotDeviceList.action.editShort')"
+          @click="captureReading(); $emit('edit', record)"
+        >
+          <AIcon type="EditOutlined" />
+        </j-permission-button>
+      </TableActionsItem>
+      <TableActionsItem>
+        <j-permission-button
+          type="text"
+          :hasPermission="model.rowActions.canToggle(record)"
+          :disabled="model.rowActions.disabled"
+          @click="$emit('toggle', record)"
+        >
+          <template #icon><AIcon :type="record.connectionStatus === 'disabled' ? 'CheckCircleOutlined' : 'StopOutlined'" /></template>
+          {{ stateActionText(record) }}
+        </j-permission-button>
+      </TableActionsItem>
+      <TableActionsItem separated>
+        <j-permission-button
+          type="text"
+          danger
+          :hasPermission="model.rowActions.canDeletePermission(record)"
+          :disabled="model.rowActions.disabled || !model.rowActions.canDelete(record)"
+          :tooltip="deleteTooltip(record)"
+          @click="$emit('remove', record)"
+        >
+          <template #icon><AIcon type="DeleteOutlined" /></template>
+          {{ t('IotDeviceList.action.deleteShort') }}
+        </j-permission-button>
+      </TableActionsItem>
+    </TableActions>
+  </DefineRowActions>
   <DefineChannel v-slot="{ record }">
     <SkeletonText v-if="model.details[record.id] === 'loading'" :width="40" />
     <a-button v-else-if="model.details[record.id] === 'error'" type="link" size="small" :title="t('UnifiedDeviceList.retry')" @click="$emit('retry-details', [record.id])"><AIcon type="ReloadOutlined" /></a-button>
@@ -64,8 +104,9 @@
               <div class="device-results__card-heading"><a-checkbox :checked="model.selectedIds.includes(record.id)" :aria-label="t('UnifiedDeviceList.selectDevice', { name: record.name })" @change="selectOne(record.id)" /><Identity :record="record" /><State :record="record" /></div>
               <div class="device-results__card-details"><div class="device-results__card-product"><Product :record="record" /><span v-if="model.showChannel && ['gateway', 'video'].includes(model.activeType)" class="device-results__channel">{{ t('UnifiedDeviceList.channel') }} <Channel :record="record" /></span></div></div>
               <div v-if="model.activeType === 'gateway' && model.monitorCell" class="device-results__card-monitor"><component :is="model.monitorCell" :snapshot="model.monitorMetrics[record.id]" /></div>
-              <div v-if="record.latestValues !== undefined" class="device-results__card-monitor"><DeviceLatestValues :values="record.latestValues" :now="now" /></div>
-              <footer class="device-results__card-scope"><Scope :record="record" /></footer>
+              <div v-if="record.latestValues !== undefined" class="device-results__card-monitor device-results__card-latest"><DeviceLatestValues :values="record.latestValues" :now="now" /></div>
+              <div class="device-results__card-scope"><Scope :record="record" /></div>
+              <footer class="device-results__card-actions"><RowActions :record="record" /></footer>
             </article>
           </template>
         </VirtualScroll>
@@ -88,6 +129,7 @@
             <ScopeItem v-else-if="column.key === 'area' || column.key === 'group'" :record="record" :kind="column.key === 'area' ? 'area' : 'group'" />
             <component v-else-if="column.key === 'monitor' && model.monitorCell" :is="model.monitorCell" :snapshot="model.monitorMetrics[record.id]" />
             <Channel v-else-if="column.key === 'channel'" :record="record" />
+            <RowActions v-else-if="column.key === 'action'" :record="record" />
           </template>
         </VirtualTable>
       </a-config-provider>
@@ -103,17 +145,18 @@
   </SplitterPane>
 </template>
 <script setup lang="ts">
+import TableActions, { TableActionsItem } from '@jetlinks-web-core/components/TableActions'
+import JPermissionButton from '@jetlinks-web-core/components/PermissionButton'
 import DocumentHelp from '@jetlinks-web-core/components/DocumentHelp'
 import { computed, h, toRef } from 'vue'
 import { Checkbox } from 'ant-design-vue'
 import type { ThemeConfig } from 'ant-design-vue/es/config-provider/context'
-import { createReusableTemplate } from '@vueuse/core'
-import { useNow } from '@vueuse/core'
+import { createReusableTemplate, useNow } from '@vueuse/core'
 import { formatDeviceSessionDuration, formatDeviceSessionTimestamp } from '@jetlinks-web-core/components/RuntimeDiagnostics'
 import { useI18n } from 'vue-i18n'
 import { SplitterPane, VirtualScroll, VirtualTable } from '@jetlinks-web-core/components'
 import type { UnifiedDevice } from '../../../../deviceListProvider'
-import { deviceAccess, deviceArea, deviceBrandModel, deviceConnectionTime, deviceGroup, deviceListColumns, deviceScopeIds, deviceTime, type UnifiedDeviceResultsModel } from './deviceListPresentation'
+import { deviceAccess, deviceArea, deviceBrandModel, deviceConnectionTime, deviceGroup, deviceListColumns, deviceListSelectionWidth, deviceListTableWidth, deviceScopeIds, deviceTime, type UnifiedDeviceResultsModel } from './deviceListPresentation'
 import { useDeviceListViewport } from './useDeviceListViewport'
 import IotDeviceScopeCell from '../../../../components/IotDeviceScopeCell.vue'
 import DeviceLatestValues from '../components/DeviceLatestValues.vue'
@@ -124,7 +167,8 @@ import type { DeviceScopeKind } from './deviceListPresentation'
 const props = defineProps<{ model: UnifiedDeviceResultsModel }>()
 const emit = defineEmits<{
   'selection-change': [ids: string[]]; 'visible-change': [ids: string[]]; 'reading-change': [index: number, offset: number]
-  'load-more': []; refresh: []; detail: [device: UnifiedDevice]; toggle: [device: UnifiedDevice]; 'retry-details': [ids: string[]]
+  'load-more': []; refresh: []; detail: [device: UnifiedDevice]; 'retry-details': [ids: string[]]
+  edit: [device: UnifiedDevice]; toggle: [device: UnifiedDevice]; remove: [device: UnifiedDevice]
 }>()
 const { t, locale } = useI18n()
 const now = useNow({ interval: 60000 })
@@ -137,14 +181,14 @@ const columns = computed(() => deviceListColumns(props.model, t, availableWidth.
 const productField: Record<string, keyof UnifiedDevice> = { manufacturer: 'productManufacturer', model: 'productModel' }
 const splitProduct = computed(() => columns.value.some(column => column.key === 'manufacturer'))
 const splitAccess = computed(() => !compact.value && columns.value.some(column => column.key === 'access'))
-const tableWidth = computed(() => columns.value.reduce((total, column) => total + Number(column.width || 0), 40))
+const tableWidth = computed(() => deviceListTableWidth(columns.value))
 const tableTheme: ThemeConfig = { components: { Table: { borderRadiusLG: 0, colorBorderSecondary: 'var(--line)' } } }
 const allLoaded = computed(() => !!props.model.rows.length && props.model.rows.every(row => props.model.selectedIds.includes(row.id)))
 const partlyLoaded = computed(() => !allLoaded.value && props.model.selectedIds.length > 0)
 function toggleLoaded() { emit('selection-change', allLoaded.value ? [] : props.model.rows.map(row => row.id)) }
 function selectOne(id: string) { emit('selection-change', props.model.selectedIds.includes(id) ? props.model.selectedIds.filter(key => key !== id) : [...props.model.selectedIds, id]) }
 const rowSelection = computed(() => ({
-  selectedRowKeys: props.model.selectedIds, preserveSelectedRowKeys: true, columnWidth: 40,
+  selectedRowKeys: props.model.selectedIds, preserveSelectedRowKeys: true, columnWidth: deviceListSelectionWidth,
   columnTitle: h(Checkbox, { checked: allLoaded.value, indeterminate: partlyLoaded.value, disabled: !props.model.rows.length || props.model.loading,
     'aria-label': t('UnifiedDeviceList.selectLoaded', { count: props.model.rows.length }), onChange: toggleLoaded }),
   onChange: (keys: Array<string | number>) => emit('selection-change', keys.map(String)),
@@ -160,6 +204,13 @@ const statusTone = (row: UnifiedDevice): StatusTagStatus => (
         : 'default'
 )
 const stateActionText = (row: UnifiedDevice) => t(row.connectionStatus === 'disabled' ? 'IotDeviceList.action.enableShort' : 'IotDeviceList.action.disableShort')
+function deleteTooltip(record: UnifiedDevice) {
+  const actions = props.model.rowActions
+  // 只有设备状态阻止删除时才解释前置条件，无权限提示由权限按钮负责。
+  if (actions.disabled || !actions.canDeletePermission(record) || actions.canDelete(record)) return undefined
+  // 提示向下展开，避免遮挡菜单上方的启停按钮。
+  return { title: t('IotDeviceList.message.deleteDisabledOnly'), placement: 'bottomRight' as const }
+}
 const connectionTime = (row: UnifiedDevice) => deviceConnectionTime(row, props.model.runtime[row.id])
 const duration = (row: UnifiedDevice) => formatDeviceSessionDuration(connectionTime(row), now.value.getTime(), String(locale.value), true)
 const connectionHint = (row: UnifiedDevice) => [duration(row) && t(`IotDeviceDetail.connectionHealth.segment.${row.connectionStatus === 'online' ? 'onlineDuration' : 'offlineDuration'}`, { duration: duration(row) }), t(row.connectionStatus === 'online' ? 'UnifiedDeviceList.connectedAt' : 'UnifiedDeviceList.disconnectedAt', { time: deviceTime(connectionTime(row)) })].filter(Boolean).join(' · ')
@@ -180,6 +231,7 @@ const [DefineAccess, Access] = createReusableTemplate<{ record: UnifiedDevice }>
 const [DefineScope, Scope] = createReusableTemplate<{ record: UnifiedDevice }>()
 const [DefineScopeItem, ScopeItem] = createReusableTemplate<{ record: UnifiedDevice; kind: DeviceScopeKind }>()
 const [DefineState, State] = createReusableTemplate<{ record: UnifiedDevice }>()
+const [DefineRowActions, RowActions] = createReusableTemplate<{ record: UnifiedDevice }>()
 const [DefineChannel, Channel] = createReusableTemplate<{ record: UnifiedDevice }>()
 const [DefineEmpty, Empty] = createReusableTemplate()
 </script>
@@ -214,6 +266,7 @@ const [DefineEmpty, Empty] = createReusableTemplate()
 .device-results__card-details { margin-inline-start:24px; min-width:0; font-size:12px; }
 .device-results__card-heading > .device-results__state { max-width:220px; min-width:0; }
 .device-results__card-scope { margin-top:auto; margin-inline-start:24px; padding-top:8px; border-top:1px solid var(--line); min-width:0; }
+.device-results__card-actions { display:flex; justify-content:flex-end; align-items:center; flex:0 0 32px; }
 .device-results__card-scope > .device-results__scope { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; align-items:center; }
 .device-results__card-scope :deep(.inline-edit-surface__anchor) { width:100%; }
 .device-results__identity { min-width:0; width:100%; }
@@ -243,6 +296,7 @@ const [DefineEmpty, Empty] = createReusableTemplate()
 .device-results__card-product { color:var(--jet-theme-text); }
 .device-results__channel { flex-shrink:0; font-size:12px; color:var(--jet-theme-text-secondary); }
 .device-results__card-monitor { flex:none; margin-inline-start:24px; padding-top:8px; border-top:1px solid var(--line); }
+.device-results__card-latest { flex:1 1 auto; min-height:0; overflow:auto; }
 .device-results__scope { display:flex; flex-direction:column; gap:3px; min-width:0; }
 .device-results__state-trigger { display:inline-flex; align-items:center; gap:6px; padding:0; border:0; border-radius:var(--r-pill, 999px); background:transparent; cursor:pointer; transition:filter var(--duration-fast, 160ms) var(--ease-out, ease); }
 .device-results__state-trigger:not(:disabled):hover { filter:brightness(0.95); }

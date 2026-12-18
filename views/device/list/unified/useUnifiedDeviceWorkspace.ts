@@ -11,7 +11,7 @@ import { saveIotDeviceAreaGroupBindings } from '../hooks/iotDeviceAreaGroupBindi
 import { buildAreaTreeData } from '../hooks/iotAreaTreeOptions'
 import { buildDeviceGroupTreeData } from '../hooks/iotDeviceGroupTreeOptions'
 import type { IotAddDeviceCreatedPayload } from '../hooks/useIotAddDeviceDrawer'
-import type { DeviceScopeKind } from './deviceListPresentation'
+import type { DeviceScopeKind, UnifiedDeviceResultsModel } from './deviceListPresentation'
 import { getIotDeviceListMenuCode, resolveIotProjectId } from '../hooks/useIotDeviceRouting'
 import type { DeviceGroup } from '../../../../api/deviceGroup'
 import { useUnifiedDeviceList } from './useUnifiedDeviceList'
@@ -54,7 +54,7 @@ const gatewayMetricTargets = computed(() => activeType.value === 'gateway'
 const gatewayMetrics = useGatewayMetrics?.(gatewayMetricTargets)
 const { sidebarProps, spaceAreaSupported, loading: scopeLoading, loadError: scopeLoadError, handleScopeChange } = scope
 const scopePanel = ref<InstanceType<typeof ResponsiveSplitter>>()
-const { projectId, editing, editOpen, initialProductId, productOnboardingDeviceCreation, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, allowed, openDetail, edit, toggle, remove, canDelete, batchToggle, batchRemove, batchOperation, assignmentError, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, openDeviceImport, enableOnboardedDeviceAndOpenAccess } = useUnifiedDeviceActions(rows, selectedIds, clearBatchSelection, providerOf, refresh, activeProvider, canDeviceBatchAction)
+const { projectId, editing, editOpen, initialProductId, initialTemplateId, productOnboardingDeviceCreation, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, rowActions, canToggle, allowed, openDetail, edit, toggle, remove, canDelete, batchToggle, batchRemove, batchOperation, assignmentError, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, openDeviceImport, enableOnboardedDeviceAndOpenAccess } = useUnifiedDeviceActions(rows, selectedIds, clearBatchSelection, providerOf, refresh, activeProvider, canDeviceBatchAction)
 const { openBatchPage, canConfigureGatewayAlgorithms } = useUnifiedDeviceBatchNavigation({ activeType, selected, searchTerms, filterFields, syncGatewayStatus })
 const configurationRequest = ref(0)
 
@@ -209,7 +209,7 @@ async function saveDeviceScope(device: UnifiedDevice, kind: DeviceScopeKind, ids
   } catch (error) { onlyMessage(error instanceof Error ? error.message : t('UnifiedDeviceList.actionFailed'), 'error'); throw error }
   finally { busy.value = false; refresh() }
 }
-const resultsModel = computed(() => ({
+const resultsModel = computed<UnifiedDeviceResultsModel>(() => ({
   rows: rows.value, total: list.hasLoaded.value ? total.value : undefined,
   selectedIds: selectedIds.value, loading: loading.value, loadingMore: list.loadingMore.value,
   error: error.value, appendError: list.appendError.value, hasMore: list.hasMore.value, hasSearch: hasSearch.value,
@@ -218,11 +218,12 @@ const resultsModel = computed(() => ({
   categoryLabels: Object.fromEntries(providers.value.map(provider => [provider.id, provider.label()])),
   showArea: spaceAreaSupported.value !== false, showChannel: channelSupported.value === true,
   monitorCell: gatewayMonitorCell, monitorMetrics: gatewayMetrics?.metricsMap || {},
-  stateAction: { allowed: authStore.hasPermission(`${deviceMenuCode.value}:action`), disabled: busy.value || batchMode.value },
+  stateAction: { allowed: canToggle.value, disabled: rowActions.value.disabled },
+  rowActions: rowActions.value,
   scopeEditor: { allowed: authStore.hasPermission(`${deviceMenuCode.value}:update`), disabled: busy.value || batchMode.value,
     loading: scopeLoading.value, error: scopeLoadError.value ? t('UnifiedDeviceList.loadFailed') : '',
     areas: buildAreaTreeData(sidebarProps.value.areas), groups: buildDeviceGroupTreeData(sidebarProps.value.groups), save: saveDeviceScope },
 }))
 
-return { t, guideProjectId, deviceMenuCode, menu, list, providers, isIotEntry, tabs, activeType, activeProvider, scope, filterFields, commonFilterFields, searchTerms, hasSearch, status, rows, total, loading, error, selectedIds, batchMode, providerOf, changeType, search, changeStatus, refresh, gatewayMonitorCell, gatewayMetrics, sidebarProps, spaceAreaSupported, scopeLoading, scopeLoadError, handleScopeChange, scopePanel, projectId, editing, editOpen, initialProductId, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, openDetail, edit, toggle, remove, canDelete, batchToggle, batchRemove, batchOperation, assignmentError, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, configurationRequest, deviceExportOpen, bulkQuery, canAddGroup, canUpdateGroup, canDeleteGroup, groupDialogError, groupDialogMode, groupDialogOpen, groupEditing, groupSaving, groupMoving, moveGroup, openCreateChildGroup, openCreateGroup, openEditGroup, saveGroup, statusOptions, handleStatusSegmentedClick, handleStatusSegmentedKeydown, canDeviceBatchAction, canConfigureGatewayPlugins, canConfigureGatewayAlgorithms, handleDeviceCreated, handleBatchChanged, handleBatchMenuClick, handleDeviceImportSaved, openCreateDrawer, confirmDeleteGroup, scopeTitle, resultsModel, updateVisibleIds, updateReadingIndex, selectDevices, openDeviceDetail }
+return { t, guideProjectId, deviceMenuCode, menu, list, providers, isIotEntry, tabs, activeType, activeProvider, scope, filterFields, commonFilterFields, searchTerms, hasSearch, status, rows, total, loading, error, selectedIds, batchMode, providerOf, changeType, search, changeStatus, refresh, gatewayMonitorCell, gatewayMetrics, sidebarProps, spaceAreaSupported, scopeLoading, scopeLoadError, handleScopeChange, scopePanel, projectId, editing, editOpen, initialProductId, initialTemplateId, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, openDetail, edit, toggle, remove, canDelete, batchToggle, batchRemove, batchOperation, assignmentError, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, configurationRequest, deviceExportOpen, bulkQuery, canAddGroup, canUpdateGroup, canDeleteGroup, groupDialogError, groupDialogMode, groupDialogOpen, groupEditing, groupSaving, groupMoving, moveGroup, openCreateChildGroup, openCreateGroup, openEditGroup, saveGroup, statusOptions, handleStatusSegmentedClick, handleStatusSegmentedKeydown, canDeviceBatchAction, canConfigureGatewayPlugins, canConfigureGatewayAlgorithms, handleDeviceCreated, handleBatchChanged, handleBatchMenuClick, handleDeviceImportSaved, openCreateDrawer, confirmDeleteGroup, scopeTitle, resultsModel, updateVisibleIds, updateReadingIndex, selectDevices, openDeviceDetail }
 }

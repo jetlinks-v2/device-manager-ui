@@ -58,7 +58,7 @@
   <PageChrome v-if="!isIotEntry && tabs.length > 1" flush><SlantedTabs class="unified-device-list__types" :active-key="activeType" :options="tabs" @change="changeType(String($event))" /></PageChrome>
   <div class="unified-device-list-container">
    <div class="unified-device-list">
-    <ResponsiveToolbar v-if="!showGroupMetrics" :dock-target="toolbarTarget" :reference-element="toolbarTarget?.parentElement || undefined" @docked-change="toolbarDocked = $event">
+    <ResponsiveToolbar :dock-target="toolbarTarget" :reference-element="toolbarTarget?.parentElement || undefined" @docked-change="toolbarDocked = $event">
       <template v-if="scopePanel?.collapsed" #context>
           <PanelCollapseButton :collapsed="true" :aria-controls="scopePanel?.startId" @toggle="scopePanel?.toggle()" />
       </template>
@@ -83,17 +83,7 @@
       </template>
       <template #end="{ collapsed, compact, toggle: toggleScope, startId }">
         <div class="unified-device-list__result-region" :class="{ 'is-split': !collapsed && !compact }">
-        <a-tabs v-if="metricGroup" v-model:active-key="groupView">
-          <template v-if="showGroupMetrics && collapsed" #leftExtra>
-            <PanelCollapseButton :collapsed="true" :aria-controls="startId" @toggle="toggleScope" />
-          </template>
-          <a-tab-pane key="devices" :tab="t('DeviceMetrics.devices')" />
-          <a-tab-pane key="metrics" :tab="t('DeviceMetrics.title')" />
-        </a-tabs>
-        <div v-if="showGroupMetrics" class="unified-device-list__metrics">
-          <ObjectMetrics :context="groupMetricContext" />
-        </div>
-        <UnifiedDeviceResults v-else :model="resultsModel" @selection-change="selectDevices" @visible-change="updateVisibleIds" @reading-change="updateReadingIndex" @load-more="list.loadMore" @refresh="refresh" @detail="openDeviceDetail" @toggle="toggle" @retry-details="list.retryDetails">
+        <UnifiedDeviceResults :model="resultsModel" @selection-change="selectDevices" @visible-change="updateVisibleIds" @reading-change="updateReadingIndex" @load-more="list.loadMore" @refresh="refresh" @detail="openDeviceDetail" @edit="edit" @toggle="toggle" @remove="remove" @retry-details="list.retryDetails">
           <template #header>
             <div v-show="toolbarDocked" ref="toolbarTarget" class="unified-device-list__toolbar-target" />
             <template v-if="!toolbarDocked && !batchMode">
@@ -126,9 +116,9 @@
       :configuration-request="configurationRequest" :project-id="guideProjectId" @refresh="refresh" />
     <component v-if="createEntry" :is="createEntry.component" :open="true" @update:open="createEntry = undefined" @saved="refresh" />
     <IotAddDeviceDrawer v-if="!editing || editing.category === 'device'" v-model:open="editOpen" :project-id="projectId" :device="editing" :initial-product-id="initialProductId" :product-filter="createDrawerOptions" @saved="refresh" @created="handleDeviceCreated" />
+    <component v-else-if="editing && providerOf(editing)?.editComponent" :is="providerOf(editing)?.editComponent" v-model:open="editOpen" :gateway="editing" :device="editing" :project-id="projectId" @saved="refresh" />
     <DeviceImport v-if="deviceImportOpen" :initial-product-id="deviceImportProductId" :auto-advance-initial-product="productOnboardingDeviceImport" @cancel="deviceImportOpen = false" @save="handleDeviceImportSaved" />
     <DeviceExport v-if="deviceExportOpen" :data="bulkQuery" @close="deviceExportOpen = false" />
-    <component v-else-if="editing && providerOf(editing)?.editComponent" :is="providerOf(editing)?.editComponent" v-model:open="editOpen" :gateway="editing" :device="editing" :project-id="projectId" @saved="refresh" />
     <component v-if="detailDevice && providerOf(detailDevice)?.detailComponent" :is="providerOf(detailDevice)?.detailComponent" v-bind="providerOf(detailDevice)?.detailProps?.(detailDevice)" @close-drawer="detailDevice = null" @close="detailDevice = null" />
     <IotDeviceAssignAreaModal v-if="spaceAreaSupported !== false" v-model:open="assignAreaOpen" :project-id="projectId" :selected-device-count="selectedIds.length" :saving="busy" :error="assignmentError" @save="assignArea" />
     <IotDeviceAssignGroupModal v-model:open="assignGroupOpen" :selected-device-count="selectedIds.length" :saving="busy" :error="assignmentError" @save="assignGroup" />
@@ -139,10 +129,7 @@
 <script setup lang="ts">
 import DocumentHelp from '@jetlinks-web-core/components/DocumentHelp'
 import { createReusableTemplate } from '@vueuse/core'
-import { computed, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
-import { useAuthStore } from '@jetlinks-web-core/store'
-import ObjectMetrics from '../../metrics/ObjectMetrics.vue'
+import { ref } from 'vue'
 import { PanelCollapseButton, ResponsiveSplitter } from '@jetlinks-web-core/components'
 import SlantedTabs from '@jetlinks-web-core/components/SlantedTabs'
 import ResponsiveToolbar from '@jetlinks-web-core/components/ResponsiveToolbar'
@@ -159,29 +146,13 @@ import DeviceExport from '../../Instance/Export/index.vue'
 import { isSaaS } from '@jetlinks-web-core/utils/consts'
 import UnifiedDeviceResults from './UnifiedDeviceResults.vue'
 import { useUnifiedDeviceWorkspace } from './useUnifiedDeviceWorkspace'
-const { t, guideProjectId, deviceMenuCode, menu, list, providers, isIotEntry, tabs, activeType, activeProvider, scope, filterFields, commonFilterFields, searchTerms, hasSearch, status, rows, total, loading, error, selectedIds, batchMode, providerOf, changeType, search, changeStatus, refresh, sidebarProps, spaceAreaSupported, scopeLoading, handleScopeChange, scopePanel, projectId, editing, editOpen, initialProductId, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, edit, toggle, remove, canDelete, batchToggle, batchRemove, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, configurationRequest, batchOperation, assignmentError, deviceExportOpen, bulkQuery, canAddGroup, canUpdateGroup, canDeleteGroup, groupDialogError, groupDialogMode, groupDialogOpen, groupEditing, groupSaving, groupMoving, moveGroup, openCreateChildGroup, openCreateGroup, openEditGroup, saveGroup, statusOptions, handleStatusSegmentedClick, handleStatusSegmentedKeydown, canDeviceBatchAction, canConfigureGatewayPlugins, canConfigureGatewayAlgorithms, handleDeviceCreated, handleBatchChanged, handleBatchMenuClick, handleDeviceImportSaved, openCreateDrawer, confirmDeleteGroup, resultsModel, updateVisibleIds, updateReadingIndex, selectDevices, openDeviceDetail } = useUnifiedDeviceWorkspace()
+const { t, guideProjectId, menu, list, providers, isIotEntry, tabs, activeType, activeProvider, scope, filterFields, commonFilterFields, searchTerms, hasSearch, status, rows, total, loading, error, selectedIds, batchMode, providerOf, changeType, search, changeStatus, refresh, sidebarProps, spaceAreaSupported, scopeLoading, handleScopeChange, scopePanel, projectId, editing, editOpen, initialProductId, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, edit, toggle, remove, batchToggle, batchRemove, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, configurationRequest, batchOperation, assignmentError, deviceExportOpen, bulkQuery, canAddGroup, canUpdateGroup, canDeleteGroup, groupDialogError, groupDialogMode, groupDialogOpen, groupEditing, groupSaving, groupMoving, moveGroup, openCreateChildGroup, openCreateGroup, openEditGroup, saveGroup, statusOptions, handleStatusSegmentedClick, handleStatusSegmentedKeydown, canDeviceBatchAction, canConfigureGatewayPlugins, canConfigureGatewayAlgorithms, handleDeviceCreated, handleBatchChanged, handleBatchMenuClick, handleDeviceImportSaved, openCreateDrawer, confirmDeleteGroup, resultsModel, updateVisibleIds, updateReadingIndex, selectDevices, openDeviceDetail } = useUnifiedDeviceWorkspace()
 const { model: batchModel } = batchOperation
 const [DefineEmptyCreateAction1, EmptyCreateButtonAction1] = createReusableTemplate()
 const [DefineEmptyCreateAction2, EmptyCreateButtonAction2] = createReusableTemplate()
 const [DefineStatuses, Statuses] = createReusableTemplate()
 const [DefineActions, Actions] = createReusableTemplate()
 const toolbarTarget = ref<HTMLElement>(), toolbarDocked = ref(false)
-const route = useRoute()
-const metricAuth = useAuthStore()
-const groupView = ref('devices')
-const metricGroup = computed(() => scope.scopeType.value === 'group'
-  ? sidebarProps.value.groups.find(group => group.id === scope.scopeId.value) : undefined)
-const showGroupMetrics = computed(() => !!metricGroup.value && groupView.value === 'metrics')
-const groupMetricContext = computed(() => ({ ownerType: 'deviceGroup', ownerId: metricGroup.value?.id || '', label: metricGroup.value?.name, editable: metricAuth.hasPermission(`${deviceMenuCode.value}:update`) }))
-let restoredMetricView = ''
-watch(() => [metricGroup.value?.id, route.query.metricOwnerType, route.query.metricOwnerId, route.query.metricView, route.query.metricConfigId, route.query.metricOutputId], () => {
-  const query = route.query
-  if (query.metricOwnerType !== 'deviceGroup' || query.metricOwnerId !== metricGroup.value?.id || query.metricView !== 'metrics') return
-  const reference = JSON.stringify([query.metricOwnerId, query.metricConfigId, query.metricOutputId])
-  if (reference === restoredMetricView) return
-  groupView.value = 'metrics'
-  restoredMetricView = reference
-}, { immediate: true })
 </script>
 <style scoped lang="less">
 .unified-device-list-container { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; container-type:inline-size; }
@@ -207,8 +178,7 @@ watch(() => [metricGroup.value?.id, route.query.metricOwnerType, route.query.met
 .unified-device-list__scope :deep(.iot-device-scope) { --iot-device-scope-pad-start: 0px; --iot-device-scope-pad-end: 16px; }
 .unified-device-list__scope.is-compact { padding-top:12px; }
 .unified-device-list__scope.is-compact :deep(.iot-device-scope) { --iot-device-scope-pad-start: 16px; }
-.unified-device-list__result-region { display:flex; flex-direction:column; width:100%; height:100%; min-width:0; min-height:0; box-sizing:border-box; padding-inline-start:0; }
-.unified-device-list__metrics { flex:1; min-height:0; overflow:auto; }
+.unified-device-list__result-region { display:flex; width:100%; height:100%; min-width:0; min-height:0; box-sizing:border-box; padding-inline-start:0; }
 .unified-device-list__result-region.is-split { padding-inline-start:24px; }
 .unified-device-list__toolbar-target { width:100%; min-width:0; }
 .unified-device-list__result-total { font-variant-numeric:tabular-nums; flex:none; color:var(--jet-theme-text-secondary); font-size:12px; }
