@@ -116,6 +116,8 @@ import {
   _undeployCloud,
   _deployCloud,
   _unbindCloud,
+  unbindBatchDevice,
+  batchDeleteDevice,
   _deleteCloud,
   _deploy,
   _undeploy,
@@ -149,12 +151,12 @@ const props = defineProps({
     default: false,
   },
 });
-const { detail } = useChildDeviceContext();
+const { detail, edgeMapping } = useChildDeviceContext();
 const typeMap = new Map();
 typeMap.set("unbind", {
   title: $t("Child.actionModal.664579-10"),
-  label: $t("Child.actionModal.664579-11"),
-  batchLabel: $t("Child.actionModal.664579-12"),
+  label: edgeMapping.value ? $t("Child.actionModal.664579-11") : $t("IotDeviceChildren.unbind.confirmOne"),
+  batchLabel: edgeMapping.value ? $t("Child.actionModal.664579-12") : $t("IotDeviceChildren.unbind.confirmBatch"),
 });
 typeMap.set("undeploy", {
   title: $t("Child.actionModal.664579-13"),
@@ -190,7 +192,7 @@ const options = computed(() => [
 ]);
 
 const isMap = computed(() => {
-  return props.isMap;
+  return edgeMapping.value && props.isMap;
 });
 
 const edgeId = detail.value.id;
@@ -326,7 +328,22 @@ const onDeploy = async () => {
 
 const onSave = async () => {
   loading.value = true;
-  if (props.type === "unbind") {
+  // 云边协同的解绑和删除都会下发解绑命令，纯平台操作直接使用设备接口。
+  if (!edgeMapping.value && (props.type === "unbind" || props.type === "delete")) {
+    const deleting = props.type === "delete";
+    const request = deleting ? batchDeleteDevice(props.rows) : unbindBatchDevice(edgeId, props.rows);
+    const res = await request.finally(() => {
+      loading.value = false;
+    });
+    if (res.success) {
+      if (deleting && res.result !== props.rows.length) {
+        onlyMessage($t("IotDeviceList.message.deleteFailed"), "error");
+      } else {
+        onlyMessage($t("Child.actionModal.664579-25"));
+      }
+      emits("close");
+    }
+  } else if (props.type === "unbind") {
     _unbind();
   } else if (props.type === "undeploy") {
     onUndeploy();

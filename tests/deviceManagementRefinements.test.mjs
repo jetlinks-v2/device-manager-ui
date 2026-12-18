@@ -176,15 +176,61 @@ test('export keeps conditions, uses the selected format, and allows exporting wi
   assert.equal(JSON.stringify(data), original)
 })
 
-async function loadMappingSearch(bindings) {
-  const source = await readFile(new URL('../views/device/Instance/Detail/Child/index.vue', import.meta.url), 'utf8')
-  const setup = source.match(/<script setup>([\s\S]*?)<\/script>/)[1]
-  const parsed = ts.createSourceFile('mapping.js', setup, ts.ScriptTarget.Latest, true)
-  const names = ['noMappingQueryVersion', 'getNoMapping', 'onRightSearch']
+async function loadChildHandlers(file, names, bindings) {
+  const source = await readFile(new URL(`../views/device/Instance/Detail/${file}`, import.meta.url), 'utf8')
+  const setup = source.match(/<script setup[^>]*>([\s\S]*?)<\/script>/)[1]
+  const parsed = ts.createSourceFile('child.ts', setup, ts.ScriptTarget.Latest, true)
   const statements = parsed.statements.filter(statement => ts.isVariableStatement(statement)
     && statement.declarationList.declarations.some(declaration => names.includes(declaration.name.getText(parsed))))
-  return vm.runInNewContext(`${statements.map(statement => statement.getText(parsed)).join('\n')}; ({getNoMapping,onRightSearch})`, bindings)
+  return vm.runInNewContext(`${statements.map(statement => statement.getText(parsed)).join('\n')}; ({${names.join(',')}})`, bindings)
 }
+
+function loadMappingSearch(bindings) {
+  return loadChildHandlers('Child/index.vue', ['noMappingQueryVersion', 'getNoMapping', 'onRightSearch', 'handleSearch', 'handleRefresh'], bindings)
+}
+
+test('platform binding skips edge operations even for an official edge gateway without mapping support', async () => {
+  const bindings = []
+  const changes = []
+  const { handleOk } = await loadChildHandlers('ChildDevice/BindChildDevice/index.vue', ['cancelSelect', 'handleOk'], {
+    detail: ref({ id: 'collector', accessProvider: 'official-edge-gateway' }), edgeMapping: ref(false),
+    _selectedRowKeys: ref(['sensor']), btnLoading: ref(false), onlyMessage() {}, $t: key => key,
+    queryDeviceMapping: () => assert.fail('unexpected edge mapping query'),
+    bindDevice: async (id, children) => { bindings.push([id, ...children]) },
+    emit: (...args) => changes.push(args),
+  })
+  handleOk()
+  await nextTick()
+  assert.deepEqual(bindings, [['collector', 'sensor']])
+  assert.deepEqual(changes, [['change', true]])
+})
+
+test('gateway refresh loads platform children without mapping commands until edge support arrives', async () => {
+  const edgeMapping = ref(false)
+  const rows = ref([])
+  const edgeQueries = []
+  const { handleRefresh } = await loadMappingSearch({
+    detail: ref({ id: 'collector' }), edgeMapping, params: ref({}), editStatus: ref(false), emptyCreateSearch: ref(false),
+    _dataSource: rows, _dropList: ref([]), _bindInitList: ref([]), edgeList: ref([]), _edgeInitList: ref([]), rightSearchTerms: ref([]),
+    queryNoPagingPost: async query => {
+      assert.equal(query.terms[0].column, 'parentId')
+      assert.equal(query.terms[0].value, 'collector')
+      return { success: true, result: [{ id: 'child' }] }
+    },
+    _queryByEdge: async (_id, query) => {
+      const kind = query.terms[0].termType
+      edgeQueries.push(kind)
+      return { success: true, result: kind === 'notnull' ? [{ id: 'sensor', mappingId: 'child' }] : [] }
+    },
+  })
+  await handleRefresh()
+  assert.deepEqual(edgeQueries, [])
+  assert.deepEqual(rows.value, [{ id: 'child' }])
+  edgeMapping.value = true
+  await handleRefresh()
+  assert.deepEqual(edgeQueries.sort(), ['isnull', 'notnull'])
+  assert.equal(rows.value[0].Mapping.id, 'sensor')
+})
 
 test('edge device OR conditions remain inside the unmapped non-video scope', async () => {
   const userTerms = [{ terms: [
@@ -245,7 +291,7 @@ test('gateway child links preserve the authorized entry instead of requiring a d
       queryDeviceDetail: async () => ({ status: 200, result: { id: 'gateway' } }), ...routing,
     })
     const scope = effectScope()
-    scope.run(() => useEmbeddedChildDeviceContext(ref('gateway'), ref()))
+    scope.run(() => useEmbeddedChildDeviceContext(ref('gateway'), ref(), ref(false)))
     context.openDevice('child/1')
     assert.equal(paths[0], `${base}/Detail/child%2F1?tab=overview`)
     scope.stop()

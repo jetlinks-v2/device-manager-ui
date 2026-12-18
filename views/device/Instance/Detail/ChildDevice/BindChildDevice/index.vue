@@ -119,7 +119,7 @@ const props = defineProps({
     },
 });
 
-const { detail } = useChildDeviceContext();
+const { detail, edgeMapping } = useChildDeviceContext();
 
 const emit = defineEmits(['change']);
 
@@ -271,7 +271,7 @@ const handleOk = () => {
         return;
     }
     btnLoading.value = true;
-    if (detail.value.accessProvider === 'official-edge-gateway') {
+    if (edgeMapping.value && detail.value.accessProvider === 'official-edge-gateway') {
         // 网关设备
         queryDeviceMapping(detail.value.id)
             .then((res) => {

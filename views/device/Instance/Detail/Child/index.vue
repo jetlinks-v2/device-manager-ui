@@ -1,24 +1,35 @@
 <template>
 
+    <DefineMappingSave>
+      <a-space>
+        <a-tooltip :title="$t('Child.index.135369-1')">
+          <a-space :size="6">
+            <a-switch
+                v-model:checked="_checked"
+                size="small"
+                :aria-label="$t('Child.index.135369-0')"
+                @change="onChange"
+            />
+            <span>{{ $t('Child.index.135369-0') }}</span>
+          </a-space>
+        </a-tooltip>
+        <a-button
+            :class="{ 'mapping-save-hidden': _checked }"
+            type="primary"
+            size="small"
+            @click="onSaveAll"
+        >
+          {{ $t('Child.index.135369-2') }}
+        </a-button>
+      </a-space>
+    </DefineMappingSave>
     <div class="container">
-      <div class="header">
-        <div>
-          <a-switch v-model:checked="_checked" @change="onChange"/>
-          <span class="header-action-text">{{ $t('Child.index.135369-0') }}</span>
-          <span class="header-action-desc">{{ $t('Child.index.135369-1') }}</span>
-        </div>
-        <a-space>
-          <a-button v-if="!_checked" type="primary" @click="onSaveAll"
-          >{{ $t('Child.index.135369-2') }}
-          </a-button
-          >
-        </a-space>
-      </div>
       <div class="content">
         <div class="left">
           <div class="left-header">
             <span>{{ $t('Child.index.135369-4') }}<DocumentHelp code="iot-user-device-list" help-key="gateway.cloudDevices" /></span>
             <a-space>
+              <MappingSave v-if="edgeMapping && fold" />
               <j-permission-button
                   v-if="!isSaaS"
                   :tooltip="{ title: $t('Child.index.135369-5') }"
@@ -80,12 +91,13 @@
                 <!-- 设备为平铺数据，普通表格负责表体滚动并遵循 noPagination。 -->
                 <JProTable
                     ref="childDeviceRef"
-                    :columns="columns"
+                    :columns="tableColumns"
+                    :body-style="{ padding: '0 var(--space-3)' }"
                     :dataSource="_dataSource"
                     :noPagination="true"
                     :params="params"
                     :mode="'TABLE'"
-                    :scroll="{ x: 1500 }"
+                    :scroll="edgeMapping ? { x: 1500 } : undefined"
                     :rowSelection="{
                                     selectedRowKeys: _selectedRowKeys,
                                     onChange: onSelectChange,
@@ -97,6 +109,32 @@
                                     })
                                 "
                 >
+                  <template #alertRender="{ onClose: clearSelection }">
+                    <a-alert type="info">
+                      <template #message>
+                        <a-space wrap>
+                          <span>{{ $t('IotDeviceList.toolbar.selected', { selected: _selectedRowKeys.length }) }}</span>
+                          <j-permission-button
+                              v-for="item in batchActions"
+                              :key="item.key"
+                              type="link"
+                              size="small"
+                              :danger="item.key === 'delete'"
+                              :disabled="item.disabled"
+                              :tooltip="item.disabled ? item.tooltip : undefined"
+                              @click="item.onClick"
+                          >
+                            {{ item.text }}
+                          </j-permission-button>
+                        </a-space>
+                      </template>
+                      <template #action>
+                        <a-button type="link" size="small" @click="clearSelection">
+                          {{ $t('UnifiedDeviceList.clearSelection') }}
+                        </a-button>
+                      </template>
+                    </a-alert>
+                  </template>
                   <template #emptyText>
                     <CloudEmpty :search="emptyCreateSearch" :search-name="$t('Detail.index.957187-23')" />
                   </template>
@@ -243,6 +281,7 @@
               <a-badge status="warning" :text="$t('Child.index.135369-11')"/>
             </a-space>
             <div
+                v-if="edgeMapping"
                 class="left-bottom"
                 @dragover.prevent
                 @drop="onDropAuto"
@@ -251,7 +290,7 @@
             </div>
           </div>
         </div>
-        <div class="fold">
+        <div v-if="edgeMapping" class="fold">
           <div
               class="fold-item"
               :style="fold ? { left: '12px' } : { left: '8px' }"
@@ -265,9 +304,12 @@
             />
           </div>
         </div>
-        <div v-if="!fold" class="right">
+        <div v-if="edgeMapping && !fold" class="right">
           <div class="right-title">
-            <span>{{ $t('Child.index.135369-13') }}</span>
+            <div class="right-heading">
+              <span>{{ $t('Child.index.135369-13') }}</span>
+              <MappingSave />
+            </div>
             <ConditionFilter
                 :columns="rightSearchColumns"
                 @search="onRightSearch"
@@ -327,12 +369,7 @@
             </template>
             <template v-else>
               <div style="margin-top: 30%">
-                <j-empty>
-                    <template #description>
-                        <p>暂无数据</p>
-                        <span style="color: #999">请点击右上角「刷新按钮」，同步网关状态</span>
-                    </template>
-                </j-empty>
+                <j-empty :description="$t('child.index.5495434-0')" />
               </div>
             </template>
           </div>
@@ -343,7 +380,7 @@
                     </span>
           </div>
         </div>
-        <div v-else class="right-fold"></div>
+        <div v-else-if="edgeMapping" class="right-fold"></div>
       </div>
     </div>
         <Save v-if="!isSaaS && createVisible" @close="onClose" />
@@ -355,6 +392,7 @@
         />
         <actionModal
             v-if="actionRef.visible"
+            :key="edgeMapping ? 'mapping' : 'platform'"
             :type="actionRef.type"
             :rows="actionRef.rows"
             :batch="actionRef.batch"
@@ -371,6 +409,7 @@
 </template>
 
 <script setup>
+import { createReusableTemplate } from '@vueuse/core'
 import DocumentHelp from '@jetlinks-web-core/components/DocumentHelp'
 import { stateMap, columns, statusMap } from './data';
 import {
@@ -397,6 +436,7 @@ import { ref as emptyCreateSearchRef } from 'vue'
 import ConditionFilter from '@jetlinks-web-core/components/ConditionFilter'
 
 defineOptions({ name: 'Child' })
+const [DefineMappingSave, MappingSave] = createReusableTemplate()
 const emptyCreateSearch = emptyCreateSearchRef(false)
 
 
@@ -413,7 +453,11 @@ const childContext = useChildDeviceContext();
 const _checked = ref(true);
 const _selectedRowKeys = ref([]);
 const childDeviceRef = ref();
-const { detail } = childContext;
+const { detail, edgeMapping } = childContext;
+const tableColumns = computed(() => edgeMapping.value
+    ? columns
+    : columns.filter(column => column.key !== 'state' && column.key !== 'action'),
+);
 const params = ref({});
 const menuVisible = ref(false);
 const _customRow = ref({});
@@ -538,6 +582,7 @@ const handleSearch = async (e) => {
         if (e?.terms?.length) {
             terms.push(e.terms[0]);
         }
+        const withMapping = edgeMapping.value;
         const res = await queryNoPagingPost({
             paging: false,
             sorts: [{ name: 'createTime', order: 'desc' }],
@@ -546,12 +591,18 @@ const handleSearch = async (e) => {
             editStatus.value = false;
         });
 
-        if (res.success) {
+        // 直达页签时边端能力可能晚于平台查询返回，切换后由新的刷新接管。
+        if (res.success && withMapping === edgeMapping.value) {
+            if (!withMapping) {
+                _dataSource.value = res.result;
+                return;
+            }
             try {
                 const resp = await _queryByEdge(detail.value.id, {
                     sorts: [{ name: '_bind.createTime', order: 'desc' }],
                     terms: [{ column: 'key', value: '', termType: 'notnull' }],
                 });
+                if (!edgeMapping.value) return;
                 if (resp.success) {
                     _dropList.value = [...resp.result];
                     _bindInitList.value = [...resp.result];
@@ -582,6 +633,7 @@ const handleSearch = async (e) => {
                     }
                 });
             } catch (error) {
+                if (!edgeMapping.value) return;
                 _dataSource.value = res.result.map((item) => {
                     const isMap = _dropList.value?.find(
                         (i) => i.id === item.id || i.mappingId === item.id,
@@ -606,6 +658,7 @@ const handleSearch = async (e) => {
 
 const onSearch = (e) => {
     TabsChange(() => {
+        _selectedRowKeys.value = [];
         params.value = e;
         handleSearch(e);
     });
@@ -690,12 +743,12 @@ const handleVisible = (e) => {
 
 const action = computed(() =>
     _selectedRowKeys.value?.length > 0
-        ? getActions('batch', _customRow.value)
-        : getActions('action', _customRow.value),
+        ? batchActions.value
+        : getActions(_customRow.value),
 );
 
-const getActions = (type, data) => {
-    const actions = [
+const getActions = (data) => {
+    return [
         {
             key: 'view',
             text: $t('Child.index.135369-25'),
@@ -772,136 +825,31 @@ const getActions = (type, data) => {
             icon: 'DeleteOutlined',
         },
     ];
-    const batchActions = [
-        {
-            key: 'unbind',
-            text: $t('Child.index.135369-30'),
-            tooltip: {
-                title:
-                    detail.value.state?.value === 'online'
-                        ? $t('Child.index.135369-30')
-                        : $t('Child.index.135369-26'),
-            },
-            disabled: detail.value.state?.value !== 'online',
-            icon: 'DisconnectOutlined',
-            onClick: () => {
-                isMap.value = false;
-                if (_checked.value) {
-                    menuVisible.value = false;
-                    actionRef.visible = true;
-                    actionRef.type = 'unbind';
-                    actionRef.rows = _selectedRowKeys.value;
-                    actionRef.batch = true;
-                } else {
-                    onSaveAll(() => {
-                        menuVisible.value = false;
-                        actionRef.visible = true;
-                        actionRef.type = 'unbind';
-                        actionRef.rows = _selectedRowKeys.value;
-                        actionRef.batch = true;
-                    });
-                }
-            },
-        },
-
-        {
-            key: 'undeploy',
-            text: $t('Child.index.135369-31'),
-            tooltip: {
-                title:
-                    detail.value.state?.value === 'online'
-                        ? $t('Child.index.135369-31')
-                        : $t('Child.index.135369-26'),
-            },
-            disabled: detail.value.state?.value !== 'online',
-            icon: 'StopOutlined',
-            onClick: () => {
-                isMap.value = true;
-                if (_checked.value) {
-                    menuVisible.value = false;
-                    actionRef.visible = true;
-                    actionRef.type = 'undeploy';
-                    actionRef.rows = _selectedRowKeys.value;
-                    actionRef.batch = true;
-                } else {
-                    onSaveAll(() => {
-                        menuVisible.value = false;
-                        actionRef.visible = true;
-                        actionRef.type = 'undeploy';
-                        actionRef.rows = _selectedRowKeys.value;
-                        actionRef.batch = true;
-                    });
-                }
-            },
-        },
-        {
-            key: 'deploy',
-            text: $t('Child.index.135369-32'),
-            tooltip: {
-                title:
-                    detail.value.state?.value === 'online'
-                        ? $t('Child.index.135369-31')
-                        : $t('Child.index.135369-26'),
-            },
-            disabled: detail.value.state?.value !== 'online',
-            icon: 'CheckCircleOutlined',
-            onClick: () => {
-                isMap.value = true;
-                if (_checked.value) {
-                    menuVisible.value = false;
-                    actionRef.visible = true;
-                    actionRef.type = 'deploy';
-                    actionRef.rows = _selectedRowKeys.value;
-                    actionRef.batch = true;
-                } else {
-                    onSaveAll(() => {
-                        menuVisible.value = false;
-                        actionRef.visible = true;
-                        actionRef.type = 'deploy';
-                        actionRef.rows = _selectedRowKeys.value;
-                        actionRef.batch = true;
-                    });
-                }
-            },
-        },
-        {
-            key: 'delete',
-            text: $t('Child.index.135369-33'),
-            tooltip: {
-                title:
-                    detail.value.state?.value === 'online'
-                        ? $t('Child.index.135369-31')
-                        : $t('Child.index.135369-26'),
-            },
-            disabled: detail.value.state?.value !== 'online',
-            onClick: async () => {
-                isMap.value = true;
-                if (_checked.value) {
-                    menuVisible.value = false;
-                    actionRef.visible = true;
-                    actionRef.type = 'delete';
-                    actionRef.rows = _selectedRowKeys.value;
-                    actionRef.batch = true;
-                } else {
-                    onSaveAll(() => {
-                        menuVisible.value = false;
-                        actionRef.visible = true;
-                        actionRef.type = 'delete';
-                        actionRef.rows = _selectedRowKeys.value;
-                        actionRef.batch = true;
-                    });
-                }
-            },
-            icon: 'DeleteOutlined',
-        },
-    ];
-
-    if (type === 'batch') {
-        return batchActions;
-    } else {
-        return actions;
-    }
 };
+
+const batchActions = computed(() => {
+    const disabled = detail.value.state?.value !== 'online';
+    return [
+        { key: 'unbind', text: $t('Child.index.135369-30'), icon: 'DisconnectOutlined' },
+        { key: 'undeploy', text: $t('Child.index.135369-31'), icon: 'StopOutlined' },
+        { key: 'deploy', text: $t('Child.index.135369-32'), icon: 'CheckCircleOutlined' },
+        { key: 'delete', text: $t('Child.index.135369-33'), icon: 'DeleteOutlined' },
+    ].map(item => ({
+        ...item,
+        disabled,
+        tooltip: { title: disabled ? $t('Child.index.135369-26') : item.text },
+        onClick: () => {
+            const rows = [..._selectedRowKeys.value];
+            const open = () => {
+                menuVisible.value = false;
+                isMap.value = item.key !== 'unbind';
+                Object.assign(actionRef, { visible: true, type: item.key, rows, batch: true });
+            };
+            if (_checked.value) open();
+            else onSaveAll(open);
+        },
+    }));
+});
 
 const onFold = () => {
     fold.value = !fold.value;
@@ -965,8 +913,8 @@ const getNoMapping = async () => {
     }
 };
 const handleRefresh = () => {
-    getNoMapping();
-    handleSearch(params.value);
+    if (edgeMapping.value) getNoMapping();
+    return handleSearch(params.value);
 };
 
 const onJump = (id) => {
@@ -1261,8 +1209,12 @@ onBeforeRouteLeave((to, from, next) => {
 });
 
 watch(
-    () => props.isRefresh,
-    (val) => {
+    [() => props.isRefresh, edgeMapping],
+    () => {
+        if (!edgeMapping.value) {
+            _checked.value = true;
+            editStatus.value = false;
+        }
         handleRefresh();
     },
 );
