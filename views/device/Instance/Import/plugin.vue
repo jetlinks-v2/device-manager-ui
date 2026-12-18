@@ -10,11 +10,12 @@
 
 <script setup lang='ts'>
 import InklingDevice from '../../components/InklingDevice'
+import type { InklingDeviceOption } from '../../../../api/inklingDevice'
 
 defineOptions({ name: 'DeviceImportPlugin' })
 
 type Emit = {
-  (e: 'change', data: any[]): void
+  (e: 'change', data: InklingDeviceOption[]): void
 }
 
 const props = defineProps({
@@ -26,8 +27,8 @@ const props = defineProps({
 
 const emit = defineEmits<Emit>()
 
-const change = (options: any[]) => {
-  emit('change', options)
+const change = (options: InklingDeviceOption | InklingDeviceOption[]) => {
+  emit('change', Array.isArray(options) ? options : [options])
 }
 
 </script>

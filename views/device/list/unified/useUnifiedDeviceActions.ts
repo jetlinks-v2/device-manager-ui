@@ -4,11 +4,12 @@ import { useI18n } from 'vue-i18n'
 import { Modal } from 'ant-design-vue'
 import { useAuthStore, useMenuStore } from '@jetlinks-web-core/store'
 import { onlyMessage } from '@jetlinks-web/utils'
-import { deployDevice_api, undeployDevice_api, deleteDevice_api, batchDeployDevice_api, batchUndeployDevice_api } from '../../../../api/device'
-import { batchDeleteDevice } from '../../../../api/instance'
+import { deployDevice_api, undeployDevice_api, deleteDevice_api } from '../../../../api/device'
+import { useDeviceBatchOperation } from '../hooks/useDeviceBatchOperation'
 import { bindDeviceGroupDevices_api, type DeviceGroup } from '../../../../api/deviceGroup'
 import { reassignIotDevicesToArea } from '../hooks/iotDeviceAreaGroupBindings'
 import { buildIotDeviceDetailPath, resolveIotProjectId } from '../hooks/useIotDeviceRouting'
+import type { IotAddDeviceCreatedPayload } from '../hooks/useIotAddDeviceDrawer'
 import type { DeviceCreateDrawerOptions, DeviceCreateEntry, DeviceListProvider, UnifiedDevice } from '../../../../deviceListProvider'
 import { isSaaS } from '@jetlinks-web-core/utils/consts'
 
@@ -20,6 +21,7 @@ export function useUnifiedDeviceActions(
   providerOf: (device: UnifiedDevice) => DeviceListProvider | undefined,
   refresh: () => void,
   activeProvider: Ref<DeviceListProvider | undefined>,
+  canDeviceAction: (action: 'add' | 'update' | 'import' | 'enable' | 'delete') => boolean,
 ) {
   const { t } = useI18n()
   const menu = useMenuStore()
@@ -38,7 +40,9 @@ export function useUnifiedDeviceActions(
   // 固定打开时的新增入口，切换列表分类不会替换正在填写的表单。
   const createEntry = shallowRef<Extract<DeviceCreateEntry, { component: unknown }>>()
   const guideRequest = ref(0)
-  const canCreate = (provider?: DeviceListProvider) => !!provider?.create && (!provider.create.permission || auth.hasPermission(provider.create.permission))
+  const canCreate = (provider?: DeviceListProvider) => !!provider?.create
+    && (provider.id !== 'gateway' || canDeviceAction('add'))
+    && (!provider.create.permission || auth.hasPermission(provider.create.permission))
   // 消费一次性创建动作，刷新页面不重开；未提供新增弹层的分类只保留列表。
   watch([() => route.query.action, () => route.query.onboarding, () => route.query.productId, activeProvider, () => route.query.type], async ([action, onboarding, productId, provider, requestedType]) => {
     if (action !== 'create' && action !== 'import') return
@@ -60,7 +64,7 @@ export function useUnifiedDeviceActions(
 
     // Legacy batch import is deliberately unavailable in SaaS; do not consume its route intent there.
     if (action === 'import') {
-      if (isSaaS) return
+      if (isSaaS || !canDeviceAction('import')) return
       deviceImportProductId.value = typeof productId === 'string' ? productId : undefined
       productOnboardingDeviceImport.value = onboarding === 'product-created'
       deviceImportOpen.value = true
@@ -70,6 +74,7 @@ export function useUnifiedDeviceActions(
 
     // 设备接入（默认全部或明确为 device）：打开设备接入抽屉
     if (targetCategory === 'device' || !provider || provider.id === 'device') {
+      if (!canDeviceAction('add')) return
       editing.value = null
       createDrawerOptions.value = undefined
       initialProductId.value = typeof productId === 'string' ? productId : undefined
@@ -108,8 +113,11 @@ export function useUnifiedDeviceActions(
   }, { immediate: true })
   const detailDevice = ref<UnifiedDevice | null>(null)
   const busy = ref(false)
+  const batchOperation = useDeviceBatchOperation(completed => { if (completed) clearBatchSelection(); refresh() })
+  const assignmentError = ref('')
   const assignAreaOpen = ref(false)
   const assignGroupOpen = ref(false)
+  watch([assignAreaOpen, assignGroupOpen], () => { assignmentError.value = '' })
   const selected = computed(() => rows.value.filter(device => selectedIds.value.includes(device.id)))
   watch(editOpen, open => {
     if (!open) {
@@ -167,11 +175,15 @@ export function useUnifiedDeviceActions(
     if (provider?.editRoute) { menu.jumpPage(provider.editRoute, { params: { id: device.id }, query: { id: device.id } }); return }
     editing.value = device; editOpen.value = true
   }
-  async function execute(work: () => Promise<unknown>, onSuccess?: () => void) {
+  async function execute(work: () => Promise<unknown>, onSuccess?: () => void, inlineError?: Ref<string>) {
     if (busy.value) return
     busy.value = true
     try { await work(); onSuccess?.(); refresh() }
-    catch (reason) { onlyMessage(reason instanceof Error ? reason.message : t('UnifiedDeviceList.actionFailed'), 'error') }
+    catch (reason) {
+      const message = reason instanceof Error ? reason.message : t('UnifiedDeviceList.actionFailed')
+      if (inlineError) inlineError.value = message
+      else { onlyMessage(message, 'error'); throw reason }
+    }
     finally { busy.value = false }
   }
   function toggle(device: UnifiedDevice) {
@@ -184,37 +196,60 @@ export function useUnifiedDeviceActions(
     Modal.confirm({ title: t('IotDeviceList.confirm.deleteOne', { name: device.name }), okButtonProps: { danger: true }, onOk: () => execute(() => providerOf(device)?.remove?.(device) || deleteDevice_api(device.id)) })
   }
   function batchToggle(action: 'enable' | 'disable') {
+    if (!canDeviceAction('enable')) return
     const ids = selected.value.map(device => device.id)
     if (!ids.length) return
-    Modal.confirm({ title: t(action === 'enable' ? 'IotDeviceList.confirm.batchEnable' : 'IotDeviceList.confirm.batchDisable', { count: ids.length }), onOk: () => execute(() => action === 'enable' ? batchDeployDevice_api(ids) : batchUndeployDevice_api(ids), clearBatchSelection) })
+    batchOperation.open({ action, ids, terms: [{ column: 'id', termType: 'in', value: ids }], scopeLabel: t('DeviceBatch.selectedScope', { count: ids.length }) })
   }
   function batchRemove() {
+    if (!canDeviceAction('delete')) return
     const ids = selected.value.map(device => device.id)
     if (!ids.length) return
-    Modal.confirm({ title: t('Instance.index.133466-36'), okButtonProps: { danger: true }, onOk: () => execute(() => batchDeleteDevice(ids), clearBatchSelection) })
+    batchOperation.open({ action: 'delete', ids, terms: [{ column: 'id', termType: 'in', value: ids }], scopeLabel: t('DeviceBatch.selectedScope', { count: ids.length }) })
   }
   async function assignArea(areaId: string) {
+    if (!canDeviceAction('update')) return
+    assignmentError.value = ''
     await execute(async () => {
       await reassignIotDevicesToArea(areaId, selected.value.map(device => ({ id: device.id, name: device.name, productName: device.productName, state: device.status })))
       assignAreaOpen.value = false
-    }, clearBatchSelection)
+    }, clearBatchSelection, assignmentError)
   }
-  async function assignGroup(group: DeviceGroup) { await execute(async () => { await bindDeviceGroupDevices_api(group.id, [...selectedIds.value]); assignGroupOpen.value = false }, clearBatchSelection) }
+  async function assignGroup(group: DeviceGroup) {
+    if (!canDeviceAction('update')) return
+    assignmentError.value = ''
+    await execute(async () => {
+      await bindDeviceGroupDevices_api(group.id, [...selectedIds.value])
+      assignGroupOpen.value = false
+    }, clearBatchSelection, assignmentError)
+  }
   function openDeviceImport(productId?: string) {
-    if (isSaaS) return
+    if (isSaaS || !canDeviceAction('import')) return
     deviceImportProductId.value = productId
     productOnboardingDeviceImport.value = false
     deviceImportOpen.value = true
   }
 
   /** 将引导创建的设备启用后带到接入配置，普通新增设备不调用此流程。 */
-  async function enableOnboardedDeviceAndOpenAccess(deviceId: string) {
+  async function enableOnboardedDeviceAndOpenAccess({ deviceId, device }: IotAddDeviceCreatedPayload) {
     await deployDevice_api(deviceId)
     refresh()
+
+    // 普通网关产品不一定是边缘节点，沿用列表 Provider 对接入方式的判断。
+    const gateway = device && providerOf({ ...device, category: 'gateway' })
+    if (device && gateway?.detailRoute && gateway.matches(device)) {
+      await menu.jumpPage(gateway.detailRoute, {
+        params: { [gateway.detailParam || 'id']: deviceId },
+        query: { type: gateway.id, tab: 'access' },
+      })
+      return
+    }
+
     await router.push({
-      path: buildIotDeviceDetailPath(projectId.value, deviceId, { tab: 'access', sub: 'connection' }, route),
+      path: buildIotDeviceDetailPath(projectId.value, deviceId, undefined, route),
+      query: { tab: 'access', sub: 'connection' },
     })
   }
 
-  return { projectId, editing, editOpen, initialProductId, productOnboardingDeviceCreation, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, allowed, openDetail, edit, toggle, remove, canDelete, batchToggle, batchRemove, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, openDeviceImport, enableOnboardedDeviceAndOpenAccess }
+  return { projectId, editing, editOpen, initialProductId, productOnboardingDeviceCreation, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, allowed, openDetail, edit, toggle, remove, canDelete, batchToggle, batchRemove, batchOperation, assignmentError, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, openDeviceImport, enableOnboardedDeviceAndOpenAccess }
 }

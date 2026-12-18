@@ -97,23 +97,19 @@ export const FileTypeList: { label: string; value: string }[] = [
     },
 ];
 
-export const EventLevel: { label: string; value: string }[] = [
-    {
-        label: i18n.global.t('device.data.751276-19'),
-        value: 'ordinary',
-    },
-    {
-        label: i18n.global.t('device.data.751276-20'),
-        value: 'warn',
-    },
-    {
-        value: 'urgent',
-        label: i18n.global.t('device.data.751276-21'),
-    },
+const eventLevels = [
+    ['ordinary', 'device.data.751276-19'],
+    ['warn', 'device.data.751276-20'],
+    ['urgent', 'device.data.751276-21'],
 ];
 
+export const getEventLevels = (t: (key: string) => string = i18n.global.t) =>
+    eventLevels.map(([value, key]) => ({ value, get label() { return t(key); } }));
+
+export const EventLevel = getEventLevels();
+
 export const getEventLevelMap = () => {
-    return EventLevel.reduce((prev, next) => {
+    return EventLevel.reduce<Record<string, string>>((prev, next) => {
         prev[next.value] = next.label
         return prev
     }, {})

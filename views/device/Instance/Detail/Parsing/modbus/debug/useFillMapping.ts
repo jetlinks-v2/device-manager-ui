@@ -196,7 +196,7 @@ export function useFillMapping(
         message.success(translate('ModbusMapping.feedback.rowsAdded', { count: n }))
         fillModalOpen.value = false
         nextTick(() => {
-          document.querySelector('.mm-table')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+          document.querySelector('.mm-points')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
         })
         return Promise.resolve()
       }
@@ -222,7 +222,7 @@ export function useFillMapping(
       )
       fillModalOpen.value = false
       nextTick(() => {
-        document.querySelector('.mm-table')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+        document.querySelector('.mm-points')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
       })
       return Promise.resolve()
     }
@@ -253,7 +253,7 @@ export function useFillMapping(
       message.success(translate('ModbusMapping.feedback.bitMappingAdded'))
       fillModalOpen.value = false
       nextTick(() => {
-        document.querySelector('.mm-table')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+        document.querySelector('.mm-points')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
       })
       return Promise.resolve()
     }

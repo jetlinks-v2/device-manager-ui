@@ -2,12 +2,12 @@
 
 /* PDU 与映射融合区 */
 .mp-pdu-fusion {
-  margin-top: 6px;
-  padding: 8px 8px 6px;
-  background: #fafafa;
-  border: 1px solid #f0f0f0;
-  border-radius: 4px;
+  margin-top: var(--space-3);
+  padding: 0;
 }
+.decode-raw-bytes { margin-top: var(--space-2); color: var(--jet-theme-text-secondary); font-size: var(--fs-12); }
+.decode-raw-bytes summary { cursor: pointer; padding-block: var(--space-1); }
+.dvm-fallback-note { margin-block: var(--space-2); color: var(--jet-theme-warning); font-size: var(--fs-12); line-height: 1.6; }
 
 
 .mp-pdu-fusion-head {
@@ -16,7 +16,7 @@
   align-items: center;
   gap: 6px 10px;
   margin-bottom: 6px;
-  font-size: 11px;
+  font-size: var(--fs-12);
   line-height: 1.4;
 }
 

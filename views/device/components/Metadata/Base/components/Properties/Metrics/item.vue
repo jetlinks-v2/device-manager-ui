@@ -1,6 +1,7 @@
 <template>
+    <Editable v-if="inline" mode="form" ref="inlineEditor" v-model:value="inlineValue" :type="editorType" :component-props="editorProps" @change="change" />
     <a-input
-        v-if="type === 'string'"
+        v-else-if="type === 'string'"
         v-model:value="myValue"
         :placeholder="$t('DeviceAccess.index.594346-13')"
         @change="change"
@@ -61,13 +62,18 @@
 </template>
 <script setup>
 import { Form } from 'ant-design-vue'
+import { computed, inject, ref, unref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import Editable from '@jetlinks-web-core/components/Editable/index.vue'
 import {useTableWrapper} from "../../../../../../../../components/Metadata/context";
 
 defineOptions({ name: 'MetricValueItem' })
 
 const props = defineProps({
+    inline: {type:Boolean,default:false},
+    label: String,
     value: {
-        type: [String, Number, Array],
+        type: [String, Number, Array, Boolean],
         default: undefined
     },
     options: {
@@ -77,11 +83,26 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['update:value'])
+const inlineEditor = ref()
+defineExpose({edit:()=>inlineEditor.value?.edit()})
 const formItemContext = Form.useInjectFormItemContext();
 
-const type = inject('metricsType')
+const metadataType = inject('metricsType')
+const type = computed(()=>unref(metadataType))
 const myValue = ref(props.value)
 const tableWrapperRef = useTableWrapper()
+const {t}=useI18n()
+const inlineOptions = computed(()=>props.options.map(option=>({...option,value:typeof option.value==='boolean'?String(option.value):option.value})))
+const inlineValue = computed({get:()=>typeof myValue.value==='boolean'?String(myValue.value):myValue.value,set:value=>{myValue.value=type.value==='boolean'?(props.options.find(option=>(typeof option.value==='boolean'?String(option.value):option.value)===value)?.value ?? value):value}})
+const editorType = computed(()=>type.value==='boolean'?'select':type.value==='date'?'date':['int','long','float','double'].includes(type.value)?'number':'string')
+const editorProps = computed(()=>({
+  'aria-label':props.label || t('ThingModelEditor.conditionValue'),
+  placeholder:props.label || t('ThingModelEditor.enterConditionValue'),
+  options:inlineOptions.value,
+  defaultOpen:type.value==='boolean',
+  ...(type.value==='int'?{precision:0,min:-2147483648,max:2147483647}:type.value==='long'?{precision:0,min:-999999999999999,max:999999999999999}:{}),
+  ...(type.value==='date'?{showTime:true,format:'YYYY-MM-DD HH:mm:ss',valueFormat:'YYYY-MM-DD HH:mm:ss'}:{}),
+}))
 
 const change = () => {
     emit('update:value', myValue.value)

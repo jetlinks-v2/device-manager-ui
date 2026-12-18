@@ -191,6 +191,8 @@ export type ModbusTranslate = (key: string, values?: Record<string, unknown>) =>
 export interface ModbusMappingProps {
   thingId?: string
   productId?: string
+  target?: 'device' | 'product'
 }
+export type ModbusMappingField = 'property' | 'register' | 'codec'
 
 export type ModbusMappedPayload = Extract<DecodeVisualPayload, {kind: 'grid'}>;

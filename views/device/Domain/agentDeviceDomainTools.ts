@@ -878,6 +878,7 @@ export const createDeviceDomainTools = (
         model,
       }, {
         summary: {
+          reference: { type: subject.type, id: subject.id },
           subjectType: subject.type,
           subjectId: subject.id,
           section,
@@ -938,6 +939,7 @@ export const createDeviceDomainTools = (
       }, {
         status: matches.length ? 'ok' : 'empty',
         summary: {
+          reference: { type: subject.type, id: subject.id },
           subjectType: subject.type,
           subjectId: subject.id,
           keyword,

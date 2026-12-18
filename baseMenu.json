@@ -20,14 +20,111 @@
       "buttons": [],
       "children": [
         {
+          "code": "system/Region",
+          "name": "地区管理",
+          "owner": "iot",
+          "id": "area-management",
+          "url": "/resources/regions",
+          "icon": "GlobalOutlined",
+          "sortIndex": 11,
+          "i18nMessages": {
+            "name": {
+              "zh_CN": "地区管理",
+              "en_US": "Regions",
+              "en": "Regions",
+              "ja": "地域管理",
+              "ja_JP": "地域管理"
+            }
+          },
+          "meta": {
+            "componentCode": "system/Region"
+          },
+          "options": {
+            "componentCode": "system/Region",
+            "meta": {
+              "componentCode": "system/Region"
+            }
+          },
+          "permissions": [
+            {
+              "permission": "area",
+              "actions": [
+                "query"
+              ]
+            }
+          ],
+          "showPage": [
+            "area"
+          ],
+          "buttons": [
+            {
+              "id": "add",
+              "name": "新增",
+              "i18nMessages": {
+                "zh_CN": "新增",
+                "en_US": "Add",
+                "en": "Add",
+                "ja": "追加",
+                "ja_JP": "追加"
+              },
+              "permissions": [
+                {
+                  "permission": "area",
+                  "actions": [
+                    "save"
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "update",
+              "name": "编辑",
+              "i18nMessages": {
+                "zh_CN": "编辑",
+                "en_US": "Edit",
+                "en": "Edit",
+                "ja": "編集",
+                "ja_JP": "編集"
+              },
+              "permissions": [
+                {
+                  "permission": "area",
+                  "actions": [
+                    "save"
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "delete",
+              "name": "删除",
+              "i18nMessages": {
+                "zh_CN": "删除",
+                "en_US": "Delete",
+                "en": "Delete",
+                "ja": "削除",
+                "ja_JP": "削除"
+              },
+              "permissions": [
+                {
+                  "permission": "area",
+                  "actions": [
+                    "delete"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
           "code": "resources-devices",
           "name": "设备管理",
           "owner": "iot",
           "i18nMessages": {
             "name": {
               "zh_CN": "设备管理",
-              "en_US": "devices",
-              "en": "devices",
+              "en_US": "Devices",
+              "en": "Devices",
               "ja": "デバイス管理",
               "ja_JP": "デバイス管理"
             }
@@ -56,11 +153,16 @@
               "id": "8ddbb67de5f65514105d47b448bfd70e",
               "url": "/resources/devices/products",
               "icon": "icon-yuandian",
-              "sortIndex": 10,
+              "sortIndex": 20,
               "assetType": "product",
               "assetTypes": [
                 "product",
-                "deviceCategory"
+                "deviceCategory",
+                "deviceGateway",
+                "network",
+                "protocol",
+                "certificate",
+                "device"
               ],
               "showPage": [
                 "device-product"
@@ -87,6 +189,12 @@
                 },
                 {
                   "permission": "device-product",
+                  "actions": [
+                    "query"
+                  ]
+                },
+                {
+                  "permission": "device-gateway",
                   "actions": [
                     "query"
                   ]
@@ -504,7 +612,7 @@
               "id": "access-center-device-list",
               "url": "/resources/devices/list",
               "icon": "icon-yuandian",
-              "sortIndex": 20,
+              "sortIndex": 10,
               "accessSupport": {
                 "text": "支持",
                 "value": "support"
@@ -516,6 +624,7 @@
                 "alarmConfig",
                 "device",
                 "deviceCategory",
+                "deviceGateway",
                 "deviceGroup",
                 "product",
                 "space"
@@ -527,22 +636,21 @@
               ],
               "permissions": [
                 {
+                  "permission": "device-mapping",
+                  "actions": [
+                    "query"
+                  ]
+                },
+                {
                   "permission": "device-instance",
                   "actions": [
-                    "delete",
-                    "import",
-                    "export",
-                    "enable",
-                    "query",
-                    "save",
-                    "disable"
+                    "query"
                   ]
                 },
                 {
                   "permission": "device-product",
                   "actions": [
-                    "query",
-                    "save"
+                    "query"
                   ]
                 },
                 {
@@ -560,8 +668,7 @@
                 {
                   "permission": "ai_scene",
                   "actions": [
-                    "query",
-                    "delete"
+                    "query"
                   ]
                 },
                 {
@@ -634,9 +741,7 @@
                 {
                   "permission": "device-group",
                   "actions": [
-                    "query",
-                    "save",
-                    "delete"
+                    "query"
                   ]
                 },
                 {
@@ -674,8 +779,7 @@
                 {
                   "permission": "edge-action-sync",
                   "actions": [
-                    "save",
-                    "delete"
+                    "save"
                   ]
                 },
                 {
@@ -706,6 +810,45 @@
                 }
               ],
               "buttons": [
+                  {
+                      "id": "remote",
+                      "name": "远程调试",
+                      "i18nMessages": {
+                          "zh_CN": "远程调试",
+                          "en_US": "Remote Debugging",
+                          "en": "Remote Debugging",
+                          "ja": "リモートデバッグ",
+                          "ja_JP": "リモートデバッグ"
+                      },
+                      "permissions": [
+                          {
+                              "permission": "edge-manager",
+                              "actions": [
+                                  "proxy",
+                                  "proxy_request"
+                              ]
+                          }
+                      ]
+                  },
+                  {
+                      "id": "algorithms",
+                      "name": "算法配置",
+                      "i18nMessages": {
+                          "zh_CN": "算法配置",
+                          "en_US": "Algorithm Configuration",
+                          "en": "Algorithm Configuration",
+                          "ja": "アルゴリズム設定",
+                          "ja_JP": "アルゴリズム設定"
+                      },
+                      "permissions": [
+                          {
+                              "permission": "ai_scene",
+                              "actions": [
+                                  "query"
+                              ]
+                          }
+                      ]
+                  },
                   {
                       "id": "export",
                       "name": "导出",
@@ -767,7 +910,8 @@
                               "permission": "device-instance",
                               "actions": [
                                   "query",
-                                  "enable"
+                                  "enable",
+                                  "save"
                               ]
                           }
                       ]
@@ -783,6 +927,12 @@
                           "ja_JP": "編集"
                       },
                       "permissions": [
+                          {
+                            "permission": "device-mapping",
+                            "actions": [
+                              "save"
+                            ]
+                          },
                           {
                               "permission": "device-instance",
                               "actions": [
@@ -854,6 +1004,12 @@
                       },
                       "permissions": [
                           {
+                            "permission": "device-mapping",
+                            "actions": [
+                              "query"
+                            ]
+                          },
+                          {
                               "permission": "device-instance",
                               "actions": [
                                   "query"
@@ -918,7 +1074,9 @@
                               "permission": "device-instance",
                               "actions": [
                                   "query",
-                                  "save"
+                                  "save",
+                                  "enable",
+                                  "disable"
                               ]
                           },
                           {
@@ -1009,6 +1167,12 @@
                               "actions": [
                                   "query"
                               ]
+                          },
+                          {
+                              "permission": "edge-action-sync",
+                              "actions": [
+                                  "delete"
+                              ]
                           }
                       ]
                   },
@@ -1050,12 +1214,75 @@
                               ]
                           }
                       ]
+                  },
+                  {
+                      "id": "group-add",
+                      "name": "新增分组",
+                      "i18nMessages": {
+                          "zh_CN": "新增分组",
+                          "en_US": "Add Group",
+                          "en": "Add Group",
+                          "ja": "グループを追加",
+                          "ja_JP": "グループを追加"
+                      },
+                      "permissions": [
+                          {
+                              "permission": "device-group",
+                              "actions": [
+                                  "query",
+                                  "save"
+                              ]
+                          }
+                      ]
+                  },
+                  {
+                      "id": "group-update",
+                      "name": "编辑分组",
+                      "i18nMessages": {
+                          "zh_CN": "编辑分组",
+                          "en_US": "Edit Group",
+                          "en": "Edit Group",
+                          "ja": "グループを編集",
+                          "ja_JP": "グループを編集"
+                      },
+                      "permissions": [
+                          {
+                              "permission": "device-group",
+                              "actions": [
+                                  "query",
+                                  "save"
+                              ]
+                          }
+                      ]
+                  },
+                  {
+                      "id": "group-delete",
+                      "name": "删除分组",
+                      "i18nMessages": {
+                          "zh_CN": "删除分组",
+                          "en_US": "Delete Group",
+                          "en": "Delete Group",
+                          "ja": "グループを削除",
+                          "ja_JP": "グループを削除"
+                      },
+                      "permissions": [
+                          {
+                              "permission": "device-group",
+                              "actions": [
+                                  "query",
+                                  "delete"
+                              ]
+                          }
+                      ]
                   }
               ]
             }
           ]
         }
-      ]
+      ],
+    "options": {
+      "app": { "code":"device-ops" }
+    }
   },
   {
     "code": "link",
@@ -1075,6 +1302,9 @@
     "icon": "icon-yunweizhongxin",
     "permissions": [],
     "sortIndex": 6,
+    "options": {
+      "app": { "code":"ops" }
+    },
     "children": [
       {
         "code": "link/DashBoard",
@@ -1112,15 +1342,19 @@
           }
         ],
         "accessSupport": {
-          "text": "不支持",
-          "value": "unsupported"
+          "text": "支持",
+          "value": "support"
         },
-        "supportDataAccess": false
+        "supportDataAccess": true,
+        "assetType": "network",
+        "assetTypes": [
+          "network"
+        ]
       },
       {
         "code": "link/RuntimeMonitor",
         "name": "运行监控",
-        "i18nMessages": { "name": { "zh_CN": "运行监控", "en_US": "Runtime monitoring", "en": "Runtime monitoring", "ja": "稼働監視", "ja_JP": "稼働監視" } },
+        "i18nMessages": { "name": { "zh_CN": "运行监控", "en_US": "Runtime Monitoring", "en": "Runtime Monitoring", "ja": "稼働監視", "ja_JP": "稼働監視" } },
         "owner": "iot",
         "id": "runtime-instance-monitor",
         "sortIndex": 12,
@@ -1318,10 +1552,15 @@
               }
             ],
             "accessSupport": {
-              "text": "不支持",
-              "value": "unsupported"
+              "text": "支持",
+              "value": "support"
             },
-            "supportDataAccess": false
+            "supportDataAccess": true,
+            "assetType": "network",
+            "assetTypes": [
+              "network",
+              "certificate"
+            ]
           },
           {
             "code": "link/AccessConfig",
@@ -1540,10 +1779,19 @@
               }
             ],
             "accessSupport": {
-              "text": "不支持",
-              "value": "unsupported"
+              "text": "支持",
+              "value": "support"
             },
-            "supportDataAccess": false
+            "supportDataAccess": true,
+            "assetType": "deviceGateway",
+            "assetTypes": [
+              "deviceGateway",
+              "network",
+              "protocol",
+              "certificate",
+              "opc_ua_client",
+              "gbCascade"
+            ]
           },
           {
             "code": "link/Protocol",
@@ -1672,10 +1920,14 @@
               }
             ],
             "accessSupport": {
-              "text": "不支持",
-              "value": "unsupported"
+              "text": "支持",
+              "value": "support"
             },
-            "supportDataAccess": false
+            "supportDataAccess": true,
+            "assetType": "protocol",
+            "assetTypes": [
+              "protocol"
+            ]
           },
           {
             "code": "link/Certificate",
@@ -1683,8 +1935,8 @@
             "i18nMessages": {
               "name": {
                 "zh_CN": "证书管理",
-                "en_US": "Cert",
-                "en": "Cert",
+                "en_US": "Certificates",
+                "en": "Certificates",
                 "ja": "証明書管理",
                 "ja_JP": "証明書管理"
               }
@@ -1780,10 +2032,14 @@
               }
             ],
             "accessSupport": {
-              "text": "不支持",
-              "value": "unsupported"
+              "text": "支持",
+              "value": "support"
             },
-            "supportDataAccess": false
+            "supportDataAccess": true,
+            "assetType": "certificate",
+            "assetTypes": [
+              "certificate"
+            ]
           }
         ]
       },
@@ -2227,7 +2483,10 @@
           "supportDataAccess": false
         }]
       }
-    ]
+    ],
+    "options": {
+      "app": { "code":"system" }
+    }
   },
   {
     "code": "alarm-center",
@@ -2309,17 +2568,13 @@
               {
                 "permission": "device-instance",
                 "actions": [
-                  "query",
-                  "save",
-                  "delete"
+                  "query"
                 ]
               },
               {
                 "permission": "device-product",
                 "actions": [
-                  "query",
-                  "save",
-                  "delete"
+                  "query"
                 ]
               },
               {
@@ -2349,8 +2604,7 @@
               {
                 "permission": "alarm-record",
                 "actions": [
-                  "query",
-                  "save"
+                  "query"
                 ]
               },
               {
@@ -2362,8 +2616,7 @@
               {
                 "permission": "notify-channel",
                 "actions": [
-                  "query",
-                  "save"
+                  "query"
                 ]
               },
               {
@@ -2376,6 +2629,181 @@
                 "permission": "notifier",
                 "actions": [
                   "query"
+                ]
+              }
+            ],
+            "buttons": [
+              {
+                "id": "view",
+                "name": "查看",
+                "i18nMessages": {
+                  "zh_CN": "查看",
+                  "en_US": "View",
+                  "en": "View",
+                  "ja": "表示",
+                  "ja_JP": "表示"
+                },
+                "permissions": [
+                  {
+                    "permission": "device-instance",
+                    "actions": [
+                      "query"
+                    ]
+                  },
+                  {
+                    "permission": "device-product",
+                    "actions": [
+                      "query"
+                    ]
+                  },
+                  {
+                    "permission": "device-category",
+                    "actions": [
+                      "query"
+                    ]
+                  },
+                  {
+                    "permission": "device-template",
+                    "actions": [
+                      "query"
+                    ]
+                  },
+                  {
+                    "permission": "marketplace",
+                    "actions": [
+                      "query"
+                    ]
+                  },
+                  {
+                    "permission": "alarm-config",
+                    "actions": [
+                      "query"
+                    ]
+                  },
+                  {
+                    "permission": "alarm-record",
+                    "actions": [
+                      "query"
+                    ]
+                  },
+                  {
+                    "permission": "user",
+                    "actions": [
+                      "query"
+                    ]
+                  },
+                  {
+                    "permission": "notify-channel",
+                    "actions": [
+                      "query"
+                    ]
+                  },
+                  {
+                    "permission": "template",
+                    "actions": [
+                      "query"
+                    ]
+                  },
+                  {
+                    "permission": "notifier",
+                    "actions": [
+                      "query"
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "add",
+                "name": "新增",
+                "i18nMessages": {
+                  "zh_CN": "新增",
+                  "en_US": "Add",
+                  "en": "Add",
+                  "ja": "追加",
+                  "ja_JP": "追加"
+                },
+                "permissions": [
+                  {
+                    "permission": "device-product",
+                    "actions": [
+                      "save"
+                    ]
+                  },
+                  {
+                    "permission": "device-instance",
+                    "actions": [
+                      "save"
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "update",
+                "name": "编辑",
+                "i18nMessages": {
+                  "zh_CN": "编辑",
+                  "en_US": "Edit",
+                  "en": "Edit",
+                  "ja": "編集",
+                  "ja_JP": "編集"
+                },
+                "permissions": [
+                  {
+                    "permission": "device-product",
+                    "actions": [
+                      "save"
+                    ]
+                  },
+                  {
+                    "permission": "device-instance",
+                    "actions": [
+                      "save"
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "delete",
+                "name": "删除",
+                "i18nMessages": {
+                  "zh_CN": "删除",
+                  "en_US": "Delete",
+                  "en": "Delete",
+                  "ja": "削除",
+                  "ja_JP": "削除"
+                },
+                "permissions": [
+                  {
+                    "permission": "device-product",
+                    "actions": [
+                      "save"
+                    ]
+                  },
+                  {
+                    "permission": "device-instance",
+                    "actions": [
+                      "save"
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "handle",
+                "name": "处理告警",
+                "i18nMessages": {
+                  "zh_CN": "处理告警",
+                  "en_US": "Handle alarm",
+                  "en": "Handle alarm",
+                  "ja": "アラーム処理",
+                  "ja_JP": "アラーム処理"
+                },
+                "permissions": [
+                  {
+                    "permission": "alarm-record",
+                    "actions": [
+                      "save"
+                    ]
+                  }
                 ]
               }
             ]
@@ -2442,17 +2870,13 @@
           {
             "permission": "device-instance",
             "actions": [
-              "query",
-              "save",
-              "delete"
+              "query"
             ]
           },
           {
             "permission": "device-product",
             "actions": [
-              "query",
-              "save",
-              "delete"
+              "query"
             ]
           },
           {
@@ -2482,8 +2906,7 @@
           {
             "permission": "alarm-record",
             "actions": [
-              "query",
-              "save"
+              "query"
             ]
           },
           {
@@ -2495,8 +2918,7 @@
           {
             "permission": "notify-channel",
             "actions": [
-              "query",
-              "save"
+              "query"
             ]
           },
           {
@@ -2509,6 +2931,181 @@
             "permission": "notifier",
             "actions": [
               "query"
+            ]
+          }
+        ],
+        "buttons": [
+          {
+            "id": "view",
+            "name": "查看",
+            "i18nMessages": {
+              "zh_CN": "查看",
+              "en_US": "View",
+              "en": "View",
+              "ja": "表示",
+              "ja_JP": "表示"
+            },
+            "permissions": [
+              {
+                "permission": "device-instance",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "device-product",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "device-category",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "device-template",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "marketplace",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "alarm-config",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "alarm-record",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "user",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "notify-channel",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "template",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "notifier",
+                "actions": [
+                  "query"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "add",
+            "name": "新增",
+            "i18nMessages": {
+              "zh_CN": "新增",
+              "en_US": "Add",
+              "en": "Add",
+              "ja": "追加",
+              "ja_JP": "追加"
+            },
+            "permissions": [
+              {
+                "permission": "device-product",
+                "actions": [
+                  "save"
+                ]
+              },
+              {
+                "permission": "device-instance",
+                "actions": [
+                  "save"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "update",
+            "name": "编辑",
+            "i18nMessages": {
+              "zh_CN": "编辑",
+              "en_US": "Edit",
+              "en": "Edit",
+              "ja": "編集",
+              "ja_JP": "編集"
+            },
+            "permissions": [
+              {
+                "permission": "device-product",
+                "actions": [
+                  "save"
+                ]
+              },
+              {
+                "permission": "device-instance",
+                "actions": [
+                  "save"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "delete",
+            "name": "删除",
+            "i18nMessages": {
+              "zh_CN": "删除",
+              "en_US": "Delete",
+              "en": "Delete",
+              "ja": "削除",
+              "ja_JP": "削除"
+            },
+            "permissions": [
+              {
+                "permission": "device-product",
+                "actions": [
+                  "save"
+                ]
+              },
+              {
+                "permission": "device-instance",
+                "actions": [
+                  "save"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "handle",
+            "name": "处理告警",
+            "i18nMessages": {
+              "zh_CN": "处理告警",
+              "en_US": "Handle alarm",
+              "en": "Handle alarm",
+              "ja": "アラーム処理",
+              "ja_JP": "アラーム処理"
+            },
+            "permissions": [
+              {
+                "permission": "alarm-record",
+                "actions": [
+                  "save"
+                ]
+              }
             ]
           }
         ]

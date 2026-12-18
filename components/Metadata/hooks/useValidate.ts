@@ -1,112 +1,50 @@
-import {Ref} from "vue";
-import Schema from "async-validator";
-import {handlePureRecord, collectValidateRules} from "../utils";
-import type {ColumnsType } from "../utils";
+import { computed, ref, toValue, type MaybeRefOrGetter, type Ref } from 'vue'
+import Schema, { type ValidateError } from 'async-validator'
+import { cloneDeep } from 'lodash-es'
+import { handlePureRecord, collectValidateRules } from '../utils'
+import type { ColumnsType } from '../utils'
+import type { MetadataItem } from '@jetlinks-web-core/components/Metadata/types'
 
-type DataSourceType = Array<Record<string, any> & { __validate_id?: string, __validate_index?: number}>
-
-export type ErrorItem = {
-    message: string
-    __serial: number
-    __dataIndex: number
-
-    field: string
-
-    filedValue: any
-
-    groupId: string
+export interface ErrorItem {
+  message: string
+  __serial: number
+  __dataIndex: number
+  field: string
+  filedValue?: unknown
+  groupId?: string
 }
-
-export type OptionsType = {
-    onError?: (err: Array<Array<ErrorItem>>) => void
-    onSuccess?: () => void
-    onEdit?: (item: any) => void
-
-    validateRowKey?: Boolean
+export interface OptionsType {
+  onError?: (errors: ErrorItem[][]) => void
+  onSuccess?: () => void
+  onEdit?: (item?: MetadataItem) => void
+  validateRowKey?: boolean
 }
+type ValidationResult = { valid: true; value: MetadataItem } | { valid: false; errors: ErrorItem[] }
 
-export const useValidate = (dataSource: Ref<DataSourceType>, columns: ColumnsType, rowKey: string, options: OptionsType = {}): {
-    validate: () => Promise<any>
-    validateItem: (data: Record<string, any> ) => Promise<any>
-    errorMap: Ref<Record<string, any>>
-    rules: Ref<Record<string, any>>
-} => {
-    const errorMap = ref({})
-
-    let schemaInstance: any
-    let rules = ref({})
-
-    const _options = Object.assign({ validateRowKey: false }, options)
-
-
-    const validateItem = (data: Record<string, any>, index: number = 0): Promise<any> => {
-        return new Promise((resolve, reject) => {
-            schemaInstance.validate(data, { firstFields: true, index}, (err: any[]) => {
-                if (err?.length) {
-                    reject(err.map(item => ({ ...item, __serial: data.__serial, __dataIndex: index })))
-                } else {
-                    resolve(data)
-                }
-            })
-        })
-    }
-
-    const validate = () => {
-        return new Promise((resolve, reject) => {
-            const filterDataSource = dataSource.value
-
-            const len = filterDataSource.length
-            const error: any[] = []
-            const success: any[] = []
-            let validateLen = 0
-            const end = () => {
-                validateLen += 1
-                if (validateLen === len) {
-                    const isSuccess = !Object.keys(error).length
-
-                    if (isSuccess) {
-                        resolve(success)
-                        _options.onSuccess?.()
-                    } else {
-                        _options.onError?.(error)
-                        reject(error)
-                    }
-                }
-            }
-
-            const validateRowKey = _options.validateRowKey
-
-            if (filterDataSource.length) {
-                filterDataSource.forEach((record, index) => {
-                    if (validateRowKey || record[rowKey]) {
-                        validateItem(record, index).then(res => {
-                            success.push(handlePureRecord(res))
-                            end()
-                        }).catch(err => {
-                            error.push(err)
-                            end()
-                        })
-                    } else {
-                        end()
-                    }
-                })
-            } else {
-                resolve(filterDataSource)
-            }
-        })
-    }
-
-    const createValidate = () => {
-        rules.value = collectValidateRules(columns)
-        schemaInstance = new Schema(rules.value)
-    }
-
-    createValidate()
-
-    return {
-        validate,
-        validateItem,
-        errorMap,
-        rules,
-    }
+/** 异步字段校验按输入顺序汇总；校验期间继续编辑不会改变本次提交快照。 */
+export function useValidate(dataSource: Ref<MetadataItem[]>, columns: MaybeRefOrGetter<ColumnsType>, rowKey: string, options: OptionsType = {}) {
+  const errorMap = ref<Record<string, string>>({})
+  const rules = computed(() => collectValidateRules(toValue(columns)))
+  const validateRow = (schema: Schema, value: MetadataItem, index: number): Promise<ValidationResult> => new Promise(resolve => {
+    schema.validate(value, { firstFields: true }, (errors: ValidateError[] | null) => {
+      if (errors?.length) resolve({ valid: false, errors: errors.map(error => ({ message: error.message || '', field: error.field || '',
+        __serial: value.__serial, __dataIndex: index, filedValue: error.fieldValue, groupId: value.expands?.groupId })) })
+      else resolve({ valid: true, value })
+    })
+  })
+  const validateItem = async (data: MetadataItem, index = 0) => {
+    const result = await validateRow(new Schema(rules.value), cloneDeep(data), index)
+    if (!result.valid) return Promise.reject(result.errors)
+    return result.value
+  }
+  const validate = async () => {
+    const snapshot = cloneDeep(dataSource.value), schema = new Schema(rules.value)
+    const results = await Promise.all(snapshot.map((row, index) => options.validateRowKey || row[rowKey]
+      ? validateRow(schema, row, index) : Promise.resolve(undefined)))
+    const errors = results.flatMap(result => result && !result.valid ? [result.errors] : [])
+    if (errors.length) { options.onError?.(errors); return Promise.reject(errors) }
+    options.onSuccess?.()
+    return results.flatMap(result => result?.valid ? [handlePureRecord(result.value)] : [])
+  }
+  return { validate, validateItem, errorMap, rules }
 }

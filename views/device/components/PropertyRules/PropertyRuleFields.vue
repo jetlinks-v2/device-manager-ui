@@ -6,7 +6,7 @@
         <PropertyRuleActions v-if="withActions !== false && (editor.steps.some(item => item.enabled) || editor.pendingSave || editor.saveState !== 'idle' || editor.hasOverride)" :editor="editor" :property="property" :scope="scope" class="rule-editor-actions" />
         <div v-if="scope.deviceId && (withSource !== false || !editor.custom && editor.canSave && editor.parsed.editable) || !editor.canSave" class="rule-source">
           <a-tag v-if="scope.deviceId && withSource !== false" :color="['device', 'disabled'].includes(editor.displaySource) ? 'blue' : undefined"><AIcon :type="editor.displaySource === 'disabled' ? 'StopOutlined' : editor.displaySource === 'device' ? 'HddOutlined' : 'CloudOutlined'" /> {{ $t('PropertyRules.source.' + editor.displaySource) }}</a-tag>
-          <a-button v-if="scope.deviceId && !editor.custom && editor.canSave && editor.parsed.editable" type="link" size="small" @click="editor.customize"><AIcon type="EditOutlined" /> {{ $t('PropertyRules.customize') }}</a-button>
+          <a-button v-if="scope.deviceId && !editor.custom && editor.canSave && editor.parsed.editable" type="default" size="small" class="shell-compact-action" @click="editor.customize"><AIcon type="EditOutlined" /> {{ $t('PropertyRules.customize') }}</a-button>
           <a-tooltip v-if="!editor.canSave" :title="$t('PropertyRules.permissionHint')"><a-tag><AIcon type="LockOutlined" /> {{ $t('PropertyRules.viewOnly') }}</a-tag></a-tooltip>
         </div>
         <a-alert v-if="!editor.parsed.editable" type="info" show-icon :message="$t('PropertyRules.readonly')" />
@@ -23,19 +23,19 @@
                 <template #action><a-select v-model:value="editor.draft.valuesMode" size="small" :bordered="false" :dropdown-match-select-width="288" :virtual="false" dropdown-class-name="rule-select-menu" :aria-label="$t('PropertyRules.valuesMode')" :options="valueModes"><template #option="option"><RuleMenuOption compact :icon="option.icon" :title="option.label" :description="$t(option.description)" /></template></a-select></template>
                 <template #replacement><span v-if="editor.draft.valuesMode === 'replace'" class="rule-phrase">{{ $t('PropertyRules.sentence.withValue') }}<ValueInput v-model:value="editor.draft.replacementValue" :property="property" :label="$t('PropertyRules.replacement')" class="rule-value-entry" /></span></template>
               </I18nT>
-              <template #action><a-button type="text" size="small" :aria-label="$t('PropertyRules.removePart', { name: $t('PropertyRules.valueFilter') })" @click="editor.draft.valuesEnabled = false"><AIcon type="DeleteOutlined" /></a-button></template>
+              <template #action><a-button type="default" danger size="small" class="shell-compact-action" :aria-label="$t('PropertyRules.removePart', { name: $t('PropertyRules.valueFilter') })" @click="editor.draft.valuesEnabled = false"><template #icon><AIcon type="DeleteOutlined" /></template></a-button></template>
             </PropertyRuleLine>
             <PropertyRuleLine data-rule-part="range" v-if="editor.draft.rangeEnabled" icon="SafetyOutlined" :title="$t('PropertyRules.part.range')" color="blue" :notice="[editor.cleaningHint, editor.draft.rangeAction === 'clamp' ? $t('PropertyRules.clampHint') : ''].filter(Boolean).join(' ')">
               <a-select v-model:value="editor.draft.rangeAction" size="small" :bordered="false" :dropdown-match-select-width="288" :virtual="false" dropdown-class-name="rule-select-menu" :aria-label="$t('PropertyRules.rangeAction')" :options="rangeActions"><template #option="option"><RuleMenuOption compact :icon="option.icon" :title="option.title" :description="$t(option.description)" /></template></a-select>
               <span class="rule-phrase"><a-input-number v-model:value="editor.draft.min" size="small" :controls="false" :placeholder="$t('PropertyRules.lowerPlaceholder')" :aria-label="$t('PropertyRules.minValue')" /><span>～</span><a-input-number v-model:value="editor.draft.max" size="small" :controls="false" :placeholder="$t('PropertyRules.upperPlaceholder')" :aria-label="$t('PropertyRules.maxValue')" /><span v-if="editor.cleaningUnit">{{ editor.cleaningUnit }}</span></span>
-              <template #action><a-button type="text" size="small" :aria-label="$t('PropertyRules.removePart', { name: $t('PropertyRules.validRange') })" @click="editor.draft.rangeEnabled = false"><AIcon type="DeleteOutlined" /></a-button></template>
+              <template #action><a-button type="default" danger size="small" class="shell-compact-action" :aria-label="$t('PropertyRules.removePart', { name: $t('PropertyRules.validRange') })" @click="editor.draft.rangeEnabled = false"><template #icon><AIcon type="DeleteOutlined" /></template></a-button></template>
             </PropertyRuleLine>
             <PropertyRuleLine data-rule-part="step" v-if="editor.draft.stepEnabled" icon="LineChartOutlined" :title="$t('PropertyRules.part.step')" color="blue" :notice="[editor.cleaningHint, $t('PropertyRules.stepHint'), !editor.draft.scaleEnabled && editor.unit === '%' ? $t('PropertyRules.percentagePointsHint') : '', $t('PropertyRules.statefulHint')].filter(Boolean).join(' ')">
               <I18nT keypath="PropertyRules.sentence.maxStep" scope="global" tag="span" class="rule-clause">
                 <template #age><span class="rule-phrase"><a-input-number :value="editor.draft.baselineTtl == null ? undefined : editor.draft.baselineTtl / 1000" :min="0.001" size="small" :controls="false" :aria-label="$t('PropertyRules.step.lifetime')" @update:value="editor.draft.baselineTtl = $event == null ? null : Number($event) * 1000" />{{ $t('PropertyRules.timeUnit.s') }}</span></template>
                 <template #threshold><span class="rule-phrase"><a-input-number :value="editor.draft.maxStep ?? undefined" @update:value="editor.draft.maxStep = $event == null ? null : Number($event)" :min="0" size="small" :controls="false" :aria-label="$t('PropertyRules.part.step')" /><span v-if="editor.cleaningDifferenceUnit">{{ editor.cleaningDifferenceUnit }}</span></span></template>
               </I18nT>
-              <template #action><a-button type="text" size="small" :aria-label="$t('PropertyRules.removePart', { name: $t('PropertyRules.part.step') })" @click="editor.draft.stepEnabled = false"><AIcon type="DeleteOutlined" /></a-button></template>
+              <template #action><a-button type="default" danger size="small" class="shell-compact-action" :aria-label="$t('PropertyRules.removePart', { name: $t('PropertyRules.part.step') })" @click="editor.draft.stepEnabled = false"><template #icon><AIcon type="DeleteOutlined" /></template></a-button></template>
             </PropertyRuleLine>
             </PropertyRuleStage>
             <PropertyRuleStage v-if="editor.draft.scaleEnabled || editor.draft.fallbackEnabled" section="processing" caption>
@@ -51,7 +51,7 @@
                   </a-dropdown>
                 </template>
                 <CorrectionFields :autofocus="focusPart === 'scale'" :draft="editor.draft" :property="property" :disabled="!editor.editable" @editing="correctionEditing=$event" />
-                <template #action><a-button v-if="!correctionEditing" type="text" size="small" :title="$t('PropertyRules.removePart', { name: $t(correctionIsFormula(editor.draft) ? 'PropertyRules.correction.formula' : 'PropertyRules.part.scale') })" :aria-label="$t('PropertyRules.removePart', { name: $t(correctionIsFormula(editor.draft) ? 'PropertyRules.correction.formula' : 'PropertyRules.part.scale') })" @click="editor.draft.scaleEnabled = false"><AIcon type="DeleteOutlined" /></a-button></template>
+                <template #action><a-button v-if="!correctionEditing" type="default" danger size="small" class="shell-compact-action" :title="$t('PropertyRules.removePart', { name: $t(correctionIsFormula(editor.draft) ? 'PropertyRules.correction.formula' : 'PropertyRules.part.scale') })" :aria-label="$t('PropertyRules.removePart', { name: $t(correctionIsFormula(editor.draft) ? 'PropertyRules.correction.formula' : 'PropertyRules.part.scale') })" @click="editor.draft.scaleEnabled = false"><template #icon><AIcon type="DeleteOutlined" /></template></a-button></template>
               </PropertyRuleLine>
               </template>
               <FallbackFields data-rule-part="fallback" v-if="editor.draft.fallbackEnabled" :draft="editor.draft" :property="property" />
@@ -71,16 +71,16 @@
                 <span class="alarm-flow-row">
                   <AIcon type="ThunderboltOutlined" class="alarm-trigger-icon" />
                   <I18nT keypath="DeviceAlarm.sentence.trigger" scope="global" tag="span" class="alarm-flow-body">
-                    <template #condition><PropertyAlarmCondition :model="editor.draft.alarm" :property="property" :layout="card ? 'detail' : 'inline'" /></template>
+                    <template #condition><PropertyAlarmCondition :model="editor.draft.alarm" :property="property" layout="inline" /></template>
                     <template #level><PropertyRuleAlarmActions :editor="editor" /></template>
                   </I18nT>
                 </span>
-                <PropertyAlarmRecovery :model="editor.draft.alarm" :property="property" :disabled="!editor.editable" :layout="card ? 'detail' : 'inline'" />
+                <PropertyAlarmRecovery :model="editor.draft.alarm" :property="property" :disabled="!editor.editable" layout="inline" />
                 <RegistryComponent page-code="device/alarm" code="alarm-editor">
                   <DeviceAlarmNotificationConfig :model="editor.draft.alarm" :methods="editor.resources.methods" :loading="editor.resources.loading" :failed="editor.resources.failed" :disabled="!editor.editable" :reveal="editor.notificationOpen" @request-methods="editor.resources.load" @retry-methods="editor.resources.retry" @open-change="editor.setNotificationsOpen" />
                 </RegistryComponent>
               </span>
-              <template #action><a-button type="text" size="small" :aria-label="$t('PropertyRules.removePart', { name: $t('PropertyRules.alarm') })" @click="editor.draft.alarmEnabled = false"><AIcon type="DeleteOutlined" /></a-button></template>
+              <template #action><a-button type="default" danger size="small" class="shell-compact-action" :aria-label="$t('PropertyRules.removePart', { name: $t('PropertyRules.alarm') })" @click="editor.draft.alarmEnabled = false"><template #icon><AIcon type="DeleteOutlined" /></template></a-button></template>
             </PropertyRuleLine>
             </PropertyRuleStage>
             <PropertyRuleStage v-if="editor.draft.samplingEnabled" section="sampling" caption>
@@ -89,7 +89,7 @@
             <PropertyRuleStage v-if="editor.draft.fileEnabled" section="processing" caption>
               <PropertyRuleLine icon="FileOutlined" :title="$t('PropertyRules.part.file')" color="purple" :notice="$t('PropertyRules.fileHint')">
                 <span :title="$t('PropertyRules.fileHint')">Base64 → {{ $t('PropertyRules.sentence.fileUrl') }}</span>
-                <template #action><a-button type="text" size="small" :aria-label="$t('PropertyRules.removePart', { name: $t('PropertyRules.part.file') })" @click="editor.draft.fileEnabled = false"><AIcon type="DeleteOutlined" /></a-button></template>
+                <template #action><a-button type="default" danger size="small" class="shell-compact-action" :aria-label="$t('PropertyRules.removePart', { name: $t('PropertyRules.part.file') })" @click="editor.draft.fileEnabled = false"><template #icon><AIcon type="DeleteOutlined" /></template></a-button></template>
               </PropertyRuleLine>
             </PropertyRuleStage>
             <div v-if="editor.addableParts.length" class="rule-add"><RuleAddMenu :parts="editor.addableParts" :disabled="!editor.editable" @add="editor.addPart" /></div>

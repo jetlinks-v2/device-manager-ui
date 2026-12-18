@@ -1,0 +1,22 @@
+.debug-body { padding: var(--space-4); color: var(--jet-theme-text); font-size: var(--fs-14); }
+.decode-debug-grid { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.decode-debug-col { min-width: 0; width: 100%; }
+.debug-label { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 var(--space-3); font-size: var(--fs-12); font-weight: 500; color: var(--jet-theme-text-secondary); }
+.debug-label :deep(.anticon) { font-size: var(--fs-14); }
+.decode-debug-parse { padding-top: var(--space-4); border-top: 1px solid var(--line); }
+.decode-parse-empty { padding-block: var(--space-3); color: var(--jet-theme-text-secondary); font-size: var(--fs-12); line-height: 1.8; overflow-wrap: anywhere; }
+.decode-parse-err, .mp-compact-exc, .mp-warn-tight, .mp-crc-bad { color: var(--ant-color-error, #ff4d4f); }
+.mp-compact-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-3); font-size: var(--fs-12); }
+.mp-head-meta, .mp-fade, .mp-crc-line { color: var(--jet-theme-text-secondary); font-size: var(--fs-12); overflow-wrap: anywhere; }
+.mp-tag-tight { margin: 0; border: 0; background: var(--jet-theme-bg-layout); }
+.mp-compact-kv { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-3); font-size: var(--fs-12); }
+.mp-ck { color: var(--jet-theme-text-secondary); }
+.mp-cv { color: var(--jet-theme-text); }
+.mp-hex-box, .debug-output { margin-block: var(--space-3); padding: var(--space-3); font-size: var(--fs-12); line-height: 1.8; background: var(--jet-theme-bg-layout); border-radius: var(--r-1); white-space: pre-wrap; overflow-wrap: anywhere; }
+.mp-reg-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.mp-chip { color: var(--jet-theme-text-secondary); font-size: var(--fs-12); }
+.mp-fill-row { display: flex; justify-content: flex-start; align-items: center; gap: var(--space-2); margin-top: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--line); }
+.mp-warn-tight, .mp-coil-bits { margin-top: var(--space-2); font-size: var(--fs-12); line-height: 1.8; overflow-wrap: anywhere; }
+.decode-json-details { margin-top: var(--space-3); font-size: var(--fs-12); color: var(--jet-theme-text-secondary); }
+.decode-json-details summary { cursor: pointer; padding-block: var(--space-1); }
+.decode-result-state { margin-inline-start: auto; color: var(--ant-color-success, #52c41a); font-weight: 400; }

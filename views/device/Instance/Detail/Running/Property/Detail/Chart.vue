@@ -1,43 +1,9 @@
 <template>
-    <div class="chart" ref="chart"></div>
+    <Echarts :option="options" @error="emit('error', $event)" />
 </template>
-
 <script setup lang="ts">
-import * as echarts from 'echarts';
-
-const { proxy } = <any>getCurrentInstance();
-
-const props = defineProps({
-    // 图表数据
-    options:{
-        type:Object,
-        default:()=>{}
-    }
-});
-
-/**
- * 绘制图表
- */
-const createChart = () => {
-    nextTick(() => {
-        const myChart = echarts.init(proxy.$refs.chart);
-        myChart.setOption(props.options);
-        window.addEventListener('resize', function () {
-            myChart.resize();
-        });
-    });
-};
-
-watch(
-    () => props.options,
-    () => createChart(),
-    { immediate: true, deep: true },
-);
+import Echarts from '@jetlinks-web-core/components/Echarts'
+import type { EchartsProps } from '@jetlinks-web-core/hooks/Echarts/useEcharts'
+withDefaults(defineProps<{ options?: EchartsProps['option'] }>(), { options: () => ({}) })
+const emit = defineEmits<{ error: [reason: unknown] }>()
 </script>
-
-<style scoped lang="less">
-.chart {
-    width: 100%;
-    height: 100%;
-}
-</style>

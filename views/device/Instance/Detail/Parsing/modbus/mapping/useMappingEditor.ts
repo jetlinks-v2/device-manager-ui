@@ -1,5 +1,5 @@
-import type { ModbusSimpleMapping, ModbusTranslate } from '../types'
-import { ref, reactive, computed } from 'vue'
+import type { ModbusSimpleMapping, ModbusMappingField } from '../types'
+import { ref, reactive, watch, toRaw } from 'vue'
 import type { MappingConfiguration } from './useMappingConfiguration'
 import type { MappingRules } from '../protocol/mapping'
 import type { AddressHelpers } from '../protocol/address'
@@ -7,7 +7,6 @@ import type { CodecHelpers } from '../protocol/codecs'
 
 /** 从原组件搬迁 MappingEditor，保持原有业务规则与执行逻辑。 */
 export function useMappingEditor(
-  translate: ModbusTranslate,
   mappingConfiguration: Pick<MappingConfiguration, 'metadataProperties' | 'mappings'>,
   mappingRules: Pick<MappingRules, 'autoFillLayout' | 'toFiniteNumberOr'>,
   addressHelpers: Pick<AddressHelpers, 'isHoldingWordBitSlice'>,
@@ -18,8 +17,28 @@ export function useMappingEditor(
   const { isHoldingWordBitSlice } = addressHelpers
   const { normalizeCodecId } = codecHelpers
 
-  /** 属性列 AutoComplete 焦点行（用于收起态「名称 + id」叠层） */
-  const focusedPropertyIndex = ref<number | null>(null)
+  /** 新增点位或补地址时，请求公共字段编辑器就近聚焦。 */
+  const editingCell = ref<{ record: ModbusSimpleMapping; field: ModbusMappingField }>()
+  const cellPanel = ref<HTMLElement>()
+  const cellTrigger = ref<HTMLElement>()
+  const rowKeys = new WeakMap<ModbusSimpleMapping, number>()
+  let nextRowKey = 0
+  function rowKey(record: ModbusSimpleMapping) {
+    const source = toRaw(record)
+    if (!rowKeys.has(source)) rowKeys.set(source, ++nextRowKey)
+    return rowKeys.get(source)!
+  }
+  function editCell(record: ModbusSimpleMapping, field: ModbusMappingField) {
+    editingCell.value = { record, field }
+  }
+  function closeCell() {
+    editingCell.value = undefined
+    cellPanel.value = undefined
+    cellTrigger.value = undefined
+  }
+  watch(() => mappings.value, () => {
+    if (editingCell.value && !mappings.value.includes(editingCell.value.record)) closeCell()
+  })
 
   const drawerPropertyFocused = ref(false)
 
@@ -45,18 +64,7 @@ export function useMappingEditor(
     writable: true
   })
 
-  const columns = computed(() => [
-    { title: translate('ModbusMapping.field.property'), key: 'property', width: 160 },
-    { title: translate('ModbusMapping.field.registerAddress'), key: 'register', width: 280 },
-    { title: translate('ModbusMapping.field.decoding'), key: 'codecLayout', width: 360 },
-    { title: translate('ModbusMapping.action.actions'), key: 'action', width: 132, fixed: 'right' as const }
-  ])
 
-  function onPropertyInputBlur() {
-    window.setTimeout(() => {
-      focusedPropertyIndex.value = null
-    }, 120)
-  }
 
   function onDrawerPropertyInputBlur() {
     window.setTimeout(() => {
@@ -187,9 +195,10 @@ export function useMappingEditor(
 
   // ==================== CRUD ====================
   const addMapping = () => {
-    focusedPropertyIndex.value = null
+    const used = new Set(mappings.value.map(mapping => mapping.property))
+    const property = metadataProperties.value.find(property => !used.has(property.id))?.id ?? ''
     mappings.value.unshift({
-      property: '',
+      property,
       registerStr: '',
       codec: '',
       layout: '',
@@ -199,9 +208,12 @@ export function useMappingEditor(
       readable: true,
       writable: true
     })
+    onPropertyChange(property, mappings.value[0])
+    editCell(mappings.value[0], 'property')
   }
 
   const removeMapping = (index: number) => {
+    if (editingCell.value?.record === mappings.value[index]) closeCell()
     mappings.value.splice(index, 1)
   }
 
@@ -210,13 +222,16 @@ export function useMappingEditor(
     mappings.value.splice(index + 1, 0, copy)
   }
   return {
-    focusedPropertyIndex,
+    rowKey,
+    editingCell,
+    cellPanel,
+    cellTrigger,
+    editCell,
+    closeCell,
     drawerPropertyFocused,
     drawerVisible,
     drawerIndex,
     drawerForm,
-    columns,
-    onPropertyInputBlur,
     onDrawerPropertyInputBlur,
     onPropertyAcUpdate,
     onDrawerPropertyAcUpdate,

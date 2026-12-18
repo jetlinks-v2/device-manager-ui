@@ -1,7 +1,7 @@
 <template>
   <section class="codec-debug">
     <header class="codec-debug__header">
-      <strong>{{ $t('IotDeviceDetail.scriptCodec.mockInput') }}</strong>
+      <div class="codec-debug__identity"><strong><ExperimentOutlined aria-hidden="true" />{{ $t('IotDeviceDetail.scriptCodec.mockInput') }}</strong><p>{{ $t('IotDeviceDetail.scriptCodec.debugHint') }}</p></div>
       <a-button v-if="state.canDebug !== false" type="primary" :loading="state.loading" :disabled="state.disabled" @click="emit('debug')">
         <template #icon><PlayCircleOutlined /></template>
         {{ $t('IotDeviceDetail.scriptCodec.debug') }}
@@ -35,7 +35,7 @@
 </template>
 
 <script setup lang="ts">
-import { PlayCircleOutlined, CheckCircleFilled, CloseCircleFilled } from '@ant-design/icons-vue'
+import { PlayCircleOutlined, CheckCircleFilled, CloseCircleFilled, ExperimentOutlined } from '@ant-design/icons-vue'
 import { useI18n } from 'vue-i18n'
 
 interface DebugState {
@@ -61,8 +61,11 @@ const filterOption = (input: string, option: { value?: string }) => Boolean(opti
 
 <style scoped lang="less">
 .codec-debug { min-width: 0; border: 1px solid var(--jet-theme-border-secondary); border-radius: var(--r-2); background: var(--jet-theme-bg-container); }
-.codec-debug__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--jet-theme-border-secondary); }
-.codec-debug__header strong { color: var(--jet-theme-text); font-size: var(--fs-14); }
+.codec-debug__header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--jet-theme-border-secondary); }
+.codec-debug__identity { min-width: 0; flex: 1 1 14rem; }
+.codec-debug__header strong { display: flex; align-items: center; gap: var(--space-2); color: var(--jet-theme-text); font-size: var(--fs-14); }
+.codec-debug__header strong :deep(.anticon) { color: var(--jet-theme-text-secondary); }
+.codec-debug__identity p { margin: var(--space-1) 0 0; font-size: var(--fs-12); line-height: 1.7; color: var(--jet-theme-text-secondary); }
 .codec-debug__body { padding: var(--space-4); }
 .codec-debug__form :deep(.ant-form-item) { margin-bottom: var(--space-3); }
 .codec-debug__form :deep(.ant-form-item-label) { padding-bottom: var(--space-1); }

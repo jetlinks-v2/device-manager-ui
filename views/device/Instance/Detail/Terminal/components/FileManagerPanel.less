@@ -1,0 +1,726 @@
+.file-manager-panel {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 24px;
+  background: linear-gradient(180deg, #f4f7fb 0%, #eef3f8 100%);
+  overflow: hidden;
+}
+
+.file-manager-panel__header {
+  margin-bottom: 10px;
+}
+
+.file-manager-panel__title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.file-manager-panel__title-main {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.file-manager-panel__title-icon {
+  color: @primary-color;
+  font-size: 16px;
+}
+
+.file-manager-panel__title {
+  font-size: 15px;
+  font-weight: 600;
+  color: rgba(0, 0, 0, 0.88);
+}
+
+.file-manager-panel__title-help {
+  color: rgba(0, 0, 0, 0.35);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.file-manager-panel__offline {
+  margin-bottom: 10px;
+}
+
+.file-manager-panel__workspace {
+  flex: 1;
+  min-height: 0;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.06);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.file-manager-panel__chrome {
+  padding: 10px 12px;
+  border-bottom: 1px solid #ebf0f5;
+  background: linear-gradient(180deg, #fbfdff 0%, #f7fafe 100%);
+}
+
+.file-manager-panel__chrome-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.file-manager-panel__nav {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.file-manager-panel__address {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: 14px;
+  border: 1px solid #e6edf5;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.file-manager-panel__address-label {
+  flex: 0 0 auto;
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+}
+
+.file-manager-panel__breadcrumbs {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.file-manager-panel__crumb {
+  padding: 2px 8px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: rgba(0, 0, 0, 0.72);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.file-manager-panel__crumb:hover {
+  background: rgba(22, 119, 255, 0.08);
+  color: @primary-color;
+}
+
+.file-manager-panel__crumb.is-current {
+  background: rgba(22, 119, 255, 0.12);
+  color: @primary-color;
+  font-weight: 600;
+}
+
+.file-manager-panel__crumb-separator,
+.file-manager-panel__crumb-empty {
+  color: rgba(0, 0, 0, 0.28);
+  font-size: 12px;
+}
+
+.file-manager-panel__toolbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.file-manager-panel__search {
+  width: 220px;
+  min-width: 180px;
+}
+
+.file-manager-panel__upload-strip {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: rgba(22, 119, 255, 0.05);
+  border: 1px solid rgba(22, 119, 255, 0.08);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.file-manager-panel__upload-strip--download {
+  background: rgba(15, 23, 42, 0.04);
+  border-color: rgba(15, 23, 42, 0.08);
+}
+
+.file-manager-panel__upload-meta {
+  min-width: 0;
+  flex: 0 1 320px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.file-manager-panel__upload-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: rgba(0, 0, 0, 0.72);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.file-manager-panel__upload-name {
+  min-width: 0;
+  color: rgba(0, 0, 0, 0.5);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.file-manager-panel__upload-progress {
+  min-width: 120px;
+  flex: 1;
+}
+
+.file-manager-panel__upload-size {
+  min-width: 96px;
+  color: rgba(0, 0, 0, 0.48);
+  font-size: 12px;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.file-manager-panel__upload-percent {
+  min-width: 36px;
+  color: rgba(0, 0, 0, 0.55);
+  font-size: 12px;
+  text-align: right;
+}
+
+.file-manager-panel__upload-percent.is-processing {
+  min-width: 118px;
+  color: rgba(0, 0, 0, 0.62);
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.file-manager-panel__content {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 12px;
+  overflow: auto;
+  background:
+    radial-gradient(circle at top left, rgba(22, 119, 255, 0.06), transparent 30%),
+    linear-gradient(180deg, rgba(248, 251, 255, 0.72) 0%, rgba(255, 255, 255, 0.86) 100%);
+}
+
+.file-manager-panel__content.is-drag-active {
+  background:
+    radial-gradient(circle at top left, rgba(22, 119, 255, 0.12), transparent 32%),
+    linear-gradient(180deg, rgba(240, 247, 255, 0.9) 0%, rgba(250, 253, 255, 0.96) 100%);
+}
+
+.file-manager-panel__spin {
+  min-height: 100%;
+}
+
+.file-manager-panel__spin :deep(.ant-spin-container) {
+  min-height: 100%;
+}
+
+.file-manager-panel__list {
+  min-width: 980px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.file-manager-panel__list-head,
+.file-manager-panel__row {
+  display: grid;
+  grid-template-columns: 38px minmax(260px, 2.4fr) minmax(140px, 1.2fr) 160px 96px minmax(180px, 1.4fr) 104px;
+  gap: 10px;
+  align-items: center;
+}
+
+.file-manager-panel__list-head {
+  position: sticky;
+  top: -12px;
+  z-index: 1;
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 12px;
+  background: rgba(247, 250, 254, 0.98);
+  border: 1px solid rgba(15, 23, 42, 0.05);
+  color: rgba(0, 0, 0, 0.42);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.file-manager-panel__list-cell,
+.file-manager-panel__row-cell {
+  min-width: 0;
+}
+
+.file-manager-panel__list-cell {
+  display: inline-flex;
+  align-items: center;
+}
+
+.file-manager-panel__list-cell--select,
+.file-manager-panel__row-cell--select {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.file-manager-panel__list-cell--size {
+  justify-content: flex-end;
+}
+
+.file-manager-panel__list-cell--actions {
+  justify-content: flex-end;
+}
+
+.file-manager-panel__sort-btn {
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+.file-manager-panel__sort-btn:hover,
+.file-manager-panel__sort-btn.is-active {
+  color: rgba(0, 0, 0, 0.68);
+}
+
+.file-manager-panel__sort-btn--align-end {
+  justify-content: flex-end;
+}
+
+.file-manager-panel__sort-icons {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 1px;
+  color: rgba(0, 0, 0, 0.18);
+  font-size: 8px;
+  line-height: 1;
+}
+
+.file-manager-panel__sort-icons .is-active {
+  color: @primary-color;
+}
+
+.file-manager-panel__row {
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.file-manager-panel__row:hover {
+  border-color: rgba(22, 119, 255, 0.14);
+  background: rgba(250, 252, 255, 0.98);
+}
+
+.file-manager-panel__row.is-selected {
+  background: rgba(246, 250, 255, 0.98);
+  border-color: rgba(22, 119, 255, 0.14);
+}
+
+.file-manager-panel__row.is-active {
+  background: rgba(240, 247, 255, 0.98);
+  border-color: rgba(22, 119, 255, 0.22);
+  box-shadow: 0 6px 16px rgba(22, 119, 255, 0.08);
+}
+
+.file-manager-panel__row-cell--name {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.file-manager-panel__row-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.06);
+  color: rgba(15, 23, 42, 0.72);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  flex: 0 0 26px;
+}
+
+.file-manager-panel__row-icon.is-directory {
+  background: rgba(245, 158, 11, 0.14);
+  color: #c47b00;
+}
+
+.file-manager-panel__row-name,
+.file-manager-panel__row-cell--kind,
+.file-manager-panel__row-cell--time,
+.file-manager-panel__row-cell--size {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.file-manager-panel__row-name {
+  color: rgba(0, 0, 0, 0.84);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.file-manager-panel__row-cell--kind,
+.file-manager-panel__row-cell--time,
+.file-manager-panel__row-cell--size,
+.file-manager-panel__row-cell--permission {
+  color: rgba(0, 0, 0, 0.58);
+  font-size: 12px;
+}
+
+.file-manager-panel__row-cell--size {
+  text-align: right;
+}
+
+.file-manager-panel__row-cell--permission {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.file-manager-panel__row-permission-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.07);
+  color: rgba(15, 23, 42, 0.72);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.file-manager-panel__row-permission-badge.is-write {
+  background: rgba(22, 163, 74, 0.12);
+  color: #167e39;
+}
+
+.file-manager-panel__row-permission-code {
+  min-width: 0;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.file-manager-panel__row-cell--actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.file-manager-panel__action-btn {
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.06);
+  color: rgba(0, 0, 0, 0.6);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.file-manager-panel__action-btn:hover {
+  background: rgba(22, 119, 255, 0.12);
+  color: @primary-color;
+}
+
+.file-manager-panel__action-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.file-manager-panel__row-cell--select :deep(.ant-checkbox-wrapper),
+.file-manager-panel__list-cell--select :deep(.ant-checkbox-wrapper) {
+  line-height: 1;
+}
+
+.file-manager-panel__empty {
+  min-height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.file-manager-panel__empty-icon {
+  font-size: 56px;
+  color: rgba(22, 119, 255, 0.25);
+}
+
+.file-manager-panel__drop-mask {
+  position: absolute;
+  inset: 18px;
+  border-radius: 24px;
+  border: 2px dashed rgba(22, 119, 255, 0.42);
+  background: rgba(240, 247, 255, 0.94);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  z-index: 2;
+  pointer-events: none;
+  text-align: center;
+}
+
+.file-manager-panel__drop-icon {
+  font-size: 42px;
+  color: @primary-color;
+}
+
+.file-manager-panel__drop-title {
+  color: rgba(0, 0, 0, 0.88);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.file-manager-panel__drop-path {
+  max-width: 80%;
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.file-manager-panel__context-menu {
+  position: absolute;
+  z-index: 3;
+  min-width: 156px;
+  padding: 6px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.98);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 18px 36px rgba(15, 23, 42, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.file-manager-panel__context-item {
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: rgba(0, 0, 0, 0.72);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.2s ease;
+}
+
+.file-manager-panel__context-item:hover:not(:disabled) {
+  background: rgba(22, 119, 255, 0.08);
+  color: @primary-color;
+}
+
+.file-manager-panel__context-item:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.file-manager-panel__status-bar {
+  min-height: 38px;
+  padding: 6px 12px;
+  border-top: 1px solid #ebf0f5;
+  background: #fbfcfe;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: rgba(0, 0, 0, 0.52);
+  font-size: 12px;
+}
+
+.file-manager-panel__status-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.file-manager-panel__status-selection {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.file-manager-panel__status-selection-text {
+  color: rgba(0, 0, 0, 0.72);
+  font-weight: 600;
+  margin-right: 6px;
+}
+
+.file-manager-panel__status-selection :deep(.ant-btn-link) {
+  padding-left: 6px;
+  padding-right: 6px;
+}
+
+.file-manager-panel__status-tip {
+  color: rgba(0, 0, 0, 0.4);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.file-manager-panel__preview-spin {
+  min-height: 320px;
+}
+
+.file-manager-panel__preview-spin :deep(.ant-spin-container) {
+  min-height: 320px;
+}
+
+.file-manager-panel__preview {
+  min-height: 320px;
+}
+
+.file-manager-panel__preview--image {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.file-manager-panel__preview-image {
+  max-width: 100%;
+  max-height: 68vh;
+  object-fit: contain;
+  border-radius: 12px;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+}
+
+.file-manager-panel__preview-text {
+  margin: 0;
+  padding: 16px;
+  max-height: 68vh;
+  overflow: auto;
+  border-radius: 14px;
+  background: #f7f9fc;
+  color: rgba(0, 0, 0, 0.78);
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.file-manager-panel__preview-empty {
+  min-height: 320px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (max-width: 1200px) {
+  .file-manager-panel__chrome-row,
+  .file-manager-panel__status-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .file-manager-panel__address {
+    width: 100%;
+  }
+
+  .file-manager-panel__toolbar-actions {
+    justify-content: flex-start;
+  }
+
+  .file-manager-panel__search {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .file-manager-panel__upload-strip {
+    flex-wrap: wrap;
+    align-items: stretch;
+  }
+
+  .file-manager-panel__upload-meta {
+    flex: 1 1 auto;
+  }
+
+  .file-manager-panel__upload-progress {
+    width: 100%;
+    min-width: 0;
+    flex-basis: 100%;
+  }
+
+  .file-manager-panel__status-meta,
+  .file-manager-panel__status-selection {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+
+  .file-manager-panel__status-tip {
+    width: 100%;
+  }
+}
+
+@media (max-width: 768px) {
+  .file-manager-panel {
+    padding: 16px;
+  }
+
+  .file-manager-panel__workspace {
+    border-radius: 20px;
+  }
+
+  .file-manager-panel__content {
+    padding: 10px;
+  }
+
+  .file-manager-panel__list {
+    min-width: 720px;
+  }
+
+  .file-manager-panel__list-head,
+  .file-manager-panel__row {
+    grid-template-columns: 38px minmax(220px, 2fr) minmax(120px, 1fr) 140px 84px 88px;
+  }
+
+  .file-manager-panel__list-cell--permission,
+  .file-manager-panel__row-cell--permission {
+    display: none;
+  }
+}

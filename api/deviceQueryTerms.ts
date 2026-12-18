@@ -2,6 +2,11 @@ import type { DeviceQueryTerm } from './device-library/types'
 
 export const DEVICE_FUZZY_TERM_TYPE = 'like$ignoreCase'
 
+/** 固定范围与用户条件分别成组，OR不能跳出设备分类或所属范围。 */
+export const scopeDeviceQueryTerms = (terms: DeviceQueryTerm[], scope: DeviceQueryTerm[]): DeviceQueryTerm[] => [
+  { terms: scope }, { terms },
+]
+
 const baseTermType = (termType: unknown) => String(termType || '').split('$', 1)[0]
 
 export const isLikeQueryTermType = (termType: unknown) => (

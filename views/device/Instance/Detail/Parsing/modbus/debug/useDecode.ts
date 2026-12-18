@@ -1,5 +1,5 @@
-import type { ModbusParseView } from '../types'
-import { computed, watch } from 'vue'
+import type { ModbusParseView, ModbusTranslate } from '../types'
+import { computed, watch, onScopeDispose } from 'vue'
 import { testCode } from '@device-manager-ui/api/instance'
 import type { PayloadHelpers } from '../protocol/payload'
 import type { DebugState } from './useDebugState'
@@ -8,6 +8,7 @@ import type { MappingConfiguration } from '../mapping/useMappingConfiguration'
 
 /** 从原组件搬迁 Decode，保持原有业务规则与执行逻辑。 */
 export function useDecode(
+  translate: ModbusTranslate,
   payloadHelpers: Pick<PayloadHelpers, 'normalizeDecodeInput'>,
   debugState: Pick<DebugState, 'decodePayload' | 'decodeResult' | 'decoding' | 'decodePduCoilBase'>,
   frameHelpers: Pick<FrameHelpers, 'parseModbusPayload'>,
@@ -28,9 +29,11 @@ export function useDecode(
 
   // ==================== Debug: Decode ====================
   let autoDecodeDebounceTimer: ReturnType<typeof setTimeout> | null = null
+  let decodeRequest = 0
 
   /** 原始数据或映射变化时：在可识别为完整 Modbus 帧且已配置映射时自动调用解码 */
   async function tryAutoDecode() {
+    const request = ++decodeRequest
     const raw = decodePayload.value.trim()
     const n = normalizeDecodeInput(raw)
     if (n.parseError || !n.bytes.length) {
@@ -53,15 +56,21 @@ export function useDecode(
         configuration: { mapping: configObject.value },
         payload: n.hexForApi
       })
-      if (res.status === 200) {
+      if (res.status !== 200) throw new Error('Decode request failed')
+      if (request === decodeRequest) {
         decodeResult.value = res.result
       }
+    } catch {
+      if (request === decodeRequest) decodeResult.value = { success: false, reason: translate('deviceDetailOptimization.debugRequestFailed') }
     } finally {
-      decoding.value = false
+      if (request === decodeRequest) decoding.value = false
     }
   }
 
   function scheduleAutoDecode() {
+    decodeRequest++
+    decoding.value = false
+    decodeResult.value = null
     if (autoDecodeDebounceTimer) clearTimeout(autoDecodeDebounceTimer)
     autoDecodeDebounceTimer = setTimeout(() => {
       autoDecodeDebounceTimer = null
@@ -69,21 +78,24 @@ export function useDecode(
     }, 420)
   }
 
-  watch(decodePayload, () => scheduleAutoDecode())
+  watch(decodePayload, scheduleAutoDecode, { flush: 'sync' })
 
-  watch(decodePduCoilBase, () => scheduleAutoDecode())
+  watch(decodePduCoilBase, scheduleAutoDecode, { flush: 'sync' })
+  watch(modbusLinkType, scheduleAutoDecode, { flush: 'sync' })
 
   watch(
     () => mappings.value,
     () => scheduleAutoDecode(),
-    { deep: true }
+    { deep: true, flush: 'sync' }
   )
   function stopAutoDecodeTimer() {
+    decodeRequest++
     if (autoDecodeDebounceTimer) {
       clearTimeout(autoDecodeDebounceTimer)
       autoDecodeDebounceTimer = null
     }
   }
+  onScopeDispose(stopAutoDecodeTimer)
 
   return { decodeInputNormalized, decodeFrameAnalysis, tryAutoDecode, scheduleAutoDecode, stopAutoDecodeTimer }
 }

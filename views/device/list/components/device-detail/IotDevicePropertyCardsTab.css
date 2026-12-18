@@ -297,16 +297,6 @@
 
 .history-row__action {
   justify-self: start;
-  width: 1.5rem !important;
-  height: 1.5rem !important;
-  padding: 0 !important;
-  color: var(--jet-theme-text-disabled) !important;
-}
-
-.history-row__action:hover,
-.history-row__action:focus {
-  color: var(--jet-theme-primary) !important;
-  background: color-mix(in srgb, var(--jet-theme-primary) 8%, transparent) !important;
 }
 
 .history-row__action :deep(svg) {

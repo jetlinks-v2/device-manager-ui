@@ -1,5 +1,6 @@
-import { onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { message } from 'ant-design-vue'
+import { useDeviceAlarmPermissions } from './useDeviceAlarmPermissions'
 import { useDeviceAlarmRuleSearch } from './useDeviceAlarmRuleSearch'
 import { usePropertyUnits } from './usePropertyUnits'
 import {
@@ -41,6 +42,7 @@ import { defaultCondition, isAlarmProperty, validateAlarmConditions } from '../c
 import { loadRules, saveRule } from '../../components/PropertyRules/service'
 
 export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unknown>) => string) {
+  const permissions = useDeviceAlarmPermissions()
   usePropertyUnits()
   const saving = ref(false)
   const loading = ref(false)
@@ -66,6 +68,8 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
   // The editor stays mounted after close; use this key to refresh product options for every open.
   const productReloadKey = ref(0)
   const editingRow = ref<DeviceAlarmRow | null>(null)
+  // 新增和编辑共用弹窗，提交时按当前会话重新校验各自的按钮授权。
+  const canSave = computed(() => editingRow.value ? permissions.canUpdate.value : permissions.canAdd.value)
   const selectedProductOption = ref<DeviceAlarmTargetOption>()
   const selectedDeviceOption = ref<DeviceAlarmTargetOption>()
 
@@ -97,10 +101,20 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
     }))
   }
 
+  const defaultAlarmLevelLabels = new Set(['超紧急', '紧急', '严重', '一般', '提醒', 'Severity'])
+
   async function loadAlarmLevels() {
     if (levelLoaded.value) return
+    const defaults = new Map(createDefaultLevelOptions(t).map((item) => [item.value, item.label]))
     const levels = await queryDefaultAlarmLevels().catch(() => [])
-    if (levels.length) levelOptions.value = levels
+    if (levels.length) {
+      levelOptions.value = levels.map((item) => ({
+        ...item,
+        label: defaultAlarmLevelLabels.has(String(item.label || '').trim())
+          ? (defaults.get(item.value) || item.label)
+          : item.label,
+      }))
+    }
     levelLoaded.value = true
   }
 
@@ -193,6 +207,7 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
   }
 
   async function openCreate() {
+    if (!permissions.canAdd.value) return
     propertyRequestSequence += 1
     editingRow.value = null
     form.value = createEmptyForm()
@@ -205,6 +220,7 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
   }
 
   async function openEdit(row: DeviceAlarmRow) {
+    if (!permissions.canUpdate.value) return
     if (!parseRule(row.raw).editable) { message.warning(t('PropertyRules.readonly')); return }
     editingRow.value = row
     form.value = {
@@ -262,7 +278,7 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
   }
 
   async function save() {
-    if (saving.value) return
+    if (saving.value || !canSave.value) return
     const current = form.value
     const error = validateForm(current)
     if (error) {
@@ -279,6 +295,8 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
       const loaded = await loadRules(scope, current.property)
       const raw = loaded.device[0] ?? loaded.product[0]
       if (!parseRule(raw).editable) { message.warning(t('PropertyRules.readonly')); return }
+      // 规则读取期间可能刷新角色授权，写入前以最新权限为准。
+      if (!canSave.value) return
       await saveRule(scope, current.property, replaceAlarm(raw, current))
       message.success(t('DeviceAlarm.message.saveSuccess', { name: current.name }))
       editorOpen.value = false
@@ -328,10 +346,12 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
   }
 
   async function remove(row: DeviceAlarmRow) {
+    if (!permissions.canDelete.value) return
     const scope = { productId: String(row.productId), deviceId: row.source === 'device' ? row.deviceId : undefined }
     const loaded = await loadRules(scope, row.property)
     const raw = loaded.device[0] ?? loaded.product[0]
     if (!parseRule(raw).editable) { message.warning(t('PropertyRules.readonly')); return }
+    if (!permissions.canDelete.value) return
     await saveRule(scope, row.property, replaceAlarm(raw))
     message.success(t('DeviceAlarm.message.deleteSuccess', { name: row.name }))
     await refresh()
@@ -352,6 +372,10 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
     if (!current.property) return t('DeviceAlarm.validation.property')
     const conditionError = validateAlarmConditions(current, propertyOptions.value.find(item => propertyIdOf(item) === current.property))
     if (conditionError) return t(conditionError)
+    return validateNotification(current)
+  }
+
+  function validateNotification(current: DeviceAlarmFormModel) {
     const hasChannel = Boolean(hasPersonnelNotification(current.notification) || hasFixedNotification(current.notification))
     const hasRecipient = hasNotificationRecipients(current.notification)
     if (current.notification.enabled && !hasChannel) {
@@ -449,11 +473,16 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
     searchKey,
     reloadKey,
     keyword: ruleSearch.keyword,
+    submittedKeyword: ruleSearch.submitted,
     levelOptions,
+    loadAlarmLevels,
     targetOptions,
     propertyOptions,
     selectedProductOption,
     selectedDeviceOption,
+    ...permissions,
+    canSave,
+    validateNotification,
     notifyMethods,
     notifyLoading,
     notifyFailed,

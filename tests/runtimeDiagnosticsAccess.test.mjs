@@ -43,6 +43,7 @@ test('module menu transformation preserves diagnostics resource declarations whi
   const declared = JSON.parse(readFileSync(new URL('../baseMenu.json', import.meta.url), 'utf8'))
   const menus = evaluate('../baseMenu.ts', {
     './baseMenu.json': { __esModule: true, default: declared }, './package.json': { __esModule: true, default: { name: 'device-manager-ui' } },
+    './metricMenu': evaluate('../metricMenu.ts', {}),
     '@jetlinks-web-core/locales': { __esModule: true, default: { global: { t: key => key } } },
   }).default()
   const { handleAuthMenu } = evaluate('../../../jetlinks-web-core/src/utils/menuMeta.ts', { './menuBadge': {} })

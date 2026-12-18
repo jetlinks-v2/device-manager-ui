@@ -190,7 +190,7 @@ const columns = [
   {
     title: $t('Apply.Product.773301-11'),
     dataIndex: 'state',
-    width: '90px',
+    width: '130px',
     search: {
       type: 'select',
       options: [

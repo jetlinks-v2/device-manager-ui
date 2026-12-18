@@ -1,0 +1,196 @@
+.instance-device-access {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 480px;
+  gap: 12px;
+}
+
+.offline-alert {
+  flex-shrink: 0;
+  :deep(.ant-alert) {
+    padding: 6px 10px;
+  }
+
+  :deep(.ant-alert-icon) {
+    font-size: 13px;
+    margin-inline-end: 6px;
+  }
+
+  :deep(.ant-alert-message) {
+    width: 100%;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+}
+
+.device-access-tabs {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+
+  :deep(.ant-tabs-nav) {
+    flex-shrink: 0;
+    margin-bottom: 12px;
+  }
+
+  :deep(.ant-tabs-extra-content) {
+    display: flex;
+    align-items: center;
+  }
+
+  :deep(.ant-tabs-content-holder) {
+    flex: 1;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  :deep(.device-access-tab-pane--access.ant-tabs-tabpane) {
+    height: auto;
+  }
+
+  :deep(.device-access-tab-pane--trace.ant-tabs-tabpane) {
+    height: 100%;
+    min-height: 0;
+  }
+}
+
+.trace-tab-actions {
+  flex-shrink: 0;
+}
+
+.trace-mode-switch :deep(.ant-segmented-item) { min-width: 72px; }
+
+.trace-save-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.65);
+}
+
+.trace-save-switch__help {
+  color: rgba(0, 0, 0, 0.45);
+  cursor: help;
+}
+
+.trace-tab-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  vertical-align: middle;
+}
+
+.trace-tab-badge {
+  line-height: 1;
+
+  :deep(.ant-badge-count) {
+    box-shadow: none;
+  }
+}
+
+.tab-pane-inner {
+  min-height: 360px;
+  min-width: 0;
+  max-width: 100%;
+
+  &--trace {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  &--access {
+    overflow-x: hidden;
+    overflow-y: visible;
+    height: auto;
+  }
+}
+
+.session-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  font-size: 11px;
+  line-height: 1.4;
+  color: rgba(0, 0, 0, 0.65);
+}
+
+.session-diagnose-btn {
+  padding: 0 4px !important;
+  height: 18px !important;
+  font-size: 11px !important;
+  line-height: 18px !important;
+}
+
+.session-conn-switch {
+  margin-left: 6px;
+  color: rgba(0, 0, 0, 0.55);
+  width: 20px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 20px;
+
+  :deep(.anticon) {
+    font-size: 11px;
+    line-height: 1;
+  }
+}
+
+.session-refresh-btn {
+  margin-left: 4px;
+  color: rgba(0, 0, 0, 0.55);
+  width: 20px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 20px;
+
+  :deep(.anticon) {
+    font-size: 11px;
+    line-height: 1;
+  }
+}
+
+
+.session-conn-list {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.session-conn-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid #e8e8e8;
+  border-radius: 4px;
+  background: #fff;
+  cursor: pointer;
+  color: rgba(0, 0, 0, 0.72);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.session-conn-row--active {
+  border-color: #1677ff;
+  background: #f0f7ff;
+  color: #1677ff;
+}

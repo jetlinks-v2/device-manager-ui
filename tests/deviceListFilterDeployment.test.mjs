@@ -11,13 +11,13 @@ import { effectScope, nextTick, reactive, ref, watch } from 'vue'
 import ts from 'typescript'
 
 const moduleRoot = fileURLToPath(new URL('../', import.meta.url))
-const coreRoot = fileURLToPath(new URL('../../../jetlinks-web-core/src/', import.meta.url)).replaceAll('\\', '/')
+const coreRoot = (process.env.JETLINKS_WEB_CORE_SRC || fileURLToPath(new URL('../../../jetlinks-web-core/src/', import.meta.url))).replaceAll('\\', '/').replace(/\/?$/, '/')
 const messages = JSON.parse(await readFile(new URL('../locales/lang/zh.json', import.meta.url), 'utf8'))
 
 async function loadDeployment(environment, { community = false, hasDepartmentMenu = true } = {}) {
   const result = await build({
     stdin: {
-      contents: `export * from './deviceListFilter.ts'; export * from '${coreRoot}components/ConditionFilter/utils.ts'; export { findOptionPathByValue } from '${coreRoot}components/ConditionFilter/option-display.ts'; export { calls } from 'search-fixtures'`,
+      contents: `export * from './deviceListFilter.ts'; export * from './views/device/list/hooks/latestQueryTerms.ts'; export { latestCatalogSchema } from './views/device/list/hooks/latestCatalogField.ts'; export * from '${coreRoot}components/ConditionFilter/utils.ts'; export { findOptionPathByValue } from '${coreRoot}components/ConditionFilter/option-display.ts'; export { calls } from 'search-fixtures'`,
       resolveDir: moduleRoot,
       loader: 'ts',
     },
@@ -30,28 +30,38 @@ async function loadDeployment(environment, { community = false, hasDepartmentMen
     plugins: [{
       name: 'device-search-boundaries',
       setup(plugin) {
+        plugin.onResolve({ filter: /^@jetlinks-web-core\/api\/relation-objects$/ }, () => ({ path: `${coreRoot}api/relation-objects.ts` }))
+        plugin.onResolve({ filter: /^@jetlinks-web-core\/components\/I18n$/ }, () => ({ path: `${coreRoot}components/I18n/text.ts` }))
         plugin.onResolve({ filter: /^vue$/ }, () => ({ path: import.meta.resolve('vue'), external: true }))
-        plugin.onResolve({ filter: /^@jetlinks-web-core\/components\/ConditionFilter$/ }, () => ({ path: `${coreRoot}components/ConditionFilter/utils.ts` }))
+        plugin.onResolve({ filter: /^@jetlinks-web-core\/components\/ConditionFilter$/ }, () => ({ path: 'condition-filter', namespace: 'search-fixture' }))
+        plugin.onResolve({ filter: /^@jetlinks-web-core\/components\/AssetOwnershipCondition$/ }, () => ({ path: `${coreRoot}components/AssetOwnershipCondition/field.ts` }))
         plugin.onResolve({ filter: /^@jetlinks-web-core\/utils\/deployment$/ }, () => ({ path: `${coreRoot}utils/deployment.ts` }))
-        plugin.onResolve({ filter: /^@jetlinks-web-core\/locales$/ }, () => ({ path: 'locales', namespace: 'search-fixture' }))
+        plugin.onResolve({ filter: /^(?:@jetlinks-web-core|\.\.\/\.\.)\/locales$/ }, () => ({ path: 'locales', namespace: 'search-fixture' }))
+        plugin.onResolve({ filter: /^@jetlinks-web-core\/store\/user$/ }, () => ({ path: 'user', namespace: 'search-fixture' }))
+        plugin.onResolve({ filter: /^@jetlinks-web\/core$/ }, () => ({ path: 'api', namespace: 'search-fixture' }))
+        plugin.onResolve({ filter: /\/utils\/module-registry$/ }, () => ({ path: 'registry', namespace: 'search-fixture' }))
         plugin.onResolve({ filter: /^@jetlinks-web-core\/store\/menu$/ }, () => ({ path: 'menu', namespace: 'search-fixture' }))
         plugin.onResolve({ filter: /^@jetlinks-web-core\/utils\/utils$/ }, () => ({ path: 'edition', namespace: 'search-fixture' }))
         plugin.onResolve({ filter: /^@jetlinks-web\/utils$/ }, () => ({ path: 'random', namespace: 'search-fixture' }))
         plugin.onResolve({ filter: /^(\.\/api\/(device|product|category)|search-fixtures)$/ }, () => ({ path: 'api', namespace: 'search-fixture' }))
-        plugin.onResolve({ filter: /TagSearch\.vue$/ }, () => ({ path: 'tag-editor', namespace: 'search-fixture' }))
+        plugin.onResolve({ filter: /(?:TagSearch|CatalogFieldHelp|index)\.vue$/ }, () => ({ path: 'tag-editor', namespace: 'search-fixture' }))
         plugin.onLoad({ filter: /.*/, namespace: 'search-fixture' }, ({ path }) => ({ contents: {
-          locales: `const messages = ${JSON.stringify(messages)}; export default {global: {t: key => messages[key] || key}}`,
+          locales: `const messages = ${JSON.stringify(messages)}; export default {global: {locale: {value: 'zh'}, t: key => messages[key] || key}}`,
+          user: 'export const useUserStore = () => ({userInfo:{id:"current-user"}})',
+          registry: 'export const moduleRegistry = {getAllModules:()=>new Map(),onChange:()=>()=>{}}',
+          'condition-filter': `export * from '${coreRoot}components/ConditionFilter/utils.ts'; export * from '${coreRoot}components/ConditionFilter/option-panel.ts';`,
           edition: `export const isNoCommunity = ${!community}`,
           menu: `export const useMenuStore = () => ({ hasMenu: code => code === 'system/Department' && ${hasDepartmentMenu} })`,
           random: 'export const randomString = () => Math.random().toString(36).slice(2)',
           'tag-editor': 'export default {}',
           api: `export const calls = [];
+            export const request = {post: async (url, data) => {calls.push(['request',url,data]);return {result:[{id:'g1',name:'MQTT 接入'}]}}};
             export const queryNoPagingPost = async data => { calls.push(['product', data]); return {result: [{id: 'p1', name: 'Product', i18nName: '产品一'}]} };
             export const queryGatewayList = async data => { calls.push(['gateway', data]); return {result: [{id: 'g1', name: 'MQTT 接入'}]} };
             export const queryTree = async data => { calls.push(['category', data]); return {result: [{id: 'c1', name: '分类', children: [{id: 'c2', name: '子分类'}]}]} };
             export const queryOrgThree = async data => { calls.push(['organization', data]); return {result: [{id: 'org1', name: '一级组织', children: [{id: 'org2', name: '二级组织'}]}]} };
             export const queryDeviceProductById_api = async id => { calls.push(['product-detail', id]); return {id, name: '历史产品'} };`,
-        }[path], loader: 'js' }))
+        }[path], loader: 'js', resolveDir: moduleRoot }))
       },
     }],
   })
@@ -65,14 +75,16 @@ async function loadDeployment(environment, { community = false, hasDepartmentMen
   }
 }
 
-test('SaaS keeps five fields and offers distinct device types and access providers', async () => {
+test('SaaS exposes common inexpensive fields and keeps distinct device types and access providers', async () => {
   const api = await loadDeployment('saas')
   const products = [
     { templateId: 't1', productId: 'p1', productName: '产品一', accessProvider: 'mqtt', accessName: 'MQTT' },
     { templateId: 't2', productId: 'p2', productName: '产品二', accessProvider: 'mqtt', accessName: 'MQTT' },
   ]
   const fields = api.getDeviceListFilterFields([], [], products)
-  assert.deepEqual(fields.map(field => field.dataIndex), ['name', 'id', 'deviceType', 'accessProvider', 'productId'])
+  assert.deepEqual(fields.map(field => field.dataIndex), ['name', 'id', 'deviceType', 'accessProvider', 'productId',
+    'state', 'createTime', 'parentId', 'classifiedId', 'accessId', 'assetOwnership', 'latestCatalog'])
+  assert.equal(api.calls.length, 0, 'creating fields must not query any directory or access context')
   const deviceType = fields.find(field => field.dataIndex === 'deviceType').search
   assert.equal(deviceType.type, 'select')
   assert.equal(deviceType.defaultTermType, 'eq')
@@ -85,17 +97,38 @@ test('SaaS keeps five fields and offers distinct device types and access provide
   ])
 })
 
-test('only an empty environment enables the complete private field set', async () => {
+test('the real device query adapter expands state duration without waiting for a catalog schema', async () => {
+  for (const environment of ['saas', '']) {
+    const api = await loadDeployment(environment)
+    const base = `semantic.${'a'.repeat(64)}`
+    const alias = `${base}.duration.false`
+    const q = api.encodeConditionFilterQuery([
+      { column: alias, termType: 'gte', value: 0 },
+      { column: 'name', termType: 'eq', value: 'plant', type: 'or' },
+    ], [])
+    const terms = api.getDeviceListSearchTerms(q)
+    assert.equal(terms[0].column, base)
+    assert.equal(terms[0].termType, 'latest')
+    assert.deepEqual(terms[0].value.map(({ column, termType, value }) => ({ column, termType, value })), [
+      { column: 'value', termType: 'eq', value: false }, { column: 'duration', termType: 'gte', value: 0 },
+    ])
+    assert.equal(terms[1].type, 'or')
+    assert.equal(terms[1].value, 'plant')
+    assert.equal(api.calls.length, 0, 'no asynchronous metadata or instance lookup is necessary to retain the fixed-state constraint')
+  }
+})
+
+test('private keeps legacy fields while common fields are available in every deployment', async () => {
   const api = await loadDeployment('')
   const fields = api.getDeviceListFilterFields()
   assert.deepEqual(fields.map(field => field.dataIndex), [
-    'id', 'name', 'productId', 'createTime', 'state', 'classifiedId', 'accessId', 'deviceType', 'id$dim-assets', 'id$dev-tag', 'description',
+    'id', 'name', 'productId', 'state', 'createTime', 'parentId', 'classifiedId', 'accessId', 'assetOwnership', 'deviceType', 'id$dim-assets', 'id$dev-tag', 'description', 'latestCatalog',
   ])
   assert.equal(fields.find(field => field.dataIndex === 'id').search.defaultTermType, 'eq')
   assert.equal(fields.find(field => field.dataIndex === 'createTime').search.type, 'date')
   assert.equal(fields.find(field => field.dataIndex === 'classifiedId').search.type, 'treeSelect')
   assert.deepEqual(fields.find(field => field.dataIndex === 'state').search.options.map(option => option.value), ['notActive', 'offline', 'online'])
-  assert.equal((await loadDeployment('cloud')).getDeviceListFilterFields().length, 5)
+  assert.equal((await loadDeployment('cloud')).getDeviceListFilterFields().length, 12)
 })
 
 test('organization filtering follows the private edition and menu boundaries', async () => {
@@ -108,6 +141,7 @@ test('organization filtering follows the private edition and menu boundaries', a
   ]) {
     const api = await loadDeployment(environment, options)
     assert.equal(api.getDeviceListFilterFields().some(field => field.dataIndex === 'id$dim-assets'), expected)
+    assert.ok(api.getDeviceListFilterFields().some(field => field.dataIndex === 'assetOwnership'))
   }
 })
 
@@ -148,12 +182,53 @@ test('private products and gateways search remotely and recover selected labels;
   assert.deepEqual(api.calls.at(-1)[1].terms, [{ column: 'id', termType: 'in', value: ['p1'] }])
   const accessPanel = fields.find(field => field.dataIndex === 'accessId').search.optionPanel
   assert.deepEqual(await accessPanel.loadOptions('MQTT'), [{ label: 'MQTT 接入', value: 'g1' }])
-  assert.equal(api.calls.at(-1)[0], 'gateway')
+  assert.equal(api.calls.at(-1)[1], '/gateway/device/_query/no-paging')
+  assert.equal(api.calls.at(-1)[2].paging, true)
   await accessPanel.loadSelectedOptions(['g1'])
-  assert.deepEqual(api.calls.at(-1)[1].terms, [{ column: 'id', termType: 'in', value: ['g1'] }])
+  assert.equal(api.calls.length, 3, 'selected candidate is already cached')
   assert.deepEqual(await fields.find(field => field.dataIndex === 'classifiedId').search.options(), [
     { label: '分类', value: 'c1', children: [{ label: '子分类', value: 'c2' }] },
   ])
+})
+
+test('parent candidates page remotely and resolve off-page IDs without scanning the device directory', async () => {
+  const api = await loadDeployment('saas')
+  const panel = api.getDeviceListFilterFields().find(field => field.dataIndex === 'parentId').search.optionPanel
+  await panel.loadOptions('网关', { pageIndex: 2, pageSize: 20 })
+  const [, url, query] = api.calls.at(-1)
+  assert.equal(url, '/device-instance/_query/no-paging')
+  assert.deepEqual([query.paging, query.pageIndex, query.pageSize], [true, 2, 20])
+  assert.deepEqual(query.includes, ['id', 'name'])
+  assert.deepEqual(query.terms, [{ terms: [
+    { column: 'name', termType: 'like', value: '%网关%' },
+    { column: 'id', termType: 'like', value: '%网关%', type: 'or' },
+  ] }])
+  await panel.loadSelectedOptions(['off-page'])
+  assert.deepEqual(api.calls.at(-1)[2].terms, [{ column: 'id', termType: 'in', value: ['off-page'] }])
+  assert.equal(api.calls.at(-1)[2].pageSize, 1)
+})
+
+test('ownership, parent and creation conditions round-trip with product relations and AND/OR intact', async () => {
+  const api = await loadDeployment('saas')
+  const fields = api.getDeviceListFilterFields()
+  const ownership = { column: 'id', termType: 'dim-assets', value: {
+    assetType: 'device', targets: [{ type: 'org', id: 'org-1' }], closure: true,
+  } }
+  const query = api.encodeConditionFilterQuery([{ terms: [
+    { column: 'assetOwnership', termType: 'eq', value: ownership },
+    { column: 'parentId', termType: 'in', value: ['gateway-1'] },
+    { column: 'createTime', termType: 'btw', value: [1000, 2000] },
+    { column: 'classifiedId', termType: 'eq', value: 'category-1', type: 'or' },
+  ] }], fields)
+  assert.deepEqual(api.decodeConditionFilterQuery(query, fields)[0].terms[0].value, ownership)
+  const terms = api.getDeviceListSearchTerms(query)[0].terms
+  assert.deepEqual(terms[0], ownership)
+  assert.equal(terms[1].column, 'parentId')
+  assert.deepEqual(terms[1].value, ['gateway-1'])
+  assert.deepEqual(terms[2].value, [1000, 2000])
+  assert.deepEqual(terms[3], { type: 'or', column: 'productId$product-info', value: [
+    { column: 'classifiedId', termType: 'eq', value: 'category-1' },
+  ] })
 })
 
 test('private URL conditions preserve product relations, tag logic, dates and the description alias', async () => {
@@ -205,15 +280,18 @@ test('SaaS selection queries use enum values and the product access-provider rel
 })
 
 test('the reused tag editor replays more than three tags, emits its value and resets when cleared', async () => {
-  const source = await readFile(new URL('../views/device/Instance/components/TagSearch.vue', import.meta.url), 'utf8')
-  const { descriptor } = parse(source)
-  const file = ts.createSourceFile('TagSearch.js', descriptor.scriptSetup.content, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS)
-  const statements = file.statements.filter(node => (
-    ts.isVariableStatement(node) && node.declarationList.declarations.some(item => item.name.getText(file) === 'submitSearch')
+  const source = await readFile(new URL('../views/device/Instance/components/useDeviceTagSearch.ts', import.meta.url), 'utf8')
+  const view = await readFile(new URL('../views/device/Instance/components/TagSearch.vue', import.meta.url), 'utf8')
+  assert.match(view, /useDeviceTagSearch\(props, emit\)/)
+  const file = ts.createSourceFile('useDeviceTagSearch.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const hook = file.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'useDeviceTagSearch')
+  const statements = hook.body.statements.filter(node => (
+    ts.isFunctionDeclaration(node) && node.name?.text === 'submitSearch'
   ) || (
-    ts.isExpressionStatement(node) && ts.isCallExpression(node.expression) && node.expression.expression.getText(file) === 'watch'
+    ts.isExpressionStatement(node) && ts.isCallExpression(node.expression)
+    && node.expression.expression.getText(file) === 'watch' && node.getText(file).includes('props.value')
   ))
-  const { code } = await transform(statements.map(node => node.getText(file)).join('\n'), { loader: 'js' })
+  const { code } = await transform(statements.map(node => node.getText(file)).join('\n'), { loader: 'ts' })
   const props = reactive({ value: Array.from({ length: 4 }, (_, index) => ({ column: 'id$dev-tag', value: [{ key: 'zone', value: String(index) }], type: index ? 'or' : 'and' })) })
   const formData = reactive({ list: [] }), events = []
   const context = { props, formData, watch, listCache: ref([]), randomString: () => Math.random().toString(36), cloneDeep: value => JSON.parse(JSON.stringify(value)), formRef: ref({ validateFields: async () => ({}) }), visible: ref(true), emit: (...args) => events.push(args) }
@@ -233,4 +311,65 @@ test('the reused tag editor replays more than three tags, emits its value and re
   } finally {
     scope.stop()
   }
+})
+
+
+test('cold latest subconditions normalize once without dynamic metadata and keep a single row witness', async () => {
+  for (const environment of ['saas', '']) {
+    const api = await loadDeployment(environment)
+    const base = `semantic.${'a'.repeat(64)}`
+    const raw = [{ column: base, termType: 'latest', value: [
+      { terms: [
+        { column: 'value', termType: 'like', value: String.raw`north%\unit` },
+        { column: 'value', termType: 'nlike', value: String.raw`drop%\path`, type: 'or' },
+      ] },
+      { column: 'timestamp', termType: 'notnull', type: 'and' },
+      { column: 'valueSince', termType: 'isnull', type: 'or' },
+      { column: 'duration', termType: 'gte', value: 0, type: 'and' },
+      { column: 'value', termType: 'eq', value: false, type: 'or' },
+    ] }, { column: 'name', termType: 'eq', value: 'plant', type: 'or' }]
+    const original = structuredClone(raw)
+    const q = api.encodeConditionFilterQuery(raw, [])
+    let restored = api.decodeConditionFilterQuery(q, [])
+    for (let round = 0; round < 3; round++) {
+      const shared = api.encodeConditionFilterQuery(restored, [])
+      const terms = api.getDeviceListSearchTerms(shared)
+      assert.equal(terms.length, 2)
+      assert.equal(terms[0].column, base)
+      assert.equal(terms[0].termType, 'latest')
+      assert.deepEqual(terms[0].value, [
+        { terms: [
+          { column: 'value', termType: 'like', value: String.raw`%north\%\\unit%` },
+          { column: 'value', termType: 'nlike', value: String.raw`%drop\%\\path%`, type: 'or' },
+        ] },
+        { column: 'timestamp', termType: 'notnull', value: 1, type: 'and' },
+        { column: 'valueSince', termType: 'isnull', value: 1, type: 'or' },
+        { column: 'duration', termType: 'gte', value: 0, type: 'and' },
+        { column: 'value', termType: 'eq', value: false, type: 'or' },
+      ])
+      assert.equal(terms[1].type, 'or')
+      restored = api.decodeConditionFilterQuery(shared, [])
+      assert.equal(restored[0].value[0].terms[0].value, String.raw`north%\unit`)
+    }
+    assert.deepEqual(raw, original)
+    assert.equal(api.calls.length, 0, 'query preparation never loads dynamic fields or devices')
+  }
+})
+
+test('resolved latest schemas and cold schemas produce the same once-normalized condition', async () => {
+  const api = await loadDeployment('saas')
+  const base = `semantic.${'b'.repeat(64)}`
+  const field = api.latestCatalogSchema(base, { id: 'b'.repeat(64), thingType: 'product', thingId: 'product',
+    name: 'Property', memberType: 'property', metadata: { valueType: { type: 'string' }, expands: { valueSemantics: 'state' } } }, key => key)
+  const raw = [{ column: base, termType: 'latest', value: [
+    { column: 'value', termType: 'like', value: String.raw`north%\unit` },
+    { column: 'timestamp', termType: 'notnull', type: 'and' },
+  ] }]
+  const resolved = api.buildDeviceLatestQueryTerms(raw, [field])
+  assert.deepEqual(resolved, api.buildDeviceLatestQueryTerms(raw, []))
+  assert.deepEqual(resolved, api.buildDeviceLatestQueryTerms(raw, [{ dataIndex: base, title: 'Unresolved', search: { type: 'string', nestedTermType: 'latest', nestedFields: [] } }]))
+  assert.deepEqual(resolved, api.buildQueryFilter(raw, [field]).terms)
+  assert.equal(resolved[0].value[0].value, String.raw`%north\%\\unit%`)
+  assert.equal(raw[0].value[0].value, String.raw`north%\unit`)
+  assert.equal(api.calls.length, 0)
 })

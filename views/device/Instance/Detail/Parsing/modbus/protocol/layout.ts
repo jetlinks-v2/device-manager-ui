@@ -237,22 +237,20 @@ export function createLayoutHelpers(
     return []
   }
 
-  const getLayoutOptions = (registerStr: string): LayoutSelectOption[] => {
+  /** 布局依赖寄存器地址，未配置、无效与位数据不可配置分别说明。 */
+  function getLayoutState(registerStr: string): 'addressRequired' | 'invalidAddress' | 'bitAddress' | 'wordBit' | 'configurable' {
+    if (!registerStr.trim()) return 'addressRequired'
     const res = doParseRegisterStr(registerStr)
-    if (!res) return []
+    if (!res) return 'invalidAddress'
     const zone = ZONE_INFO.value[res.type]
-    // 线圈/离散：位打包与字寄存器不同，不在此配置字节布局（保存时按默认大端 AB）
-    if (zone?.addressing === 'bit') {
-      return []
-    }
-    // 字区：总数据字节 = 寄存器数×2；仅 1 字节时不展示布局
-    const wordBytes = res.count * 2
-    if (wordBytes <= 1) return []
-    // 输入/保持寄存器 + 字内位下标（如 3_0_1）：仅 1 位 bool，无字节布局
-    if (zone.addressing === 'word' && res.bitIndex !== undefined) {
-      return []
-    }
-    return getLayoutOptionsForWordCount(res.count)
+    if (zone?.addressing === 'bit') return 'bitAddress'
+    if (res.bitIndex !== undefined) return 'wordBit'
+    return 'configurable'
+  }
+
+  const getLayoutOptions = (registerStr: string): LayoutSelectOption[] => {
+    if (getLayoutState(registerStr) !== 'configurable') return []
+    return getLayoutOptionsForWordCount(doParseRegisterStr(registerStr)!.count)
   }
   return {
     LAYOUT_LOGICAL_IDS,
@@ -267,6 +265,7 @@ export function createLayoutHelpers(
     layoutWordCountForSave,
     layoutWordCountFromRegisterReg,
     getLayoutOptionsForWordCount,
+    getLayoutState,
     getLayoutOptions
   }
 }

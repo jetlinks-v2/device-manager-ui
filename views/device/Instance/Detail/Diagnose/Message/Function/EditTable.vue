@@ -8,11 +8,11 @@
             <template #bodyCell="{ column, text, record, index }">
                 <div>
                     <template
-                        v-if="['name'].includes(column.dataIndex)"
+                        v-if="column.dataIndex === 'name'"
                     >
                         <span>{{ text }}</span>
                     </template>
-                    <template v-else-if="['valueType'].includes(column.dataIndex)">
+                    <template v-else-if="column.dataIndex === 'valueType'">
                         <span>{{ text.type }}</span>
                     </template>
                     <template v-else>
@@ -29,23 +29,7 @@
                                 v-model:modelValue="record.value"
                                 :itemType="record.valueType.type"
                                 style="width: 100%"
-                                :options="
-                                    record.valueType.type === 'enum'
-                                        ? (
-                                              record?.valueType?.elements || []
-                                          ).map((item) => {
-                                              return {
-                                                  label: item.text,
-                                                  value: item.value,
-                                              };
-                                          })
-                                        : record.valueType.type  === 'boolean'
-                                        ? [
-                                              { label: $t('Function.EditTable.273732-1'), value: true },
-                                              { label: $t('Function.EditTable.273732-2'), value: false },
-                                          ]
-                                        : undefined
-                                "
+                                :options="diagnosisInputOptions(record.valueType,$t)"
                             />
                         </a-form-item>
                     </template>
@@ -55,68 +39,20 @@
     </a-form>
 </template>
 
-<script lang="ts" setup>
-import { PropType } from 'vue';
-import { useI18n } from 'vue-i18n';
-
-const { t: $t } = useI18n();
-
-type Emits = {
-    (e: 'update:modelValue', data: Record<string, any>[]): void;
-};
-const _emit = defineEmits<Emits>();
-
-const _props = defineProps({
-    modelValue: {
-        type: Array as PropType<Record<string, any>[]>,
-        default: '',
-    },
-});
-const columns = [
-    {
-        title: $t('Function.EditTable.273732-3'),
-        dataIndex: 'name',
-        with: '33%',
-    },
-    {
-        title: $t('Function.EditTable.273732-4'),
-        dataIndex: 'valueType',
-        with: '33%',
-    },
-    {
-        title: $t('Function.EditTable.273732-5'),
-        dataIndex: 'value',
-        with: '34%',
-    },
-];
-
-const modelRef = reactive<{
-    dataSource: any[];
-}>({
-    dataSource: [],
-});
-
-const formRef = ref<any>(null);
-
-watch(() => _props?.modelValue, () => {
-  modelRef.dataSource = _props?.modelValue || [];
-  formRef.value?.clearValidate?.();
-}, {
-  deep: true,
-  immediate: true
-})
-
-const onSave = () =>
-    new Promise((resolve, reject) => {
-        formRef.value?.validate().then((_data: any) => {
-            _emit('update:modelValue', modelRef.dataSource)
-            resolve(true);
-        }).catch(() => {
-            reject(false)
-        })
-    });
-
-defineExpose({ onSave });
+<script setup lang="ts">
+import {computed,reactive,ref,watch} from 'vue'
+import {cloneDeep} from 'lodash-es'
+import type {FormInstance} from 'ant-design-vue'
+import {useI18n} from 'vue-i18n'
+import {diagnosisInputOptions,type DiagnosisInput} from './diagnosisCommandModel'
+const {t:$t}=useI18n()
+const props=withDefaults(defineProps<{modelValue?:DiagnosisInput[]}>(),{modelValue:()=>[]})
+const emit=defineEmits<{'update:modelValue':[value:DiagnosisInput[]]}>()
+const columns=computed(()=>[{title:$t('Function.EditTable.273732-3'),dataIndex:'name',width:'33%'},{title:$t('Function.EditTable.273732-4'),dataIndex:'valueType',width:'33%'},{title:$t('Function.EditTable.273732-5'),dataIndex:'value',width:'34%'}])
+const modelRef=reactive<{dataSource:DiagnosisInput[]}>({dataSource:[]}),formRef=ref<FormInstance>()
+watch(()=>props.modelValue,value=>{modelRef.dataSource=cloneDeep(value);formRef.value?.clearValidate()},{deep:true,immediate:true})
+async function onSave(){await formRef.value?.validate();emit('update:modelValue',cloneDeep(modelRef.dataSource));return true}
+defineExpose({onSave})
 </script>
 
 <style lang="less" scoped>

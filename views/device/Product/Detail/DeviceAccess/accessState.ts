@@ -24,7 +24,7 @@ export interface AccessSaveData {
   id: string
   product: ProductItem
   access: AccessGateway
-  values: Record<string, unknown> & { storePolicy: string }
+  values: Record<string, unknown>
   metadata: Record<string, unknown>
   productTypeId?: string
 }

@@ -26,7 +26,8 @@
 </template>
 
 <script setup>
-import { UnitSelect, PopoverModal } from '../index'
+import UnitSelect from '../UnitSelect/index.vue'
+import PopoverModal from '../Popover/index.vue'
 import ScaleItem from './ScaleItem.vue'
 import {Form} from "ant-design-vue";
 import {useI18n} from "vue-i18n";
@@ -56,7 +57,7 @@ const formRef = ref()
 const visible = ref(false)
 const formData = reactive({
   unit: props.value?.unit,
-  scale: props.value?.scale || 2 // 精度
+  scale: props.value?.scale ?? 2 // 精度
 });
 
 const onOk = async () => {
@@ -78,13 +79,13 @@ const onOk = async () => {
 const onCancel = () => {
   formRef.value?.resetFields();
   formData.unit = props.value?.unit;
-  formData.scale = props.value?.scale || 2;
+  formData.scale = props.value?.scale ?? 2;
   emit('cancel');
 }
 
 watch(() => props.value, () => {
   formData.unit = props.value?.unit;
-  formData.scale = props.value?.scale || 2;
+  formData.scale = props.value?.scale ?? 2;
 }, {
   immediate: true,
   deep: true

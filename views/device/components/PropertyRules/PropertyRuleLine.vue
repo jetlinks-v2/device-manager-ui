@@ -11,7 +11,7 @@ import RuleNotice from './RuleNotice.vue'
 defineProps<{ icon: string; title: string; color: string; notice?: string }>()
 </script>
 <style scoped>
-.rule-line { --rule-control-height: 24px; --rule-row-height: 30px; display: grid; grid-template-columns: var(--rule-kind-width, 6.25rem) minmax(0, 1fr) 24px; align-items: start; column-gap: 8px; min-width: 0; min-height: var(--rule-row-height); width: 100%; max-width: 100%; font-size: var(--fs-12); font-weight: 400; }
+.rule-line { --rule-control-height: 24px; --rule-row-height: 30px; display: grid; grid-template-columns: var(--rule-kind-width, 6.25rem) minmax(0, 1fr) 28px; align-items: start; column-gap: 8px; min-width: 0; min-height: var(--rule-row-height); width: 100%; max-width: 100%; font-size: var(--fs-12); font-weight: 400; }
 /* Align the sentence start and remove action; each sentence wraps in semantic groups. */
 :global(.rule-set-has-alarm) .rule-line { --rule-kind-width: 10.375rem; --rule-kind-compact-width: 8.25rem; }
 .rule-kind { display: flex; align-items: center; min-width: 0; min-height: var(--rule-row-height); }
@@ -61,19 +61,16 @@ defineProps<{ icon: string; title: string; color: string; notice?: string }>()
 .rule-line-details :deep(.ant-checkbox-wrapper) { font-size: var(--fs-12); }
 .rule-line-action { grid-column: 3; grid-row: 1; display: flex; align-items: center; justify-content: flex-end; min-height: var(--rule-row-height); }
 @container rule-fields (max-width: 40rem) {
-  .rule-line { grid-template-columns: var(--rule-kind-compact-width, 6.25rem) minmax(0, 1fr) 24px; }
+  .rule-line { grid-template-columns: var(--rule-kind-compact-width, 6.25rem) minmax(0, 1fr) 28px; }
 }
 /* At a narrow card or larger text size, give the sentence its full row instead of crushing inputs. */
 @container rule-fields (max-width: 30rem) {
-  .rule-line { grid-template-columns: minmax(0, 1fr) 24px; }
+  .rule-line { grid-template-columns: minmax(0, 1fr) 28px; }
   .rule-kind { grid-column: 1; grid-row: 1; }
   .rule-sentence { grid-column: 1 / -1; grid-row: 2; padding-top: 0; }
   .rule-line-action { grid-column: 2; grid-row: 1; }
   .rule-line-details { grid-column: 1 / -1; grid-row: 3; }
 }
-.rule-line-action :deep(.ant-btn) { padding: 0; width: 24px; color: var(--jet-theme-text-secondary); opacity: .5; }
-.rule-line:hover .rule-line-action :deep(.ant-btn), .rule-line:focus-within .rule-line-action :deep(.ant-btn) { opacity: 1; }
-.rule-line-action :deep(.ant-btn:not(:disabled):hover) { color: var(--jet-theme-error, #ff4d4f); }
 .rule-line :deep(.ant-btn:focus-visible) { outline: 1px solid var(--jet-theme-primary); outline-offset: 1px; }
 @media (pointer: coarse) { .rule-line { --rule-control-height: 36px; --rule-row-height: 44px; } .rule-kind :deep(.ant-btn), .rule-line-action :deep(.ant-btn) { min-height: 40px; opacity: 1; } }
 </style>

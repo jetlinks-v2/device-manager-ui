@@ -13,16 +13,17 @@
         @click="
           emits('submit', {
             masterProductId: selectedRowKeys?.[0],
-            edgeMasterId: northCurrent.id,
-            productName: productCurrent.name,
-            metadata: productCurrent.metadata,
+            edgeMasterId: northCurrent!.id,
+            productName: productCurrent!.name,
+            metadata: productCurrent!.metadata,
           })
         "
-        :disabled="!selectedRowKeys.length"
+        :disabled="!selectedRowKeys.length || !productCurrent || !northCurrent"
         type="primary"
         >确定</a-button
       >
     </template>
+    <a-alert v-if="failed" type="error" :message="$t('Product.directory.loadFailed')" show-icon />
     <div class="container body_height_60">
       <div class="container_left">
         <template v-if="northList.length">
@@ -90,124 +91,11 @@
   </a-modal>
 </template>
 
-<script setup>
-import { queryNorthList, queryCloudsProduct, getProviders } from "@device-manager-ui/api/product";
-const emits = defineEmits(["close", "submit"]);
-const northList = ref([]);
-const northCurrent = ref();
-const productCurrent = ref();
-const selectedRowKeys = ref([]);
-const tableRef = ref();
-const params = ref({});
-const providers = ref([]);
-
-const columns = computed(() => {
-  return [
-    {
-      dataIndex: 'id',
-      title: 'ID',
-      search: {
-        type: 'string'
-      }
-    },
-    {
-      dataIndex: 'name',
-      title: '产品名称',
-      ellipsis: true,
-      search: {
-        type: 'string'
-      }
-    },
-    {
-      dataIndex: 'accessName',
-      title: '接入方式',
-      ellipsis: true
-    },
-    {
-      dataIndex: 'state',
-      title: '状态',
-      scopedSlots: true,
-      width: 80,
-    },
-    {
-      dataIndex: "accessProvider",
-      title: "网关类型",
-      valueType: "accessProvider",
-      hideInTable: true,
-      search: {
-        type: "select",
-        options: providers.value,
-      },
-    },
-  ];
-});
-
-const getNorth = async () => {
-  const res = await queryNorthList({
-    sorts: [{ name: "createTime", order: "desc" }],
-  });
-  if (res.success) {
-    northList.value = res.result;
-    northCurrent.value = res.result?.[0];
-  }
-};
-
-const onSelect = (data) => {
-  selectedRowKeys.value = [data.id];
-  productCurrent.value = data;
-};
-
-const onSelectNone = () => {
-  selectedRowKeys.value = [];
-  productCurrent.value = {}
-}
-
-const queryProduct = async (params) => {
-  if (!northCurrent.value) return {};
-  const res = await queryCloudsProduct(northCurrent.value.id, params);
-  return res;
-};
-const selectNorth = (data) => {
-  northCurrent.value = data;
-};
-
-const handleSearch = (e) => {
-  params.value = e;
-};
-
-const getProvidersTypes = async () => {
-  const res = await getProviders();
-  if (res.success) {
-    providers.value = res.result
-      .filter((i) => {
-        return i.id !== "child-device";
-      })
-      .map((item) => {
-        return {
-          label: item.name,
-          value: item.id,
-        };
-      });
-  }
-};
-
-watch(
-  () => {
-    northCurrent.value;
-  },
-  () => {
-    selectedRowKeys.value = [];
-    tableRef.value?.reload();
-  },
-  {
-    deep: true,
-  }
-);
-
-onMounted(() => {
-  getNorth();
-  getProvidersTypes();
-});
+<script setup lang="ts">
+import { useProductCloudSelection } from './useProductCloudSelection'
+const emits = defineEmits<{ close: []; submit: [value: { masterProductId: string; edgeMasterId: string; productName: string; metadata: string }] }>()
+const { northList, northCurrent, productCurrent, selectedRowKeys, tableRef, params, columns, onSelect, onSelectNone,
+  queryProduct, selectNorth, handleSearch, failed } = useProductCloudSelection()
 </script>
 <style lang="less" scoped>
 .container {

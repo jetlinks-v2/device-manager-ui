@@ -1,0 +1,139 @@
+.logs-tab {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.logs-pagination {
+  display: flex;
+  align-items: center;
+}
+
+.logs-filter {
+  display: grid;
+  grid-template-columns: minmax(15rem, 1fr) 11.25rem auto;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.logs-search {
+  min-width: 0;
+}
+
+.logs-search :deep(svg) {
+  color: var(--jet-theme-text-disabled);
+}
+
+.logs-total {
+  color: var(--jet-theme-text-disabled);
+
+  font-size: var(--fs-14);
+  white-space: nowrap;
+}
+
+.logs-table {
+  border: 0.0625rem solid var(--jet-theme-border);
+  border-radius: var(--jet-theme-radius);
+  overflow: hidden;
+}
+
+.logs-row {
+  display: grid;
+  grid-template-columns: 6.5rem 5.25rem 6.5rem minmax(8.75rem, 0.8fr) minmax(11.25rem, 1.2fr);
+  gap: var(--space-3);
+  align-items: center;
+  min-height: 2.875rem;
+  border-top: 0.0625rem solid var(--jet-theme-border);
+  padding: 0 0.75rem;
+  color: var(--jet-theme-text-disabled);
+  font-size: var(--fs-14);
+}
+
+.logs-row:first-child {
+  border-top: 0;
+}
+
+.logs-row--head {
+  min-height: 2.25rem;
+  background: var(--jet-theme-primary-soft);
+  color: var(--jet-theme-text-secondary);
+  font-weight: 600;
+}
+
+.logs-row time,
+.logs-type {
+  color: var(--jet-theme-text);
+}
+
+.logs-row time { }
+
+.logs-row p {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logs-row p {
+  margin: 0;
+}
+
+.logs-type {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  border: 0.0625rem solid var(--jet-theme-border);
+  border-radius: 62.4375rem;
+  padding: 0.125rem 0.5rem;
+  background: var(--jet-theme-bg-container);
+  color: var(--jet-theme-text-disabled);
+  font-style: normal;
+  font-weight: 600;
+}
+
+.logs-action {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem !important;
+  height: 1.75rem !important;
+  padding: 0 !important;
+}
+
+.logs-action :deep(svg) {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.logs-detail {
+
+  font-size: var(--fs-14);
+  line-height: 1.7;
+}
+
+.logs-empty {
+  margin-top: 0.125rem;
+}
+
+.logs-pagination {
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+@media (max-width: 53.75rem) {
+  .logs-filter {
+    grid-template-columns: 1fr;
+  }
+
+  .logs-table {
+    overflow-x: auto;
+  }
+
+  .logs-row {
+    min-width: 47.5rem;
+  }
+
+  .logs-pagination {
+    justify-content: flex-start;
+  }
+}

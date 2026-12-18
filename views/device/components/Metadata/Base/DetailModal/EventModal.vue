@@ -35,8 +35,9 @@
 </template>
 
 <script setup lang="ts">
+import type { PropType } from 'vue'
 import JsonView from "./JsonView.vue";
-import {useStoreType} from "../utils";
+import {useStoreType} from "../hooks/useStorageType";
 import { useI18n } from 'vue-i18n';
 
 defineOptions({ name: 'EventModal' })
@@ -49,11 +50,11 @@ const props = defineProps({
     default: () => ({})
   },
   getPopupContainer: {
-    type: Function,
+    type: Function as PropType<() => HTMLElement>,
     default: undefined
   },
   unitOptions: {
-    type: Array,
+    type: Array as PropType<Array<{ label: string; value: string | number }>>,
     default: () => []
   },
   type: {
@@ -62,7 +63,7 @@ const props = defineProps({
   }
 })
 
-const EventLevel = {
+const EventLevel: Record<string, string> = {
   ordinary: $t('DetailModal.EventModal.518397-8'),
   warn: $t('DetailModal.EventModal.518397-9'),
   urgent: $t('DetailModal.EventModal.518397-10')
@@ -70,9 +71,8 @@ const EventLevel = {
 
 const { settingData } = useStoreType(props.type)
 
-const showSetting = computed(() => {
-
-})
+// 历史事件详情未提供存储设置展示，保留原隐藏行为。
+const showSetting = false
 
 const dataTypeTable = reactive<{ dataSource: any }>({
   dataSource: props.data?.valueType?.properties || []

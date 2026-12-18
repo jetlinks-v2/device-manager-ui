@@ -1,0 +1,50 @@
+.alarm-log-source {
+  display: flex;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.alarm-log-source > span {
+  flex-shrink: 0;
+  color: var(--jet-theme-text-disabled);
+}
+
+.alarm-log-detail {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.alarm-log-detail__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.alarm-log-detail__head strong {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--jet-theme-text);
+  font-size: var(--fs-body);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.alarm-log-detail__head time {
+  flex-shrink: 0;
+  color: var(--jet-theme-text-secondary);
+  font-size: var(--fs-14);
+}
+
+.alarm-log-detail__payload {
+  max-height: 28rem;
+  overflow: auto;
+}
+
+.alarm-log-detail__payload pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

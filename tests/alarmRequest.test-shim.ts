@@ -11,6 +11,7 @@ export const request = {
   get: (url: string) => handler(url, { method: 'GET' }),
   post: (url: string, body: Record<string, unknown>, options?: Record<string, unknown>) => handler(url, body, options),
   put: (url: string, body: Record<string, unknown>) => handler(url, { method: 'PUT', ...body }),
+  patch: (url: string, body: Record<string, unknown>) => handler(url, { method: 'PATCH', ...body }),
   remove: (url: string) => handler(url, { method: 'DELETE' }),
 }
 export default { global: { t: (key: string) => key, locale: { value: 'zh' } } }

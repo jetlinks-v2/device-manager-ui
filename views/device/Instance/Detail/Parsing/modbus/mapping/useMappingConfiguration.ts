@@ -1,7 +1,8 @@
 import type { ModbusSimpleMapping, ThingMetadataProperty, ModbusMappingProps, ModbusTranslate } from '../types'
 import { useInstanceStore } from '@device-manager-ui/store/instance'
-import { ref, computed } from 'vue'
-import { deviceCode, saveDeviceCode } from '@device-manager-ui/api/instance'
+import { useProductStore } from '@device-manager-ui/store/product'
+import { ref, computed, onScopeDispose } from 'vue'
+import { deviceCode, saveDeviceCode, productCode, saveProductCode } from '@device-manager-ui/api/instance'
 import { message } from 'ant-design-vue'
 import type { AddressHelpers } from '../protocol/address'
 import type { LayoutHelpers } from '../protocol/layout'
@@ -27,6 +28,13 @@ export function useMappingConfiguration(
   const { toFiniteNumberOr, autoFillLayout } = mappingRules
 
   const instanceStore = useInstanceStore()
+  const productStore = useProductStore()
+  const productTarget = computed(() => props.target === 'product')
+  const productId = computed(() => props.productId || (productTarget.value ? productStore.current?.id : instanceStore.current?.productId))
+  const thingId = computed(() => productTarget.value ? productId.value : props.thingId || instanceStore.current?.id)
+  const scopeKey = computed(() => `${props.target || 'device'}:${productId.value}:${thingId.value}`)
+  let loadRequest = 0
+  onScopeDispose(() => { loadRequest++ })
 
   // ==================== State ====================
   /** 与后端 ModbusThingsMapping.modbusLinkType 一致 */
@@ -35,6 +43,8 @@ export function useMappingConfiguration(
   const mappings = ref<ModbusSimpleMapping[]>([])
 
   const loading = ref(false)
+  const failed = ref(false)
+  const acceptedCodec = ref<{ provider: string; configuration: Record<string, any> }>()
 
   const saving = ref(false)
   const snapshot = () => JSON.stringify({ mappings: mappings.value, modbusLinkType: modbusLinkType.value })
@@ -47,7 +57,7 @@ export function useMappingConfiguration(
   }
 
   const metadataProperties = computed(() => {
-    const meta = instanceStore.current?.metadata
+    const meta = productTarget.value ? productStore.current?.metadata : instanceStore.current?.metadata
     if (!meta) return []
     try {
       const parsed = typeof meta === 'string' ? JSON.parse(meta) : meta
@@ -119,7 +129,7 @@ export function useMappingConfiguration(
       }
     })
     return {
-      thingId: props.thingId || instanceStore.current?.id,
+      thingId: thingId.value,
       modbusLinkType: modbusLinkType.value,
       properties: propList
     }
@@ -174,13 +184,17 @@ export function useMappingConfiguration(
   }
 
   const loadConfig = async () => {
-    const pId = props.productId || instanceStore.current?.productId
-    const dId = props.thingId || instanceStore.current?.id
+    const pId = productId.value
+    const dId = thingId.value
     if (!pId || !dId) return
+    const request = ++loadRequest
+    const key = scopeKey.value
     loading.value = true
+    failed.value = false
     try {
-      const res: any = await deviceCode(pId, dId)
-      if (res.status !== 200) return
+      const res: any = await (productTarget.value ? productCode(pId) : deviceCode(pId, dId))
+      if (request !== loadRequest || key !== scopeKey.value) return
+      if (res.status !== 200) throw new Error('Failed to load Modbus mapping')
       mappings.value = []
       modbusLinkType.value = 'PDU'
       if (res.status === 200 && res.result?.provider === 'modbus') {
@@ -192,15 +206,17 @@ export function useMappingConfiguration(
         }
       }
       savedSnapshot.value = snapshot()
+    } catch {
+      if (request === loadRequest && key === scopeKey.value) failed.value = true
     } finally {
-      loading.value = false
+      if (request === loadRequest) loading.value = false
     }
   }
 
   async function saveConfig(): Promise<boolean> {
-    if (saving.value || loading.value) return false
-    const pId = props.productId || instanceStore.current?.productId
-    const dId = props.thingId || instanceStore.current?.id
+    if (saving.value || loading.value || failed.value) return false
+    const pId = productId.value
+    const dId = thingId.value
     if (!pId || !dId) {
       message.error(translate('ModbusMapping.feedback.deviceMissing'))
       return false
@@ -211,13 +227,13 @@ export function useMappingConfiguration(
     }
     saving.value = true
     const submittedSnapshot = snapshot()
+    const key = scopeKey.value
+    const payload = JSON.parse(JSON.stringify({ provider: 'modbus', configuration: { mapping: configObject.value } }))
     try {
-      const res: any = await saveDeviceCode(pId, dId, {
-        provider: 'modbus',
-        configuration: { mapping: configObject.value }
-      })
-      if (res.status === 200) {
+      const res: any = await (productTarget.value ? saveProductCode(pId, payload) : saveDeviceCode(pId, dId, payload))
+      if (res.status === 200 && key === scopeKey.value) {
         savedSnapshot.value = submittedSnapshot
+        acceptedCodec.value = payload
         message.success(translate('ModbusMapping.feedback.saved'))
         return true
       }
@@ -230,6 +246,10 @@ export function useMappingConfiguration(
   }
   return {
     instanceStore,
+    scopeKey,
+    thingId,
+    failed,
+    acceptedCodec,
     modbusLinkType,
     mappings,
     loading,

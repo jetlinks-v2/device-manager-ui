@@ -32,9 +32,9 @@
               <em :data-tone="row.tone">{{ row.quality }}</em>
               <a-tooltip :title="$t('IotDeviceDetail.properties.viewDetail')">
                 <a-button
-                  type="text"
+                  type="default"
                   size="small"
-                  class="history-row__action"
+                  class="history-row__action shell-compact-action"
                   :aria-label="$t('IotDeviceDetail.properties.viewDetail')"
                   @click="openHistoryDetail(row)"
                 >

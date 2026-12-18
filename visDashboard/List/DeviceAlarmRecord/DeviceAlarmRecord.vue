@@ -73,7 +73,7 @@ const columns = [
     title: '告警状态',
     dataIndex: 'status',
     key: 'alarmStatus',
-    width: 100
+    width: 130
   },
   {
     title: '设备',

@@ -22,58 +22,16 @@
   </PopoverModal>
 </template>
 
-<script setup>
-import { PopoverModal } from '../index'
+<script setup lang="ts">
+import PopoverModal from '../Popover/index.vue'
 import Item from './Item.vue'
-
+import { useStringParameters } from './useStringParameters'
+import type { MetadataValueType } from '@jetlinks-web-core/components/Metadata/types'
+import type { PopoverProps } from 'ant-design-vue'
 defineOptions({ name: 'MetadataString' })
-
-const emit = defineEmits(['update:value', 'confirm', 'cancel']);
-
-const props = defineProps({
-  value: {
-    type: Object,
-    default: () => ({}),
-  },
-  placement: {
-    type: String,
-    default: 'top',
-  },
-  disabled: {
-    type: Boolean,
-    default:false
-  }
-});
-
-const formRef = ref()
-const visible = ref(false)
-const formData = reactive({
-  maxLength: props.value.maxLength || props.value.expands?.maxLength,
-})
-
-const onOk = () => {
-  visible.value = false
-  const obj = {
-    ...props.value,
-    expands: {
-      maxLength: formData.maxLength
-    }
-  }
-
-  emit('update:value', obj);
-  emit('confirm', obj);
-}
-
-const onCancel = () => {
-  formRef.value?.resetFields();
-  formData.maxLength = props.value.maxLength || props.value.expands?.maxLength,
-  emit('cancel');
-}
-
-watch(() => props.value, (newValue) => {
-  formData.maxLength = newValue.maxLength || newValue.expands?.maxLength
-})
-
+const props = withDefaults(defineProps<{ value?: MetadataValueType; placement?: PopoverProps['placement']; disabled?: boolean }>(), { value: () => ({}), placement: 'top', disabled: false })
+const emit = defineEmits<{ 'update:value': [value: MetadataValueType]; confirm: [value: MetadataValueType]; cancel: [] }>()
+const { formRef, visible, formData, onOk, onCancel } = useStringParameters(props, emit)
 </script>
 
 <style scoped>

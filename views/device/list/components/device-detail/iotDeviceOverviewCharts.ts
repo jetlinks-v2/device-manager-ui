@@ -9,34 +9,39 @@ export interface OverviewStatCard {
   unit: string
   sub: string
   tone: string
+  isZero: boolean
   chartOption: Record<string, unknown>
 }
 
 export interface OverviewTrendSeries {
-  up: number[]
-  down: number[]
+  up: Array<number | null>
+  down: Array<number | null>
 }
+
+/** 统一冷调克制图表色板：上行深石板蓝、下行浅雾青蓝，避免与 AI 紫色或语义告警色冲突。 */
+export const OVERVIEW_CHART_UP_COLOR = '#34495E'
+export const OVERVIEW_CHART_DOWN_COLOR = '#64869B'
 
 /** 使用原生图例独立切换消息柱形，绘图区为右上方图例预留空间。 */
 export function createMessageTrendOption(labels: string[], series: OverviewTrendSeries, maxValue: number) {
   return {
     animation: false,
-    color: ['#8b5cf6', '#f59e0b'],
+    color: [OVERVIEW_CHART_UP_COLOR, OVERVIEW_CHART_DOWN_COLOR],
     legend: {
       top: 0,
       right: 12,
       padding: [2, 8, 2, 0],
-      itemWidth: 24,
-      itemHeight: 8,
+      itemWidth: 16,
+      itemHeight: 6,
       itemGap: 16,
-      textStyle: { color: '#7e8da9', fontSize: 12 },
+      textStyle: { color: '#646a73', fontSize: 12 },
     },
-    grid: { top: 36, right: 32, bottom: 12, left: 32, containLabel: true },
+    grid: { top: 32, right: 20, bottom: 8, left: 20, containLabel: true },
     tooltip: {
       trigger: 'axis',
       confine: true,
       axisPointer: { type: 'shadow' },
-      valueFormatter: (value: number) => $t('IotDeviceDetail.overview.chart.messageCount', { count: formatCount(Number(value || 0)) }),
+      valueFormatter: (value: number | null) => value === null ? '--' : $t('IotDeviceDetail.overview.chart.messageCount', { count: formatCount(value) }),
     },
     xAxis: {
       type: 'category',
@@ -45,8 +50,8 @@ export function createMessageTrendOption(labels: string[], series: OverviewTrend
       axisTick: { show: false },
       axisLine: { show: false },
       axisLabel: {
-        color: '#7e8da9',
-        fontSize: 14,
+        color: '#8f959e',
+        fontSize: 12,
       },
     },
     yAxis: {
@@ -57,18 +62,30 @@ export function createMessageTrendOption(labels: string[], series: OverviewTrend
       splitNumber: 4,
       axisTick: { show: false },
       axisLine: { show: false },
-      axisLabel: { color: '#7e8da9', fontSize: 14 },
-      splitLine: { lineStyle: { color: '#e8edf4', type: 'dashed' } },
+      axisLabel: { color: '#8f959e', fontSize: 12 },
+      splitLine: { lineStyle: { color: '#eff0f1', type: 'dashed' } },
     },
     series: [
-      createMessageBar($t('IotDeviceDetail.overview.upstreamMessages'), series.up, '#8b5cf6'),
-      createMessageBar($t('IotDeviceDetail.overview.downstreamMessages'), series.down, '#f59e0b'),
+      createMessageBar($t('IotDeviceDetail.overview.upstreamMessages'), series.up, OVERVIEW_CHART_UP_COLOR),
+      createMessageBar($t('IotDeviceDetail.overview.downstreamMessages'), series.down, OVERVIEW_CHART_DOWN_COLOR),
     ],
   }
 }
 
-export function createStatCard(key: string, label: string, value: string, unit: string, sub: string, tone: string, values: number[], labels: string[] = []): OverviewStatCard {
-  return { key, label, value, unit, sub, tone, chartOption: createStatSparkOption(values, tone, key, labels) }
+export function createStatCard(
+  key: string,
+  label: string,
+  value: string,
+  unit: string,
+  sub: string,
+  tone: string,
+  values: Array<number | null>,
+  labels: string[] = [],
+  totalValue?: number,
+): OverviewStatCard {
+  const hasNonZeroBucket = values.some(item => Number(item) > 0)
+  const isZero = (typeof totalValue === 'number' ? totalValue <= 0 : !hasNonZeroBucket) && !hasNonZeroBucket
+  return { key, label, value, unit, sub, tone, isZero, chartOption: createStatSparkOption(values, tone, key, labels) }
 }
 
 export function formatCount(value: number) {
@@ -89,11 +106,11 @@ export function formatDuration(value: number) {
   return $t('IotDeviceDetail.common.duration.daysHoursMinutes', { days, hours, minutes: minutes % 60 })
 }
 
-function createMessageBar(name: string, data: number[], color: string) {
+function createMessageBar(name: string, data: Array<number | null>, color: string) {
   return { name, type: 'bar', data, barMaxWidth: 18, barGap: '20%', itemStyle: { color, borderRadius: [3, 3, 0, 0] } }
 }
 
-function createStatSparkOption(values: number[], tone: string, key: string, labels: string[]) {
+function createStatSparkOption(values: Array<number | null>, tone: string, key: string, labels: string[]) {
   const color = statToneColor(tone)
   return {
     animation: false,
@@ -128,9 +145,9 @@ function createStatSparkOption(values: number[], tone: string, key: string, labe
 
 function formatSparkTooltip(params: unknown, key: string, color: string) {
   const item = Array.isArray(params) ? params[0] : params
-  const data = item as { axisValueLabel?: string; axisValue?: string; value?: number }
+  const data = item as { axisValueLabel?: string; axisValue?: string; value?: number | null }
   const time = data?.axisValueLabel || data?.axisValue || ''
-  const value = formatSparkValue(key, Number(data?.value || 0))
+  const value = data?.value === null || data?.value === undefined ? '--' : formatSparkValue(key, Number(data.value))
   return `
     <div style="display:grid;gap:4px;color:#667085;font-size:12px;line-height:1.25;">
       <span>${time}</span>
@@ -148,7 +165,6 @@ function formatSparkValue(key: string, value: number) {
 }
 
 function statToneColor(tone: string) {
-  if (tone === 'orange') return '#f59e0b'
-  if (tone === 'cyan') return '#06b6d4'
-  return '#8b5cf6'
+  if (tone === 'down' || tone === 'orange') return OVERVIEW_CHART_DOWN_COLOR
+  return OVERVIEW_CHART_UP_COLOR
 }

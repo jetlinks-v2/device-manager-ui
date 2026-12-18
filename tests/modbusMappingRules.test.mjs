@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
-import { computed, effectScope, nextTick, reactive, ref } from 'vue'
+import { computed, effectScope, nextTick, reactive, readonly, ref, toRaw } from 'vue'
 import { createI18n } from 'vue-i18n'
 
 const require = createRequire(import.meta.url)
@@ -19,6 +19,7 @@ const exportsByFile = {
   'protocol/simulation.ts': 'createSimulationHelpers',
   'protocol/visualization.ts': 'createVisualizationHelpers',
   'mapping/useMappingConfiguration.ts': 'useMappingConfiguration',
+  'mapping/useMappingEditor.ts': 'useMappingEditor',
   'debug/useFillMapping.ts': 'useFillMapping',
   'debug/useDebugState.ts': 'useDebugState',
   'debug/useDecode.ts': 'useDecode',
@@ -38,7 +39,7 @@ const compiled = await build({
   platform: 'node',
   format: 'cjs',
   write: false,
-  external: ['vue', 'ant-design-vue', '@device-manager-ui/api/instance', '@device-manager-ui/store/instance']
+  external: ['vue', 'ant-design-vue', '@device-manager-ui/api/instance', '@device-manager-ui/store/instance', '@device-manager-ui/store/product']
 })
 const store = reactive({
   current: {
@@ -89,6 +90,8 @@ new Function('require', 'module', 'exports', 'document', 'localStorage', 'window
       ? api
       : id === '@device-manager-ui/store/instance'
         ? { useInstanceStore: () => store }
+        : id === '@device-manager-ui/store/product'
+          ? { useProductStore: () => ({ current: {} }) }
         : id === 'ant-design-vue'
           ? { message: { warning() {}, success() {}, error() {} } }
           : require(id),
@@ -151,6 +154,32 @@ const row = (registerStr, extras = {}) => ({
   ...extras
 })
 
+test('sample payloads remain empty until generated and cannot apply an earlier address while waiting', () => {
+  const { t, address, simulation, configuration, payload, run } = setup()
+  const state = run(() => lib.useDebugState())
+  const sample = run(() => lib.useDecodeSimulation(t, state, address, simulation, configuration, payload))
+  assert.equal(sample.decodeSimHexFull.value, '')
+  assert.equal(sample.decodeSimHexShort.value, '')
+  assert.equal(sample.decodeSimMetaLine.value, '')
+  state.decodeSimAddressStr.value = '40001-40003'
+  sample.regenerateDecodeSimFrame()
+  assert.match(sample.decodeSimHexFull.value, /^01 03 06(?: [\dA-F]{2}){6}$/)
+  sample.applyDecodeSimToPayload()
+  const accepted = state.decodePayload.value
+  assert.equal(accepted, sample.decodeSimHexFull.value)
+  state.decodeSimAddressStr.value = '40010'
+  assert.equal(sample.decodeSimHexFull.value, '')
+  assert.equal(sample.decodeSimMetaLine.value, '')
+  sample.applyDecodeSimToPayload()
+  assert.equal(state.decodePayload.value, accepted, 'pending input must not apply the sample for an earlier address')
+  sample.regenerateDecodeSimFrame()
+  assert.match(sample.decodeSimHexFull.value, /^01 03 02(?: [\dA-F]{2}){2}$/)
+  state.decodeSimAddressStr.value = 'invalid'
+  sample.regenerateDecodeSimFrame()
+  assert.ok(state.decodeSimError.value)
+  assert.equal(sample.decodeSimHexFull.value, '')
+})
+
 test('PLC, six-digit, FC, unit, range, bit and legacy address forms preserve Modbus offsets', () => {
   const { address: a } = setup()
   for (const [text, type, address, count] of [
@@ -197,6 +226,32 @@ test('legacy codec IDs and byte layouts retain their persistence contract', () =
   assert.equal(l.layoutLogicalToBackend('WORD_SWAP_2', 4), 'BA_DC_FE_HG')
   assert.equal(l.layoutWordCountForSave({ type: 'Coils', count: 8 }), 1)
   assert.equal(l.layoutWordCountForSave({ type: 'Coils', count: 17 }), 1)
+})
+
+test('byte layout distinguishes missing addresses and bit data, and follows the register width', () => {
+  const { layout: l, rules } = setup()
+  for (const [address, state] of [
+    ['', 'addressRequired'], ['  ', 'addressRequired'], ['not-an-address', 'invalidAddress'],
+    ['1_0', 'bitAddress'], ['2_0-7', 'bitAddress'], ['3_0_7', 'wordBit'],
+  ]) {
+    assert.equal(l.getLayoutState(address), state, address)
+    assert.deepEqual(l.getLayoutOptions(address), [], address)
+  }
+  for (const address of ['40001', '3_0', '2:40001']) {
+    assert.equal(l.getLayoutState(address), 'configurable')
+    assert.deepEqual(l.getLayoutOptions(address).map(option => option.value), ['BIG_ENDIAN', 'LITTLE_ENDIAN'])
+  }
+  assert.equal(l.getLayoutOptions('3_0-1').length, 4)
+  const mapping = row('3_0-1', { codec: 'ieee754_float32', layout: 'WORD_SWAP_2' })
+  rules.autoFillLayout(mapping)
+  assert.equal(mapping.layout, 'WORD_SWAP_2')
+  mapping.registerStr = '3_0'
+  mapping.codec = 'int16'
+  rules.autoFillLayout(mapping)
+  assert.equal(mapping.layout, 'BIG_ENDIAN')
+  mapping.layout = 'LITTLE_ENDIAN'
+  rules.autoFillLayout(mapping)
+  assert.equal(l.layoutLogicalToBackend(mapping.layout, 1), 'BA')
 })
 
 test('configuration serializes registers, scaling, access, array index and mask write without display text', () => {
@@ -375,6 +430,137 @@ test('read and write encoding keep the existing message contract', async () => {
   await encode.runEncode()
   assert.deepEqual(requests[1].message, { messageType: 'WRITE_PROPERTY', properties: { value: 12.5 } })
   assert.equal(encode.encodeDebugSegments.value[0].analysis.requestQuantity, 2)
+})
+
+test('product debug drafts are isolated from device drafts with the same id', () => {
+  const { configuration: c, props, run } = setup()
+  const state = run(() => lib.useDebugState())
+  const draft = run(() => lib.useDebugDraft(props, c, state, { regenerateDecodeSimFrame() {} }))
+  state.decodePayload.value = '03 02 00 19'
+  draft.persistModbusDebugDraft()
+  assert.equal(draft.modbusDebugStorageKey(), 'jetlinks-ui:modbus-mapping-debug:v3:device-a')
+  props.target = 'product'
+  props.productId = 'device-a'
+  assert.equal(draft.modbusDebugStorageKey(), 'jetlinks-ui:modbus-mapping-debug:v3:product:device-a')
+  state.decodePayload.value = ''
+  draft.restoreModbusDebugDraft()
+  assert.equal(state.decodePayload.value, '')
+  draft.stopDebugDraftTimers()
+})
+
+test('point cell editing keeps stable rows and the shared unsaved draft', async () => {
+  const { t, configuration: c, rules, address, codecs, run } = setup()
+  await c.loadConfig()
+  c.mappings.value = [row('3_0'), { ...row('3_1'), property: 'second' }]
+  const editor = run(() => lib.useMappingEditor(c, rules, address, codecs))
+  const second = c.mappings.value[1], key = editor.rowKey(second)
+  assert.equal(editor.rowKey(toRaw(second)), key)
+  assert.equal(editor.rowKey(readonly(second)), key, 'table proxies must retain the same row identity')
+  editor.editCell(second, 'register')
+  assert.equal(editor.editingCell.value.record, second)
+  assert.equal(editor.editingCell.value.field, 'register')
+  editor.addMapping()
+  const added = c.mappings.value[0]
+  assert.notEqual(editor.rowKey(added), key)
+  assert.equal(editor.editingCell.value.record, added)
+  assert.equal(editor.editingCell.value.field, 'property')
+  editor.onPropertyAcUpdate('value', added)
+  added.registerStr = '3_2'
+  editor.closeCell()
+  assert.equal(editor.editingCell.value, undefined)
+  assert.equal(c.mappings.value[0].property, 'value', 'closing an editor keeps the page draft')
+  assert.equal(c.isDirty.value, true)
+  editor.removeMapping(0)
+  assert.equal(editor.rowKey(second), key, 'adding or deleting other rows must not rebind editors')
+  editor.copyMapping(1)
+  assert.notEqual(editor.rowKey(c.mappings.value[2]), key)
+  editor.editCell(second, 'codec')
+  editor.removeMapping(1)
+  assert.equal(editor.editingCell.value, undefined)
+})
+
+test('new points choose unused model properties in model order without inventing register settings', () => {
+  const { rules, address, codecs, run } = setup()
+  const c = { metadataProperties: ref([
+    { id: 'temperature', name: 'Temperature', valueType: { type: 'float' } },
+    { id: 'humidity', name: 'Humidity', valueType: { type: 'int' } },
+    { id: 'voltage', name: 'Voltage', valueType: { type: 'double' } },
+  ]), mappings: ref([{ ...row('3_1'), property: 'humidity' }]) }
+  const editor = run(() => lib.useMappingEditor(c, rules, address, codecs))
+  editor.addMapping()
+  const added = c.mappings.value[0]
+  assert.equal(added.property, 'temperature')
+  assert.equal(added.propertyName, 'Temperature')
+  assert.equal(added.propertyDataType, 'float')
+  assert.equal(added.registerStr, '')
+  assert.equal(added.codec, '')
+  editor.addMapping()
+  assert.equal(c.mappings.value[0].property, 'voltage')
+  editor.addMapping()
+  assert.equal(c.mappings.value[0].property, '', 'exhausted properties leave custom input available')
+  editor.onPropertyAcUpdate('custom_value', c.mappings.value[0])
+  editor.closeCell()
+  assert.equal(c.mappings.value[0].property, 'custom_value')
+  editor.copyMapping(1)
+  assert.equal(c.mappings.value[2].property, 'voltage', 'copying retains the source mapping')
+  editor.removeMapping(2)
+  editor.removeMapping(1)
+  editor.addMapping()
+  assert.equal(c.mappings.value[0].property, 'voltage', 'removed properties become available again')
+})
+
+test('new points without a thing model remain editable custom mappings', () => {
+  const { rules, address, codecs, run } = setup()
+  const c = { metadataProperties: ref([]), mappings: ref([]) }
+  const editor = run(() => lib.useMappingEditor(c, rules, address, codecs))
+  editor.addMapping()
+  const added = c.mappings.value[0]
+  assert.equal(added.property, '')
+  editor.onPropertyAcUpdate('custom_measurement', added)
+  assert.equal(added.property, 'custom_measurement')
+  assert.equal(added.propertyName, undefined)
+})
+
+test('decode failures retain input, and edits invalidate an in-flight response', async () => {
+  const { t, configuration: c, payload, frames, run } = setup()
+  c.mappings.value = [row('3_0')]
+  const state = run(() => lib.useDebugState())
+  state.decodePayload.value = '01 03 02 00 19'
+  const decode = run(() => lib.useDecode(t, payload, state, frames, c))
+  api.testCode = async () => { throw Error('offline') }
+  await decode.tryAutoDecode()
+  assert.equal(state.decodeResult.value.success, false)
+  assert.equal(state.decodePayload.value, '01 03 02 00 19')
+  assert.equal(state.decoding.value, false)
+  let finish
+  api.testCode = () => new Promise(resolve => { finish = resolve })
+  const pending = decode.tryAutoDecode()
+  state.decodePayload.value = '01 03 02 00 1A'
+  finish({ status: 200, result: { success: true, outputs: [{ old: 25 }] } })
+  await pending
+  assert.equal(state.decodeResult.value, null)
+  assert.equal(state.decoding.value, false)
+})
+
+test('encode failures retain input, and changing read/write discards a late result', async () => {
+  const { t, configuration: c, payload, frames, run } = setup()
+  c.mappings.value = [row('3_0')]
+  const state = run(() => lib.useDebugState())
+  state.encodeInputs.value = [{ property: 'value', value: '25' }]
+  const encode = run(() => lib.useEncode(t, state, c, payload, frames))
+  api.encodeTest = async () => { throw Error('offline') }
+  await encode.runEncode()
+  assert.equal(state.encodeResult.value.success, false)
+  assert.equal(state.encodeInputs.value[0].value, '25')
+  assert.equal(state.encoding.value, false)
+  let finish
+  api.encodeTest = () => new Promise(resolve => { finish = resolve })
+  const pending = encode.runEncode()
+  state.encodeDebugMode.value = 'read'
+  finish({ status: 200, result: { success: true, frames: ['old'] } })
+  await pending
+  assert.equal(state.encodeResult.value, null)
+  assert.equal(state.encoding.value, false)
 })
 
 test('all Modbus translations have matching placeholders and render as English without Chinese', () => {

@@ -8,9 +8,19 @@ SaaS 复用产品列表与详情，产品由运营端设备库通过既有设备
 
 这些约束用于前端交互，不增加后端 API 权限限制；根路径后台与私有化产品配置沿用原有权限行为，设备物模型仍按编辑权限开放。SaaS 页面路由由运行时仓库映射到本模块的产品列表与详情，需要配套发布。
 
+## 新建产品引导
+
+创建设备后，在引导弹窗确认启用时，`views/device/list/unified/useUnifiedDeviceActions.ts` 复用设备列表的分类 Provider：边缘节点打开专用详情的「设备接入」并携带 `type=gateway`，普通设备（含非边缘网关）仍进入原有接入配置。仅影响新建产品引导的确认跳转，不改变设备创建、启用接口或普通新增流程。
+
+验证：引导、接入步骤与统一列表操作的 16 项测试通过，包含两类边缘节点、非边缘网关和普通设备的路由行为；修改文件的 SFC/TS 编译与 `git diff --check` 通过。无独立 lint 脚本；`node node_modules/vue-tsc/bin/vue-tsc.js --noEmit --pretty false -p modules/device-manager-ui/tsconfig.json` 仍有工作区类型诊断，本次改动行无诊断。额外的 `gatewayProductCreateFilter.test.mjs` 有一项既有断言未适配 `create/import` 守卫。未跑产物构建（运行时根目录 `pnpm --config.verify-deps-before-run=false build:modules device-manager-ui`），未在私有化实机创建设备验收。
+
 ## 产品详情配置
 
-详情操作按编辑、启用/禁用、删除排列；接入、物模型和数据解析沿用统一页签、配置弹窗及调试面板。产品解析在右上角直接保存，不要求先调试；解析类型切换、重新加载和未保存提示与设备保持一致。重新加载恢复已保存配置、清空调试结果并保留模拟输入，应用内离开时才确认未保存内容。
+规则配置界面与设备详情保持一致：`Detail/components/ProductAlarmConfigTab.vue` 复用 `PropertyRulesPanel` 的 `presentation="detail"`，展示已配置属性卡、配置数量和添加属性入口，规则在卡片内直接编辑、保存与撤销。仅切换现有展示参数，继续使用产品作用域、产品编辑权限与原保存接口；产品规则仍按产品范围生效。
+
+验证：Node 22.18.0 下 `node modules/device-manager-ui/scripts/test-alarm-workspace.mjs` 244/244 通过，产品入口 SFC 脚本/模板编译与 `git diff --check` 通过；运行时根目录执行 `pnpm --config.verify-deps-before-run=false build:modules device-manager-ui` 构建通过，保留既有资源路径、循环分块、输出选项和大包警告。9200 实页刷新确认已保存产品规则直接显示配置控件、配置数量及添加入口，保留产品作用域说明；本次未写入真实规则。模块和工作区无独立 lint 脚本；`node node_modules/vue-tsc/bin/vue-tsc.js --noEmit --pretty false -p modules/device-manager-ui/tsconfig.json` 未通过，报告 1731 条工作区诊断，例如未修改的 `jetlinks-web-core/src/api/account/center.ts` TS2347，本次修改的产品入口文件无诊断。
+
+详情资料采用字段就近编辑，关联设备与管理入口位于右侧；启停、删除和导出遵循权限及状态条件。接入、物模型、数据处理和运维按任务分组，具体交互见[产品管理布局](management-layout.md)。产品解析可直接保存，不要求先调试；脚本、JSON 和后端注册的 Modbus 映射保留各自编辑方式。重新加载恢复已保存配置、清空调试结果并保留模拟输入，应用内离开时确认未保存内容。
 
 物模型分组在左侧管理。产品拥有的分组可新增、编辑和删除；设备继承后保持只读，设备自建分组独立管理。插件设备文件导入的模板和导入操作使用相同插件控制器，模板中的设备 ID 表示第三方设备 ID；普通设备继续使用标准模板与导入接口。
 
@@ -103,6 +113,10 @@ SaaS 复用产品列表与详情，产品由运营端设备库通过既有设备
 
 ## 条件筛选查询参数
 
+产品列表分页只调用 `POST /device-product/detail/_query`（`services/productListRequest.ts`），从同一响应获取厂商、型号、对应的多语言显示值和设备数量，不再按当前页 ID 补查。保留原筛选、分页和请求取消逻辑。发布运行时前端前，先确保后端 `ProductDetail` 已返回这些字段；未配置厂商或型号时沿用页面原有空值占位。
+
+单接口验证：在本模块执行 `node --test tests/productListRequest.test.mjs tests/productListDeviceCount.test.mjs tests/saasProductInteraction.test.mjs`，33 项通过，覆盖单次请求、请求取消及产品列表行为。后端 `ProductDetailTest` 3 项通过。无独立 lint 脚本；在运行时根目录执行 `node node_modules/vue-tsc/bin/vue-tsc.js --noEmit --pretty false -p modules/device-manager-ui/tsconfig.json`，全量类型检查仍报工作区诊断，本次修改的请求文件无诊断。未跑产物构建（`pnpm build:modules device-manager-ui`）；部署后在浏览器 Network 核对每次分页只请求一次详情接口且厂商、型号正常显示。
+
 产品列表 `views/device/Product/index.vue` 直接使用 `ConditionFilter` 的 `change` 事件输出的 `filter`；“包含”和“不包含”的查询值由组件统一补齐 `%` 并转义，页面不再调用 `buildQueryFilter` 重复转换。既有条件分组与产品字段转换仍由页面处理。
 
 验证：实际查询构造函数与页面搜索处理函数的 9 组定向检查通过，覆盖 `like`、`nlike`、百分号与反斜杠转义、嵌套分组、产品字段转换及清空筛选；原实现的重复处理已复现。`pnpm --dir runtime-ui --filter jetlinks-web-core build -- --module-name device-manager-ui` 与 `git diff --check` 通过。`pnpm --dir runtime-ui exec vue-tsc --noEmit -p modules/device-manager-ui/tsconfig.json` 被未改动的 `views/link/Certificate/type.d.ts:2` 既有 TS1005 语法错误阻断，修复该错误后需重跑；工作区与模块未提供 lint 脚本。浏览器实际请求及后端搜索结果未验证。
@@ -155,3 +169,30 @@ Owning module：仅 `runtime-ui/modules/device-manager-ui`，复用 core 现有 
 物模型帮助补齐：产品和设备共用同一组物模型说明，设备继承限制单独在只读提示旁说明；数据类型按固定类型标识、存储选项按接口枚举标识匹配。统一注册后通过文档管理配置，验证编译、配置读取及帮助点击不切换页签/选项。
 
 存储策略标题的旧 tooltip 改用 `device/Product` / `access.storagePolicy` 文档帮助，保留策略选项与保存行为；文案说明修改策略后的历史数据迁移与查询范围。组件脚本和模板编译、差异检查通过；真实页面帮助交互待整批验收。
+
+## 第三阶段的产品业务样板
+
+产品入口继续使用本目录的 `index.vue` 和 `Detail/index.vue`。页面负责组合状态、组件与事件，业务命令由对应 hook 持有。
+
+| 场景 | 生产入口 | 状态与行为归属 |
+| --- | --- | --- |
+| 产品目录与状态缓存 | `index.vue`、`components/ProductDirectoryResults.vue` | `hooks/useProductPage.ts` 组合筛选、分类、数量与操作，`useProductDirectory.ts` 管理分页、请求取消、补充字段及 KeepAlive 恢复 |
+| 条件搜索与分类范围 | `hooks/useProductFilters.ts` | 编辑条件与接口条件分别持有，分类后代、未分类及资产条件只在请求侧转换，字段标题响应语言切换 |
+| 行操作与运行时扩展 | `hooks/useProductListActions.ts` | 原权限编码、确认流程与 `getActions` 注入入口保留，逐产品提交锁避免重复状态写入 |
+| 产品分类管理 | `hooks/useProductCategoryManagement.ts` | 分类树读取、分类弹窗和刷新归此 hook，查询竞态由请求代次隔离 |
+| 新增编辑 | `Save/index.vue` | `useProductSaveDraft.ts` 持有独立草稿，`useProductSave.ts` 编排保存与创建引导，`services/productEditSource.ts` 只读取编辑所需明细 |
+| 单字段编辑 | `Detail/components/ProductDetailSummary.vue` | `Detail/hooks/useProductHeaderActions.ts` 校验字段、提交 patch 并同步服务端枚举及国际化展示值 |
+| 详情导航与创建引导 | `Detail/hooks/useProductDetailPage.ts` | 导航、读取与创建引导各由独立 hook 管理，事件订阅在停用与销毁时释放，异步接入引导不会在停用页面弹出 |
+| JSON 与资源包导入 | `ResourcePackage/index.vue` | `useResourcePackageWorkflow.ts` 组合文件准备、资源选项、环境预检与进度处理，换文件或关闭推进会话代次 |
+| 产品与设备物模型映射 | `Detail/MetadataMap/index.vue` | 复用 `../../shared/standard-model/` 中的映射会话、纯转换与表格，产品入口提供协议字段和项目端只读边界 |
+| 历史阈值入口 | `Detail/Threshold/index.vue` | 保留兼容入口，复用共享阈值转换、编辑会话、摘要和弹窗，领域 hook 负责接口范围 |
+
+编辑草稿使用完整明细，不再为了编辑弹窗修改共享产品详情 Store，也不会把前一个产品的可选字段带入下一个产品。取消会丢弃当前草稿，失败保留当前草稿以供重试。关闭、重开与卸载后，旧请求结果不会触发当前会话的成功事件。
+
+资源包关闭时取消 NDJSON 订阅，所有异步解析和导入结果同时校验会话代次。未收到终态的已结束导入流显示错误并释放执行中状态。确认提交使用当前草稿的独立快照。
+
+产品映射保留项目端只读、私有化可编辑和历史默认映射离开保存语义。存在尚未确认完成的映射提交时，离开不会另行提交默认映射，避免覆盖正在保存的选择。设备映射只保存已有原始属性的默认条目，设备阈值仍按设备覆盖优先、产品继承次之的规则展示。
+
+`utils/managementRecords.ts` 提供产品与设备共用的列表信封提取和时间格式化。旧设备 service 入口保持兼容。时间戳 `0` 已修正为有效 Unix 时间，布尔值及无法解析的值保持原文。
+
+回归入口为模块根目录下的 `node --test tests/productArchitectureBehavior.test.mjs tests/productManagementRecords.test.mjs tests/productHeaderEditing.test.mjs tests/productImportDeviceType.test.mjs tests/productCreatedGuide.test.mjs tests/productDirectoryCache.test.mjs`。这些测试执行真实 hooks、服务接线与数据转换，覆盖提交锁、失败恢复、竞态、订阅释放、零值、翻译草稿隔离与阈值继承。完整构建、浏览器与模块类型结果由模块级治理验证文档统一记录。

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
-import { computed, effectScope, nextTick, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue'
 import { transform } from 'esbuild'
+import { loadMetricTestModule } from './metricTestModule.mjs'
 
 // 执行宿主实际的局部状态段，覆盖 Vue watcher 的调度与返回引用消费，而非复制状态算法。
 async function localState(path, start, end, names, args, result) {
@@ -15,34 +16,29 @@ async function localState(path, start, end, names, args, result) {
 }
 const runtime = { ref, computed, shallowRef, watch }
 
-test('group metrics retains the selected view across valid scopes and consumes explicit return once', async () => {
-  const scope = effectScope()
-  const route = reactive({ query: {} })
-  const hostScope = { scopeType: ref('group'), scopeId: ref('group-1') }
-  const sidebarProps = ref({ groups: [{ id: 'group-1', name: '一层' }, { id: 'group-2', name: '二层' }] })
-  let host
-  await scope.run(async () => {
-    host = await localState('../views/device/list/unified/index.vue', 'const groupView =', 'function formatTableTime',
-      [...Object.keys(runtime), 'route', 'scope', 'sidebarProps', 'metricAuth', 'deviceMenuCode'],
-      [...Object.values(runtime), route, hostScope, sidebarProps, { hasPermission: () => true }, ref('device/Instance')],
-      '{ groupView, metricGroup }')
+test('group metrics stay available while business links only select devices in an authorized group', async () => {
+  const menus = new Set(), permissions = new Set()
+  globalThis.__groupMetricBoundary = {
+    menu: { hasMenu: code => menus.has(code), getMenu: code => menus.has(code) ? { routeName: `project/${code}` } : undefined },
+    auth: { hasPermission: codes => (Array.isArray(codes) ? codes : [codes]).some(code => permissions.has(code)) },
+  }
+  const { default: dimensions } = await loadMetricTestModule('../metricDimensions.ts', {
+    '@jetlinks-web-core/locales': 'export default {global:{t:key=>key}}',
+    '@jetlinks-web-core/store': 'export const useMenuStore=()=>globalThis.__groupMetricBoundary.menu;export const useAuthStore=()=>globalThis.__groupMetricBoundary.auth',
+    '@rule-engine-manager-ui/metric': 'export const useMetricSourceAdapter=()=>({pickSource:async()=>undefined})',
+    './api/metricNavigation': 'export const queryMetricGroupTree=async()=>({data:[],total:0});export const queryMetricOwnerPage=async()=>({data:[],total:0});export const resolveMetricObjects=async()=>[]',
   })
-  assert.equal(host.groupView.value, 'devices')
-  host.groupView.value = 'metrics'
-  hostScope.scopeId.value = 'group-2'; await nextTick()
-  assert.equal(host.groupView.value, 'metrics')
-  hostScope.scopeType.value = 'area'; await nextTick()
-  assert.equal(host.metricGroup.value, undefined)
-  hostScope.scopeType.value = 'group'
-  route.query = { metricOwnerType: 'deviceGroup', metricOwnerId: 'group-2', metricView: 'metrics', metricConfigId: 'second', metricOutputId: 'peak' }
-  await nextTick(); assert.equal(host.groupView.value, 'metrics')
-  host.groupView.value = 'devices'
-  hostScope.scopeId.value = 'group-1'; await nextTick()
-  hostScope.scopeId.value = 'group-2'; await nextTick()
-  assert.equal(host.groupView.value, 'devices')
-  route.query.metricOutputId = 'total'; await nextTick()
-  assert.equal(host.groupView.value, 'metrics')
-  scope.stop()
+  for (const code of ['device/Instance', 'iot-user/device/list', 'iot-user-device-list']) {
+    menus.add(code); permissions.add(`${code}:view`)
+    assert.equal(dimensions.deviceGroup.available(), true, 'group metrics remain available in their workspace')
+    assert.deepEqual(dimensions.deviceGroup.toBusiness({ ownerId: 'group-1', label: '一层' }), {
+      name: `project/${code}`, query: { scopeType: 'group', scopeId: 'group-1' },
+    })
+    permissions.clear()
+    assert.equal(dimensions.deviceGroup.toBusiness({ ownerId: 'group-1', label: '一层' }), undefined)
+    menus.clear()
+  }
+  delete globalThis.__groupMetricBoundary
 })
 
 test('space region switch keeps metric tab and late explicit return restores once', async () => {

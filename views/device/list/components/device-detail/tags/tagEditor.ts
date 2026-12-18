@@ -29,7 +29,7 @@ export const isTimeOnlyTag = (tag: DeviceTag) => getTagType(tag) === 'date' && g
 export const isDateOnlyTag = (tag: DeviceTag) => getTagType(tag) === 'date' && getTagDateFormat(tag).toUpperCase() === 'YYYY-MM-DD'
 export const hasTagValue = (value: unknown) => value !== undefined && value !== null && !(typeof value === 'string' && !value.trim())
 
-/** 产品定义提供类型和名称，实例记录提供当前值及用于清除的记录 ID。 */
+/** 合并产品定义与实例记录，保留当前值及用于清除的记录 ID。 */
 export function mergeTagDefinitions(definitions: DeviceTag[], values: DeviceTag[]): DeviceTag[] {
   if (!definitions.length) return values
   const stored = new Map(values.map(tag => [getTagKey(tag), tag]))
@@ -42,6 +42,7 @@ export function mergeTagDefinitions(definitions: DeviceTag[], values: DeviceTag[
 }
 
 export function formatTagValue(tag: DeviceTag): unknown {
+  if (!hasTagValue(tag.value)) return tag.formatValue ?? tag.value
   const type = tag.dataType
   const options = type?.type === 'boolean'
     ? [{ text: type.trueText, value: type.trueValue }, { text: type.falseText, value: type.falseValue }]

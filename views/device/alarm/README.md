@@ -230,6 +230,7 @@ S 级局部修复：`hooks/useDeviceAlarmWorkspace.ts` 的操作包装只负责�
 ```
 
 - 展示与编辑：保持当前双列/窄屏单列密度与 14px 控件；窄屏搜索独占首行，数量与右侧添加按钮保持同行，不新增侧栏、统计区、向导或独立编辑表单。复用 Ant Input/Button/选择浮层、现有属性分组与 `PropertyRuleFields` / `PropertyRuleActions`；核心视觉仍为规则卡片，来源状态在标题旁，不使用单侧色条。原位编辑和手动保存保持一致，浮层只选属性。
+- 添加按钮禁用布局（S 级）：产品与设备共用 `PropertyRulePicker.vue`。Ant 浮层会为禁用按钮增加兼容包装，按钮自身的自动边距不再作用于工具栏；改由固定触发器外层承担靠右布局，保留原禁用、属性选择及保存逻辑。Node 22.18.0 下 Picker SFC 脚本/模板/scoped CSS 编译、244/244 现有规则回归及 `git diff --check` 通过。本次仅改局部 DOM 包装与边距，未重跑全量 build/typecheck，沿用前述产品展示统一时的构建结果与类型诊断限制；无独立 lint 脚本。浏览器连接连续超时，设备/产品在可用、无候选及加载置灰时的实页位置与窄屏换行仍待复核，未写入真实规则。
 - 配置判定与风险：未配置及空的“不应用规则”卡片进入添加列表，保留空覆盖阻止产品继承的语义，选择器明确标记“不应用规则”；不因隐藏卡片而删除覆盖。继承的有效规则和无法解析的历史/自定义规则继续显示。新增空卡在本次操作中可配置，取消/撤销且无规则时回到添加列表；有草稿的卡片保持可达与离开保护。
 - 实施入口：`views/device/components/PropertyRules/PropertyRulesPanel.vue` 负责列表与添加入口；`usePropertyRules.ts` 隔离 detail 展示判定、搜索、分类、分块及深链接；复用 `cards/usePropertyRuleCards.ts` 的编辑器生命周期。`PropertyRulePicker.vue` 独立承载属性选择浮层，不访问接口或全局状态；Panel 291 行、Picker 62 行。已完成展示判定、选择状态、空态及权限接入，复用原有保存/撤销与设备切换保护。
 - 验证计划：覆盖有效/继承/空覆盖/历史规则、新增置顶、保存后按规则数降序、同数稳定、保存失败不重排、撤销、隐藏后草稿保留、重复添加、只读权限、搜索/分组/30 条分块、深链接与设备切换隔离；执行现有回归、SFC 编译、定向样式检查、模块构建及类型检查并如实记录既有诊断；9200 实际页面核验宽窄布局和添加操作，临时草稿不保存。验证结果回填本节，不新增任务流水文档。
@@ -245,7 +246,7 @@ S 级局部修复：`hooks/useDeviceAlarmWorkspace.ts` 的操作包装只负责�
 - 可读性微调（S 级）：在现有运行时设备详情属性卡内，统一规则正文/控件为 14px、控件高 32px，增强阶段标题和可编辑边界，扩大数值/条件输入区域并保持单位成组换行。范围为 `PropertyRulesPanel.vue` 的 detail 局部样式，复用既有 Ant 控件；不改变规则含义、校验、保存或产品默认呈现。验证：Node 22.18.0 下模块构建通过（5m56s，保留既有 chunk/资源等警告）；随后只补标签列宽、字号继承与 focus token，最终 SFC 脚本/模板/Less 编译、复用 `ui/scripts/check-ui-style.mjs` 的定向样式门禁、`git diff --check` 均通过。9200 真实页面验证宽屏双列与 1000×850 单列，规则正文 14px、标签与语句不重叠、规则与面板无横向溢出，临时最大跳变量/缺省补齐草稿已撤销，未保存设备规则。纯 CSS 修改未重复执行完整类型检查；既有全模块类型诊断见下文，模块无独立 lint 脚本。手机宽度与真实保存流程本次未复测。作者 Review：PASS，范围仅 detail 展示样式。
 
 - 当前结论（用户已确认的 M 级方案）：设备详情默认只展示有规则的属性，新增属性先在所在分组置顶，保存后组内按已保存规则项数降序、同数保持物模型顺序。当前展示的每张属性卡始终使用截图中的原位配置结构，保存、切换属性、筛选后返回与刷新后都展示相同的输入/选择控件、阶段标题、记录无效数据、移除和添加入口。保存更新基线、反馈与卡片排序，有修改才显示保存/撤销；保留图例、统计、清空和恢复产品规则。
-- owning module：运行时 `runtime-ui/modules/device-manager-ui`，设备详情显式传入 `presentation="detail"`。产品默认呈现沿用原来的摘要/单属性编辑；不修改运营端 `ui/`、后端、保存协议、权限、菜单或路由定义，不增加向导、独立表单、弹窗或自动保存。
+- owning module：运行时 `runtime-ui/modules/device-manager-ui`，设备与产品详情均显式传入 `presentation="detail"`，共用已配置属性卡与原位配置交互；产品入口为 `views/device/Product/Detail/components/ProductAlarmConfigTab.vue`，保留产品作用域和编辑权限。不修改运营端 `ui/`、后端、保存协议、权限、菜单或路由定义，不增加向导、独立表单、弹窗或自动保存。
 - 风格方案：沿用用户指定的 `/Users/hukaiyu/.cc-switch/skills/jetlinks-web-style/SKILL.md` 的“对象详情工作区”分区卡片。顶部保留属性搜索、已配置/未配置数量及右侧添加入口，内容是已配置属性卡，详情承载为设备 Tab，编辑原位，动作就近放在右上角，紧凑密度、无新增侧栏。宽度达到 1100px 时每行两张、同组等宽等高，空间不足一列；内容撑高且不裁切。不借鉴向导、全字段弹窗、卡片墙或额外统计区。
 - 组件复用：继续组合 Ant List/Tag/InputNumber/Select 与 `PropertyRuleFields.vue`、`PropertyRuleActions.vue`，共用平台 `--panel-background/padding/radius/gap` 契约；已核对的 `SectionCard`/`EntityCard` 不增加额外壳层。来源始终位于标题旁，卡片头无额外编辑态分隔线；规则内部阶段标题及分区线在保存/编辑时保持一致。只读和产品继承规则仍显示配置控件，并沿用禁用与“设备单独配置”入口。
 
@@ -267,6 +268,14 @@ S 级局部修复：`hooks/useDeviceAlarmWorkspace.ts` 的操作包装只负责�
 - 自动验证：Node 22.18.0 下 `node modules/device-manager-ui/scripts/test-alarm-workspace.mjs` 151/151 通过，新增覆盖可见分块初始化、多卡独立草稿、筛选/折叠后保留、保存后继续配置、刷新隔离、统一离开确认、共享资源、写入互斥、迟到响应、权限/继承/空覆盖与设备切换加载隔离。Panel/Fields/Actions 的 SFC 脚本、模板与样式编译通过；`pnpm --config.verify-deps-before-run=false build:modules device-manager-ui` 通过（6m4s，保留既有资源路径/循环分块/chunk 体积警告）。随后增加加载隔离条件并由回归覆盖，复用构建证据。完整 `pnpm exec vue-tsc --noEmit --pretty false -p modules/device-manager-ui/tsconfig.json` 仍是既有 1834 条诊断，本次修改的生产文件无诊断；既有测试文件仍缺 Node 类型。模块无独立 lint 脚本，`git diff --check` 通过。修改的 Vue 文件均少于 300 行。
 - 浏览器验证边界：此前版本已验证 9200 的两列等大布局、添加/移除/撤销、1000×800 一列与内部无溢出。当前统一配置结构这一轮的 Chrome 扩展连接反复超时/Debugger unattached，未完成实际页面实测，不将旧截图作为本次效果证据。待连接恢复后，需核验已保存规则直接显示控件、编辑/撤销/保存后样式稳定、刷新后一致、筛选/折叠草稿保留和只读控件禁用；可从设备详情的“规则配置”Tab 进入。保存与恢复由真实 Vue hook + 模拟传输覆盖，本轮未写入真实设备规则、未实测消息发送。390×844 下既有全站侧栏不收起仍可能挤压详情区，外壳适配不在本次范围。
 - 实现自查：复用现有字段与保存模型，设备卡片通过 feature 内 hook 管理生命周期；未新增公共模型或后端协议。
+
+## 属性规则启停与清空
+
+运行时设备详情的属性规则通过 `enabled` 开关控制是否执行，未设置按启用处理。停用只修改启停字段，保留各规则项和参数，卡片仍展示并标记“不应用规则”；重新开启沿用保留的配置。开关沿用手动保存、撤销和离开保护。开关复用 Ant Tooltip，鼠标悬停或键盘聚焦时说明控制范围、停用保留配置、可重新开启及保存后生效。提示组件的脚本/模板编译、中英文 JSON 解析及差异检查通过；本次仅补充提示，复用既有构建和业务回归证据。“该设备不应用规则”原操作改名“清空规则”，继续清除全部规则项并保存空设备覆盖；“恢复产品规则”仍删除设备覆盖。仅修改 `runtime-ui/modules/device-manager-ui` 与公共预处理组件，不复制到运营端 `ui/`，不新增菜单、路由或权限。
+
+实施入口：`views/device/components/PropertyRules/codec.ts`、`usePropertyRuleEditor.ts`、`PropertyRuleActions.vue`、`usePropertyRules.ts` 及 `views/device/alarm/types.ts`。验证保存请求与回读、刷新后停用卡片可见、重新启用参数保留、撤销、只读权限及清空/恢复语义；后端契约见 `modules/jetlinks-components/things-component/README.md` 的“属性规则启停”。验证：Node 22.18.0 下 `node modules/device-manager-ui/scripts/test-alarm-workspace.mjs` 共 246 项，244 项通过，新增启停/回读/刷新/撤销/权限回归通过；另两项 `alarmButtonMenuPermissions.test.mjs` 失败，原因是既有菜单实际包含 `view`，而测试只预期 add/update/delete/handle，测试、baseMenu 和初始化过滤函数均未在本次修改。`pnpm --config.verify-deps-before-run=false build:modules device-manager-ui` 通过（5m4s，保留既有资源、CSS 和 chunk 警告）。完整 `pnpm --config.verify-deps-before-run=false exec vue-tsc --noEmit --pretty false -p modules/device-manager-ui/tsconfig.json` 有 1731 条工作区诊断，本次修改的生产文件无诊断；模块无独立 lint 脚本，`git diff --check` 通过。
+
+9200 实际设备详情已核验开关关闭时标记“不应用规则”并保留过滤值 11，重新开启后值不变，更多菜单同时提供“清空规则”和“恢复产品规则”，撤销可清除本次临时草稿。浏览器未点击保存，未修改真实设备配置；保存传输由 Vue hook 回归与后端 PostgreSQL 持久化测试分别覆盖，配套部署后的 HTTP 保存和真实设备消息仍待联调。
 
 ## 通知已选名称按可用宽度展示
 

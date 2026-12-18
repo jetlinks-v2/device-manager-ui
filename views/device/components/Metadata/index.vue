@@ -17,99 +17,35 @@
         <DeviceDetailTabs
             class="metadataNav"
             :activeKey="tabActiveKey"
+            :variant="navigationVariant"
+            :tab-bar-style="{margin:'0 0 8px'}"
             destroyInactiveTabPane
 
             @change="tabsChange"
         >
-            <template v-if="!readonly" #rightExtra>
-                <a-space>
-                    <j-permission-button
-                        v-if="showReset"
-                        key="reload"
-                        :hasPermission="updatePermission"
-                        :popConfirm="{
-                            title: $t('Metadata.index.838029-0'),
-                            onConfirm: resetMetadata,
-                        }"
-                        :tooltip="{ title: $t('Metadata.index.838029-1') }"
-                    >
-                        {{ $t('Metadata.index.838029-2') }}
-                    </j-permission-button>
-                    <j-permission-button
-                        :hasPermission="updatePermission"
-                        @click="visible = true"
-                        key="import"
-                        v-if="type === 'product'"
-                        >{{ $t('Metadata.index.838029-3') }}</j-permission-button
-                    >
-                    <j-permission-button
-                        :hasPermission="updatePermission"
-                        @click="cat = true"
-                        key="tsl"
-                        >{{ $t('Metadata.index.838029-4') }}</j-permission-button
-                    >
-                </a-space>
-            </template>
-            <a-tab-pane key="properties">
+            <a-tab-pane v-for="section in sections" :key="section.key">
                 <template #tab>
-                    {{ $t('Metadata.index.838029-6') }}
-                    <DocumentHelp code="device/Product" help-key="metadata.tabs.properties" />
+                    <AIcon :type="section.icon" aria-hidden="true" /><span>{{ $t(section.labelKey) }}</span>
+                    <DocumentHelp code="device/Product" :help-key="`metadata.tabs.${section.key}`" />
                 </template>
                 <BaseMetadata
+                    v-if="section.key === tabActiveKey"
                     :target="type"
-                    type="properties"
+                    :type="section.key"
                     :permission="updatePermission"
                     :readonly="readonly"
-                />
+                >
+                    <template v-if="type==='product' && !readonly" #import-options>
+                        <a-menu-item :disabled="!updatePermission" @click="visible=true"><AIcon type="ImportOutlined" />{{ $t('ThingModelEditor.importModel') }}</a-menu-item>
+                    </template>
+                    <template v-if="!readonly" #more-options>
+                        <a-menu-item :disabled="!updatePermission" @click="cat=true"><AIcon type="CodeOutlined" />{{ $t('Metadata.index.838029-4') }}</a-menu-item>
+                        <a-menu-item v-if="showReset" :disabled="!updatePermission" @click="confirmResetMetadata"><AIcon type="ReloadOutlined" />{{ $t('Metadata.index.838029-2') }}</a-menu-item>
+                    </template>
+                </BaseMetadata>
             </a-tab-pane>
-            <a-tab-pane key="functions">
-                <template #tab>
-                    {{ $t('Metadata.index.838029-7') }}
-                    <DocumentHelp code="device/Product" help-key="metadata.tabs.functions" />
-                </template>
-                <BaseMetadata
-                    :target="type"
-                    type="functions"
-                    :permission="updatePermission"
-                    :readonly="readonly"
-                />
-            </a-tab-pane>
-            <a-tab-pane key="events">
-                <template #tab>
-                    {{ $t('Metadata.index.838029-8') }}
-                    <DocumentHelp code="device/Product" help-key="metadata.tabs.events" />
-                </template>
-                <BaseMetadata
-                    :target="type"
-                    type="events"
-                    :permission="updatePermission"
-                    :readonly="readonly"
-                />
-            </a-tab-pane>
-            <a-tab-pane key="tags">
-                <template #tab>
-                    {{ $t('Metadata.index.838029-9') }}
-                    <DocumentHelp code="device/Product" help-key="metadata.tabs.tags" />
-                </template>
-                <BaseMetadata
-                    :target="type"
-                    type="tags"
-                    :permission="updatePermission"
-                    :readonly="readonly"
-                />
-            </a-tab-pane>
+            <slot name="extra-tabs" />
         </DeviceDetailTabs>
-        <teleport v-if="content" :to="content">
-          <div
-            class="center-extra-content"
-            :style="{ width: centerExtraWidth }"
-          >
-            <j-ellipsis class="desc">
-                {{ $t('Metadata.index.838029-5') }}
-                <DocumentHelp v-if="type === 'device'" code="iot-user-device-list" help-key="metadata.inherited" />
-            </j-ellipsis>
-          </div>
-        </teleport>
         <Import
             v-if="visible"
             v-model:visible="visible"
@@ -121,108 +57,16 @@
 </template>
 <script setup lang="ts">
 import DeviceDetailTabs from '@device-manager-ui/views/device/components/DeviceDetailTabs.vue'
-import DocumentHelp from '@jetlinks-web-core/components/DocumentHelp';
-import { deleteMetadata } from '../../../../api/instance.js';
-import { message } from 'ant-design-vue';
-import { useInstanceStore } from '../../../../store/instance';
-import Import from './Import/index.vue';
-import Cat from './Cat/index.vue';
-import BaseMetadata from './Base/Base.vue';
-import { useMetadataStore } from '../../../../store/metadata';
-import { EventEmitter } from '@jetlinks-web/utils';
-import { useAuthStore } from '@jetlinks-web-core/store';
-import { isEqual } from 'lodash-es';
-import { useI18n } from 'vue-i18n';
-import { useElementSize } from '@vueuse/core';
-
+import DocumentHelp from '@jetlinks-web-core/components/DocumentHelp'
+import Import from './Import/index.vue'
+import Cat from './Cat/index.vue'
+import BaseMetadata from './Base/Base.vue'
+import { useMetadataNavigation, type Props } from './useMetadataNavigation'
 defineOptions({ name: 'Metadata' })
-
-const { t: $t } = useI18n();
-
-const instanceStore = useInstanceStore();
-const metadataStore = useMetadataStore();
-const authStore = useAuthStore();
-interface Props {
-    type: 'product' | 'device';
-    independentMetadata?: boolean;
-    /**
-     * 资源中心详情不沿用旧菜单权限码时传入最终更新权限；未传入则保持旧页面行为。
-     */
-    updatePermission?: string | string[] | boolean;
-}
-const props = defineProps<Props>();
-
-const permission = computed(() =>
-    props.type === 'device' ? 'device/Instance' : 'device/Product',
-);
-// j-permission-button 的共享 Hook 只监听权限码本身，不会在菜单异步加载后重新计算。
-// 这里将最终权限解析为响应式布尔值，既复用真实菜单授权，也能随权限仓库更新刷新按钮状态。
-const updatePermission = computed(() => {
-    const code = props.updatePermission ?? `${permission.value}:update`;
-    return typeof code === 'boolean' ? code : authStore.hasPermission(code);
-});
-// 产品和设备均按编辑权限开放物模型，环境不再强制只读。
-const readonly = computed(() => !updatePermission.value);
-const visible = ref(false);
-const cat = ref(false);
-const tabActiveKey = ref('properties');
-const metadataRef = ref()
-const content = ref()
-const centerExtraWidth = ref();
-const { width } = useElementSize(metadataRef);
-
-provide('_metadataType', props.type);
-
-const showReset = computed(() => {
-    if (props.type === 'device' && instanceStore.current.productMetadata) {
-        const proMetadata = JSON.parse(
-            instanceStore.current.productMetadata || '{}',
-        );
-        const _metadata = JSON.parse(instanceStore.current.metadata || '{}');
-        return !isEqual(_metadata, proMetadata);
-    }
-
-    return false;
-});
-
-// 重置物模型
-const resetMetadata = () => {
-    // 嵌入其他资产详情时路由参数不同，操作对象以当前设备实例为准。
-    const id = instanceStore.current.id;
-    const response = deleteMetadata(id as string);
-    response.then((resp) => {
-        if (resp.status === 200) {
-            message.info($t('Metadata.index.838029-10'));
-            instanceStore.refresh(id as string).then(() => {
-                metadataStore.set('importMetadata', true);
-                EventEmitter.emit('MetadataChanged', { type: 'device', id });
-            });
-        }
-    });
-    return response
-};
-
-const tabsChange = (e: string) => {
-    EventEmitter.emit('MetadataTabs', () => {
-        tabActiveKey.value = e;
-    });
-};
-
-watch(
-  width,
-  () => {
-    if (metadataRef.value) {
-      centerExtraWidth.value =
-        metadataRef.value.querySelector('.ant-tabs-nav-wrap').clientWidth -
-        metadataRef.value.querySelector('.ant-tabs-nav-list').clientWidth -
-        10 +
-        'px';
-      content.value = metadataRef.value.querySelector('.ant-tabs-nav-wrap');
-    }
-  },
-  { immediate: true },
-);
-
+const props = defineProps<Props>()
+const emit = defineEmits<{ 'update:activeKey': [key: string] }>()
+const { $t, sections, updatePermission, readonly, visible, cat, tabActiveKey, metadataRef, showReset,
+  confirmResetMetadata, tabsChange } = useMetadataNavigation(props, emit)
 </script>
 <style scoped lang="less">
 .device-detail-metadata {
@@ -251,8 +95,8 @@ watch(
         :deep(.desc) {
             width: 100%;
             min-width: 0;
-            font-size: 13px;
-            color: rgba(0, 0, 0, 0.8);
+            font-size: var(--fs-12);
+            color: var(--jet-theme-text-secondary);
             white-space: normal;
         }
     }

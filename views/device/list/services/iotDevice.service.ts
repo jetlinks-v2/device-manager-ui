@@ -1,251 +1,36 @@
-import { readonly, ref } from 'vue'
-
 import { createIotDeviceApiAdapter } from './adapters/iotDeviceApiAdapter'
-import type {
-  CreateIotDeviceInput,
-  ExecuteIotDeviceCommandInput,
-  IotDevice,
-  IotDeviceAdapter,
-  IotDeviceCommandDefinition,
-  IotDeviceCommandExecution,
-  IotDeviceDiagnosis,
-  IotDeviceFilters,
-  IotDeviceGroupBasis,
-  IotDeviceGroupsView,
-  IotDeviceHealthDiagnosis,
-  IotDeviceWorkbench,
-  IotGroupDetail,
-  IotHealthListView,
-  IotNaturalLanguageFilterResult,
-} from '../types'
+import type { IotDeviceAdapter } from '../types'
 
-export function createIotDeviceService(adapter: IotDeviceAdapter) {
-  const workbench = ref<IotDeviceWorkbench | null>(null)
-  const groupsView = ref<IotDeviceGroupsView | null>(null)
-  const healthList = ref<IotHealthListView | null>(null)
-  const currentDiagnosis = ref<IotDeviceHealthDiagnosis | null>(null)
-  const currentDevice = ref<IotDevice | null>(null)
-  const currentCommands = ref<IotDeviceCommandDefinition[]>([])
-  const lastCommandExecution = ref<IotDeviceCommandExecution | null>(null)
-  const lastNaturalFilter = ref<IotNaturalLanguageFilterResult | null>(null)
-  const lastDiagnosis = ref<IotDeviceDiagnosis | null>(null)
-
-  async function getWorkbench(filters: IotDeviceFilters) {
-    const result = await adapter.getWorkbench(filters)
-    if (result.ok) workbench.value = result.data
-    return result
-  }
-
-  async function getDevice(projectId: string, deviceId: string) {
-    const result = await adapter.getDevice(projectId, deviceId)
-    if (result.ok) currentDevice.value = result.data
-    return result
-  }
-
-  async function listDeviceCommands(projectId: string, deviceId: string) {
-    const result = await adapter.listDeviceCommands(projectId, deviceId)
-    if (result.ok) currentCommands.value = result.data
-    return result
-  }
-
-  async function executeDeviceCommand(input: ExecuteIotDeviceCommandInput) {
-    const result = await adapter.executeDeviceCommand(input)
-    if (result.ok) lastCommandExecution.value = result.data
-    return result
-  }
-
-  async function getGroups(projectId: string, basis?: IotDeviceGroupBasis) {
-    const result = await adapter.getGroups(projectId, basis)
-    if (result.ok) groupsView.value = result.data
-    return result
-  }
-
-  const currentGroupDetail = ref<IotGroupDetail | null>(null)
-
-  async function getGroupDetail(projectId: string, groupId: string) {
-    const result = await adapter.getGroupDetail(projectId, groupId)
-    if (result.ok) currentGroupDetail.value = result.data
-    return result
-  }
-
-  async function notifyGroupOwners(projectId: string, groupId: string) {
-    return adapter.notifyGroupOwners(projectId, groupId)
-  }
-
-  async function notifyDeviceOwners(projectId: string, deviceIds: string[]) {
-    return adapter.notifyDeviceOwners(projectId, deviceIds)
-  }
-
-  async function getHealthList(projectId: string) {
-    const result = await adapter.getHealthList(projectId)
-    if (result.ok) healthList.value = result.data
-    return result
-  }
-
-  async function getDeviceHealthDiagnosis(projectId: string, deviceId: string) {
-    const result = await adapter.getDeviceHealthDiagnosis(projectId, deviceId)
-    if (result.ok) currentDiagnosis.value = result.data
-    return result
-  }
-
-  async function copyHealthAdvice(projectId: string, deviceId: string) {
-    return adapter.copyHealthAdvice(projectId, deviceId)
-  }
-
-  async function notifyOwner(projectId: string, deviceId: string) {
-    return adapter.notifyOwner(projectId, deviceId)
-  }
-
-  async function createDevice(input: CreateIotDeviceInput) {
-    return adapter.createDevice(input)
-  }
-
-  async function setDeviceEnabled(projectId: string, deviceId: string, enabled: boolean) {
-    const result = await adapter.setDeviceEnabled(projectId, deviceId, enabled)
-    if (result.ok) {
-      if (currentDevice.value?.id === deviceId) currentDevice.value = result.data
-      if (workbench.value) {
-        workbench.value = {
-          ...workbench.value,
-          devices: workbench.value.devices.map((device) => device.id === deviceId ? result.data : device),
-        }
-      }
-    }
-    return result
-  }
-
-  async function deleteDevice(projectId: string, deviceId: string) {
-    const result = await adapter.deleteDevice(projectId, deviceId)
-    if (result.ok) {
-      if (currentDevice.value?.id === deviceId) currentDevice.value = null
-      if (workbench.value) {
-        workbench.value = {
-          ...workbench.value,
-          devices: workbench.value.devices.filter((device) => device.id !== deviceId),
-        }
-      }
-    }
-    return result
-  }
-
-  async function runNaturalLanguageFilter(projectId: string, text: string) {
-    const result = await adapter.runNaturalLanguageFilter(projectId, text)
-    if (result.ok) lastNaturalFilter.value = result.data
-    return result
-  }
-
-  async function diagnoseDevice(projectId: string, deviceId: string) {
-    const result = await adapter.diagnoseDevice(projectId, deviceId)
-    if (result.ok) lastDiagnosis.value = result.data
-    return result
-  }
-
-  async function acceptTodo(projectId: string, todoId: string) {
-    return adapter.acceptTodo(projectId, todoId)
-  }
-
-  async function completeTodo(projectId: string, todoId: string, action?: string) {
-    return adapter.completeTodo(projectId, todoId, action)
-  }
-
-  async function snoozeTodo(projectId: string, todoId: string, action?: string) {
-    return adapter.snoozeTodo(projectId, todoId, action)
-  }
-
-  async function dismissTodo(projectId: string, todoId: string) {
-    return adapter.dismissTodo(projectId, todoId)
-  }
-
-  async function resetProjectData(projectId: string) {
-    const result = await adapter.resetProjectData(projectId)
-    if (result.ok) {
-      workbench.value = null
-      groupsView.value = null
-      healthList.value = null
-      currentDiagnosis.value = null
-      currentDevice.value = null
-      currentCommands.value = []
-      lastCommandExecution.value = null
-      lastNaturalFilter.value = null
-      lastDiagnosis.value = null
-      currentGroupDetail.value = null
-    }
-    return result
-  }
-
-  function subscribeWorkbench() {
-    return readonly(workbench)
-  }
-
-  function subscribeCurrentDevice() {
-    return readonly(currentDevice)
-  }
-
-  function subscribeCurrentCommands() {
-    return readonly(currentCommands)
-  }
-
-  function subscribeLastCommandExecution() {
-    return readonly(lastCommandExecution)
-  }
-
-  function subscribeGroupsView() {
-    return readonly(groupsView)
-  }
-
-  function subscribeHealthList() {
-    return readonly(healthList)
-  }
-
-  function subscribeCurrentDiagnosis() {
-    return readonly(currentDiagnosis)
-  }
-
-  function subscribeLastNaturalFilter() {
-    return readonly(lastNaturalFilter)
-  }
-
-  function subscribeLastDiagnosis() {
-    return readonly(lastDiagnosis)
-  }
-
-  function subscribeCurrentGroupDetail() {
-    return readonly(currentGroupDetail)
-  }
-
+/**
+ * 详情、助手和待办抽屉共用请求入口。调用方提供项目与目标，适配器按当前身份执行，
+ * 结果由各自的 Hook 校验会话后写入，Service 不缓存“当前设备”或替页面修改工作台。
+ * 每次只调用一次对应动作，保留适配器的 this（命令执行会查询命令定义）。
+ * 写操作不假定幂等，不自动重试或补偿，业务失败和异常原样交给发起方。
+ */
+export function createIotDeviceService(adapter: IotDeviceAdapter): IotDeviceAdapter {
   return {
-    getWorkbench,
-    getGroups,
-    getGroupDetail,
-    notifyGroupOwners,
-    notifyDeviceOwners,
-    subscribeCurrentGroupDetail,
-    getHealthList,
-    getDeviceHealthDiagnosis,
-    copyHealthAdvice,
-    notifyOwner,
-    createDevice,
-    getDevice,
-    listDeviceCommands,
-    executeDeviceCommand,
-    setDeviceEnabled,
-    deleteDevice,
-    runNaturalLanguageFilter,
-    diagnoseDevice,
-    acceptTodo,
-    completeTodo,
-    snoozeTodo,
-    dismissTodo,
-    resetProjectData,
-    subscribeWorkbench,
-    subscribeGroupsView,
-    subscribeHealthList,
-    subscribeCurrentDiagnosis,
-    subscribeCurrentDevice,
-    subscribeCurrentCommands,
-    subscribeLastCommandExecution,
-    subscribeLastNaturalFilter,
-    subscribeLastDiagnosis,
+    getWorkbench: async (...args) => adapter.getWorkbench(...args),
+    getGroups: async (...args) => adapter.getGroups(...args),
+    getGroupDetail: async (...args) => adapter.getGroupDetail(...args),
+    notifyGroupOwners: async (...args) => adapter.notifyGroupOwners(...args),
+    notifyDeviceOwners: async (...args) => adapter.notifyDeviceOwners(...args),
+    getHealthList: async (...args) => adapter.getHealthList(...args),
+    getDeviceHealthDiagnosis: async (...args) => adapter.getDeviceHealthDiagnosis(...args),
+    copyHealthAdvice: async (...args) => adapter.copyHealthAdvice(...args),
+    notifyOwner: async (...args) => adapter.notifyOwner(...args),
+    createDevice: async (...args) => adapter.createDevice(...args),
+    getDevice: async (...args) => adapter.getDevice(...args),
+    listDeviceCommands: async (...args) => adapter.listDeviceCommands(...args),
+    executeDeviceCommand: async (...args) => adapter.executeDeviceCommand(...args),
+    setDeviceEnabled: async (...args) => adapter.setDeviceEnabled(...args),
+    deleteDevice: async (...args) => adapter.deleteDevice(...args),
+    runNaturalLanguageFilter: async (...args) => adapter.runNaturalLanguageFilter(...args),
+    diagnoseDevice: async (...args) => adapter.diagnoseDevice(...args),
+    acceptTodo: async (...args) => adapter.acceptTodo(...args),
+    completeTodo: async (...args) => adapter.completeTodo(...args),
+    snoozeTodo: async (...args) => adapter.snoozeTodo(...args),
+    dismissTodo: async (...args) => adapter.dismissTodo(...args),
+    resetProjectData: async (...args) => adapter.resetProjectData(...args),
   }
 }
 

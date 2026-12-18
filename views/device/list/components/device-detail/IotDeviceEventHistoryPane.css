@@ -185,10 +185,6 @@
   background: var(--jet-theme-bg-container);
 }
 
-.event-history__action :deep(.ant-btn) {
-  color: var(--jet-theme-primary);
-}
-
 .event-history__row--head .event-history__action {
   background: var(--jet-theme-bg-layout);
 }

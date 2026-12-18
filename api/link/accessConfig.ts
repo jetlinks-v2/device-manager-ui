@@ -1,4 +1,7 @@
 import { request } from '@jetlinks-web/core'
+import i18n from '@jetlinks-web-core/locales'
+import { onlyMessage } from '@jetlinks-web-core/utils/comm'
+import { isSaaS } from '@jetlinks-web-core/utils/consts'
 export const getProviders = () => request.get(`/gateway/device/providers`);
 
 export const detail = (id: string) => request.get(`/gateway/device/${id}`);
@@ -28,9 +31,40 @@ export const getConfigView = (id: string, transport: string) =>
 export const getChildConfigView = (id: string) =>
     request.get(`/protocol/${id}/transports`);
 
-export const save = (data: Object) => request.post(`/gateway/device`, data);
+interface GatewaySaveData {
+    [key: string]: unknown;
+    id?: string;
+    provider?: string;
+    bizKey?: string;
+}
 
-export const update = (data: Object) => request.patch(`/gateway/device`, data);
+const saveGateway = async (method: 'post' | 'patch', data: GatewaySaveData) => {
+    const { provider, bizKey } = data;
+    if (isSaaS && provider && bizKey?.trim()) {
+        const response = await request.post('/gateway/device/_query/no-paging?paging=false', {
+            paging: false,
+            terms: [
+                { column: 'provider', termType: 'eq', value: provider },
+                { column: 'bizKey', termType: 'eq', value: bizKey },
+            ],
+        }, { hiddenError: true }).catch(() => undefined);
+        if (response?.status !== 200 || response.success === false || !Array.isArray(response.result)) {
+            onlyMessage(i18n.global.t('AccessConfig.bizKey.checkFailed'), 'error');
+            return { success: false, status: 503 };
+        }
+
+        const currentId = method === 'patch' ? data.id : undefined;
+        if (response.result.some((gateway: { id: string }) => !currentId || gateway.id !== currentId)) {
+            onlyMessage(i18n.global.t('AccessConfig.bizKey.duplicate'), 'error');
+            return { success: false, status: 409 };
+        }
+    }
+    return request[method]('/gateway/device', data);
+};
+
+export const save = (data: GatewaySaveData) => saveGateway('post', data);
+
+export const update = (data: GatewaySaveData) => saveGateway('patch', data);
 
 export const list = (data: Object) =>
     request.post(`/gateway/device/detail/_query`, data);

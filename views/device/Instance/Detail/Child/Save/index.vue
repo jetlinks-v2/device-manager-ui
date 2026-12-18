@@ -7,6 +7,7 @@
         @cancel="emits('close')"
         :confirmLoading="loading"
     >
+        <a-alert v-if="failed" type="error" show-icon :message="$t('Save.index.912481-23')" />
         <a-form layout="vertical" :model="form" ref="formRef">
             <a-form-item
                 :label="$t('Save.index.126289-1')"
@@ -48,71 +49,11 @@
     </a-modal>
 </template>
 
-<script setup>
-import { getProductListNoPage, addDevice } from '../../../../../../api/instance';
-
-import { useChildDeviceContext } from '../useChildDeviceContext';
-import { onlyMessage } from '@jetlinks-web/utils';
-import { useI18n } from 'vue-i18n';
-
+<script setup lang="ts">
+import { useGatewayChildEditor } from './useGatewayChildEditor'
 defineOptions({ name: 'Save' })
-
-const { t: $t } = useI18n();
-const emits = defineEmits(['close']);
-
-const { detail } = useChildDeviceContext();
-const form = reactive({
-    name: '',
-    productId: undefined,
-    productName: '',
-    parentId: detail.value.id,
-});
-const formRef = ref();
-const loading = ref(false);
-const productList = ref([]);
-
-const getProductList = async () => {
-    const res = await getProductListNoPage({
-        terms: [
-            {
-                termType: 'eq',
-                column: 'deviceType',
-                value: 'childrenDevice',
-            },
-            {
-                termType: 'eq',
-                column: 'state',
-                value: 1,
-                type: 'and',
-            },
-        ],
-    });
-    if (res.status === 200) {
-        productList.value = res.result;
-    }
-};
-
-const selectChange = (_, item) => {
-    form.productName = item.name;
-};
-
-const onSave = async () => {
-    const res = await formRef.value.validateFields();
-    if (res) {
-        loading.value = true;
-        const resp = await addDevice(form).finally(() => {
-            loading.value = false;
-        });
-        if (resp.success) {
-            onlyMessage($t('Save.index.126289-6'));
-            emits('close');
-        }
-    }
-};
-
-onMounted(() => {
-    getProductList();
-});
+const emits = defineEmits<{ close: [] }>()
+const { $t, form, formRef, loading, failed, productList, selectChange, onSave, loadProducts } = useGatewayChildEditor(() => emits('close'))
 </script>
 
 <style lang="less" scoped></style>

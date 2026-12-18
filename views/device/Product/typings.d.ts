@@ -11,6 +11,7 @@ export type ProductItem = {
   edgeMasterId?: string;
   name: string;
   i18nName?: string;
+  i18nMessages?: Record<string, Record<string, string>>;
   classifiedId: string | string[];
   classifiedName: string;
   i18nClassifiedName?: string;
@@ -40,6 +41,7 @@ export type ProductItem = {
   photoUrl?: string;
   storePolicy?: string;
   accessProvider?: string;
+  features?: Array<{ id: string; name?: string }>;
   modifyTime?: string;
 };
 
@@ -64,7 +66,7 @@ export type ConfigMetadata = {
   properties: ConfigProperty[];
 };
 
-export type MetadataType = 'events' | 'functions' | 'properties' | 'tags';
+export type { MetadataType, MetadataItem } from '@jetlinks-web-core/components/Metadata';
 
 export type DeviceMetadata = {
   events: Partial<EventMetadata>[];
@@ -72,8 +74,6 @@ export type DeviceMetadata = {
   functions: Partial<FunctionMetadata>[];
   tags: Partial<TagMetadata>[];
 };
-export type MetadataItem = Partial<EventMetadata | PropertyMetadata | FunctionMetadata> &
-  Record<string, any>;
 
 type EventMetadata = {
   id: string;
@@ -108,7 +108,7 @@ type FunctionMetadata = {
     } & Record<any, any>;
   } & Record<string, any>)[];
 };
-type PropertyMetadata = {
+export type PropertyMetadata = {
   id: string;
   name: string;
   dataType?: string;
@@ -173,7 +173,7 @@ type AlarmRecord = {
   } & Record<string, unknown>;
 };
 
-type UnitType = {
+export type UnitType = {
   id: string;
   name: string;
   description: string;

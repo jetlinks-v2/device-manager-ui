@@ -4,7 +4,7 @@
       <aside class="device-alarm-workspace__rules">
         <header><strong>{{ $t('DeviceAlarm.workspace.rules') }}</strong><span>{{ $t('DeviceAlarm.workspace.total', { total: rows.length }) }}</span></header>
         <a-input v-model:value="keyword" allow-clear :placeholder="$t('DeviceAlarm.workspace.keywordSearch')" />
-        <a-button :type="!selectedId ? 'primary' : 'default'" :ghost="!selectedId" @click="selectedId = undefined">{{ $t('DeviceAlarm.workspace.allRecords') }}</a-button>
+        <a-button :type="!selectedId ? 'primary' : 'default'" @click="selectedId = undefined">{{ $t('DeviceAlarm.workspace.allRecords') }}</a-button>
         <a-alert v-if="error" type="error" show-icon :message="$t('DeviceAlarm.workspace.listError')">
           <template #action><a-button size="small" @click="load">{{ $t('DeviceAlarm.workspace.retry') }}</a-button></template>
         </a-alert>
@@ -22,13 +22,15 @@
         <a-button v-if="canConfigureAlarms" block @click="configureAlarms"><AIcon type="PlusOutlined" />{{ $t('deviceDetailOptimization.configureAlarms') }}</a-button>
       </aside>
       <section class="device-alarm-workspace__records">
-        <ConditionFilter v-model="terms" :fields="fields" :placeholder="$t('DeviceAlarm.workspace.recordSearch')" @change="search" />
+        <div class="device-alarm-workspace__record-filter">
+          <ConditionFilter v-model="terms" :fields="fields" :placeholder="$t('DeviceAlarm.workspace.recordSearch')" @change="search" />
+        </div>
         <a-alert v-if="recordError" type="error" show-icon :message="$t('DeviceAlarm.workspace.summaryError')">
           <template #action><a-button @click="reload">{{ $t('DeviceAlarm.workspace.retry') }}</a-button></template>
         </a-alert>
-        <JProTable ref="tableRef" :key="table.key" mode="CARD" row-key="id" :request="table.request"
+        <JProTable ref="tableRef" :key="table.key" class="device-alarm-workspace__record-table" mode="CARD" row-key="id" :request="table.request"
           :grid-columns="[1, 2, 3, 3]" :alert-show="false" :body-style="{ padding: 0 }">
-          <template #card="record"><DeviceAlarmRecordCard :row="record" :levels="levels" :now="now.getTime()" :device-link="false"
+          <template #card="record"><DeviceAlarmRecordCard :row="record" :levels="levels" :now="now.getTime()" :device-link="false" :device="device" :can-handle="canHandle"
             @handle="handling.show" @history="history.show" /></template>
         </JProTable>
       </section>
@@ -38,7 +40,7 @@
       <DeviceAlarmHistory :state="history.history" :range="history.range" :rule-key="history.selectedRecord?.id || ''"
         @tab="history.changeTab" @range="history.changeRange" @page="history.changePage" @retry="history.loadHistory" />
     </a-modal>
-    <DeviceAlarmHandleModal :state="handling" @description="value => handling.description = value" @close="handling.close" @submit="handling.submit" />
+    <DeviceAlarmHandleModal v-if="canHandle" :state="handling" @description="value => handling.description = value" @close="handling.close" @submit="handling.submit" />
   </FullPage>
 </template>
 <script setup lang="ts">
@@ -51,6 +53,7 @@ import DeviceAlarmRecordCard from '../../../alarm/components/DeviceAlarmRecordCa
 import DeviceAlarmHistory from '../../../alarm/components/DeviceAlarmHistory.vue'
 import DeviceAlarmHandleModal from '../../../alarm/components/DeviceAlarmHandleModal.vue'
 import { useDeviceAlarmRecords } from '../../../alarm/hooks/useDeviceAlarmRecords'
+import { useDeviceAlarmPermissions } from '../../../alarm/hooks/useDeviceAlarmPermissions'
 import { useDeviceAlarmHandling } from '../../../alarm/hooks/useDeviceAlarmHandling'
 import { useDeviceAlarmHistory } from '../../../alarm/hooks/useDeviceAlarmHistory'
 import { useOverviewConfiguration } from '../../../../../visDashboard/DeviceDetail/hooks/useOverviewConfiguration'
@@ -62,7 +65,8 @@ const deviceId = computed(() => props.device.id)
 const { rows, levels, filtered, keyword, selectedId, loading, error, counts, countsError, load, refreshCounts } = useDeviceAlarmDetail(toRef(props, 'device'))
 const { tableRef, table, error: recordError, fields, terms, search, reload } = useDeviceAlarmRecords(selectedId, $t, deviceId)
 const history = reactive(useDeviceAlarmHistory())
-const handling = reactive(useDeviceAlarmHandling($t, async () => { await Promise.all([reload(), refreshCounts()]) }))
+const { canHandle } = useDeviceAlarmPermissions()
+const handling = reactive(useDeviceAlarmHandling($t, async () => { await Promise.all([reload(), refreshCounts()]) }, () => canHandle.value))
 const now = useNow({ interval: 30000 })
 const { canConfigureAlarms, configureAlarms } = useOverviewConfiguration(deviceId, computed(() => false))
 </script>
@@ -73,9 +77,14 @@ const { canConfigureAlarms, configureAlarms } = useOverviewConfiguration(deviceI
 .device-alarm-workspace__rules header { display: flex; justify-content: space-between; align-items: center; }
 .device-alarm-workspace__rules header span { color: var(--jet-theme-text-secondary); font-size: var(--fs-12); }
 .device-alarm-workspace__scroll { flex: 1; min-height: 0; overflow-y: auto; }
-.device-alarm-workspace__records { overflow: auto; }
+.device-alarm-workspace__records { overflow: hidden; }
+// Keep the filter at its natural height and constrain the card table to the remaining space.
+.device-alarm-workspace__record-filter { flex: none; min-width: 0; }
+.device-alarm-workspace__record-table { flex: 1 1 0; height: 0; min-height: 0; }
+.device-alarm-workspace__record-table :deep(.alarm-record-card) { width: 100%; }
 @media (max-width: 60rem) {
   .device-alarm-workspace__layout { grid-template-columns: 1fr; height: auto; }
   .device-alarm-workspace__rules { max-height: 24rem; padding-right: 0; border-right: 0; }
+  .device-alarm-workspace__records { min-height: 28rem; }
 }
 </style>

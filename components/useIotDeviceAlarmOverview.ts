@@ -1,4 +1,9 @@
-import { computed, ref } from 'vue'
+/**
+ * 本 Hook 持有并写入当前工作台的告警配置、统计、趋势、排行和最新记录。
+ * 工作台刷新时整批加载，切换范围或翻页只取对应资源。新请求仅使同一资源的旧响应失效。
+ * 缓存停用时保留快照，无轮询或订阅需要恢复。作用域停止或组件卸载时统一作废在途请求。
+ */
+import { computed, onScopeDispose, ref } from 'vue'
 import i18n from '@jetlinks-web-core/locales'
 
 import { queryDefaultAlarmLevels, queryDeviceAlarmPage } from '../views/device/alarm/api'
@@ -12,6 +17,7 @@ import {
   queryDeviceAlarmRank,
   queryDeviceAlarmRecordPage,
   queryDeviceAlarmTrend,
+  type AlarmRecordPage,
   type AlarmRecordRow,
   type AlarmTrendPoint,
   type ActiveDeviceAlarmStat,
@@ -31,6 +37,7 @@ const defaultLevelOptions = (): AlarmLevelOption[] => [
 ]
 
 export function useIotDeviceAlarmOverview() {
+  // === 1. 当前实例的告警状态与请求归属 ===
   const configRows = ref<DeviceAlarmRow[]>([])
   const activeDeviceAlarmStats = ref<ActiveDeviceAlarmStat[]>([])
   const trendRows = ref<AlarmTrendPoint[]>([])
@@ -43,7 +50,20 @@ export function useIotDeviceAlarmOverview() {
   const rankRange = ref<DeviceGroupTrendRange>('24h')
   const rankPageIndex = ref(0)
   const latestPageIndex = ref(0)
-  let requestId = 0
+  let disposed = false
+  let overviewRequestId = 0
+  let trendRequestId = 0
+  let rankRequestId = 0
+  let latestPageRequestId = 0
+  let pendingLatestPage: number | undefined
+
+  onScopeDispose(() => {
+    disposed = true
+    overviewRequestId++
+    trendRequestId++
+    rankRequestId++
+    latestPageRequestId++
+  })
 
   const total = computed(() => configRows.value.length)
   const urgentCount = computed(() => configRows.value.filter((row) => row.level <= 2).length)
@@ -78,8 +98,16 @@ export function useIotDeviceAlarmOverview() {
   const latestPageTotal = computed(() => Math.max(1, Math.ceil(latestRecordTotal.value / ALARM_LATEST_PAGE_SIZE)))
   const recordTrend = computed(() => trendRows.value)
 
+  // === 2. 整批刷新占用全部资源代次，只有整批请求管理 loading ===
   async function load() {
-    const currentRequest = ++requestId
+    if (disposed) return
+    const currentOverview = ++overviewRequestId
+    const currentTrend = ++trendRequestId
+    const currentRank = ++rankRequestId
+    const currentPage = ++latestPageRequestId
+    const trendRangeSnapshot = trendRange.value
+    const rankRangeSnapshot = rankRange.value
+    pendingLatestPage = undefined
     loading.value = true
     try {
       const [levels, page, activeStats, trendRecords, rankRecords, latestPage] = await Promise.all([
@@ -92,59 +120,76 @@ export function useIotDeviceAlarmOverview() {
           ],
         }),
         queryActiveDeviceAlarmStats(),
-        queryDeviceAlarmTrend(trendRange.value),
-        queryDeviceAlarmRank(rankRange.value, RANK_QUERY_SIZE),
+        queryDeviceAlarmTrend(trendRangeSnapshot),
+        queryDeviceAlarmRank(rankRangeSnapshot, RANK_QUERY_SIZE),
         queryDeviceAlarmRecordPage(0, ALARM_LATEST_PAGE_SIZE),
       ])
-      if (currentRequest !== requestId) return
+      if (disposed || currentOverview !== overviewRequestId) return
       if (levels.length) levelOptions.value = levels
       configRows.value = page.data
         .map(toDeviceAlarmPageRow)
         .filter((item): item is DeviceAlarmRow => Boolean(item))
-      resetPages()
       activeDeviceAlarmStats.value = activeStats
-      trendRows.value = trendRecords
-      rankRows.value = rankRecords
-      latestPageIndex.value = latestPage.pageIndex
-      latestRecordRows.value = latestPage.data
-      latestRecordTotal.value = latestPage.total
+      // 等待整批结果时用户可能已经切换范围或翻页，页码也必须随所属资源一起校验。
+      if (currentTrend === trendRequestId && trendRange.value === trendRangeSnapshot) {
+        trendRows.value = trendRecords
+      }
+      if (currentRank === rankRequestId && rankRange.value === rankRangeSnapshot) {
+        rankPageIndex.value = 0
+        rankRows.value = rankRecords
+      }
+      applyLatestPage(currentPage, latestPage)
     } finally {
-      if (currentRequest === requestId) loading.value = false
+      if (!disposed && currentOverview === overviewRequestId) loading.value = false
     }
   }
 
+  // === 3. 局部切换只替换自己的请求，切回相同范围也要按代次区分 ===
   async function updateTrendRange(range: DeviceGroupTrendRange) {
-    if (trendRange.value === range) return
+    if (disposed || trendRange.value === range) return
+    const current = ++trendRequestId
     trendRange.value = range
-    trendRows.value = await queryDeviceAlarmTrend(range)
+    const rows = await queryDeviceAlarmTrend(range)
+    if (!disposed && current === trendRequestId && trendRange.value === range) trendRows.value = rows
   }
 
   async function updateRankRange(range: DeviceGroupTrendRange) {
-    if (rankRange.value === range) return
+    if (disposed || rankRange.value === range) return
+    const current = ++rankRequestId
     rankRange.value = range
     rankPageIndex.value = 0
-    rankRows.value = await queryDeviceAlarmRank(range, RANK_QUERY_SIZE)
+    const rows = await queryDeviceAlarmRank(range, RANK_QUERY_SIZE)
+    if (!disposed && current === rankRequestId && rankRange.value === range) rankRows.value = rows
   }
 
   function changeRankPage(direction: number) {
     rankPageIndex.value = nextPageIndex(rankPageIndex.value, rankPageTotal.value, direction)
   }
 
-  async function changeLatestPage(direction: number) {
-    const nextPage = nextPageIndex(latestPageIndex.value, latestPageTotal.value, direction)
-    const page = await queryDeviceAlarmRecordPage(nextPage, ALARM_LATEST_PAGE_SIZE)
+  // 整批刷新与手动翻页共用同一代次，确保页码、记录和总数来自同一次响应。
+  function applyLatestPage(current: number, page: AlarmRecordPage) {
+    if (disposed || current !== latestPageRequestId) return
     latestPageIndex.value = page.pageIndex
     latestRecordRows.value = page.data
     latestRecordTotal.value = page.total
   }
 
-  function levelLabel(level: number) {
-    return levelOptions.value.find((item) => item.value === level)?.label ?? String(level)
+  // 连点时从待返回的目标页继续翻，展示页只随成功响应更新。失败后从展示页重试。
+  async function changeLatestPage(direction: number) {
+    if (disposed) return
+    const current = ++latestPageRequestId
+    const nextPage = nextPageIndex(pendingLatestPage ?? latestPageIndex.value, latestPageTotal.value, direction)
+    pendingLatestPage = nextPage
+    try {
+      const page = await queryDeviceAlarmRecordPage(nextPage, ALARM_LATEST_PAGE_SIZE)
+      applyLatestPage(current, page)
+    } finally {
+      if (current === latestPageRequestId) pendingLatestPage = undefined
+    }
   }
 
-  function resetPages() {
-    rankPageIndex.value = 0
-    latestPageIndex.value = 0
+  function levelLabel(level: number) {
+    return levelOptions.value.find((item) => item.value === level)?.label ?? String(level)
   }
 
   return {

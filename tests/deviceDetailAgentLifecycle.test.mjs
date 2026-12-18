@@ -3,6 +3,8 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { runInNewContext } from 'node:vm'
 import { transformSync } from 'esbuild'
+import * as vue from 'vue'
+import { runtimeModules } from './helpers/runtimeModules.mjs'
 
 const readRelative = path => readFile(new URL(path, import.meta.url), 'utf8')
 
@@ -17,11 +19,12 @@ const sliceFunction = (source, marker, nextMarkers) => {
   return from.slice(0, end)
 }
 
-test('both device detail entries narrow builtin groups without replacing the deployment allow-list', async () => {
+test('both device detail entries enable object reads and retain deployment delivery groups', async () => {
   const parameters = await readRelative('../views/device/list/agent/deviceDetailAgent.parameters.ts')
   const unified = await readRelative('../views/device/list/agent/useDeviceDetailAgent.ts')
   const instance = await readRelative('../views/device/Instance/Detail/useDeviceInstanceDetail.ts')
   assert.match(parameters, /'builtinToolGroup\.media\.enabled': false/)
+  assert.match(parameters, /'builtinToolGroup\.objects\.enabled': true/)
   assert.match(parameters, /'builtinToolGroup\.validate\.enabled': false/)
   assert.doesNotMatch(parameters, /builtinToolGroups:/)
   assert.doesNotMatch(parameters, /builtinToolGroup\.(?:document|fs|chart|dataset|memory|script)\.enabled/)
@@ -67,22 +70,23 @@ test('Instance model getter replaces the duplicate markdown tool and keeps full 
   }
 })
 
-test('closing the child mapping save dialog rejects route navigation without discarding edits', async () => {
-  const source = await readRelative('../views/device/Instance/Detail/Child/index.vue')
-  const leaveHandlers = sliceFunction(source, 'const TabsChange = ', ['watch('])
+test('closing the child mapping save dialog rejects route navigation without discarding edits', async t => {
   const guards = []
-  let dialog
-  let saves = 0
-  runInNewContext(leaveHandlers, {
-    editStatus: { value: true }, isToDetail: { value: false }, getToken: () => 'test-token', $t: key => key,
-    Modal: { confirm: options => { dialog = options; return { destroy() {} } } },
-    onSaveAll: next => { saves++; next() },
-    onBeforeRouteUpdate: guard => guards.push(guard),
-    onBeforeRouteLeave: guard => guards.push(guard),
+  let dialog, saves = 0
+  const modules = runtimeModules({
+    vue: { ...vue, onMounted() {}, onActivated() {}, onDeactivated() {} },
+    'vue-router': { onBeforeRouteUpdate: guard => guards.push(guard), onBeforeRouteLeave: guard => guards.push(guard) },
+    '@jetlinks-web/utils': { getToken: () => 'test-token', EventEmitter: { subscribe() {}, unSubscribe() {} } },
+    'ant-design-vue': { Modal: { confirm: options => { dialog = options; return { destroy() {} } } } },
   })
+  const scope = vue.effectScope()
+  scope.run(() => modules.load('views/device/Instance/Detail/Child/useChildMappingLeave.ts').useChildMappingLeave({
+    $t: key => key, editStatus: vue.ref(true), isToDetail: vue.ref(false),
+  }, next => { saves++; next() }))
+  t.after(() => scope.stop())
+  assert.equal(guards.length, 2)
   for (const guard of guards) {
-    const savesBefore = saves
-    const result = []
+    const savesBefore = saves, result = []
     guard({}, {}, decision => result.push(decision))
     dialog.onCancel({ triggerCancel: true })
     assert.deepEqual(result, [false])

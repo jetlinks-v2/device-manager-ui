@@ -3,8 +3,8 @@ import test from 'node:test'
 import {loadMetricTestModule} from './metricTestModule.mjs'
 
 const {signalQualityStarters}=await loadMetricTestModule('../views/metric/Template/signalQualityStarters.ts')
-test('校准、滤波与工况补偿模板均提供实际输入、模拟数据及可编辑配置',()=>{
-  assert.equal(signalQualityStarters.length,5)
+test('单测点参考保留滤波和可配置越限，不携带未经现场标定的曲线',()=>{
+  assert.equal(signalQualityStarters.length,2)
   for(const {template,simulation} of signalQualityStarters) {
     assert.equal(template.thingType,undefined)
     assert.ok(template.inputDefinitions.every(input=>input.maxAge && !input.source?.lookback))
@@ -15,11 +15,8 @@ test('校准、滤波与工况补偿模板均提供实际输入、模拟数据�
       if(rule.calculator)assert.ok(['filter','calibration'].includes(rule.calculator.provider))
     }
   }
-  const compensated=signalQualityStarters.find(item=>item.id==='load-compensated-temperature').template
-  assert.deepEqual(compensated.inputDefinitions.map(input=>input.id),['temperature','ambient','load'])
-  assert.equal(compensated.inputDefinitions.find(input=>input.id==='load').valueType.max,1)
-  assert.equal(compensated.definitions[0].calculator.parameters.operation,'linearBaseline')
-  assert.equal(compensated.definitions.find(rule=>rule.id==='residual').maxInputSkew,'PT1S')
-  assert.equal(compensated.definitions.at(-1).temporalCondition.dwell,'PT1M')
-  assert.equal(compensated.definitions.find(rule=>rule.id==='residual').window.emitInterval,'PT1M')
+  const threshold=signalQualityStarters.find(item=>item.id==='temperature-hysteresis').template
+  assert.deepEqual(threshold.parameterDefinitions.map(parameter=>parameter.expands.defaultValue),[80,75])
+  assert.deepEqual(threshold.definitions[0].temporalCondition.enterTree.root.right,{type:'reference',id:'params',path:['enterTemperature']})
+  assert.deepEqual(threshold.definitions[0].temporalCondition.exitTree.root.right,{type:'reference',id:'params',path:['exitTemperature']})
 })

@@ -1,4 +1,7 @@
-import { computed, nextTick, onMounted, onUnmounted, ref, useSlots, watch, type UnwrapRef } from 'vue'
+import {
+  computed, nextTick, onActivated, onDeactivated, onMounted, onScopeDispose, ref, shallowRef,
+  useSlots, watch, type UnwrapRef,
+} from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useDeviceDetailTabs } from '../../list/hooks/useDeviceDetailTabs'
 import { useInstanceStore } from '../../../../store/instance'
@@ -13,6 +16,7 @@ import { useSystemStore, useMenuStore, useAuthStore, useAIStore, useUserStore } 
 import { device } from '../../../../assets'
 import { useI18n } from 'vue-i18n'
 import { tabs } from './asyncComponent'
+import { deviceProcessingEntry, deviceProcessingEntryKey, getDeviceProcessingSections, resolveDeviceProcessingEntry } from '../../components/deviceProcessingTabs'
 import { useRegistryOptions } from '@jetlinks-web-core/hooks'
 import { deviceStateList } from '@device-manager-ui/views/device/data'
 import { isApplyDashboard } from '@device-manager-ui/utils/dashboardProject'
@@ -34,7 +38,11 @@ export interface DeviceInstanceDetailOptions { deviceId?: string; contentOnly?: 
 
 const DEVICE_INSTANCE_DETAIL_ROUTE_NAME = 'device/Instance/Detail'
 
-/** 旧版设备详情的设备加载、页签导航、订阅及 AI 生命周期，独立于完整页或嵌入视图。 */
+/**
+ * 传统详情页和嵌入视图各自维护加载、错误与页签选项，只有当前请求可把设备详情写入共享 Store。
+ * 挂载、切设备或缓存失配时加载整页；停用时作废在途请求并退订，命中缓存时只恢复实时状态。
+ * 作用域销毁时释放本地工具，按最后写入的对象区分新旧实例，避免清除已交接的详情和对话。
+ */
 export function useDeviceInstanceDetail(options: Readonly<DeviceInstanceDetailOptions>, onChanged?: (deviceId: string) => void) {
   const { t: $t } = useI18n()
   const menuStory = useMenuStore()
@@ -58,7 +66,10 @@ export function useDeviceInstanceDetail(options: Readonly<DeviceInstanceDetailOp
   const activeBuiltinComponent = computed(() => tabs[instanceStore.tabActiveKey as keyof typeof tabs])
   let requestVersion = 0
   let pageLoadVersion = 0
+  let active = true
   let disposed = false
+  let loadedDeviceId = ''
+  let ownedStoreCurrent: typeof instanceStore.current | undefined
   const detailError = ref('')
   const slots = useSlots()
 
@@ -73,7 +84,8 @@ export function useDeviceInstanceDetail(options: Readonly<DeviceInstanceDetailOp
   statusTextMap.set('offline', $t('DashBoard.index.954313-12'))
   statusTextMap.set('notActive', $t('DashBoard.index.954313-10'))
 
-  const statusRef = ref()
+  const statusRef = shallowRef<{ unsubscribe(): void } | null>(null)
+  let statusSubscriptionGeneration = 0
   const componentRef = ref<{ handleRefresh?: () => void | Promise<void> } | null>(null)
   const isEditingName = ref(false)
   const savingName = ref(false)
@@ -758,6 +770,7 @@ export function useDeviceInstanceDetail(options: Readonly<DeviceInstanceDetailOp
     }
   }
 
+  let pendingAgentParameters: object | undefined
   const prepareDeviceDetailAgent = (deviceId?: unknown) => {
     const id = String(deviceId || '').trim()
     aiStore.prepareAgentConversation(DEVICE_DETAIL_AGENT_CLIENT_ID, id
@@ -767,6 +780,7 @@ export function useDeviceInstanceDetail(options: Readonly<DeviceInstanceDetailOp
           subjectId: id
         }
       : {})
+    pendingAgentParameters = id ? aiStore.parameters : undefined
   }
 
   prepareDeviceDetailAgent(resolvedDeviceId.value)
@@ -838,7 +852,7 @@ export function useDeviceInstanceDetail(options: Readonly<DeviceInstanceDetailOp
     const targetTab = resolveDeviceAgentLinkTab(href)
     if (!targetTab) return false
 
-    const exists = pageContainerTabList.value.some((item: any) => item?.key === targetTab)
+    const exists = orderedOptions.value.some(item => item.key === targetTab)
     if (!exists) {
       return isDeviceAgentTabLink(href)
     }
@@ -850,14 +864,24 @@ export function useDeviceInstanceDetail(options: Readonly<DeviceInstanceDetailOp
     return true
   }
 
+  // 两种详情共用 clientId，同设备也可能换宿主。准备及查询期间比对参数引用，就绪后比对实例独有的链接处理器。
+  const ownsAgentConversation = () => (
+    (pendingAgentParameters !== undefined && aiStore.parameters === pendingAgentParameters)
+    || aiStore.parameters?.markdownLinkHandler === handleDeviceAgentMarkdownLink
+  )
+
   const syncDeviceDetailAgent = () => {
+    if (!ownsAgentConversation()) return
     const parameters = buildDeviceDetailAgentParameters()
     if (!parameters) return
-    void aiStore.queryAgent(DEVICE_DETAIL_AGENT_CLIENT_ID, parameters)
-      .then(refreshDeviceDetailAgentParameters)
+    const query = aiStore.queryAgent(DEVICE_DETAIL_AGENT_CLIENT_ID, parameters)
+    // 发起新查询时 AI Store 会同步清空参数，保留这个占位引用以便在应答前卸载时取消查询。
+    pendingAgentParameters = aiStore.parameters
+    void query.then(refreshDeviceDetailAgentParameters)
   }
 
   const refreshDeviceDetailAgentParameters = () => {
+    if (disposed || !active || !ownsAgentConversation()) return
     const parameters = buildDeviceDetailAgentParameters()
     if (!parameters || !aiStore.agentList.length) return
     if (aiStore.parameters?.deviceId !== parameters.deviceId) return
@@ -924,13 +948,15 @@ export function useDeviceInstanceDetail(options: Readonly<DeviceInstanceDetailOp
     ...extensionTabs.value.map(tab => ({ key: tab.key, tab: tab.label() })),
   ])
 
-  const pageContainerTabList = computed(() =>
-    detailPageLoading.value ? skeletonTabList : orderedOptions.value
-  )
+  const processingSections = computed(() => getDeviceProcessingSections('AlarmConfig',
+    builtinOrderedOptions.value.some(tab => tab.key === 'AlarmConfig'), extensionTabs.value.some(tab => tab.key === 'metrics')))
+  const pageContainerTabList = computed(() => detailPageLoading.value ? skeletonTabList : orderedOptions.value.flatMap(item => {
+    if (deviceProcessingEntryKey(item.key, processingSections.value) !== deviceProcessingEntry.key) return [item]
+    return item.key === processingSections.value[0]?.key ? [{ key: deviceProcessingEntry.key, tab: $t(deviceProcessingEntry.labelKey) }] : []
+  }))
 
-  const pageContainerTabActiveKey = computed(() =>
-    detailPageLoading.value ? SKELETON_TAB_FIRST_KEY : instanceStore.tabActiveKey
-  )
+  const pageContainerTabActiveKey = computed(() => detailPageLoading.value ? SKELETON_TAB_FIRST_KEY
+    : deviceProcessingEntryKey(instanceStore.tabActiveKey, processingSections.value))
 
   const resolveDefaultTabKey = (requestedTab?: string) => {
     const keys = (orderedOptions.value || [])
@@ -953,6 +979,9 @@ export function useDeviceInstanceDetail(options: Readonly<DeviceInstanceDetailOp
   const _arr = ['agent-device-gateway', 'agent-media-device-gateway']
 
   const contentStyle = computed(() => {
+    if (processingSections.value.length > 1 && pageContainerTabActiveKey.value === deviceProcessingEntry.key) {
+      return { height: '100%', minHeight: '0', padding: '0 var(--space-4) var(--space-4)', overflow: 'auto' } as const
+    }
     // 扩展内容采用自然高度；宿主承担滚动，保证通道表格的末行和分页可达。
     if (activeExtension.value) return { height: '100%', minHeight: '0', padding: '0', overflow: 'auto' } as const
     if (instanceStore.tabActiveKey === 'Dashboard') {
@@ -969,18 +998,26 @@ export function useDeviceInstanceDetail(options: Readonly<DeviceInstanceDetailOp
     } as any
   })
 
+  // === 设备实时状态 ===
+  // 先使已排队的回调失效，再退订；同一设备停用后重连，仅校验设备 ID 无法识别旧推送。
+  const clearStatusSubscription = () => {
+    statusSubscriptionGeneration += 1
+    statusRef.value?.unsubscribe()
+    statusRef.value = null
+  }
+
   const getStatus = (id: string) => {
-    if (statusRef.value) {
-      statusRef.value.unsubscribe()
-    }
+    if (disposed || !active) return
+    clearStatusSubscription()
+    const generation = statusSubscriptionGeneration
     statusRef.value = wsClient
       .getWebSocket(`instance-editor-info-status-${id}`, `/dashboard/device/status/change/realTime`, {
         deviceId: id
       })
       .subscribe((message: any) => {
-        if (disposed || id !== resolvedDeviceId.value || id !== instanceStore.current?.id) return
-        if (message.payload?.value?.type !== instanceStore.current?.state.value) {
-          // refreshDevice(id);
+        if (disposed || !active || generation !== statusSubscriptionGeneration
+          || id !== resolvedDeviceId.value || id !== instanceStore.current?.id) return
+        if (message.payload?.value?.type !== instanceStore.current?.state?.value) {
           // 调用detail接口无法实时更新状态，所以这里手动更新
           instanceStore.setState({
             value: message.payload?.value?.type,
@@ -1052,24 +1089,6 @@ export function useDeviceInstanceDetail(options: Readonly<DeviceInstanceDetailOp
         tab: $t('Detail.index.957187-21')
       })
     }
-    if (instanceStore.current?.protocol === 'modbus-tcp' && !keys.includes('Modbus')) {
-      list.value.push({
-        key: 'Modbus',
-        tab: $t('Detail.index.957187-22')
-      })
-    }
-    if (instanceStore.current?.protocol === 'opc-ua' && !keys.includes('OPCUA')) {
-      list.value.push({
-        key: 'OPCUA',
-        tab: $t('Detail.index.957187-22')
-      })
-    }
-    if (instanceStore.current?.protocol === 'collector-gateway' && !keys.includes('GateWay')) {
-      list.value.push({
-        key: 'GateWay',
-        tab: $t('Detail.index.957187-22')
-      })
-    }
     if (
       instanceStore.current?.deviceType?.value === 'gateway' &&
       !keys.includes('ChildDevice') &&
@@ -1088,16 +1107,6 @@ export function useDeviceInstanceDetail(options: Readonly<DeviceInstanceDetailOp
           tab: $t('Detail.index.957187-23')
         })
       }
-    }
-    if (
-      instanceStore.current?.accessProvider === 'edge-child-device' &&
-      instanceStore.current?.parentId &&
-      !keys.includes('EdgeMap')
-    ) {
-      list.value.push({
-        key: 'EdgeMap',
-        tab: $t('Detail.index.957187-24')
-      })
     }
 
     if (
@@ -1125,18 +1134,24 @@ export function useDeviceInstanceDetail(options: Readonly<DeviceInstanceDetailOp
     }
   }
 
-  /** 只允许当前设备的最新请求写入共享实例 store，切设备或卸载时忽略迟到响应。 */
+  // === 详情加载与刷新 ===
+  // 手动刷新和写后回读共用请求代次。跨实例没有共享代次，还需确认请求起点的对象未被新详情替换。
   const refreshDevice = async (id: string): Promise<boolean> => {
-    if (!id || disposed || id !== resolvedDeviceId.value) return false
+    if (!id || disposed || !active || id !== resolvedDeviceId.value || id !== instanceStore.current?.id) return false
+    const current = instanceStore.current
     const version = ++requestVersion
+    const isCurrentRequest = () => active && !disposed && version === requestVersion
+      && id === resolvedDeviceId.value && current === instanceStore.current
     try {
       const response = await queryDeviceDetail(id)
-      if (disposed || version !== requestVersion || id !== resolvedDeviceId.value) return false
+      if (!isCurrentRequest()) return false
       if (response.status !== 200 || !response.result) throw new Error($t('DeviceInstanceDataCapability.error.loadFailed'))
       instanceStore.setCurrent(response.result)
+      ownedStoreCurrent = instanceStore.current
+      loadedDeviceId = id
       return true
     } catch (reason) {
-      if (disposed || version !== requestVersion || id !== resolvedDeviceId.value) return false
+      if (!isCurrentRequest()) return false
       throw reason
     }
   }
@@ -1146,18 +1161,24 @@ export function useDeviceInstanceDetail(options: Readonly<DeviceInstanceDetailOp
     if (await refreshDevice(id)) onChanged?.(id)
   }
 
+  // 整页加载独立控制骨架屏和错误，旧请求的 finally 不能结束新页面的加载。
   const getDetailFn = async () => {
+    if (disposed || !active) return
     const id = resolvedDeviceId.value
     const version = ++pageLoadVersion
+    const isCurrentPage = () => active && !disposed && version === pageLoadVersion && id === resolvedDeviceId.value
     detailPageLoading.value = true
     detailError.value = ''
-    statusRef.value?.unsubscribe()
+    clearStatusSubscription()
+    // 占位也属于本实例，但不能当作已加载详情复用，尤其是同设备重试时。
+    loadedDeviceId = ''
     instanceStore.$reset()
     instanceStore.current.id = id
+    ownedStoreCurrent = instanceStore.current
     prepareDeviceDetailAgent(id)
     try {
       if (!id) throw new Error($t('IotGeneralAgent.errors.deviceNotFound', { deviceId: id }))
-      if (!await refreshDevice(id)) return
+      if (!await refreshDevice(id) || !isCurrentPage() || ownedStoreCurrent !== instanceStore.current) return
       getStatus(id)
       getDetail()
       const requestedTab = typeof route.query.tab === 'string' ? route.query.tab : routerParams.params.value.tab
@@ -1165,17 +1186,24 @@ export function useDeviceInstanceDetail(options: Readonly<DeviceInstanceDetailOp
       editableName.value = instanceStore.current?.name || ''
       syncDeviceDetailAgent()
     } catch (reason) {
-      if (!disposed && version === pageLoadVersion && id === resolvedDeviceId.value) {
+      if (isCurrentPage()) {
         detailError.value = reason instanceof Error ? reason.message : $t('DeviceInstanceDataCapability.error.loadFailed')
       }
     } finally {
-      if (!disposed && version === pageLoadVersion && id === resolvedDeviceId.value) detailPageLoading.value = false
+      if (isCurrentPage()) detailPageLoading.value = false
     }
   }
 
   /** 保存原 Metadata/Child 离开确认；确认完成后再写 URL，列表范围参数保持不变。 */
-  const onTabChange = (key: string, writeQuery = true) => {
-    if (detailPageLoading.value || !orderedOptions.value.some(item => item.key === key)) return
+  const onTabChange = (entry: string, writeQuery = true) => {
+    if (entry === deviceProcessingEntry.key && entry === pageContainerTabActiveKey.value) return
+    const key = resolveDeviceProcessingEntry(entry, processingSections.value)
+    if (!key || detailPageLoading.value || !orderedOptions.value.some(item => item.key === key)) return
+    // 原规则页的离开确认由路由守卫负责，守卫通过后再切换内容。
+    if (writeQuery && instanceStore.tabActiveKey === 'AlarmConfig' && key !== 'AlarmConfig' && route.query.tab !== key) {
+      void router.replace({ query: { ...route.query, tab: key } })
+      return
+    }
     const deviceId = resolvedDeviceId.value
     const applyTab = () => {
       if (disposed || deviceId !== resolvedDeviceId.value || !orderedOptions.value.some(item => item.key === key)) return
@@ -1287,17 +1315,47 @@ export function useDeviceInstanceDetail(options: Readonly<DeviceInstanceDetailOp
     await openEdgeUrl(instanceStore.current.id)
   }
 
+  // === 页面激活、停用与销毁 ===
+  // KeepAlive 停用不会停止 watch。路由离开、缓存停用和作用域销毁均需截断当前加载和推送。
+  const invalidateDetail = () => {
+    requestVersion += 1
+    pageLoadVersion += 1
+    clearStatusSubscription()
+  }
+
   onMounted(() => {
     if (resolvedDeviceId.value) void getDetailFn()
   })
 
+  onDeactivated(() => {
+    if (disposed) return
+    active = false
+    invalidateDetail()
+  })
+
+  onActivated(() => {
+    // 首次挂载也会触发 activated，首查由 mounted 独占。
+    if (active || disposed) return
+    active = true
+    const id = resolvedDeviceId.value
+    if (!id) return
+    if (detailPageLoading.value || detailError.value || id !== loadedDeviceId
+      || id !== instanceStore.current?.id || ownedStoreCurrent !== instanceStore.current) {
+      void getDetailFn()
+    } else {
+      getStatus(id)
+    }
+  })
+
   watch(resolvedDeviceId, (id, previous) => {
-    if (id && id !== previous) void getDetailFn()
+    if (disposed || !active || id === previous) return
+    if (id) void getDetailFn()
+    else invalidateDetail()
   })
 
   // URL 深链在设备和异步扩展就绪后恢复；普通设备会过滤不适用的通道页签。
   watch([() => route.query.tab, orderedOptions, detailPageLoading], () => {
-    if (detailPageLoading.value || detailError.value) return
+    if (disposed || !active || detailPageLoading.value || detailError.value) return
     const requested = typeof route.query.tab === 'string' ? route.query.tab : routerParams.params.value.tab
     const next = resolveDefaultTabKey(requested)
     if (next !== instanceStore.tabActiveKey) onTabChange(next, false)
@@ -1328,15 +1386,18 @@ export function useDeviceInstanceDetail(options: Readonly<DeviceInstanceDetailOp
     { flush: 'post' }
   )
 
-  onUnmounted(() => {
+  // 组件卸载也会停止作用域，只注册一个释放入口。Suspense 可能先挂新页，再销毁旧页。
+  onScopeDispose(() => {
+    if (disposed) return
     disposed = true
-    requestVersion += 1
-    pageLoadVersion += 1
+    active = false
+    invalidateDetail()
     unsubscribeDeviceDetailClientTools()
     deviceDetailClientToolRuntime.dispose()
-    instanceStore.current = {} as any
-    statusRef.value && statusRef.value.unsubscribe()
-    aiStore.releaseAgentConversation(DEVICE_DETAIL_AGENT_CLIENT_ID)
+    if (ownedStoreCurrent && instanceStore.current === ownedStoreCurrent) {
+      instanceStore.current = {} as typeof instanceStore.current
+    }
+    if (ownsAgentConversation()) aiStore.releaseAgentConversation(DEVICE_DETAIL_AGENT_CLIENT_ID)
   })
 
   return {
@@ -1373,6 +1434,7 @@ export function useDeviceInstanceDetail(options: Readonly<DeviceInstanceDetailOp
     permissionStore,
     pageContainerTabList,
     pageContainerTabActiveKey,
+    processingSections,
     _arr,
     contentStyle,
     onTabChange,

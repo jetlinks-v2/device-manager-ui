@@ -9,9 +9,9 @@
       <template v-if="isOffline">
         {{ $t('IotDeviceDetail.accessSession.offlineMessage') }}
         <a-button
-          type="link"
+          type="default"
           size="small"
-          class="session-diagnose-btn"
+          class="session-diagnose-btn shell-compact-action"
           @click="diagnoseOpen = true"
         >
           {{ $t('IotDeviceDetail.accessSession.viewInfo') }}
@@ -24,12 +24,14 @@
           <span v-if="connectionCountHint">，{{ connectionCountHint }}</span>
           <a-button
             v-if="showConnectionsDropdown"
-            type="text"
+            type="default"
             size="small"
-            class="session-conn-switch"
+            class="session-conn-switch shell-compact-action"
+            :aria-label="$t('IotDeviceDetail.accessSession.connectionDetail')"
+            :aria-expanded="connectionExpanded"
             @click="$emit('toggleConnections')"
           >
-            <AIcon :type="connectionExpanded ? 'UpOutlined' : 'DownOutlined'" />
+            <template #icon><AIcon :type="connectionExpanded ? 'UpOutlined' : 'DownOutlined'" /></template>
           </a-button>
           <template v-if="displaySession">
             <a-divider type="vertical" />
@@ -47,12 +49,13 @@
           </template>
           <a-tooltip :title="$t('IotDeviceDetail.accessSession.refreshConnection')">
             <a-button
-              type="text"
+              type="default"
               size="small"
-              class="session-refresh-btn"
+              class="session-refresh-btn shell-compact-action"
+              :aria-label="$t('IotDeviceDetail.accessSession.refreshConnection')"
               @click="$emit('refresh')"
             >
-              <AIcon type="ReloadOutlined" />
+              <template #icon><AIcon type="ReloadOutlined" /></template>
             </a-button>
           </a-tooltip>
         </div>
@@ -153,37 +156,19 @@ function formatBytes(value?: string | number) {
 </script>
 
 <style lang="less" scoped>
+@import "./deviceAccessAlert.less";
+
 .offline-alert {
-  flex-shrink: 0;
-
-  &.ant-alert-success {
-    border-color: var(--ok-line);
-    background: color-mix(in srgb, var(--ok-bg) 34%, var(--jet-theme-bg-container));
-  }
-
-  &.ant-alert-warning {
-    border-color: var(--warn-line);
-    background: color-mix(in srgb, var(--warn-bg) 42%, var(--jet-theme-bg-container));
-  }
-
-  :deep(.ant-alert) {
-    padding: var(--space-1) var(--space-2);
-  }
+  .device-access-alert();
 
   :deep(.ant-alert-icon) {
     font-size: var(--fs-14);
     margin-inline-end: var(--space-1);
   }
 
-  &.ant-alert-success :deep(.ant-alert-icon) {
-    color: var(--ok);
-  }
-
   :deep(.ant-alert-message) {
     width: 100%;
-    font-size: var(--fs-14);
     line-height: var(--lh-normal);
-    color: var(--jet-theme-text-secondary);
   }
 }
 
@@ -191,9 +176,7 @@ function formatBytes(value?: string | number) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  font-size: var(--fs-14);
   line-height: var(--lh-normal);
-  color: var(--jet-theme-text-secondary);
 }
 
 .session-spin {
@@ -204,25 +187,24 @@ function formatBytes(value?: string | number) {
   border-color: var(--jet-theme-border-secondary);
 }
 
-.session-diagnose-btn {
-  padding: 0 var(--space-1) !important;
-  height: var(--row-h) !important;
-  font-size: var(--fs-14) !important;
-  line-height: var(--row-h) !important;
-}
-
+.session-diagnose-btn,
 .session-conn-switch,
 .session-refresh-btn {
-  margin-left: var(--space-1);
-  color: var(--jet-theme-text-secondary);
-  width: var(--space-5);
-  min-width: var(--space-5);
-  height: var(--space-5);
-  padding: 0 !important;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 var(--space-5);
+  margin-inline-start: var(--space-1);
+  flex: none;
+  --shell-control-bg: rgb(255 255 255 / 0.78);
+  --shell-control-hover: #fff;
+  --shell-btn-default-ink: #0b5d31;
+
+  :root[data-theme-style="dark"] & {
+    --shell-control-bg: rgb(255 255 255 / 0.10);
+    --shell-control-hover: rgb(255 255 255 / 0.18);
+    --shell-btn-default-ink: var(--shell-ink-1, #e7ebf0);
+  }
+}
+
+:root:not([data-theme-style="dark"]) .session-diagnose-btn {
+  --shell-btn-default-ink: #7a3e00;
 }
 
 .session-conn-list {

@@ -54,6 +54,9 @@
           <span class="iot-device-list__cell-text">{{ productNameText(record) }}</span>
         </a-tooltip>
       </template>
+      <template #latestValues="record">
+        <DeviceLatestValues :values="record.latestValues || []" :now="now" />
+      </template>
       <template #brandModel="record">
         <a-tooltip :title="brandModelFullText(record)">
           <span class="iot-device-list__cell-stack">
@@ -130,6 +133,8 @@
 
 <script setup lang="ts">
 import CorePagination from '@jetlinks-web-core/components/CorePagination'
+import { useNow } from '@vueuse/core'
+import DeviceLatestValues from './DeviceLatestValues.vue'
 import { useI18n } from 'vue-i18n'
 import { parseIconValue } from '@jetlinks-web-core/components/IconValue'
 import IconBadge from '@jetlinks-web-core/components/IconBadge/index.vue'
@@ -137,6 +142,7 @@ import IconBadge from '@jetlinks-web-core/components/IconBadge/index.vue'
 import IotDeviceAssetActionPanel from './IotDeviceAssetActionPanel.vue'
 import { useIotDeviceAssetTableColumns } from './useIotDeviceAssetTableColumns'
 import type { IotDevice } from '../types'
+const now = useNow({ interval: 60000 })
 const { t: $t } = useI18n()
 const props = defineProps<{
   selectedCount: number
@@ -152,6 +158,7 @@ const props = defineProps<{
   groupText: (device: IotDevice) => string
   groupFullText: (device: IotDevice) => string
   showArea: boolean
+  showLatest?: boolean
   isDeviceDisabled: (device: IotDevice) => boolean
   actionBusyId: string
   onDetail: (deviceId: string) => void
@@ -159,7 +166,7 @@ const props = defineProps<{
   onToggle: (device: IotDevice) => void | Promise<void>
   onDelete: (device: IotDevice) => void | Promise<void>
 }>()
-const columns = useIotDeviceAssetTableColumns($t, () => props.showArea)
+const columns = useIotDeviceAssetTableColumns($t, () => props.showArea, () => !!props.showLatest)
 
 async function runToggleDevice(device: IotDevice) {
   await props.onToggle(device)

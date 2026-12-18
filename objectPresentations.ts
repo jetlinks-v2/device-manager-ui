@@ -1,6 +1,7 @@
 import i18n from '@jetlinks-web-core/locales'
 import { defineAsyncComponent } from 'vue'
 import type { ObjectPresentation } from '@jetlinks-web-core/types/object-presentation'
+import { getRegionTree } from '@device-manager-ui/api/geo/region'
 
 // Navigation is loaded on demand because the menu itself loads module declarations.
 const openPage = async (
@@ -43,9 +44,23 @@ const enumValue = (value: unknown) => {
 
 /** Object information belongs to device management, independent of the graph consumer. */
 export default {
+  area: {
+    typeId: 'area',
+    fields: [],
+    directorySubtitle: row => row.fullName && row.fullName !== row.name ? String(row.fullName) : row.code ? String(row.code) : undefined,
+    directory: {
+      mode: 'tree',
+      load: async () => {
+        const response = await getRegionTree({ paging: false,
+          includes: ['id', 'parentId', 'name', 'i18nMessages', 'code', 'sortIndex', 'level'],
+          sorts: [{ name: 'sortIndex', order: 'asc' }, { name: 'id', order: 'asc' }] })
+        if (!response.success || !Array.isArray(response.result)) throw response
+        return response.result
+      }
+    }
+  },
   device: {
     typeId: 'device',
-    sections: [{ id: 'device:thing-data', label: () => i18n.global.t('ObjectPresentation.thingData'), members: [{ providerId: 'device-data', kind: 'property' }] }],
     members: [{ ref: { providerId: 'device-data', kind: 'query', id: 'snapshots' },
       component: defineAsyncComponent(() => import('./components/ObjectPropertySnapshots.vue')) }],
     queries: {
@@ -77,6 +92,7 @@ export default {
       }
     ]
   },
+  deviceGroup: { typeId: 'deviceGroup', fields: [] },
   product: {
     typeId: 'product',
     queries: { deviceSummary: { nodeField: 'deviceCount', icon: 'HddOutlined' } },

@@ -1,6 +1,6 @@
 import type { ModbusTranslate } from '../types'
 import { message } from 'ant-design-vue'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import type { DebugState } from './useDebugState'
 import type { AddressHelpers } from '../protocol/address'
 import type { SimulationHelpers } from '../protocol/simulation'
@@ -24,8 +24,10 @@ export function useDecodeSimulation(
   const { buildRandomReadResponse } = simulationHelpers
   const { modbusLinkType } = mappingConfiguration
   const { bytesToHexSpaced } = payloadHelpers
+  const generatedAddress = ref('')
 
   function regenerateDecodeSimFrame() {
+    generatedAddress.value = ''
     decodeSimError.value = ''
     const s = decodeSimAddressStr.value.trim()
     if (!s) {
@@ -49,6 +51,7 @@ export function useDecodeSimulation(
     }
     decodeSimBytes.value = built.bytes
     decodeSimFcLabel.value = built.fcLabel
+    generatedAddress.value = s
   }
 
   function refreshDecodeSimFrame() {
@@ -56,25 +59,25 @@ export function useDecodeSimulation(
   }
 
   function applyDecodeSimToPayload() {
-    if (!decodeSimBytes.value.length) {
+    if (!decodeSimHexFull.value) {
       message.warning(translate('ModbusMapping.validation.simulationAddress'))
       return
     }
-    decodePayload.value = bytesToHexSpaced(decodeSimBytes.value)
+    decodePayload.value = decodeSimHexFull.value
     message.success(translate('ModbusMapping.feedback.payloadApplied'))
   }
 
-  const decodeSimHexFull = computed(() => (decodeSimBytes.value.length ? bytesToHexSpaced(decodeSimBytes.value) : '—'))
+  const decodeSimHexFull = computed(() => decodeSimBytes.value.length && generatedAddress.value === decodeSimAddressStr.value.trim() ? bytesToHexSpaced(decodeSimBytes.value) : '')
 
   const decodeSimHexShort = computed(() => {
     const full = decodeSimHexFull.value
-    if (full === '—') return '—'
+    if (!full) return ''
     const max = 96
     return full.length > max ? `${full.slice(0, max)}…` : full
   })
 
   const decodeSimMetaLine = computed(() => {
-    if (!decodeSimBytes.value.length || !decodeSimFcLabel.value) return ''
+    if (!decodeSimHexFull.value || !decodeSimFcLabel.value) return ''
     const linkLabel =
       modbusLinkType.value === 'TCP' ? 'Modbus TCP' : modbusLinkType.value === 'RTU' ? 'Modbus RTU' : 'Modbus PDU'
     return translate('ModbusMapping.simulation.metadata', {

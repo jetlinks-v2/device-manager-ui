@@ -4792,7 +4792,7 @@
                 "en": "Gateway"
               }
             },
-            "protocol": "official-edge-protocol",
+            "protocol": "edge-child-device",
             "provider": "edge-child-device",
             "transport": "EdgeGateway"
           }
@@ -4828,7 +4828,7 @@
                 "en": "Gateway"
               }
             },
-            "protocol": "official-edge-protocol",
+            "protocol": "edge-child-device",
             "provider": "edge-child-device",
             "transport": "EdgeGateway"
           }
@@ -4854,7 +4854,7 @@
                 "en": "Gateway"
               }
             },
-            "protocol": "official-edge-protocol",
+            "protocol": "edge-child-device",
             "provider": "edge-child-device",
             "transport": "EdgeGateway",
             "channelId": "network-1",
@@ -4892,7 +4892,7 @@
                 "en": "Gateway"
               }
             },
-            "protocol": "official-edge-protocol",
+            "protocol": "edge-child-device",
             "provider": "edge-child-device",
             "transport": "EdgeGateway",
             "channelId": "network-1",

@@ -119,7 +119,7 @@ export const batchDeviceAlarmNodeSummary_api = async (
 }
 
 // 设备分组接口只返回设备运行态，告警信息按当前页设备 ID 从规则模块补齐。
-export const queryRuntimeDeviceAlarmInfo = async (rows: RuntimeDeviceResponse[]): Promise<Record<string, RuntimeDeviceAlarmInfo>> => {
+export const queryRuntimeDeviceAlarmInfo = async (rows: RuntimeDeviceResponse[], signal?: AbortSignal): Promise<Record<string, RuntimeDeviceAlarmInfo>> => {
   const deviceIds = [...new Set(rows.map((item) => String(item.id || '')).filter(Boolean))]
   if (!deviceIds.length) return {}
 
@@ -129,12 +129,12 @@ export const queryRuntimeDeviceAlarmInfo = async (rows: RuntimeDeviceResponse[])
         columns: [{ column: 'id', alias: 'alarmCount', aggregation: 'COUNT' }],
         groupBy: [{ column: 'targetId', alias: 'targetId' }],
         filter: { terms: buildAlarmQueryTerms(deviceIds) },
-      }) as Promise<ApiResponse<AlarmAggregationResponse[]> | AlarmAggregationResponse[]>,
+      }, { signal }) as Promise<ApiResponse<AlarmAggregationResponse[]> | AlarmAggregationResponse[]>,
       request.post('/alarm/record/device/_query', {
         paging: false,
         sorts: [{ name: 'lastAlarmTime', order: 'desc' }],
         terms: buildAlarmQueryTerms(deviceIds),
-      }) as Promise<ApiResponse<PagerResult<AlarmRecordResponse>> | PagerResult<AlarmRecordResponse>>,
+      }, { signal }) as Promise<ApiResponse<PagerResult<AlarmRecordResponse>> | PagerResult<AlarmRecordResponse>>,
     ])
     const countRows = unwrapResult<AlarmAggregationResponse[]>(countResponse) ?? []
     const recordRows = unwrapResult<PagerResult<AlarmRecordResponse>>(recordResponse)?.data ?? []
@@ -161,6 +161,7 @@ export const queryRuntimeDeviceAlarmInfo = async (rows: RuntimeDeviceResponse[])
 
     return alarmInfo
   } catch {
+    signal?.throwIfAborted()
     return {}
   }
 }

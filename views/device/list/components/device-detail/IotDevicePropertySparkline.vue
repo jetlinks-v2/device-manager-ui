@@ -12,7 +12,7 @@
 import dayjs from 'dayjs'
 import { computed, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { formatDeviceTrendAxisLabels } from '@device-manager-ui/api/deviceTrend'
+import { formatDeviceTrendAxisLabels } from '@device-manager-ui/utils/deviceTrend'
 import type { RealtimePropertyRow } from './iotDeviceDetail.types'
 import { splitPropertyValueAndUnit } from './iotDevicePropertyDisplay'
 import { isNumericProperty, type PropertySparklinePoint } from './useIotDevicePropertySparklineData'

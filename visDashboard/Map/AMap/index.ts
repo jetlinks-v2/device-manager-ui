@@ -2,7 +2,7 @@ import { defineAsyncComponent } from 'vue'
 import { amapConfig } from './config'
 
 const AMap = {
-  name: 'amap',
+  name: amapConfig.type,
   component: defineAsyncComponent(() => import('./AMap.vue'))
 }
 

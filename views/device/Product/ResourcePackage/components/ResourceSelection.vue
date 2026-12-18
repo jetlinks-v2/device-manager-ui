@@ -93,25 +93,17 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getPluginTypeLabel } from '../../../../link/plugin/util'
 
-interface LocalResourceOption {
-  label: string
-  value: string
-  type?: string
-  version?: string
-  description?: string
-  resource?: Record<string, any>
-}
-
+import type { LocalResourceOption, PackageResource, ResourceSelection } from '../resourcePackageTypes'
 const props = defineProps<{
   title: string
   resourceType: 'gateway' | 'network' | 'protocol' | 'certificate' | 'plugin'
-  packageResource?: Record<string, any>
+  packageResource?: PackageResource
   options?: LocalResourceOption[]
-  modelValue?: Record<string, any>
+  modelValue?: ResourceSelection
   resourceTypeLabel?: string
   showValidation?: boolean
 }>()
-const emit = defineEmits<{ 'update:modelValue': [value?: Record<string, any>] }>()
+const emit = defineEmits<{ 'update:modelValue': [value?: ResourceSelection] }>()
 const { t: $t } = useI18n()
 const localId = ref<string>()
 const options = computed(() => props.options || [])
@@ -137,7 +129,7 @@ const resourceIcon = computed(() => ({
 })[props.resourceType])
 
 /** 网络组件只显示一个公网地址，集群场景固定取首个节点，避免导入页展开全部运行配置。 */
-const getPublicAddress = (resource?: Record<string, any>) => {
+const getPublicAddress = (resource?: PackageResource) => {
   const configuration = resource?.shareCluster === false
     ? resource?.cluster?.[0]?.configuration
     : resource?.configuration
@@ -152,8 +144,11 @@ const getPublicAddress = (resource?: Record<string, any>) => {
 const publicAddress = computed(() => getPublicAddress(props.packageResource))
 const optionPublicAddress = (option: LocalResourceOption) => getPublicAddress(option.resource)
 
-const displayValue = (value: any) => value && typeof value === 'object' ? (value.text || value.name || value.value) : value || ''
-const resourceTypeName = (resource?: Record<string, any>, fallback?: string) => {
+const displayValue = (value: unknown): string => {
+  if (value && typeof value === 'object') return 'text' in value ? String(value.text || '') : 'name' in value ? String(value.name || '') : 'value' in value ? String(value.value ?? '') : ''
+  return String(value ?? '')
+}
+const resourceTypeName = (resource?: PackageResource, fallback?: string) => {
   const type = displayValue(resource?.type || resource?.provider || fallback)
   if (props.resourceType === 'gateway') return props.resourceTypeLabel || type
   return props.resourceType === 'plugin' ? getPluginTypeLabel(type) : type
@@ -212,10 +207,6 @@ const resourceSource = computed({
 .resource-selection__source-panel { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 12px 16px; border-top: 1px solid var(--color-jet-border, rgba(0, 0, 0, 0.09)); }
 .resource-selection__conflict { display: inline-flex; flex: 1; align-items: center; gap: 6px; min-width: 260px; color: var(--color-jet-warning, #d48806); font-size: 12px; }
 .resource-selection__source-choice { display: flex; align-items: center; gap: 12px; color: var(--color-jet-text-secondary, rgba(0, 0, 0, 0.65)); font-size: 12px; }
-.resource-selection__source-choice :deep(.ant-segmented) { padding: 3px; border: 1px solid var(--color-jet-border, rgba(0, 0, 0, 0.09)); border-radius: 6px; background: var(--color-jet-fill, #fff); }
-.resource-selection__source-choice :deep(.ant-segmented-item), .resource-selection__source-choice :deep(.ant-segmented-thumb) { border-radius: 4px; }
-.resource-selection__source-choice :deep(.ant-segmented-item-label) { min-height: 26px; padding: 2px 10px; line-height: 22px; }
-.resource-selection__source-choice :deep(.ant-segmented-item-selected) { color: var(--jet-theme-primary); background: var(--color-jet-primary-bg, rgba(22, 119, 255, 0.08)); box-shadow: 0 1px 3px rgba(29, 33, 41, 0.08); font-weight: 500; }
 .resource-selection__local { margin: 0 16px 16px; }
 .resource-selection__select { width: min(100%, 420px); }
 .resource-selection__option { display: flex; min-width: 300px; flex-direction: column; gap: 4px; padding: 2px 0; }
