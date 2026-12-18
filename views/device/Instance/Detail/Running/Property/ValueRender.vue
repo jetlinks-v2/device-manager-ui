@@ -1,7 +1,7 @@
 <template>
     <div class="value">
         <div
-            v-if="value?.formatValue !== 0 && !value?.formatValue"
+            v-if="empty"
             :class="valueClass"
         >
             {{ $t('comm.table.empty-2') }}
@@ -29,7 +29,7 @@
                 <template
                     v-if="
                         imgList.some((item) =>
-                            value?.formatValue.includes(item),
+                            fileValue.includes(item),
                         )
                     "
                 >
@@ -40,7 +40,7 @@
                 <template
                     v-else-if="
                         videoList.some((item) =>
-                            value?.formatValue.includes(item),
+                            fileValue.includes(item),
                         )
                     "
                 >
@@ -51,7 +51,7 @@
                 <template
                     v-else-if="
                         fileList.some((item) =>
-                            value?.formatValue.includes(item),
+                            fileValue.includes(item),
                         )
                     "
                 >
@@ -61,9 +61,9 @@
                                 imgMap.get(
                                     fileList
                                         .find((item) =>
-                                            value?.formatValue.includes(item),
+                                            fileValue.includes(item),
                                         )
-                                        .slice(1),
+                                        ?.slice(1) || 'other',
                                 )
                             "
                         />
@@ -111,78 +111,11 @@
 </template>
 
 <script lang="ts" setup>
-import { onlyMessage } from '@jetlinks-web/utils';
-import ValueDetail from './ValueDetail.vue';
-import { getType, imgMap, imgList, videoList, fileList } from './index';
-import { useI18n } from 'vue-i18n';
-
-const { t: $t } = useI18n();
-const _data = defineProps({
-    data: {
-        type: Object,
-        default: () => {},
-    },
-    value: {
-        type: Object,
-        default: () => {},
-    },
-    type: {
-        type: String,
-        default: 'card',
-    },
-});
-
-const valueClass = computed(() => {
-    return _data.type === 'card' ? 'cardValue' : 'otherValue';
-});
-
-const isHttps = document.location.protocol === 'https:';
-
-const _types = ref<string>('');
-const visible = ref<boolean>(false);
-const temp = ref<boolean>(false);
-
-const _type = computed(() => {
-  return getType(_data.value?.formatValue)
-})
-
-const getDetail = (_type: string) => {
-    const value = _data.value;
-    let flag: string = '';
-    if (_type === 'img') {
-        if (isHttps && value?.formatValue.indexOf('http:') !== -1) {
-            onlyMessage($t('Property.ValueRender.865445-0'), 'error');
-        } else if (temp.value) {
-            onlyMessage($t('Property.ValueRender.865445-1'), 'error');
-        } else {
-            flag =
-                ['.jpg', '.png', '.jpeg'].find((item) =>
-                    value?.formatValue.includes(item),
-                ) || '--';
-            _types.value = flag;
-            visible.value = true;
-        }
-    } else if (_type === 'video') {
-        if (isHttps && value?.formatValue.indexOf('http:') !== -1) {
-            onlyMessage($t('Property.ValueRender.865445-0'), 'error');
-        } else if (
-            ['.rmvb', '.mvb'].some((item) => value?.formatValue.includes(item))
-        ) {
-            onlyMessage($t('Property.ValueRender.865445-2'), 'error');
-        } else {
-            flag =
-                ['.m3u8', '.flv', '.mp4'].find((item) =>
-                    value?.formatValue.includes(item),
-                ) || '--';
-            _types.value = flag;
-            visible.value = true;
-        }
-    } else if (_type === 'obj') {
-        flag = 'obj';
-        _types.value = flag;
-        visible.value = true;
-    }
-};
+import ValueDetail from './ValueDetail.vue'
+import { imgMap, imgList, videoList, fileList } from './index'
+import { usePropertyValueDisplay, type PropertyValueProps } from './usePropertyValueDisplay'
+const _data = withDefaults(defineProps<Partial<PropertyValueProps>>(), { data: () => ({}), value: () => ({}), type: 'card' })
+const { visible, _types, fileValue, getDetail, _type, valueClass, empty } = usePropertyValueDisplay(_data)
 </script>
 
 <style lang="less" scoped>

@@ -64,7 +64,7 @@ const styles = []
 const bundle = await build({
   absWorkingDir: runtimeRoot, stdin: { contents: source, resolveDir: runtimeRoot, loader: 'ts' },
   bundle: true, write: false, format: 'iife', platform: 'browser',
-  define: { 'process.env.NODE_ENV': '"production"' },
+  define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': JSON.stringify({VITE_TOKEN_KEY:'X-Access-Token'}) },
   plugins: [{ name: 'event-history-harness', setup(context) {
     context.onResolve({ filter: /^(event-test-locales|@jetlinks-web-core\/locales)$/ }, () => ({ path: 'locales', namespace: 'fixture' }))
     context.onResolve({ filter: /iotDeviceDetailReal\.service$/ }, () => ({ path: 'service', namespace: 'fixture' }))
@@ -73,17 +73,19 @@ const bundle = await build({
     context.onLoad({ filter: /.*/, namespace: 'fixture' }, async ({ path }) => {
       const contents = path === 'locales'
         ? `import { createI18n } from 'vue-i18n'; import zh from ${JSON.stringify(join(moduleRoot, 'locales/lang/zh.json'))}; export default createI18n({ legacy:false, locale:'zh', messages:{zh} })`
-        : path === 'messages' ? 'export const onlyMessage = value => globalThis.queryErrors.push(value)'
+        : path === 'messages' ? `export const onlyMessage = value => globalThis.queryErrors.push(value); export const getToken = () => ''; export const randomString = () => 'event-fixture'`
         : path === 'units' ? `export const getUnit = async () => ({ success:true, result:[{id:'percent',symbol:'%'}] })`
         : `export const formatApiTime = value => new Date(value).toISOString(); export const iotDeviceDetailRealApi = { queryEvent: async (...args) => { globalThis.queryCalls.push(args); return globalThis.queryOverride ? globalThis.queryOverride(...args) : {result:{data:[globalThis.fixture],total:1,pageIndex:0}} } }`
       return { contents, loader: 'ts', resolveDir: runtimeRoot }
     })
+    context.onLoad({ filter: /\.css$/ }, async ({path}) => { styles.push(await readFile(path,'utf8')); return {contents:'',loader:'js'} })
     context.onLoad({ filter: /\.vue$/ }, async ({ path }) => {
       const { descriptor } = parse(await readFile(path, 'utf8'), { filename: path })
       const id = `event-history-${styles.length}`
       for (const style of descriptor.styles) {
         const content = style.src ? await readFile(resolve(dirname(path), style.src), 'utf8') : style.content
-        const result = await compileStyleAsync({ source: content, filename: path, id: `data-v-${id}`, scoped: style.scoped })
+        const result = await compileStyleAsync({ source: content, filename: style.src ? resolve(dirname(path), style.src) : path, id: `data-v-${id}`, scoped: style.scoped,
+          preprocessLang: style.lang, preprocessCustomRequire: id => require(require.resolve(id, {paths:[join(runtimeRoot,'jetlinks-web-core')]})) })
         assert.deepEqual(result.errors, [])
         styles.push(result.code)
       }

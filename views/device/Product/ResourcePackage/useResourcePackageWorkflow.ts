@@ -1,25 +1,21 @@
+import type { FormInstance } from 'ant-design-vue'
+import type { ResourcePackageProduct } from './resourcePackageTypes'
+import type { Rule } from 'ant-design-vue/es/form'
 import { computed, onBeforeUnmount, reactive, ref, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { onlyMessage } from '@jetlinks-web/utils'
-import { encodeQuery, filterSelectNode } from '@jetlinks-web-core/utils'
+import { filterSelectNode } from '@jetlinks-web-core/utils'
 import { device } from '../../../../assets'
 import {
-  category,
-  importProductResourcePackage,
-  parseProductResourcePackage,
-  queryPluginDriverList,
-  queryProtocolList,
-  queryGatewayList,
-  queryNoPagingPost,
-  type ProductResourcePackageImportProgress,
   type ProductResourcePackageManifest,
   type ProductResourcePackageParseResult,
-  updateDevice,
 } from '../../../../api/product'
-import { certificates, queryNetworkConfigList } from '../../../../api/link/type'
+import { useResourcePackageOptions } from './useResourcePackageOptions'
+import { useResourcePackageProgress } from './useResourcePackageProgress'
+import { createPackageSession } from './resourcePackageData'
+import { useResourcePackageFiles } from './useResourcePackageFiles'
 import { useResourcePackagePreflight } from './useResourcePackagePreflight'
 import type { ProductTransferType } from '../hooks/useProductTransfer'
-import type { ProductItem } from '../typings'
+
 
 export const useResourcePackageWorkflow = (
   emit: (event: 'success') => void,
@@ -31,20 +27,12 @@ const visible = ref(false)
 const step = ref(0)
 const maxReachableStep = ref(0)
 const loading = ref(false)
-const importing = ref(false)
 const parsed = ref<ProductResourcePackageParseResult>()
 const packageFile = ref<File>()
-const progress = ref<ProductResourcePackageImportProgress[]>([])
-const productFormRef = ref()
-const product = reactive<Record<string, any>>({})
-const existingProduct = ref<ProductItem>()
-const deviceTypeDisabled = computed(() => !!existingProduct.value)
+const productFormRef = ref<FormInstance>()
+const product = reactive<ResourcePackageProduct>({})
 const metadataVisible = ref(false)
 const showSelectionValidation = ref(false)
-const categoryTree = ref<Record<string, any>[]>([])
-const resourceSelections = reactive<Record<string, any>>({})
-const localOptions = reactive<Record<string, LocalResourceOption[]>>({ protocol: [], plugin: [], certificate: [], network: [], gateway: [] })
-const localNetworks = ref<Record<string, any>[]>([])
 const preflight = useResourcePackagePreflight()
 const resourceTypes = [
   { key: 'gateway', label: 'Product.resourcePackage.001-26' },
@@ -54,27 +42,21 @@ const resourceTypes = [
   { key: 'plugin', label: 'Product.resourcePackage.001-23' },
 ] as const
 const imageTypes = ['image/jpeg', 'image/png', 'image/jfif', 'image/pjp']
-const productRules = {
+const productRules = computed<Record<string, Rule[]>>(() => ({
   name: [{ required: true, message: $t('Product.resourcePackage.001-42'), trigger: 'blur' }, { max: 64, message: $t('Product.resourcePackage.001-43'), trigger: 'blur' }],
   deviceType: [{ required: true, message: $t('Product.resourcePackage.001-44'), trigger: 'change' }],
   describe: [{ max: 200, message: $t('Product.resourcePackage.001-45'), trigger: 'blur' }],
-}
-const deviceTypes = [
+}))
+const deviceTypes = computed(() => [
   { label: $t('Save.index.912481-11'), value: 'device', iconUrl: device.deviceType1, tooltip: $t('Save.index.912481-12') },
   { label: $t('Save.index.912481-13'), value: 'childrenDevice', iconUrl: device.deviceType2, tooltip: $t('Save.index.912481-14') },
   { label: $t('Save.index.912481-15'), value: 'gateway', iconUrl: device.deviceType3, tooltip: $t('Save.index.912481-16') },
-]
-let subscription: { unsubscribe: () => void } | undefined
-
-/** 显式按 UTF-8 读取既有 JSON 导出文件，避免浏览器默认编码影响导入。 */
-const readUtf8File = (file: File) => new Promise<string>((resolve, reject) => {
-  const reader = new FileReader()
-  reader.onload = () => resolve(String(reader.result || ''))
-  reader.onerror = () => reject(reader.error)
-  reader.readAsText(file, 'UTF-8')
-})
+])
+const session = createPackageSession()
 
 const manifest = computed<ProductResourcePackageManifest | undefined>(() => parsed.value?.manifest)
+const options = useResourcePackageOptions(product, manifest, session)
+const { deviceTypeDisabled, categoryTree, resourceSelections, localOptions, localNetworks, changeCategory, changeDeviceType } = options
 const storagePolicyOptions = computed(() => preflight.environment.value.storagePolicies.map(item => ({ label: item.name, value: item.id })))
 const preflightErrors = preflight.errors
 const storagePolicyError = computed(() => preflight.isStoragePolicyAvailable(product.storePolicy)
@@ -108,13 +90,14 @@ const canJumpToStep = (targetStep: number) => !isResultStep.value
   && targetStep <= maxReachableStep.value
 const changeStep = async (targetStep: number) => {
   if (!canJumpToStep(targetStep)) return
+  const current = session.current()
   if (step.value === 1 && targetStep > step.value) {
     try {
       await productFormRef.value?.validate()
     } catch {
       return
     }
-    if (storagePolicyError.value) return
+    if (!session.accepts(current) || storagePolicyError.value) return
     validate()
   }
   step.value = targetStep
@@ -138,7 +121,10 @@ const metadataPreview = computed(() => {
 })
 const hasIncompleteLocalSelection = computed(() => Object
   .values(resourceSelections)
-  .some((resource: any) => resource?.source === 'LOCAL' && !resource.id))
+  .some(resource => resource?.source === 'LOCAL' && !resource.id))
+const { progress, importing, progressStatus, formatProgressMessage, startBasicImport, startImport, stop, resetProgress } = useResourcePackageProgress({
+  session, step, product, parsed, packageFile, manifest, isLocalGateway, resourceSelections, localOptions, emit,
+})
 const canContinue = computed(() => {
   if (step.value === 0) return !!parsed.value
   return true
@@ -153,212 +139,29 @@ const reset = () => {
   step.value = 0
   maxReachableStep.value = 0
   loading.value = false
-  importing.value = false
   parsed.value = undefined
-  existingProduct.value = undefined
   packageFile.value = undefined
-  progress.value = []
   metadataVisible.value = false
   showSelectionValidation.value = false
   Object.keys(product).forEach(key => delete product[key])
-  Object.keys(resourceSelections).forEach(key => delete resourceSelections[key])
-  localNetworks.value = []
-  resourceTypes.forEach(type => { localOptions[type.key] = [] })
-  subscription?.unsubscribe()
-  subscription = undefined
+  session.next()
+  preflight.cancel?.()
+  options.resetOptions()
+  resetProgress()
 }
 
 const close = () => {
+  loading.value = false
   // 取消 NDJSON 订阅后立即复位，避免下次打开弹窗被上一次导入状态阻塞。
-  subscription?.unsubscribe()
-  subscription = undefined
-  importing.value = false
+  session.next()
+  preflight.cancel?.()
+  stop()
   visible.value = false
 }
 
-const beforeUpload = async (file: File) => {
-  if (!file.name.toLowerCase().endsWith('.zip')) {
-    onlyMessage($t('Product.resourcePackage.001-19'), 'warning')
-    return false
-  }
-  reset()
-  loading.value = true
-  try {
-    const data = new FormData()
-    data.append('file', file)
-    const response = await parseProductResourcePackage(data)
-    parsed.value = response.result
-    if (!parsed.value?.manifest?.product?.id) {
-      throw new Error($t('Product.resourcePackage.001-20'))
-    }
-    packageFile.value = file
-    Object.assign(product, JSON.parse(JSON.stringify(parsed.value.manifest.product)))
-    product.deviceType = getEnumValue(product.deviceType)
-    product.photoUrl = product.photoUrl || device.deviceProduct
-    const loadTasks = [preflight.load(), loadCategoryTree(), loadExistingProduct()]
-    if (hasAccessResources.value) {
-      loadTasks.push(loadLocalOptions(), loadCompatibleGateways())
-    }
-    await Promise.all(loadTasks)
-    validate()
-    step.value = 1
-    maxReachableStep.value = 1
-  } catch (error: any) {
-    onlyMessage(error?.message || $t('Product.resourcePackage.001-20'), 'error')
-  } finally {
-    loading.value = false
-  }
-  return false
-}
-
-/** JSON 仅在用户确认后提交；上传阶段只解析、校验并准备基础信息。 */
-const prepareBasicProduct = async (file: File) => {
-  if (!file.name.toLowerCase().endsWith('.json')) {
-    onlyMessage($t('Product.index.660348-23'), 'error')
-    return false
-  }
-
-  reset()
-  loading.value = true
-  try {
-    const content = await readUtf8File(file)
-    if (!content.trim()) {
-      onlyMessage($t('Product.index.660348-24'), 'error')
-      return false
-    }
-
-    let parsedProduct: Record<string, any>
-    try {
-      const data: unknown = JSON.parse(content)
-      if (!data || Array.isArray(data) || typeof data !== 'object') {
-        throw new Error()
-      }
-      parsedProduct = data as Record<string, any>
-    } catch {
-      onlyMessage($t('Product.index.660348-25'), 'error')
-      return false
-    }
-
-    Object.assign(product, parsedProduct)
-    clearProductAuditFields(product)
-    delete product.state
-    if (!product.name) product.name = `${$t('Product.index.660348-15')}${Date.now()}`
-    product.deviceType = getEnumValue(product.deviceType)
-    await Promise.all([preflight.load(), loadCategoryTree(), loadExistingProduct()])
-    if (!product.deviceType) {
-      onlyMessage($t('Product.index.660348-26'), 'error')
-      return false
-    }
-
-    validate()
-    step.value = 1
-    maxReachableStep.value = 1
-  } catch (error: any) {
-    onlyMessage(error?.message || $t('Product.index.660348-19'), 'error')
-  } finally {
-    loading.value = false
-  }
-  return false
-}
-
-const loadCompatibleGateways = async () => {
-  const response = await queryGatewayList({
-    paging: false,
-    terms: [{ column: 'provider', value: manifest.value?.product?.accessProvider, termType: 'eq' }],
-  })
-  localOptions.gateway = (response.result || []).map((gateway: any) => ({
-    label: gateway.name,
-    value: gateway.id,
-    type: getEnumValue(gateway.provider || gateway.type),
-    version: gateway.version,
-    description: gateway.description || gateway.describe,
-    resource: gateway,
-  }))
-}
-
-/** 为包内各个可替换资源加载本地候选项；网关单独按 accessProvider 过滤。 */
-const loadLocalOptions = async () => {
-  const [protocols, plugins, certificatesResult, networks] = await Promise.all([
-    queryProtocolList(), queryPluginDriverList(), certificates(), queryNetworkConfigList(),
-  ])
-  const toOptions = (response: any) => (response.result || []).map((item: any) => ({
-    label: item.name,
-    value: item.id,
-    type: getEnumValue(item.type || item.provider),
-    version: item.version,
-    description: item.description || item.describe,
-    resource: item,
-  }))
-  localOptions.protocol = toOptions(protocols)
-  localOptions.plugin = toOptions(plugins)
-  localOptions.certificate = toOptions(certificatesResult)
-  localOptions.network = toOptions(networks)
-  localNetworks.value = networks.result || []
-}
-
-interface LocalResourceOption {
-  label: string
-  value: string
-  type?: string
-  version?: string
-  description?: string
-  resource?: Record<string, any>
-}
-
-const loadCategoryTree = async () => {
-  const response = await category(encodeQuery({ sorts: { sortIndex: 'asc' } }))
-  categoryTree.value = mergePackageCategories(response.result || [], manifest.value?.categories || [])
-}
-
-/** 将资源包中的父子分类补入本地分类树，使尚未实际导入的目标分类也能在表单中正确回显。 */
-const mergePackageCategories = (tree: Record<string, any>[], categories: Record<string, any>[]) => {
-  const result = JSON.parse(JSON.stringify(tree))
-  let current = result
-  categories.forEach(categoryItem => {
-    let item = current.find((node: Record<string, any>) => node.id === categoryItem.id)
-    if (!item) {
-      item = { ...categoryItem, children: [] }
-      current.push(item)
-    }
-    item.children = item.children || []
-    current = item.children
-  })
-  return result
-}
-
-const getEnumValue = (value: any) => value && typeof value === 'object' ? value.value : value
-
-/** 同 ID 导入属于更新：以本地产品类型回显并锁定，不能被文件中的类型覆盖。 */
-const loadExistingProduct = async () => {
-  if (!product.id) return
-  const response = await queryNoPagingPost({
-    terms: [{ column: 'id', termType: 'eq', value: product.id }],
-  })
-  existingProduct.value = (response.result || []).find((item: ProductItem) => item.id === product.id)
-  if (existingProduct.value) product.deviceType = getEnumValue(existingProduct.value.deviceType)
-}
-
-/** JSON 导出包含来源环境的审计信息，导入前必须移除，避免覆盖本地的创建与修改记录。 */
-const clearProductAuditFields = (data: Record<string, any>) => {
-  [
-    'creatorId',
-    'creatorName',
-    'createTime',
-    'modifierId',
-    'modifierName',
-    'modifyTime',
-  ].forEach(field => delete data[field])
-}
-
-const changeCategory = (_value: string, label: string | string[]) => {
-  product.classifiedName = Array.isArray(label) ? label[0] : label
-}
-
-const changeDeviceType = (value: string | string[]) => {
-  product.deviceType = existingProduct.value
-    ? getEnumValue(existingProduct.value.deviceType)
-    : Array.isArray(value) ? value[0] : value
-}
+const { beforeUpload, prepareBasicProduct } = useResourcePackageFiles({
+  session, product, parsed, packageFile, loading, step, maxReachableStep, reset, preflight, options, hasAccessResources, validate: () => validate(),
+})
 
 const validate = () => {
   if (isLocalGateway.value) {
@@ -385,7 +188,12 @@ const handleResourceSelection = () => {
   validate()
 }
 
+let transitioning = false
 const next = async () => {
+  if (transitioning || importing.value) return
+  const current = session.current()
+  transitioning = true
+  try {
   if (step.value === 0) return
   if (step.value === 1) {
     try {
@@ -393,7 +201,7 @@ const next = async () => {
     } catch {
       return
     }
-    if (storagePolicyError.value) return
+    if (!session.accepts(current) || storagePolicyError.value) return
     showSelectionValidation.value = false
     if (isBasicImport.value) {
       if (!validate()) return
@@ -412,126 +220,13 @@ const next = async () => {
     if (!validate()) return
     startImport()
   }
-}
-
-const startBasicImport = async () => {
-  if (importing.value) return
-  importing.value = true
-  step.value = 2
-  try {
-    const response = await updateDevice(product)
-    if (response.status !== 200) {
-      throw new Error($t('Product.index.660348-19'))
-    }
-    progress.value.push({
-      type: 'completed',
-      message: $t('Product.transfer.001-12', { name: product.name }),
-    })
-    emit('success')
-  } catch (error: any) {
-    progress.value.push({
-      type: 'error',
-      stage: 'import',
-      message: error?.message || $t('Product.index.660348-19'),
-    })
-  } finally {
-    importing.value = false
-  }
+  } finally { transitioning = false }
 }
 
 const previous = () => {
   step.value -= 1
 }
 
-const progressStatus = (type: string) => {
-  if (type === 'error') return 'error'
-  return type === 'success' || type === 'completed' ? 'success' : 'processing'
-}
-
-const formatProgressMessage = (event: ProductResourcePackageImportProgress) => {
-  if (!event.resourceType || !event.action) return event.message || ''
-  const resourceType = getProgressResourceTypeLabel(event.resourceType)
-  const resourceName = getProgressResourceName(event)
-  if (!resourceType || !resourceName) return event.message || ''
-  const actionMessageKeys: Record<string, string> = {
-    create: 'Product.resourcePackage.001-66',
-    save: 'Product.resourcePackage.001-66',
-    update: 'Product.resourcePackage.001-67',
-    reference: 'Product.resourcePackage.001-68',
-  }
-  const messageKey = actionMessageKeys[event.action]
-  return messageKey ? $t(messageKey, { resourceType, name: resourceName }) : event.message || ''
-}
-
-const getProgressResourceTypeLabel = (resourceType: string) => {
-  const labels: Record<string, string> = {
-    gateway: 'Product.resourcePackage.001-26',
-    network: 'Product.resourcePackage.001-25',
-    protocol: 'Product.resourcePackage.001-22',
-    certificate: 'Product.resourcePackage.001-24',
-    plugin: 'Product.resourcePackage.001-23',
-    category: 'Product.resourcePackage.001-64',
-    product: 'Product.resourcePackage.001-63',
-    preprocessor: 'Product.resourcePackage.001-65',
-  }
-  const label = labels[resourceType]
-  return label ? $t(label) : undefined
-}
-
-const getProgressResourceName = (event: ProductResourcePackageImportProgress) => {
-  const resourceId = event.resourceId
-  if (!resourceId) return undefined
-  const resourceType = event.resourceType
-  if (!resourceType) return resourceId
-  if (resourceType === 'product') return product.name || resourceId
-  if (resourceType === 'category') {
-    return manifest.value?.categories?.find(item => item.id === resourceId)?.name || resourceId
-  }
-  if (resourceType === 'preprocessor') {
-    return manifest.value?.preprocessors?.find(item => item.id === resourceId)?.name || resourceId
-  }
-  const localResource = resourceSelections[resourceType]?.source === 'LOCAL'
-    ? localOptions[resourceType]?.find(item => item.value === resourceId)
-    : undefined
-  return localResource?.label || manifest.value?.accessResources?.[resourceType]?.name || resourceId
-}
-
-/** 仅接受后端 NDJSON 返回的阶段记录，避免异常载荷进入导入结果列表。 */
-const isImportProgress = (value: unknown): value is ProductResourcePackageImportProgress =>
-  Boolean(value && typeof value === 'object' && 'type' in value && typeof value.type === 'string')
-
-const startImport = () => {
-  if (!parsed.value || !packageFile.value || importing.value) return
-  importing.value = true
-  step.value = 3
-  const data = new FormData()
-  data.append('file', packageFile.value)
-  data.append('request', new Blob([JSON.stringify({
-    accessMode: isLocalGateway.value ? 'LOCAL_GATEWAY' : 'PACKAGE',
-    gatewayId: isLocalGateway.value ? resourceSelections.gateway?.id : undefined,
-    product,
-    categories: manifest.value!.categories,
-    resourceSelections,
-  })], { type: 'application/json' }))
-  subscription = importProductResourcePackage(data).subscribe({
-    next: item => {
-      if (!isImportProgress(item)) {
-        importing.value = false
-        progress.value.push({ type: 'error', stage: 'import', message: $t('Product.resourcePackage.001-21') })
-        return
-      }
-      progress.value.push(item)
-      if (item.type === 'completed') {
-        importing.value = false
-        if (!progress.value.some(event => event.type === 'error')) emit('success')
-      }
-    },
-    error: (error: any) => {
-      importing.value = false
-      progress.value.push({ type: 'error', stage: 'import', message: error?.message || $t('Product.resourcePackage.001-21') })
-    },
-  })
-}
 
 
   onBeforeUnmount(close)

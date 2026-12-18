@@ -1,9 +1,11 @@
+import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as vue from 'vue'
 import { createComponentLoader as baseLoader, createComponentRenderer, walk, flush, passthrough } from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
 
 function createComponentLoader(stubs={},...args){
+  stubs['@jetlinks-web-core/locales'] ||= { default: { global: { t: key => key, locale: vue.ref('zh') } }, __esModule: true }
   const base=stubs['../Metadata']
   if(base){
     for(const [name,path]of Object.entries({TypeSelect:'../components/Type/index.vue',BooleanSelect:'../components/BooleanSelect/index.vue',EditTableFormItem:'../TableFormItem.vue'}))if(base[name])stubs[path]={default:base[name],__esModule:true}
@@ -14,7 +16,7 @@ function createComponentLoader(stubs={},...args){
 }
 const policy=t=>({eventLevelOptions:[{value:'ordinary',label:t('device.data.751276-19')},{value:'warn',label:t('device.data.751276-20')},{value:'urgent',label:t('device.data.751276-21')}],sourceOptions:[{value:'device',label:t('device.data.751276-13')},{value:'manual',label:t('device.data.751276-14')}],showAccessModes:true,onSourceChange:(item,source)=>item.expands.type=source==='manual'?['write']:['report']})
 
-const path = value => new URL(value, import.meta.url).pathname
+const path = value => fileURLToPath(new URL(value, import.meta.url))
 
 test('model groups reuse native collapse, keep body drafts and separate title/actions from toggling',async t=>{
   const Name=vue.defineComponent({props:['value','disabled'],emits:['change'],setup:(props,{emit})=>()=>vue.h('group-name',{value:props.value,disabled:props.disabled,onRename:value=>emit('change',value)})})
@@ -254,7 +256,7 @@ test('event severity follows the active language and distinguishes missing and u
   const Control=loadModelControl(translate),view=createComponentRenderer(),record=vue.reactive({id:'event',name:'Event',expands:{}})
   const app=view.renderer.createApp({render:()=>vue.h(Control,{field:'source',record,index:0,context:{kind:'events'},editable:true,editing:{active:true,focus:'details',request:0}})})
   app.component('AIcon',passthrough('icon'));app.component('a-tooltip',passthrough('tooltip'));app.mount(view.root);t.after(()=>app.unmount())
-  const {useReadonlyMetadata}=createComponentLoader({'vue-i18n':{useI18n:()=>({t:translate})},'../Metadata/components/Type/data':{getTypeMap:()=>({})},'../../views/device/data':data})(path('../../../jetlinks-web-core/src/components/Metadata/SectionEditor/useReadonlyMetadata.ts'))
+  const {useReadonlyMetadata}=createComponentLoader({'vue-i18n':{useI18n:()=>({t:translate})},'../Metadata/components/Type/data':{getTypeMap:()=>({}),getTypeLabel:value=>value},'../../views/device/data':data})(path('../../../jetlinks-web-core/src/components/Metadata/SectionEditor/useReadonlyMetadata.ts'))
   const {readonlyValue}=useReadonlyMetadata(()=> 'events',()=>policy(translate))
   for(const locale of ['zh','en','ja']){
     language.value=locale;await flush()
@@ -279,7 +281,7 @@ test('new floating point types use two decimal places and restoring a type prese
     '@jetlinks-web-core/components/Editable/index.vue':{default:inlinePicker,__esModule:true},
     '@jetlinks-web-core/components/SelectOption/index.vue':{default:passthrough('option'),__esModule:true},
     'ant-design-vue/lib/select':{selectProps:()=>({allowClear:{type:Boolean,default:undefined}})},
-    './data':{default:[{value:'double',label:'Double'},{value:'float',label:'Float'}],getTypeMap:()=>({}),__esModule:true},
+    './data':{default:[{value:'double',label:'Double'},{value:'float',label:'Float'}],getTypeMap:()=>({}),getTypeLabel:value=>value,__esModule:true},
     '../../presentation':presentation,
     '../../context':{useTableWrapper:()=>vue.ref(null)},
     '../utils':{BooleanValueMap:()=>({})},
@@ -324,7 +326,7 @@ test('readonly definitions explain missing values and retain translated nested d
   const stubs={
     'vue-i18n':{useI18n:()=>({t:key=>key,locale})},
     '@jetlinks-web-core/components/I18n':{i18nText:(fallback,messages,language)=>messages?.[language]||fallback||''},
-    '../Metadata/components/Type/data':{getTypeMap:()=>({double:'Double'})},
+    '../Metadata/components/Type/data':{getTypeMap:()=>({double:'Double'}),getTypeLabel:value=>value==='double'?'Double':value},
     './model':{modelTypeSummary:()=>[]},
     'vue-draggable-plus':{VueDraggable:passthrough('tree-list')},
   },load=createComponentLoader(stubs)
@@ -349,7 +351,7 @@ test('readonly definitions explain missing values and retain translated nested d
   assert.match(text(),/Deep field/)
   assert.equal(walk(view.root,node=>['input','select','textarea'].includes(node.type)||node.props.class?.includes('metadata-tree-drag')).length,0)
   value.value={};await flush();assert.match(text(),/ThingModelEditor.typeUnset/)
-  const {useReadonlyMetadata}=createComponentLoader({'vue-i18n':{useI18n:()=>({t:key=>key})},'../Metadata/components/Type/data':{getTypeMap:()=>({})},'../../views/device/data':eventData})(path('../../../jetlinks-web-core/src/components/Metadata/SectionEditor/useReadonlyMetadata.ts'))
+  const {useReadonlyMetadata}=createComponentLoader({'vue-i18n':{useI18n:()=>({t:key=>key})},'../Metadata/components/Type/data':{getTypeMap:()=>({}),getTypeLabel:value=>value},'../../views/device/data':eventData})(path('../../../jetlinks-web-core/src/components/Metadata/SectionEditor/useReadonlyMetadata.ts'))
   const {readonlyValue}=useReadonlyMetadata(()=> 'functions')
   assert.equal(readonlyValue({inputs:[]},'inputs'),'ThingModelEditor.functionNoInputs')
   assert.equal(readonlyValue({inputs:{legacy:true}},'inputs'),'ThingModelEditor.functionNoInputs')
@@ -365,7 +367,7 @@ test('optional type choice explicitly offers no return value and restores the pr
     '@jetlinks-web-core/components/Editable/index.vue':{default:inlinePicker,__esModule:true},
     '@jetlinks-web-core/components/SelectOption/index.vue':{default:passthrough('option'),__esModule:true},
     'ant-design-vue/lib/select':{selectProps:()=>({})},
-    './data':{default:[{value:'boolean',label:'Boolean'},{value:'double',label:'Double'}],getTypeMap:()=>({}),__esModule:true},
+    './data':{default:[{value:'boolean',label:'Boolean'},{value:'double',label:'Double'}],getTypeMap:()=>({}),getTypeLabel:value=>value,__esModule:true},
     '../../presentation':presentation,
     '../../context':{useTableWrapper:()=>vue.ref(null)},
     '../utils':{BooleanValueMap:()=>({trueText:'On',trueValue:1,falseText:'Off',falseValue:0})},

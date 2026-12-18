@@ -167,9 +167,14 @@ test('group and leaf transitions use real router guards; cancellation and failed
 })
 
 test('controlled model changes leave selection to the route; existing uncontrolled pages keep their confirmation event', () => {
-  const source = readFileSync(new URL('../../components/Metadata/index.vue', root), 'utf8').split('<script setup lang="ts">')[1].split('</script>')[0]
+  const source = readFileSync(new URL('../../components/Metadata/useMetadataNavigation.ts', root), 'utf8')
   const ast = ts.createSourceFile('metadata.ts', source, ts.ScriptTarget.Latest, true)
-  const statement = ast.statements.find(node => ts.isVariableStatement(node) && node.declarationList.declarations.some(declaration => declaration.name.getText(ast) === 'tabsChange'))
+  let statement
+  function find(node) {
+    if (ts.isVariableStatement(node) && node.declarationList.declarations.some(declaration => declaration.name.getText(ast) === 'tabsChange')) statement = node
+    ts.forEachChild(node, find)
+  }
+  find(ast)
   const code = ts.transpileModule(statement.getText(ast), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
   function mount(activeKey) {
     const localTabKey = { value: 'properties' }, events = [], updates = []

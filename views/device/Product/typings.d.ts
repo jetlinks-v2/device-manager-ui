@@ -108,7 +108,7 @@ type FunctionMetadata = {
     } & Record<any, any>;
   } & Record<string, any>)[];
 };
-type PropertyMetadata = {
+export type PropertyMetadata = {
   id: string;
   name: string;
   dataType?: string;
@@ -173,7 +173,7 @@ type AlarmRecord = {
   } & Record<string, unknown>;
 };
 
-type UnitType = {
+export type UnitType = {
   id: string;
   name: string;
   description: string;

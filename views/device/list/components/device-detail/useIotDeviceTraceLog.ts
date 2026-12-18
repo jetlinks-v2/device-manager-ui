@@ -1,4 +1,4 @@
-import { ref, type Ref } from 'vue'
+import { onScopeDispose, ref, type Ref } from 'vue'
 import { map } from 'rxjs/operators'
 import { wsClient } from '@jetlinks-web/core'
 import { randomString } from '@jetlinks-web/utils'
@@ -612,8 +612,8 @@ export function useIotDeviceTraceLog(deviceId: Ref<string | undefined>) {
   /** Appends persisted trace rows through the same grouping and de-duplication path as live WebSocket events. */
   const appendTracePayload = (payload: IotTraceEventItem) => {
     enqueue({
-      key: randomString(),
       ...payload,
+      key: payload.key || randomString(),
     })
   }
 
@@ -652,6 +652,8 @@ export function useIotDeviceTraceLog(deviceId: Ref<string | undefined>) {
     }
     traceGroups.value = []
   }
+
+  onScopeDispose(() => { unsubscribe(); clear() })
 
   return {
     traceGroups,

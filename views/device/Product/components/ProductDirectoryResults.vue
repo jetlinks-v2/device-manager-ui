@@ -31,8 +31,9 @@ import { createReusableTemplate, useElementSize } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import VirtualScroll from '@jetlinks-web-core/components/VirtualScroll/index.vue'
 import ProductDirectoryCard from './ProductDirectoryCard.vue'
+import type { ProductListAction, ProductListQuery } from '../services/productListRequest'
 import { useProductDirectory, type ProductDirectoryItem } from '../hooks/useProductDirectory'
-const props = defineProps<{ params: Record<string, any>; revision: number; getActions: (p: ProductDirectoryItem) => any[]; canViewDevices: boolean }>()
+const props = defineProps<{ params: ProductListQuery; revision: number; getActions: (p: ProductDirectoryItem) => ProductListAction[]; canViewDevices: boolean }>()
 const emit = defineEmits<{ (e: 'view', id: string, tab?: string): void; (e: 'devices', id: string): void; (e: 'total', value: number | undefined): void; (e: 'loading', value: boolean): void }>()
 const { t } = useI18n()
 const cardRowHeight = 232

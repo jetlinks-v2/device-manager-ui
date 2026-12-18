@@ -39,8 +39,9 @@
 </template>
 
 <script setup lang="ts">
+import type { PropType } from 'vue'
 import JsonView from './JsonView.vue'
-import {useStoreType} from "../utils";
+import {useStoreType} from "../hooks/useStorageType";
 
 defineOptions({ name: 'FunctionModal' })
 
@@ -50,11 +51,11 @@ const props = defineProps({
     default: () => ({})
   },
   getPopupContainer: {
-    type: Function,
+    type: Function as PropType<() => HTMLElement>,
     default: undefined
   },
   unitOptions: {
-    type: Array,
+    type: Array as PropType<Array<{ label: string; value: string | number }>>,
     default: () => []
   },
   type: {
@@ -66,6 +67,8 @@ const props = defineProps({
 const emit = defineEmits(['cancel'])
 
 const { settingData } = useStoreType(props.type)
+// 历史功能详情未配置此区域，保留原隐藏行为。
+const showSetting = false
 
 const dataTypeTable = reactive<{ input: any[], output: any[] }>({
   input: props.data?.inputs || [],

@@ -1,4 +1,4 @@
-import { computed, onMounted, reactive, ref, type Ref } from 'vue'
+import { computed, ref, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { cloneDeep } from 'lodash-es'
 import { accessConfigTypeFilter, isNoCommunity } from '@jetlinks-web-core/utils'
@@ -57,7 +57,7 @@ export function useProductFilters(categoryTree: Ref<ProductCategoryTreeNode[]>, 
     return findScopeIds(nodes) || [id]
   }
 
-  const query = reactive<{ columns: ConditionFilterField[] }>({
+  const query = computed<{ columns: ConditionFilterField[] }>(() => ({
     columns: [
       {
         title: $t('Product.index.660348-28'),
@@ -136,6 +136,25 @@ export function useProductFilters(categoryTree: Ref<ProductCategoryTreeNode[]>, 
           ],
         },
       },
+      ...(isNoCommunity && hasDepartmentMenu ? [ {
+        title: $t('Product.index.660348-34'),
+        key: 'id$dim-assets',
+        dataIndex: 'id$dim-assets',
+        search: {
+          first: true,
+          type: 'treeSelect',
+          termOptions: dimAssetsTermOptions,
+          options: async () => {
+            const { result } = await queryOrgThree({ paging: false })
+            const formatValue = (list: DepartmentItem[]): Record<string, unknown>[] => list.map(item => ({
+              ...item,
+              ...(item.children && { children: formatValue(item.children) }),
+              value: JSON.stringify({ assetType: 'product', targets: [{ type: 'org', id: item.id }] }),
+            }))
+            return Array.isArray(result) ? formatValue(result) : []
+          },
+        },
+      } ] : []),
       {
         title: $t('Product.index.660348-9'),
         key: 'state',
@@ -163,8 +182,8 @@ export function useProductFilters(categoryTree: Ref<ProductCategoryTreeNode[]>, 
         },
       },
     ],
-  })
-  const filterFields = computed<ConditionFilterField[]>(() => query.columns.filter((column) => column.search))
+  }))
+  const filterFields = computed<ConditionFilterField[]>(() => query.value.columns.filter((column) => column.search))
   const commonFilterFields = ['name', 'id', 'classifiedId', 'deviceType', 'accessProvider', 'state']
 
   /**
@@ -199,7 +218,7 @@ export function useProductFilters(categoryTree: Ref<ProductCategoryTreeNode[]>, 
         ...term,
         column: 'id',
         termType: 'dim-assets',
-        value: JSON.parse(value),
+        value: typeof value === 'string' ? JSON.parse(value) : value,
       }
     }
 
@@ -251,29 +270,7 @@ export function useProductFilters(categoryTree: Ref<ProductCategoryTreeNode[]>, 
     handleCategorySelect(productUnclassifiedScopeId)
   }
 
-  onMounted(() => {
-    if (isNoCommunity && hasDepartmentMenu) {
-      query.columns.splice(query.columns.length - 2, 0, {
-        title: $t('Product.index.660348-34'),
-        key: 'id$dim-assets',
-        dataIndex: 'id$dim-assets',
-        search: {
-          first: true,
-          type: 'treeSelect',
-          termOptions: dimAssetsTermOptions,
-          options: async () => {
-            const { result } = await queryOrgThree({ paging: false })
-            const formatValue = (list: DepartmentItem[]): Record<string, unknown>[] => list.map(item => ({
-              ...item,
-              ...(item.children && { children: formatValue(item.children) }),
-              value: JSON.stringify({ assetType: 'product', targets: [{ type: 'org', id: item.id }] }),
-            }))
-            return Array.isArray(result) ? formatValue(result) : []
-          },
-        },
-      })
-    }
-  })
+
 
   return {
     productSearchParams, filterFields, commonFilterFields, filterTerms, handleFilterTermsUpdate,

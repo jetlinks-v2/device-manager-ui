@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import test from 'node:test'
+import test, { afterEach } from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
 import { computed, effectScope, nextTick, onScopeDispose, ref, watch } from 'vue'
@@ -176,14 +176,27 @@ test('export keeps conditions, uses the selected format, and allows exporting wi
   assert.equal(JSON.stringify(data), original)
 })
 
+const mappingScopes = []
+afterEach(() => { mappingScopes.splice(0).forEach(scope => scope.stop()) })
 async function loadMappingSearch(bindings) {
-  const source = await readFile(new URL('../views/device/Instance/Detail/Child/index.vue', import.meta.url), 'utf8')
-  const setup = source.match(/<script setup>([\s\S]*?)<\/script>/)[1]
-  const parsed = ts.createSourceFile('mapping.js', setup, ts.ScriptTarget.Latest, true)
-  const names = ['noMappingQueryVersion', 'getNoMapping', 'onRightSearch']
-  const statements = parsed.statements.filter(statement => ts.isVariableStatement(statement)
-    && statement.declarationList.declarations.some(declaration => names.includes(declaration.name.getText(parsed))))
-  return vm.runInNewContext(`${statements.map(statement => statement.getText(parsed)).join('\n')}; ({getNoMapping,onRightSearch})`, bindings)
+  const state = {
+    $t: key => key, detail: bindings.detail, params: ref({ terms: [] }), rightSearchTerms: bindings.rightSearchTerms,
+    edgeList: bindings.edgeList, _edgeInitList: bindings._edgeInitList, _dropList: ref([]), _bindInitList: ref([]),
+    _dataSource: ref([]), editStatus: ref(false), emptyCreateSearch: ref(false), loading: ref(false), failed: ref(false),
+  }
+  const queries = await loadProductionModule('views/device/Instance/Detail/Child/useChildMappingQueries.ts', {
+    computed, onScopeDispose, _queryByEdge: bindings._queryByEdge,
+  })
+  const main = await loadProductionModule('views/device/Instance/Detail/Child/useGatewayChildMapping.ts', {
+    computed, watch, onScopeDispose, onMounted() {}, dayjs: {}, isSaaS: false,
+    useChildMappingState: () => state,
+    useChildMappingQueries: current => queries.useChildMappingQueries(current),
+    useChildMappingMutations: () => ({}), useChildMappingActions: () => ({}),
+    useChildMappingLeave: () => ({ TabsChange: bindings.TabsChange || (next => next()) }),
+  })
+  const scope = effectScope()
+  mappingScopes.push(scope)
+  return scope.run(() => main.useGatewayChildMapping({}))
 }
 
 test('edge device OR conditions remain inside the unmapped non-video scope', async () => {

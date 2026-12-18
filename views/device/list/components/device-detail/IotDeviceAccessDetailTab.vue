@@ -81,7 +81,7 @@
 <script lang="ts" setup>
 import DeviceDetailTabs from '@device-manager-ui/views/device/components/DeviceDetailTabs.vue'
 import type { PropType } from 'vue'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import type { DeviceTemplate } from '../../services/device-library/types'
@@ -97,6 +97,11 @@ import { useIotDeviceAccessSessions } from './useIotDeviceAccessSessions'
 
 type DeviceAccessInnerTab = 'access' | 'trace' | 'parsing' | 'children' | 'simulator'
 
+/**
+ * register.ts 公开此入口供 edge-master-ui 的网关详情嵌入。设备、产品模板、属性和指令由宿主提供，
+ * 默认页签、会话、通信链路、子设备及销毁策略须保留独立开关，网关可隐藏已有入口并禁用会话。
+ * 配置草稿留在接入面板，保存成功仅通过 configSaved 回传设备 ID，宿主据此刷新。
+ */
 const props = defineProps({
   device: { type: Object as PropType<IotDevice>, required: true },
   productTemplate: { type: Object as PropType<DeviceTemplate | null>, default: null },
@@ -158,11 +163,9 @@ watch(simulatorSupported, supported => {
   else if (!supported && innerTab.value === 'simulator') innerTab.value = 'access'
 })
 
-const {
-  loadSessions,
-  clearSessions,
-  stopSessionAutoRefresh,
-} = useIotDeviceAccessSessions(deviceId, isOnline)
+// 网关禁用会话时仍需按真实在线状态选择页签，故仅对会话 Hook 合并开关和在线状态。
+const sessionOnline = computed(() => props.sessionEnabled && isOnline.value)
+const { loadSessions } = useIotDeviceAccessSessions(deviceId, sessionOnline)
 
 onMounted(() => {
   if (props.traceEnabled && isOnline.value && !accessConfigRequested.value && innerTab.value !== 'parsing' && innerTab.value !== 'children' && innerTab.value !== 'simulator') {
@@ -171,32 +174,16 @@ onMounted(() => {
   }
 })
 
-watch(
-  () => props.device.id,
-  (id, prev) => {
-    if (!id || id === prev) return
-    clearSessions()
-    if (props.sessionEnabled && isOnline.value) {
-      void loadSessions()
-    }
-  },
-)
+// 设备与状态可能由同一个详情响应一起更新，合并监听避免上线时发出两轮会话查询。
+watch([deviceId, sessionOnline], ([id, online]) => {
+  if (id && online) void loadSessions()
+})
 
-watch(
-  () => props.device.status,
-  (val, oldVal) => {
-    if (val === oldVal) return
-    if (val === 'online') {
-      if (props.traceEnabled && !accessConfigRequested.value && innerTab.value !== 'parsing' && innerTab.value !== 'children' && innerTab.value !== 'simulator') {
-        innerTab.value = 'trace'
-      }
-      if (props.sessionEnabled) void loadSessions()
-    } else {
-      clearSessions()
-      stopSessionAutoRefresh()
-    }
-  },
-)
+watch(isOnline, online => {
+  if (online && props.traceEnabled && !accessConfigRequested.value && innerTab.value !== 'parsing' && innerTab.value !== 'children' && innerTab.value !== 'simulator') {
+    innerTab.value = 'trace'
+  }
+})
 
 watch(
   accessConfigRequested,
@@ -243,27 +230,13 @@ watch(canShowChildren, (supported) => {
 watch(
   () => props.traceEnabled,
   (enabled) => {
-    // 隐藏预载实例只需要接入配置摘要，不能挂载通信链路订阅后在切换时抢占可见实例。
+    // 宿主关闭通信链路时回退到可见页签，避免保留不可访问的订阅入口。
     if (!enabled && innerTab.value === 'trace') {
       innerTab.value = 'access'
     }
   },
   { immediate: true },
 )
-
-watch(
-  () => props.sessionEnabled,
-  (enabled) => {
-    if (enabled) return
-    clearSessions()
-    stopSessionAutoRefresh()
-  },
-  { immediate: true },
-)
-
-onUnmounted(() => {
-  stopSessionAutoRefresh()
-})
 </script>
 
 <style scoped src="./IotDeviceAccessDetailTab.css"></style>

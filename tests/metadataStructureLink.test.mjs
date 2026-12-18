@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {readFileSync} from 'node:fs'
@@ -10,7 +11,7 @@ test('object summaries distinguish empty objects, preview bounded translated nam
   const Link=createComponentLoader({
     'vue-i18n':{useI18n:()=>({t:translate,locale})},
     '@jetlinks-web-core/components/I18n':{i18nText:(value,messages,lang)=>messages?.[lang]||value},
-  })(new URL('../../../jetlinks-web-core/src/components/Metadata/components/Object/StructureLink.vue',import.meta.url).pathname).default
+  })(fileURLToPath(new URL('../../../jetlinks-web-core/src/components/Metadata/components/Object/StructureLink.vue',import.meta.url))).default
   const value=vue.ref({type:'object'}),events=[],view=createComponentRenderer()
   const app=view.renderer.createApp({render:()=>vue.h(Link,{value:value.value,onConfigure:event=>events.push(event)})})
   app.component('AIcon',passthrough('icon'));app.mount(view.root);t.after(()=>app.unmount())

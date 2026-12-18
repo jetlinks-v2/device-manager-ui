@@ -1,4 +1,9 @@
-import { computed, ref, type Ref } from 'vue'
+/**
+ * 本 Hook 持有会话列表、连接选择和刷新定时器。接入页在进入、切设备及上线时触发加载，
+ * 显式刷新可抢先发起，静默刷新仅对当前设备防重。切设备、离线或关闭会话时立即失效并清理，
+ * 缓存页停用及作用域销毁也由本 Hook 回收定时器，恢复时只加载当前在线设备。
+ */
+import { computed, getCurrentInstance, onActivated, onDeactivated, onScopeDispose, ref, watch, type Ref } from 'vue'
 import i18n from '@jetlinks-web-core/locales'
 import { onlyMessage } from '@jetlinks-web/utils'
 import { iotDeviceDetailRealApi } from '../../services/iotDeviceDetailReal.service'
@@ -41,7 +46,10 @@ export function useIotDeviceAccessSessions(
 ) {
   const sessions = ref<IotDeviceSessionInfo[]>([])
   const sessionsLoading = ref(false)
-  const sessionsRequesting = ref(false)
+  let version = 0
+  let requestingDevice: string | undefined
+  let disposed = false
+  let inactive = false
   const selectedConnectionIndex = ref(0)
   const connectionExpanded = ref(false)
   let sessionAutoRefreshTimer: ReturnType<typeof setTimeout> | null = null
@@ -87,19 +95,29 @@ export function useIotDeviceAccessSessions(
     selectedConnectionIndex.value = idx
   }
 
+  // === 会话边界同时释放刷新锁与节流窗口，新设备无需等待上一台的请求或定时器 ===
   function clearSessions() {
+    version++
+    requestingDevice = undefined
+    sessionsLoading.value = false
+    stopSessionAutoRefresh()
+    lastSessionAutoRefreshAt = 0
     sessions.value = []
     selectedConnectionIndex.value = 0
     connectionExpanded.value = false
   }
 
   async function loadSessions(showTip = false, showLoadingMask = true) {
-    if (!deviceId.value || sessionsRequesting.value) return
+    const id = deviceId.value
+    if (disposed || inactive || !id || !isOnline.value) return
+    const request = ++version
+    const current = () => !disposed && !inactive && request === version && id === deviceId.value && isOnline.value
     const expandedBeforeRefresh = connectionExpanded.value
-    sessionsRequesting.value = true
-    if (showLoadingMask) sessionsLoading.value = true
+    requestingDevice = id
+    sessionsLoading.value = showLoadingMask
     try {
-      const resp: any = await iotDeviceDetailRealApi.getDeviceSessions(deviceId.value)
+      const resp = await iotDeviceDetailRealApi.getDeviceSessions(id)
+      if (!current()) return
       if (resp?.status === 200) {
         sessions.value = resp.result || []
         selectedConnectionIndex.value = 0
@@ -112,28 +130,31 @@ export function useIotDeviceAccessSessions(
         clearSessions()
         if (showTip) onlyMessage($t('IotDeviceDetail.accessSession.refreshFailed'), 'error')
       }
-    } catch (error) {
-      if (showTip) onlyMessage($t('IotDeviceDetail.accessSession.refreshFailed'), 'error')
-      throw error
+    } catch {
+      // 自动刷新由事件触发，无调用者接收异常；保留上一次可用数据，只有当前手动刷新提示失败。
+      if (current() && showTip) onlyMessage($t('IotDeviceDetail.accessSession.refreshFailed'), 'error')
     } finally {
-      sessionsRequesting.value = false
-      if (showLoadingMask) sessionsLoading.value = false
+      if (current()) {
+        requestingDevice = undefined
+        sessionsLoading.value = false
+      }
     }
   }
 
   function stopSessionAutoRefresh() {
-    if (sessionAutoRefreshTimer) {
+    if (sessionAutoRefreshTimer !== null) {
       clearTimeout(sessionAutoRefreshTimer)
       sessionAutoRefreshTimer = null
     }
   }
 
   function scheduleSessionAutoRefresh() {
-    if (!isOnline.value || !deviceId.value) return
+    const id = deviceId.value
+    if (disposed || inactive || !isOnline.value || !id) return
     const now = Date.now()
     const remain = SESSION_AUTO_REFRESH_INTERVAL_MS - (now - lastSessionAutoRefreshAt)
     const run = () => {
-      if (sessionsRequesting.value) return
+      if (id !== deviceId.value || requestingDevice === id) return
       lastSessionAutoRefreshAt = Date.now()
       void loadSessions(false, false)
     }
@@ -141,13 +162,31 @@ export function useIotDeviceAccessSessions(
       run()
       return
     }
-    if (!sessionAutoRefreshTimer) {
+    if (sessionAutoRefreshTimer === null) {
       sessionAutoRefreshTimer = setTimeout(() => {
         sessionAutoRefreshTimer = null
         run()
       }, remain)
     }
   }
+
+  // 同步作废保证 A → B → A 也无法接受上一次 A 的结果。加载由页签合并同一轮输入变化后触发。
+  watch([deviceId, isOnline], clearSessions, { flush: 'sync' })
+  if (getCurrentInstance()) {
+    onDeactivated(() => {
+      inactive = true
+      clearSessions()
+    })
+    onActivated(() => {
+      if (!inactive) return
+      inactive = false
+      void loadSessions()
+    })
+  }
+  onScopeDispose(() => {
+    disposed = true
+    clearSessions()
+  })
 
   return {
     sessionsLoading,

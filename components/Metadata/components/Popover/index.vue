@@ -5,13 +5,12 @@
     :open="visible"
     :overlay-class-name="`${warpClassNames} metadata-table-popover-warp`"
     :overlayStyle="{
-      'zIndex': 1070
+      zIndex
     }"
-    :getPopupContainer="(node) => tableWrapperRef || node"
-    @visibleChange="null"
+    :getPopupContainer="getPopupContainer"
   >
     <template #content>
-      <div v-if="visible" style="max-width:calc(100vw - 48px);overflow:auto">
+      <div v-if="visible" ref="contentRoot" style="max-width:calc(100vw - 48px);overflow:auto">
         <div :style="[bodyStyle, {maxWidth:'100%'}]">
           <slot name="content"/>
         </div>
@@ -29,73 +28,18 @@
   </a-popover>
 </template>
 
-<script setup>
-import { useMask } from '../utils'
-import {useTableWrapper, useTableFullScreen} from "../../context";
-
+<script setup lang="ts">
+import type { CSSProperties } from 'vue'
+import type { PopoverProps } from 'ant-design-vue'
+import { useMetadataPopover } from './useMetadataPopover'
 defineOptions({ name: 'MetadataPopover' })
-
-const props = defineProps({
-  placement: {
-    type: String,
-    default: 'top'
-  },
-  confirmLoading: {
-    type: Boolean,
-    default: false
-  },
-  showCancel: {
-    type: Boolean,
-    default: true
-  },
-  cancelText: {
-    type: String,
-    default: undefined
-  },
-  showOk: {
-    type: Boolean,
-    default: true
-  },
-  bodyStyle: {
-    type: [String, Object],
-    default: undefined
-  },
-  visible: {
-    type: Boolean,
-    default: false
-  }
-})
-
-const emit = defineEmits(['ok', 'cancel', 'update:visible'])
-
-const tableWrapperRef = useTableWrapper()
-const fullScreen = useTableFullScreen()
-
-const { warpClassNames, visibleChange, visible } = useMask(props.visible, {
-  visibleChange(v) {
-    emit('update:visible', v)
-  }
-})
-
-const cancel = () => {
-  emit('cancel')
-  visibleChange(false)
-}
-
-const submit = async () => {
-  emit('ok')
-}
-
-watch(() => props.visible, (newValue) => {
-  visibleChange(newValue)
-})
-
-watch(() => fullScreen.value, (val) => {
-  if (!val) {
-    cancel()
-  }
-})
-
+const props = withDefaults(defineProps<{
+  placement?: PopoverProps['placement']; confirmLoading?: boolean; showCancel?: boolean
+  cancelText?: string; showOk?: boolean; bodyStyle?: string | CSSProperties; visible?: boolean
+}>(), { placement: 'top', confirmLoading: false, showCancel: true, showOk: true, visible: false })
+const emit = defineEmits<{ ok: []; cancel: []; 'update:visible': [visible: boolean] }>()
+const { contentRoot, warpClassNames, visibleChange, visible, zIndex, getPopupContainer,
+  cancel, submit } = useMetadataPopover(props, emit)
 </script>
 
 <style scoped lang="less">

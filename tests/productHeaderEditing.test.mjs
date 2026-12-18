@@ -1,15 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
-import ts from 'typescript'
-import { transformSync } from 'esbuild'
+import * as vue from 'vue'
+import { afterEach } from 'node:test'
+import { runtimeModules } from './helpers/runtimeModules.mjs'
+const scopes = []
+afterEach(() => { scopes.splice(0).forEach(scope => scope.stop()) })
 
-const source = readFileSync(new URL('../views/device/Product/Detail/index.vue', import.meta.url), 'utf8')
-  .split('<script setup lang="ts">')[1]
-  .split('</script>')[0]
-const ast = ts.createSourceFile('detail.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
-const fn = ast.statements.find((n) => ts.isFunctionDeclaration(n) && n.name?.text === 'saveField')
-const code = transformSync(fn.getText(ast), { loader: 'ts' }).code
 function fixture({
   permission = true,
   modify = async () => ({ status: 200 }),
@@ -32,32 +29,22 @@ function fixture({
     saving = { value: false },
     writes = [],
     messages = []
-  const save = new Function(
-    'permissionStore',
-    'productStore',
-    'headerSaving',
-    'headerField',
-    'route',
-    'modify',
-    'detail',
-    'onlyMessage',
-    '$t',
-    code + ';return saveField'
-  )(
-    { hasPermission: () => permission },
-    store,
-    saving,
-    { value: undefined },
-    route,
-    async (id, patch) => {
-      writes.push({ id, patch })
-      return modify(id, patch)
+  const modules = runtimeModules({
+    'vue-router': { useRoute: () => route },
+    '../../../../../store/product': { useProductStore: () => store },
+    '@jetlinks-web-core/store': { useAuthStore: () => ({ hasPermission: () => permission }) },
+    '../../../../../api/product': {
+      modify: async (id, patch) => { writes.push({ id, patch }); return modify(id, patch) }, detail,
     },
-    detail,
-    (...args) => messages.push(args),
-    (key) => key
-  )
-  return { save, store, route, saving, writes, messages }
+    '../../hooks/useProductCreatedGuide': { updateProductCreatedGuide: () => {} },
+    '@jetlinks-web/utils': { onlyMessage: (...args) => messages.push(args) },
+  })
+  const scope = vue.effectScope()
+  scopes.push(scope)
+  const actions = scope.run(() => modules.load('views/device/Product/Detail/hooks/useProductHeaderActions.ts')
+    .useProductHeaderActions(() => {}, () => {}, () => false))
+  const save = actions.saveField
+  return { save, store, route, saving: actions.headerSaving, writes, messages }
 }
 test('inline name updates preserve translations owned by other fields', async () => {
   const f = fixture()

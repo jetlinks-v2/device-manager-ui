@@ -1,0 +1,71 @@
+.parsing-script {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.script-toolbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.script-toolbar-hint {
+  flex: 1;
+  min-width: 0;
+}
+
+.script-toolbar-expand {
+  flex-shrink: 0;
+  margin-top: 2px;
+  cursor: pointer;
+}
+
+.edit {
+  flex: 1;
+  min-height: 340px;
+  position: relative;
+  border: 1px solid #dcdcdc;
+
+  .edit-only {
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    position: absolute;
+    z-index: 1;
+    background-color: #eeeeee70;
+    cursor: not-allowed;
+  }
+}
+
+.bottom {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px;
+  background-color: #f7f7f7;
+
+  .bottom-title {
+    display: flex;
+    justify-content: space-between;
+
+    .bottom-title-text {
+      font-weight: 600;
+      font-size: 14px;
+      margin-top: 10px;
+    }
+
+    .bottom-title-topic {
+      display: flex;
+      align-items: center;
+    }
+  }
+}
+
+.script-actions {
+  padding-top: 10px;
+  flex-shrink: 0;
+}

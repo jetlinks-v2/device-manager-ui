@@ -1,0 +1,549 @@
+.remote-desktop-panel {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 未连接：画面中上悬挂地址卡片 */
+.addr-os-panel {
+  position: absolute;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  width: min(380px, calc(100% - 32px));
+  max-width: calc(100% - 32px);
+  pointer-events: none;
+}
+
+.addr-os-panel .addr-os-card {
+  pointer-events: auto;
+}
+
+.addr-os-card {
+  position: relative;
+  width: 100%;
+  padding: 14px 16px 12px;
+  border-radius: 14px;
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.06) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    0 4px 2px rgba(0, 0, 0, 0.12),
+    0 20px 44px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.95);
+}
+
+.addr-os-card::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -14px;
+  width: 2px;
+  height: 12px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0.12));
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.12);
+  pointer-events: none;
+}
+
+.addr-os-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.addr-os-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  color: rgba(255, 255, 255, 0.9);
+  background: linear-gradient(145deg, #4a6fa5 0%, #2d4a6f 100%);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+  flex-shrink: 0;
+}
+
+.addr-os-title {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.addr-os-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.addr-os-error {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #ffccc7;
+  background: rgba(255, 77, 79, 0.14);
+  border: 1px solid rgba(255, 120, 120, 0.4);
+}
+
+.addr-os-sep {
+  color: rgba(255, 255, 255, 0.55);
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
+.addr-os-input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(0, 0, 0, 0.28);
+  color: #fff;
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.addr-os-input.addr-os-port {
+  flex: 0 0 88px;
+  max-width: 100%;
+}
+
+.addr-os-input::placeholder {
+  color: rgba(255, 255, 255, 0.38);
+}
+
+.addr-os-input:focus:not(:disabled) {
+  border-color: rgba(120, 170, 255, 0.65);
+  box-shadow: 0 0 0 3px rgba(100, 160, 255, 0.2);
+}
+
+.addr-os-input:disabled {
+  opacity: 0.72;
+  cursor: not-allowed;
+}
+
+.addr-os-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+  gap: 8px;
+}
+
+.addr-os-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  cursor: help;
+  color: rgba(255, 255, 255, 0.75);
+  background: rgba(255, 255, 255, 0.08);
+  transition: background 0.15s ease;
+}
+
+.addr-os-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.addr-os-btn {
+  min-width: 88px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.addr-os-btn-primary {
+  background: linear-gradient(180deg, #4d8fd9 0%, #2f6cb8 100%);
+  border-color: rgba(255, 255, 255, 0.15);
+  color: #fff;
+  font-weight: 500;
+}
+
+.addr-os-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.addr-os-btn-primary:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+/* 已连接：右上角单按钮 + 展开面板（按住拖动 / 单击展开）
+ * 面板绝对定位，不参与 dock 占位，避免展开/收起时 dock 宽度变化导致 clamp 误判、按钮右移 */
+.remote-desktop-dock {
+  position: absolute;
+  z-index: 6;
+  display: inline-block;
+  line-height: 0;
+  max-width: calc(100% - 16px);
+}
+
+.dock-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: none;
+  border-radius: 10px;
+  cursor: grab;
+  font-size: 18px;
+  color: rgba(255, 255, 255, 0.95);
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12);
+  transition: background 0.15s ease;
+  user-select: none;
+  touch-action: none;
+}
+
+.dock-trigger:hover {
+  background: rgba(0, 0, 0, 0.62);
+}
+
+.dock-trigger:active {
+  cursor: grabbing;
+}
+
+.dock-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  left: auto;
+  z-index: 2;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 32px));
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.05) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    0 8px 0 rgba(0, 0, 0, 0.08),
+    0 20px 44px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.95);
+}
+
+.dock-toolbar {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.dock-toolbar-group {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.dock-toolbar-divider {
+  width: 1px;
+  height: 22px;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 1px;
+}
+
+/* 与全屏/关闭同一套按钮，当前视图模式高亮 */
+.dock-panel .screen-tool-btn.is-active {
+  background: rgba(90, 150, 255, 0.38);
+  box-shadow:
+    inset 0 0 0 1px rgba(160, 200, 255, 0.45),
+    0 1px 0 rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.dock-panel .screen-tool-btn.is-active:hover:not(:disabled) {
+  background: rgba(100, 160, 255, 0.48);
+}
+
+.dock-slide-enter-active,
+.dock-slide-leave-active {
+  transition:
+    opacity 0.18s ease,
+    transform 0.18s ease;
+}
+
+.dock-slide-enter-from,
+.dock-slide-leave-to {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+
+.remote-desktop-content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  border: 1px solid #f0f0f0;
+  border-radius: 6px;
+  overflow: hidden;
+  background-color: #1a1a1e;
+  min-height: 420px;
+}
+
+.remote-desktop-screen {
+  flex: 1;
+  min-height: 0;
+  height: 0;
+  width: 100%;
+  position: relative;
+  background: rgb(40, 40, 40);
+  overflow: hidden;
+}
+
+.remote-desktop-screen.is-scroll-mode {
+  overflow: auto;
+}
+
+.remote-desktop-screen :deep(canvas) {
+  display: block;
+  margin: 0 auto;
+}
+
+.screen-tool-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  color: rgba(255, 255, 255, 0.92);
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(10px);
+  transition: background 0.15s ease;
+}
+
+.screen-tool-btn:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.62);
+}
+
+.screen-tool-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.screen-tool-btn-close:hover:not(:disabled) {
+  background: rgba(180, 60, 60, 0.55);
+}
+
+/* 关闭连接：默认就保持红色，增强可辨识度 */
+.screen-tool-btn-close {
+  background: rgba(180, 60, 60, 0.28);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 120, 120, 0.35),
+    0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.screen-tool-btn-close:hover:not(:disabled) {
+  background: rgba(180, 60, 60, 0.62);
+}
+
+.remote-desktop-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: linear-gradient(180deg, rgba(250, 250, 250, 0.95) 0%, rgba(245, 245, 245, 0.98) 100%);
+}
+
+.remote-desktop-mask-title {
+  font-size: 14px;
+  color: rgba(0, 0, 0, 0.45);
+}
+
+/* 系统风格认证层：与地址卡同为中上悬挂 */
+.auth-os-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 20px 24px 24px;
+}
+
+.auth-os-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(12, 12, 18, 0.55);
+  backdrop-filter: blur(18px) saturate(1.2);
+}
+
+.auth-os-card {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 380px;
+  margin-top: 0;
+  padding: 28px 28px 22px;
+  border-radius: 14px;
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.06) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    0 4px 2px rgba(0, 0, 0, 0.12),
+    0 24px 52px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.95);
+}
+
+.auth-os-card::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -14px;
+  width: 2px;
+  height: 12px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0.12));
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.12);
+  pointer-events: none;
+}
+
+.auth-os-avatar-wrap {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+
+.auth-os-avatar {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32px;
+  color: rgba(255, 255, 255, 0.9);
+  background: linear-gradient(145deg, #4a6fa5 0%, #2d4a6f 100%);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.auth-os-title {
+  text-align: center;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  margin-bottom: 8px;
+}
+
+.auth-os-desc {
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.65);
+  margin: 0 0 20px;
+}
+
+.auth-os-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.auth-os-input {
+  width: 100%;
+  height: 42px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(0, 0, 0, 0.28);
+  color: #fff;
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.auth-os-input::placeholder {
+  color: rgba(255, 255, 255, 0.38);
+}
+
+.auth-os-input:focus {
+  border-color: rgba(120, 170, 255, 0.65);
+  box-shadow: 0 0 0 3px rgba(100, 160, 255, 0.2);
+}
+
+.auth-os-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.auth-os-btn {
+  min-width: 96px;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 8px;
+  font-size: 14px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.auth-os-btn-secondary {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.2);
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.auth-os-btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.auth-os-btn-primary {
+  background: linear-gradient(180deg, #4d8fd9 0%, #2f6cb8 100%);
+  border-color: rgba(255, 255, 255, 0.15);
+  color: #fff;
+  font-weight: 500;
+}
+
+.auth-os-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.auth-os-btn-primary:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.auth-fade-enter-active,
+.auth-fade-leave-active {
+  transition: opacity 0.22s ease;
+}
+
+.auth-fade-enter-from,
+.auth-fade-leave-to {
+  opacity: 0;
+}

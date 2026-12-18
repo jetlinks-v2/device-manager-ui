@@ -17,7 +17,7 @@ function harness() {
     const module = { exports: {} }
     const { code } = transformSync(readFileSync(file, 'utf8'), { loader: 'ts', format: 'cjs' })
     const localRequire = id => {
-      if (id === 'vue') return { ref: value => ({ value }) }
+      if (id === 'vue') return { ref: value => ({ value }), onScopeDispose: () => {} }
       if (id === 'rxjs/operators') return { map: mapper => mapper }
       if (id === '@jetlinks-web/utils') return { randomString: () => `observation-${++counter}` }
       if (id === '@jetlinks-web/core') return { wsClient: { getWebSocket: () => ({ pipe: mapper => ({

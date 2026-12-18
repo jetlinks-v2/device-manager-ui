@@ -1,0 +1,57 @@
+.windowBox {
+  width: 400px;
+  background-color: rgba(255, 255, 255, 0.65);
+  border-radius: 6px;
+  overflow: hidden;
+  padding: 16px;
+  border: 1px solid #ffffff;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 16px 0 rgba(0, 0, 0, 0.08),0 3px 6px -4px rgba(0, 0, 0, 0.12),0px 9px 28px 8px rgba(0, 0, 0, 0.05);
+
+  .window-img {
+    width: 60px;
+    height: 60px;
+    border-radius: 6px;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+.actions {
+  position: absolute;
+  bottom: 20px;
+  right: 50%;
+  left: 50%;
+}
+
+.flex-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.items-list {
+  background-color: #ffffff;
+  border-radius: 6px;
+  border: 1px solid #e6e6e6;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  ._items {
+    & > div {
+      white-space: nowrap;
+    }
+
+    .icon {
+      margin-right: 10px;
+      color: @primary-color;
+    }
+  }
+}
+
+.label {
+  color: #777777;
+}

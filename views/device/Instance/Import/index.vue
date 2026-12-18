@@ -7,12 +7,16 @@
         @cancel="handleCancel"
     >
         <div style="margin-top: 10px">
+            <a-alert v-if="error" :message="error" type="error" show-icon>
+                <template #action><a-button size="small" @click="reload">{{ $t('device.detail.actions.retry') }}</a-button></template>
+            </a-alert>
             <a-form :layout="'vertical'">
                 <a-row>
                     <a-col span="24">
                         <a-form-item :label="$t('Import.index.103541-1')" required>
                             <a-select
                                 showSearch
+                                :loading="loading"
                                 v-model:value="modelRef.product"
                                 :placeholder="$t('Import.index.103541-2')"
                             >
@@ -50,50 +54,7 @@
 </template>
 
 <script lang="ts" setup>
-import { queryNoPagingPost } from '../../../../api/product';
-
-const emit = defineEmits(['close', 'save']);
-const productList = ref<Record<string, any>[]>([]);
-
-const modelRef = reactive({
-    product: undefined,
-    upload: [],
-    file: {
-        fileType: 'xlsx',
-        autoDeploy: false,
-    },
-});
-
-
-const handleCancel = () => {
-    emit('close');
-};
-
-const handleSave = () => {
-    emit('close');
-    emit('save');
-};
-
-onMounted(() => {
-    queryNoPagingPost({
-        paging: false,
-        terms: [
-            {
-                column: 'state',
-                value: '1',
-                type: 'and',
-            },
-            {
-                column: 'accessProvider',
-                termType: 'in',
-                value: ['agent-device-gateway','agent-media-device-gateway','official-edge-gateway'],
-            },
-        ],
-        sorts: [{ name: 'createTime', order: 'desc' }],
-    }).then((resp) => {
-        if (resp.status === 200) {
-            productList.value = resp.result as Record<string, any>[];
-        }
-    });
-});
+import { useLegacyDeviceImport } from './useLegacyDeviceImport'
+const emit = defineEmits(['close', 'save'])
+const { productList, modelRef, loading, error, reload, handleCancel, handleSave } = useLegacyDeviceImport(emit)
 </script>

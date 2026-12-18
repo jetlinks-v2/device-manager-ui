@@ -1,0 +1,136 @@
+import { computed, nextTick, onActivated, onDeactivated, onMounted, onScopeDispose, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useI18n } from 'vue-i18n'
+import { useProductStore } from '../../../../../store/product'
+import { useMenuStore } from '@jetlinks-web-core/store/menu'
+import { EventEmitter } from '@jetlinks-web/utils'
+import { Modal } from 'ant-design-vue'
+import { _deploy } from '../../../../../api/product'
+import { hasProductCreatedGuide, updateProductCreatedGuide } from '../../hooks/useProductCreatedGuide'
+import { isProjectRuntime } from '@jetlinks-web-core/utils/project-runtime'
+import { isPrivateDeployment } from '@jetlinks-web-core/utils/deployment'
+import { watch } from 'vue'
+import type { Ref } from 'vue'
+import type { ProductDetailTabKey } from '../detailTabs'
+
+/** 产品创建引导只在显式 onboarding 路由中订阅事件，停用时释放监听和延迟任务。 */
+export function useProductDetailOnboarding(activeTab: Ref<ProductDetailTabKey>, handleTabChange: (tab: ProductDetailTabKey) => void, refreshCurrent: () => Promise<void>) {
+const { t: $t } = useI18n()
+const route = useRoute(), router = useRouter(), productStore = useProductStore(), menuStore = useMenuStore()
+const activeTabView = ref<{ openAccessSelector?: () => void }>()
+let openingAccessGuide = false, active = true, subscribed = false
+let timer: ReturnType<typeof setTimeout> | undefined, releaseWait: (() => void) | undefined
+const isCreatedProductOnboarding = computed(() => (!isProjectRuntime() || isPrivateDeployment()) && route.query.onboarding === 'product-created' && hasProductCreatedGuide(typeof route.params.id === 'string' ? route.params.id : undefined))
+function waitForAccess() {
+  return new Promise<void>(resolve => { releaseWait = resolve; timer = setTimeout(() => { timer = undefined; releaseWait = undefined; resolve() }, 350) })
+}
+function returnToCreatedProductGuide() {
+  const productId = typeof route.params.id === 'string' ? route.params.id : productStore.current?.id
+  if (!productId) return
+  menuStore.jumpPage('device/Product', { query: { productOnboarding: 'resume', productId } })
+}
+
+/** Handles the only two transitions that may interrupt a newly-created product's detail workflow. */
+function promptEnableProduct() {
+  const productId = typeof route.params.id === 'string' ? route.params.id : productStore.current?.id
+  if (!productId || !isCreatedProductOnboarding.value) return
+  Modal.confirm({
+    title: $t('DialogTips.index.379211-29'),
+    content: $t('DialogTips.index.379211-30'),
+    okText: $t('DialogTips.index.379211-27'),
+    cancelText: $t('DialogTips.index.379211-17'),
+    onOk: () =>
+      _deploy(productId).then(async (response: { status: number }) => {
+        if (response?.status !== 200) return response
+        updateProductCreatedGuide(productId, { enabled: true })
+        await refreshCurrent()
+        returnToCreatedProductGuide()
+        return response
+      }),
+    onCancel: returnToCreatedProductGuide,
+  })
+}
+
+function handleAccessConfigured(data: { id?: string }) {
+  const productId = typeof route.params.id === 'string' ? route.params.id : productStore.current?.id
+  if (!productId || data?.id !== productId || !isCreatedProductOnboarding.value) return
+  updateProductCreatedGuide(productId, { accessConfigured: true })
+  Modal.confirm({
+    title: $t('DialogTips.index.379211-31'),
+    content: $t('DialogTips.index.379211-32'),
+    okText: $t('DialogTips.index.379211-20'),
+    cancelText: $t('DialogTips.index.379211-17'),
+    onOk: () => handleTabChange('Metadata'),
+    onCancel: returnToCreatedProductGuide,
+  })
+}
+
+function handleMetadataChanged(data: { type?: string; id?: string }) {
+  const productId = typeof route.params.id === 'string' ? route.params.id : productStore.current?.id
+  if (!productId || data?.type !== 'product' || data.id !== productId || !isCreatedProductOnboarding.value)
+    return
+  updateProductCreatedGuide(productId, { metadataSaved: true })
+  promptEnableProduct()
+}
+
+watch(
+  [() => route.query.guide, activeTab, activeTabView, () => productStore.current?.id],
+  async ([guide, tab, view, productId]) => {
+    if (!active) return
+    if (guide === 'enable-product' && productId && isCreatedProductOnboarding.value) {
+      const { guide: _guide, ...query } = route.query
+      await router.replace({ query })
+      promptEnableProduct()
+      return
+    }
+    if (
+      guide !== 'configure-access' ||
+      tab !== 'Device' ||
+      !productId ||
+      !view?.openAccessSelector ||
+      openingAccessGuide
+    )
+      return
+
+    // Route intent is consumed only once the async access tab exposes its stable command.
+    openingAccessGuide = true
+    try {
+      await nextTick()
+      // Leave the product summary visible briefly before presenting the next configuration step.
+      await waitForAccess()
+      if (!active || productStore.current?.id !== productId || route.query.guide !== 'configure-access') return
+      view.openAccessSelector()
+      const { guide: _guide, ...query } = route.query
+      await router.replace({ query })
+    } finally {
+      openingAccessGuide = false
+    }
+  },
+  { flush: 'post' }
+)
+
+
+function subscribe() {
+  active = true
+  if (subscribed) return
+  subscribed = true
+  EventEmitter.subscribe(['ProductAccessConfigured'], handleAccessConfigured)
+  EventEmitter.subscribe(['MetadataChanged'], handleMetadataChanged)
+}
+function cleanup() {
+  active = false
+  if (timer) clearTimeout(timer)
+  releaseWait?.()
+  releaseWait = undefined
+  timer = undefined
+  if (!subscribed) return
+  subscribed = false
+  EventEmitter.unSubscribe(['ProductAccessConfigured'], handleAccessConfigured)
+  EventEmitter.unSubscribe(['MetadataChanged'], handleMetadataChanged)
+}
+onMounted(subscribe)
+onActivated(subscribe)
+onDeactivated(cleanup)
+onScopeDispose(cleanup)
+return { activeTabView, isCreatedProductOnboarding }
+}

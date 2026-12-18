@@ -108,7 +108,8 @@
 <script setup lang="ts">
 import { computed, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { normalizeDeviceTypeValue, type IotDeviceProductTemplate } from '@device-manager-ui/api/device'
+import { normalizeDeviceTypeValue } from '@device-manager-ui/utils/deviceType'
+import type { IotDeviceProductTemplate } from '@device-manager-ui/api/device'
 import IotAddDeviceInstallProgress from './IotAddDeviceInstallProgress.vue'
 
 type AddDeviceForm = {

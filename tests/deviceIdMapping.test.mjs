@@ -223,7 +223,7 @@ test('mapping dialog keeps both string IDs visible and disables confirmation unt
 
 test('device adapter carries the real access ID and does not reuse a stale fallback gateway', () => {
   const { mapApiDevice } = load('views/device/list/services/adapters/iotDeviceApiAdapter.ts', {
-    '@jetlinks-web/core': { request: {} },
+    '@device-manager-ui/api/deviceDetail': { iotDeviceDetailRealApi: {} }, '@device-manager-ui/api/instance': {},
     '@jetlinks-web-core/locales': { global: { t: key => key } },
     '@device-manager-ui/api/deviceGroup': {},
     '@device-manager-ui/api/deviceListDefaultTerms': {},

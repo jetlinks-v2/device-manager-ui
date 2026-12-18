@@ -9,8 +9,8 @@ const require = createRequire(join(runtimeRoot, 'package.json'))
 const { createServer } = await import(pathToFileURL(require.resolve('vite')).href)
 const { default: vue } = await import(pathToFileURL(require.resolve('@vitejs/plugin-vue')).href)
 const { default: autoImport } = await import(pathToFileURL(require.resolve('unplugin-auto-import/vite')).href)
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE_PATH || 'playwright')
-const reviewRoot = resolve(process.env.PAGE_REVIEW_ROOT || 'D:/CodexData/page-review/metadata-popover-mask')
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE_PATH || '@playwright/test')
+const reviewRoot = resolve(process.env.PAGE_REVIEW_ROOT || join((await import('node:os')).tmpdir(), 'jetlinks-metadata-popover-review'))
 await mkdir(reviewRoot, { recursive: true })
 const profile = await mkdtemp(join(reviewRoot, 'profile-'))
 const artifacts = join(reviewRoot, 'artifacts')
@@ -63,10 +63,16 @@ const errors = [], checks = []
 try {
   server = await createServer({
     root: runtimeRoot, configFile: false, cacheDir: join(reviewRoot, 'vite-cache'), logLevel: 'error',
+    resolve: { alias: [
+      { find: '@jetlinks-web-core/locales', replacement: '\0locales' },
+      { find: '@jetlinks-web-core', replacement: resolve(runtimeRoot, 'jetlinks-web-core/src') },
+      { find: '@device-manager-ui', replacement: resolve(runtimeRoot, 'modules/device-manager-ui') },
+    ] },
     esbuild: { tsconfigRaw: { compilerOptions: {} } },
     plugins: [vue(), autoImport({ imports: ['vue'], dts: false }), {
       name: 'metadata-popover-fixture',
       resolveId(id) {
+        if (id === '\0locales') return id
         if (id === '/metadata-review.js') return '\0fixture'
         if (id === '@jetlinks-web-core/locales') return '\0locales'
       },
@@ -87,16 +93,27 @@ try {
   })
   await server.listen()
   console.log('Review server ready')
-  browser = await chromium.launchPersistentContext(profile, {
-    channel: 'msedge', headless: true, viewport: { width: 1440, height: 900 },
+  const browserOptions = {
+    headless: true, viewport: { width: 1440, height: 900 },
     acceptDownloads: false, downloadsPath: join(profile, 'downloads'),
-    args: ['--disk-cache-dir=' + join(profile, 'cache')]
-  })
+    args: ['--disk-cache-dir=' + join(profile, 'cache')],
+  }
+  try {
+    browser = await chromium.launchPersistentContext(profile, { ...browserOptions,
+      ...(process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {}),
+    })
+  } catch (error) {
+    const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || (process.platform === 'darwin'
+      ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : undefined)
+    if (!executablePath) throw error
+    browser = await chromium.launchPersistentContext(profile, { ...browserOptions, executablePath })
+  }
   const page = await browser.newPage()
   page.on('pageerror', error => { errors.push(error.message); console.error(error.message) })
   page.on('console', message => { if (message.type() === 'error') console.error(message.text()) })
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`, { timeout: 60000, waitUntil: 'commit' })
   await page.locator('#edit-type').waitFor({ timeout: 60000 })
+  const bodyStyle = await page.evaluate(() => { document.body.style.width = 'calc(100% - 4px)'; document.body.style.overflow = 'auto'; return document.body.style.cssText })
   const masks = page.locator('[id^="popover-mask-"]:visible')
   const popovers = page.locator('.metadata-table-popover-warp:visible')
   async function assertMask() {
@@ -136,7 +153,9 @@ try {
   await assertMask()
   await popovers.first().getByRole('button', { name: /确\s*认/ }).click()
   await page.waitForFunction(() => !document.querySelector('[id^="popover-mask-"]'))
+  assert.equal(await page.evaluate(() => document.body.style.cssText), bodyStyle)
   checks.push('嵌套弹层关闭恢复上一层遮罩；确认后清除遮罩')
+  checks.push('关闭恢复宿主原有 body 内联样式')
   await page.locator('#fullscreen').click()
   await page.waitForFunction(() => !!document.fullscreenElement)
   await page.locator('#edit-type').click()
@@ -158,7 +177,8 @@ try {
   await assertMask()
   await page.evaluate(() => window.fixture.mounted.value = false)
   await page.waitForFunction(() => !document.querySelector('[id^="popover-mask-"]'))
-  checks.push('组件卸载清除全局遮罩')
+  assert.equal(await page.evaluate(() => document.body.style.cssText), bodyStyle)
+  checks.push('组件卸载清除全局遮罩并恢复 body 样式')
   assert.deepEqual(errors, [])
   await writeFile(join(artifacts, 'results.json'), JSON.stringify({ checks, errors }, null, 2))
   console.log(JSON.stringify({ checks, errors, artifacts }, null, 2))

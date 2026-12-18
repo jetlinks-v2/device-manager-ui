@@ -1,4 +1,9 @@
-import { computed, ref, watch } from 'vue'
+/**
+ * 接入面板按设备持有详情、配置草稿、凭证及各操作的忙碌状态。首次进入、切设备和保存成功后并行加载，
+ * 用户确认时才提交配置或重置凭证。新批次、重置和卸载使旧回执失效，避免跨设备展示敏感数据。
+ * 缓存页停用时由本 Hook 清空会话，恢复时只重查当前设备；卸载由作用域释放请求写入权。
+ */
+import { computed, getCurrentInstance, onActivated, onDeactivated, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import useClipboard from 'vue-clipboard3'
 import { onlyMessage } from '@jetlinks-web/utils'
@@ -53,6 +58,7 @@ export type IotDeviceAccessDetailProps = {
 export function useIotDeviceAccessDetail(props: Readonly<IotDeviceAccessDetailProps>, onConfigSaved: (deviceId: string) => void) {
   const { t: $t } = useI18n()
   const { toClipboard } = useClipboard()
+  const accessLoading = ref(false)
   const accessDetail = ref<DeviceAccessDetail>({})
   const configView = ref<Record<string, any>>({})
   const deviceConfiguration = ref<Record<string, any>>({})
@@ -75,6 +81,49 @@ export function useIotDeviceAccessDetail(props: Readonly<IotDeviceAccessDetailPr
     resetAccessGuideDocument,
   } = useIotDeviceAccessGuideDocument(props)
 
+  // === 1. 一轮加载共享设备快照，保存和重置在同批内各自只接受最后一次提交 ===
+  let version = 0
+  let saveVersion = 0
+  let resetVersion = 0
+  let principalVersion = 0
+  let disposed = false
+  let inactive = false
+
+  function captureRequest() {
+    const deviceId = props.device.id
+    const currentVersion = version
+    return {
+      deviceId,
+      current: () => !disposed && !inactive && currentVersion === version && deviceId === props.device.id,
+    }
+  }
+
+  type AccessRequest = ReturnType<typeof captureRequest>
+
+  function invalidateRequests(loading = false) {
+    version++
+    accessLoading.value = loading
+    savingConfig.value = false
+    resettingPrincipal.value = false
+  }
+
+  onScopeDispose(() => {
+    disposed = true
+    invalidateRequests()
+  })
+  if (getCurrentInstance()) {
+    onDeactivated(() => {
+      inactive = true
+      resetAccessState()
+    })
+    onActivated(() => {
+      if (!inactive) return
+      inactive = false
+      void loadAll()
+    })
+  }
+
+  // === 2. 从本设备已接受的响应派生展示值，凭证只在当前面板内展开 ===
   const providerDescription = computed(() => accessDetail.value?.providerDetail?.description || '')
   const configGroups = computed<ConfigGroup[]>(() =>
     deviceConfigGroups.value.length ? deviceConfigGroups.value : configView.value?.allConfig || [],
@@ -88,6 +137,7 @@ export function useIotDeviceAccessDetail(props: Readonly<IotDeviceAccessDetailPr
         label: $t('IotDeviceDetail.connection.field.identifier'),
         value: item.identity?.identifier || '--',
         copyValue: item.identity?.identifier,
+        sensitive: false,
         mono: true,
       },
     ]
@@ -169,27 +219,27 @@ export function useIotDeviceAccessDetail(props: Readonly<IotDeviceAccessDetailPr
     configEditorOpen.value = true
   }
 
+  // 保存期间允许编辑器继续响应输入，回显以实际提交快照和服务端修正值为准。
   async function saveConfig() {
-    const deviceId = props.device.id
+    const { deviceId, current } = captureRequest()
+    if (!deviceId || !current()) return
+    const submission = ++saveVersion
+    const canApply = () => current() && submission === saveVersion
+    const configuration = { ...configDraft.value }
     savingConfig.value = true
     try {
-      const resp: any = await iotDeviceDetailRealApi.saveDeviceConfig(deviceId, {
-        id: deviceId,
-        configuration: { ...configDraft.value },
-      })
-      if (resp?.status === 200) {
-        onConfigSaved(deviceId)
-        if (props.device.id !== deviceId) return
-        onlyMessage($t('IotDeviceDetail.detail.saveSuccess'))
-        deviceConfiguration.value = {
-          ...configDraft.value,
-          ...(resp.result?.configuration || {}),
-        }
-        configEditorOpen.value = false
-        await loadAll()
-      }
+      const resp = await iotDeviceDetailRealApi.saveDeviceConfig(deviceId, { id: deviceId, configuration })
+      if (!canApply() || resp?.status !== 200) return
+      onConfigSaved(deviceId)
+      if (!canApply()) return
+      onlyMessage($t('IotDeviceDetail.detail.saveSuccess'))
+      deviceConfiguration.value = { ...configuration, ...resp.result?.configuration }
+      configEditorOpen.value = false
+      await loadAll()
+    } catch (error) {
+      if (canApply()) throw error
     } finally {
-      savingConfig.value = false
+      if (canApply()) savingConfig.value = false
     }
   }
 
@@ -209,25 +259,29 @@ export function useIotDeviceAccessDetail(props: Readonly<IotDeviceAccessDetailPr
     void copyText(value.trim())
   }
 
-  async function loadAccessDetail() {
-    if (!props.device.id) return
-    const accessResp: any = await iotDeviceDetailRealApi.getDeviceAccessDetail(props.device.id)
+  // === 3. 各分支独立回写，凭证支持查询过期后不能再以新设备 ID 续查 ===
+  async function loadAccessDetail({ deviceId, current }: AccessRequest) {
+    const accessResp = await iotDeviceDetailRealApi.getDeviceAccessDetail(deviceId)
+    if (!current()) return
     const access = accessResp?.result
     accessDetail.value = access || {}
     configView.value = access?.transportDetail || {}
   }
 
-  async function loadDeviceConfiguration() {
-    if (!props.device.id) return
-    const configResp: any = await iotDeviceDetailRealApi.queryDeviceConfig(props.device.id).catch(() => undefined)
+  async function loadDeviceConfiguration({ deviceId, current }: AccessRequest) {
+    const configResp = await iotDeviceDetailRealApi.queryDeviceConfig(deviceId).catch(() => undefined)
+    if (!current()) return
     deviceConfigGroups.value = Array.isArray(configResp?.result) ? configResp.result : []
   }
 
-  async function loadPrincipal() {
-    if (!props.device.id) return
-    const supportResp: any = await iotDeviceDetailRealApi.existsDevicePrincipalSupport()
+  async function loadPrincipal({ deviceId, current }: AccessRequest) {
+    // 重置成功后的凭证重读优先于同一批次里尚未结束的初始查询。
+    const read = ++principalVersion
+    const supportResp = await iotDeviceDetailRealApi.existsDevicePrincipalSupport()
+    if (!current() || read !== principalVersion) return
     if (supportResp?.status === 200 && supportResp?.result) {
-      const principalResp: any = await iotDeviceDetailRealApi.getDevicePrincipal(props.device.id)
+      const principalResp = await iotDeviceDetailRealApi.getDevicePrincipal(deviceId)
+      if (!current() || read !== principalVersion) return
       principalList.value = principalResp?.result || []
     } else {
       principalList.value = []
@@ -235,29 +289,44 @@ export function useIotDeviceAccessDetail(props: Readonly<IotDeviceAccessDetailPr
   }
 
   async function resetPrincipal() {
-    if (!props.device.id) return
+    const { deviceId, current } = captureRequest()
+    if (!deviceId || !current()) return
+    const submission = ++resetVersion
+    const canApply = () => current() && submission === resetVersion
     resettingPrincipal.value = true
     try {
-      const resp: any = await iotDeviceDetailRealApi.resetDevicePrincipal(props.device.id)
-      if (resp?.status === 200) {
-        onlyMessage($t('IotDeviceDetail.accessDetail.resetSuccess'))
-        await loadPrincipal()
-      }
+      const resp = await iotDeviceDetailRealApi.resetDevicePrincipal(deviceId)
+      if (!canApply() || resp?.status !== 200) return
+      onlyMessage($t('IotDeviceDetail.accessDetail.resetSuccess'))
+      await loadPrincipal({ deviceId, current: canApply })
+    } catch (error) {
+      if (canApply()) throw error
     } finally {
-      resettingPrincipal.value = false
+      if (canApply()) resettingPrincipal.value = false
     }
   }
 
   async function loadAll() {
-    await Promise.allSettled([
-      loadAccessDetail(),
-      loadDeviceConfiguration(),
-      loadPrincipal(),
-      ...(showAccessGuide ? [loadAccessGuideDocument()] : []),
-    ])
+    if (disposed || inactive) return
+    invalidateRequests(Boolean(props.device.id))
+    const request = captureRequest()
+    if (!request.deviceId) return
+    try {
+      await Promise.allSettled([
+        loadAccessDetail(request),
+        loadDeviceConfiguration(request),
+        loadPrincipal(request),
+        ...(showAccessGuide ? [loadAccessGuideDocument()] : []),
+      ])
+    } finally {
+      if (request.current()) accessLoading.value = false
+    }
   }
 
   function resetAccessState() {
+    invalidateRequests()
+    configEditorOpen.value = false
+    configDraft.value = {}
     accessDetail.value = {}
     configView.value = {}
     deviceConfiguration.value = { ...props.device.configuration }
@@ -267,6 +336,7 @@ export function useIotDeviceAccessDetail(props: Readonly<IotDeviceAccessDetailPr
   }
 
   return {
+    accessLoading,
     accessDetail,
     accessGuideDocument,
     accessGuideLoadFailed,

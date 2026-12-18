@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {readFileSync, readdirSync} from 'node:fs'
@@ -5,7 +6,7 @@ import {resolve} from 'node:path'
 import * as vue from 'vue'
 import {createComponentLoader, createComponentRenderer, flush, walk, textContent} from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
 
-const root=new URL('..',import.meta.url).pathname
+const root=fileURLToPath(new URL('..',import.meta.url))
 function aliases(directory){return readdirSync(directory,{withFileTypes:true}).flatMap(entry=>{
   const path=resolve(directory,entry.name)
   return entry.isDirectory()?aliases(path):path.endsWith('.vue')&&readFileSync(path,'utf8').includes('export default defineAsyncComponent')?[path]:[]

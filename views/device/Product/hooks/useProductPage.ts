@@ -1,15 +1,12 @@
-import { computed, inject, nextTick, onActivated, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onActivated, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { onlyMessage } from '@jetlinks-web/utils'
-import { _deploy, _undeploy, deleteProduct } from '../../../../api/product'
-import { mergeObjectArrays } from '@jetlinks-web-core/utils'
 import { cloneDeep } from 'lodash-es'
 import { encodeConditionFilterQuery } from '@jetlinks-web-core/components/ConditionFilter'
-import { queryTreeStatistics, deleteTree } from '../../../../api/category'
+import { useProductCategoryManagement } from './useProductCategoryManagement'
 import { useMenuStore, useAuthStore } from '@jetlinks-web-core/store'
 import { useRouterParams } from '@jetlinks-web/hooks'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Modal } from 'ant-design-vue'
 import { isProjectRuntime } from '@jetlinks-web-core/utils/project-runtime'
 import { isPrivateDeployment } from '@jetlinks-web-core/utils/deployment'
 import { useProductStateCounts } from './useProductStateCounts'
@@ -17,7 +14,7 @@ import { useEmptyCreateState } from '@jetlinks-web-core/hooks'
 import { useProductTransfer } from './useProductTransfer'
 import { getDeviceListFilterFields } from '../../../../deviceListFilter'
 import { useProductFilters } from './useProductFilters'
-import type { ProductDirectoryItem } from './useProductDirectory'
+import { useProductListActions } from './useProductListActions'
 import type { ProductCategoryTreeNode } from './useProductCategoryTree'
 
 export function useProductPage() {
@@ -33,14 +30,16 @@ export function useProductPage() {
   const isAdd = ref<number>(0)
   const title = ref<string>('')
   const categoryTree = ref<ProductCategoryTreeNode[]>([])
-  const categoryLoading = ref(false)
-  const totalProductCount = ref(0)
-  const unclassifiedProductCount = ref(0)
   const {
     productSearchParams, filterFields, commonFilterFields, filterTerms, handleFilterTermsUpdate, handleFilterSearch,
     selectedCategoryId, handleCategorySelect, handleUnclassifiedCategorySelect, productUnclassifiedScopeId,
   } = useProductFilters(categoryTree, menuStory.hasMenu('system/Department'))
 
+  const {
+    categoryLoading, totalProductCount, unclassifiedProductCount, categoryModalRef, categoryTitle, categoryModalMode, categoryModalChildMode,
+    refreshCategoryTree, openAddRootCategory, openAddChildCategory, openEditCategory, confirmDeleteCategory, handleCategoryChanged,
+  } = useProductCategoryManagement({ categoryTree, selectedCategoryId, productUnclassifiedScopeId,
+    changed: () => { directoryRevision.value++; void reloadStateCounts() } })
   const { counts: stateCounts, loading: stateCountsLoading, reload: reloadStateCounts } = useProductStateCounts(() => productSearchParams.value)
   const directoryRevision = ref(0)
   const stateOptions = ['all', 1, 0] as const
@@ -60,10 +59,6 @@ export function useProductPage() {
   const currentForm = ref({})
   const syncCacheVisible = ref(false)
   const resourcePackageRef = ref<{ show: () => void; close: () => void }>()
-  const categoryModalRef = ref<{ show: (category: Partial<ProductCategoryTreeNode>) => void }>()
-  const categoryModalMode = ref(0)
-  const categoryModalChildMode = ref(0)
-  const categoryTitle = ref('')
   const canAddCategory = computed(() => authStore.hasPermission('device/Product:category-add'))
   const canUpdateCategory = computed(() => authStore.hasPermission('device/Product:category-update'))
   const canDeleteCategory = computed(() => authStore.hasPermission('device/Product:category-delete'))
@@ -115,88 +110,7 @@ export function useProductPage() {
     ]
   })
 
-  const tableRef = ref<{ reload: () => void }>()
-  function reportProductAction(response: { status: number }) {
-    if (response?.status === 200) {
-      onlyMessage($t('Product.index.660348-18'))
-      tableRef.value?.reload()
-    } else {
-      onlyMessage($t('Product.index.660348-19'), 'error')
-    }
-  }
-
-  const parentGetActions = inject<{ getActions?: (data: ProductDirectoryItem) => unknown[] }>(
-    'getActions',
-    {}
-  ).getActions
-  const getActions = (data: ProductDirectoryItem) => {
-    if (!data) {
-      return []
-    }
-    const parentActions = parentGetActions?.(data)
-    let actions = [
-      {
-        key: 'update',
-        text: $t('Product.index.660348-13'),
-        tooltip: {
-          title: $t('Product.index.660348-13'),
-        },
-        icon: 'EditOutlined',
-        onClick: () => {
-          handleView(data.id)
-        },
-        common: false,
-      },
-      {
-        key: 'export',
-        text: $t('Product.index.660348-14'),
-        tooltip: {
-          title: $t('Product.index.660348-14'),
-        },
-
-        icon: 'icon-xiazai',
-        onClick: () => openExport(data),
-      },
-      {
-        key: 'action',
-        text: data.state !== 0 ? $t('Product.index.660348-3') : $t('Product.index.660348-16'),
-        tooltip: {
-          title: data.state !== 0 ? $t('Product.index.660348-3') : $t('Product.index.660348-16'),
-        },
-        icon: data.state !== 0 ? 'StopOutlined' : 'CheckCircleOutlined',
-        popConfirm: {
-          title: `确认${data.state !== 0 ? $t('Product.index.660348-3') : $t('Product.index.660348-16')}?`,
-          onConfirm: () => {
-            const response = data.state !== 0 ? _undeploy(data.id) : _deploy(data.id)
-            response.then(reportProductAction)
-            return response
-          },
-        },
-      },
-      {
-        key: 'delete',
-        text: $t('Product.index.660348-20'),
-        disabled: data.state !== 0,
-        tooltip: {
-          title: data.state !== 0 ? $t('Product.index.660348-21') : $t('Product.index.660348-20'),
-        },
-        popConfirm: {
-          title: $t('Product.index.660348-22'),
-          onConfirm: () => {
-            const response = deleteProduct(data.id)
-            response.then(reportProductAction)
-            return response
-          },
-        },
-        icon: 'DeleteOutlined',
-      },
-    ]
-    if (parentActions && parentActions.length > 0) {
-      actions = mergeObjectArrays(actions, parentActions)
-    }
-    return isProject ? actions.filter((action) => action.key !== 'export') : actions
-  }
-
+  const { tableRef, getActions } = useProductListActions(isProject, id => handleView(id), openExport, () => refresh())
   /**
    * 新增
    */
@@ -239,89 +153,6 @@ export function useProductPage() {
     void refreshCategoryTree()
   }
 
-  const normalizeCategoryTree = (
-    nodes: Array<ProductCategoryTreeNode & { _children?: ProductCategoryTreeNode[] }> = []
-  ): ProductCategoryTreeNode[] => {
-    return nodes.map((node) => ({
-      ...node,
-      children: normalizeCategoryTree(node.children || node._children || []),
-    }))
-  }
-
-  const hasCategory = (nodes: ProductCategoryTreeNode[], id?: string): boolean => {
-    if (!id) {
-      return false
-    }
-    return nodes.some((node) => node.id === id || hasCategory(node.children || [], id))
-  }
-
-  const refreshCategoryTree = async () => {
-    categoryLoading.value = true
-    try {
-      const response = await queryTreeStatistics({
-        paging: false,
-        sorts: [{ name: 'sortIndex', order: 'asc' }],
-      })
-      if (response.status === 200) {
-        categoryTree.value = normalizeCategoryTree(response.result?.categories || [])
-        totalProductCount.value = Math.max(0, Number(response.result?.total) || 0)
-        unclassifiedProductCount.value = Math.max(0, Number(response.result?.unclassified) || 0)
-        if (
-          selectedCategoryId.value !== productUnclassifiedScopeId &&
-          !hasCategory(categoryTree.value, selectedCategoryId.value)
-        ) {
-          selectedCategoryId.value = undefined
-        }
-      }
-    } finally {
-      categoryLoading.value = false
-    }
-  }
-
-  const openAddRootCategory = () => {
-    categoryTitle.value = $t('Category.index.779033-15')
-    categoryModalMode.value = 0
-    categoryModalChildMode.value = 3
-    nextTick(() => categoryModalRef.value?.show({}))
-  }
-
-  const openAddChildCategory = (category: ProductCategoryTreeNode) => {
-    categoryTitle.value = $t('Category.index.779033-8')
-    categoryModalMode.value = 0
-    categoryModalChildMode.value = category.children?.length ? 1 : 2
-    nextTick(() => categoryModalRef.value?.show(category))
-  }
-
-  const openEditCategory = (category: ProductCategoryTreeNode) => {
-    categoryTitle.value = $t('Category.index.779033-6')
-    categoryModalMode.value = 2
-    categoryModalChildMode.value = 0
-    nextTick(() => categoryModalRef.value?.show(category))
-  }
-
-  const confirmDeleteCategory = (category: ProductCategoryTreeNode) => {
-    Modal.confirm({
-      title: $t('Category.index.779033-10'),
-      okText: $t('modifyModal.index.177674-0'),
-      cancelText: $t('Category.index.779033-12'),
-      onOk: async () => {
-        const response = await deleteTree(category.id)
-        if (response.status === 200) {
-          onlyMessage($t('Category.index.779033-13'))
-          await handleCategoryChanged()
-        } else {
-          onlyMessage($t('Category.index.779033-14'), 'error')
-        }
-      },
-    })
-  }
-
-  const handleCategoryChanged = async () => {
-    await refreshCategoryTree()
-    directoryRevision.value++
-    void reloadStateCounts()
-  }
-
   const saveRef = ref<{
     show: (form: Record<string, unknown>) => void
     resumeGuide: (id: string) => void
@@ -346,6 +177,8 @@ export function useProductPage() {
     saveRef.value?.resumePendingGuide?.()
   }
 
+  let disposed = false
+  onScopeDispose(() => { disposed = true })
   const routerParams = useRouterParams()
 
   onMounted(() => {
@@ -354,18 +187,20 @@ export function useProductPage() {
       add()
     }
     if (routerParams.params.value?.resourceId) {
-      setTimeout(() => {
+      const resourceId = routerParams.params.value.resourceId
+      void nextTick(() => {
+        if (disposed) return
         productSearchParams.value = {
           terms: [
             {
               column: 'id$in-res-quick$product',
-              value: [routerParams.params.value.resourceId],
+              value: [resourceId],
             },
           ],
         }
       })
     }
-    refreshCategoryTree()
+    void refreshCategoryTree()
   })
 
   onActivated(() => {

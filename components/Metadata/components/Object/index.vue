@@ -30,7 +30,7 @@
 </template>
 
 <script setup>
-import { PopoverModal } from '../index';
+import PopoverModal from '../Popover/index.vue'
 import { Form } from 'ant-design-vue';
 import Item from './Item.vue'
 

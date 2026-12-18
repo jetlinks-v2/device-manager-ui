@@ -1,14 +1,16 @@
+import type { PackageResource, ResourcePackageProduct, ResourceConfiguration } from './resourcePackageTypes'
+import { getEnumValue } from './resourcePackageData'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { allResources, resourceClusters, supports } from '../../../../api/link/type'
 import { getProviders, getStoragList } from '../../../../api/product'
 
 export interface ResourcePackageEnvironment {
-  resources: any[]
-  clusters: any[]
-  networkTypes: any[]
-  gatewayProviders: any[]
-  storagePolicies: any[]
+  resources: { host: string; ports?: Partial<Record<'TCP' | 'UDP', number[]>> }[]
+  clusters: Record<string, unknown>[]
+  networkTypes: { id: string }[]
+  gatewayProviders: { id?: string; value?: string; provider?: string; name?: string; text?: string }[]
+  storagePolicies: { id: string; name: string }[]
 }
 
 interface NetworkPortBinding {
@@ -32,12 +34,15 @@ export const useResourcePackagePreflight = () => {
   const isStoragePolicyAvailable = (policy?: string) => !policy
     || environment.value.storagePolicies.some(item => item.id === policy)
 
-  const load = async () => {
+  let version = 0
+  const load = async (accepts: () => boolean = () => true) => {
+    const current = ++version
     loading.value = true
     try {
       const [resources, clusters, networkTypes, gatewayProviders, storagePolicies] = await Promise.all([
         allResources(), resourceClusters(), supports(), getProviders(), getStoragList(),
       ])
+      if (current !== version || !accepts()) return
       environment.value = {
         resources: resources.result || [],
         clusters: clusters.result || [],
@@ -46,7 +51,7 @@ export const useResourcePackagePreflight = () => {
         storagePolicies: storagePolicies.result || [],
       }
     } finally {
-      loading.value = false
+      if (current === version && accepts()) loading.value = false
     }
   }
 
@@ -54,7 +59,7 @@ export const useResourcePackagePreflight = () => {
    * 对照网络组件页面的端口资源规则预检。
    * 当资源包要覆盖同 ID 且端口绑定完全相同的本地网络组件时，该组件自身的已占用端口不应阻断更新。
    */
-  const validate = (product: Record<string, any>, network?: Record<string, any>, localNetworks: Record<string, any>[] = []) => {
+  const validate = (product: ResourcePackageProduct, network?: PackageResource, localNetworks: PackageResource[] = []) => {
     const messages: string[] = []
     const policy = product.storePolicy
     if (!isStoragePolicyAvailable(policy)) {
@@ -78,21 +83,22 @@ export const useResourcePackagePreflight = () => {
     return messages.length === 0
   }
 
-  return { environment, errors, loading, load, validate, isStoragePolicyAvailable }
+  function cancel() { version++; loading.value = false }
+  return { environment, errors, loading, load, cancel, validate, isStoragePolicyAvailable }
 }
 
 /** 将单机与集群网络组件收敛成可比较的监听端口集合。 */
-const getPortBindings = (network?: Record<string, any>): NetworkPortBinding[] => {
+const getPortBindings = (network?: PackageResource): NetworkPortBinding[] => {
   if (!network) return []
   const configurations = network.shareCluster === false
-    ? (network.cluster || []).map((item: any) => item.configuration)
+    ? (network.cluster || []).map((item) => item.configuration)
     : [network.configuration]
   return configurations
-    .filter(Boolean)
-    .map((configuration: any) => ({
+    .filter((configuration): configuration is ResourceConfiguration => !!configuration)
+    .map((configuration) => ({
       port: Number(configuration.port || configuration.publicPort || configuration.remotePort),
       host: configuration.host || configuration.publicHost || configuration.remoteHost || '0.0.0.0',
-      transport: String(configuration.transport || getEnumValue(network.type) || '').toUpperCase().includes('UDP') ? 'UDP' : 'TCP',
+      transport: String(configuration.transport || getEnumValue(network.type) || '').toUpperCase().includes('UDP') ? 'UDP' as const : 'TCP' as const,
     }))
     .filter(binding => binding.port > 0)
     .sort((left, right) => `${left.transport}:${left.host}:${left.port}`.localeCompare(`${right.transport}:${right.host}:${right.port}`))
@@ -102,5 +108,3 @@ const isSamePortBindings = (left: NetworkPortBinding[], right: NetworkPortBindin
   && left.every((binding, index) => binding.host === right[index].host
     && binding.port === right[index].port
     && binding.transport === right[index].transport)
-
-const getEnumValue = (value: any) => value && typeof value === 'object' ? value.value : value

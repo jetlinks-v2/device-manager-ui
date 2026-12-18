@@ -5,6 +5,7 @@ import vm from 'node:vm'
 import ts from 'typescript'
 import { computed, ref, shallowRef } from 'vue'
 import { transform } from 'esbuild'
+import { createDetail } from './iotDeviceDetailP0.test.mjs'
 
 // 直接加载生产纯函数，node --test 即可运行，无需预生成 work 目录产物。
 const source = await readFile(new URL('../views/device/list/hooks/deviceDetailTabs.ts', import.meta.url), 'utf8')
@@ -171,17 +172,13 @@ async function loadNavigation(relative, hookName, names) {
   })
 }
 
-test('unified device detail keeps one top-level entry while routes record the selected section', async () => {
-  const load = await loadNavigation('../views/device/list/hooks/useIotDeviceDetailView.ts', 'useIotDeviceDetailView', [
-    'activeTab', 'processingSections', 'primaryActiveTab', 'setPrimaryTab', 'setActiveTab', 'tabOptions',
-  ])
-  const route = ref({ query: { tab: 'metrics', from: 'list' } }).value
+test('unified device detail keeps one top-level entry while routes record the selected section', async t => {
   const system = ref({ showThreshold: true }).value
-  const state = load({
-    route, system, props: {}, normalizeDeviceDetailTab, canViewInvalidData: ref(false),
-    router: { replace: ({ query }) => { route.query = query } },
-    extensionTabs: ref([mappingModule.exports.metrics, mappingModule.exports.MetadataMap]),
+  const { state, route } = createDetail(t, {
+    system, query: { tab: 'metrics', from: 'list' },
+    extensions: [mappingModule.exports.metrics, mappingModule.exports.MetadataMap],
   })
+  await state.ready
   const top = Array.from(state.tabOptions.value, tab => tab.key)
   assert.ok(top.includes('data-processing') && top.includes('MetadataMap'))
   assert.ok(!top.includes('property-rules') && !top.includes('metrics'))

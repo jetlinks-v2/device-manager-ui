@@ -153,7 +153,7 @@
               "id": "8ddbb67de5f65514105d47b448bfd70e",
               "url": "/resources/devices/products",
               "icon": "icon-yuandian",
-              "sortIndex": 10,
+              "sortIndex": 20,
               "assetType": "product",
               "assetTypes": [
                 "product",
@@ -612,7 +612,7 @@
               "id": "access-center-device-list",
               "url": "/resources/devices/list",
               "icon": "icon-yuandian",
-              "sortIndex": 20,
+              "sortIndex": 10,
               "accessSupport": {
                 "text": "支持",
                 "value": "support"

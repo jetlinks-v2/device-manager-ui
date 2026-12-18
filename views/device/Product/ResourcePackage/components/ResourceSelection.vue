@@ -93,25 +93,17 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getPluginTypeLabel } from '../../../../link/plugin/util'
 
-interface LocalResourceOption {
-  label: string
-  value: string
-  type?: string
-  version?: string
-  description?: string
-  resource?: Record<string, any>
-}
-
+import type { LocalResourceOption, PackageResource, ResourceSelection } from '../resourcePackageTypes'
 const props = defineProps<{
   title: string
   resourceType: 'gateway' | 'network' | 'protocol' | 'certificate' | 'plugin'
-  packageResource?: Record<string, any>
+  packageResource?: PackageResource
   options?: LocalResourceOption[]
-  modelValue?: Record<string, any>
+  modelValue?: ResourceSelection
   resourceTypeLabel?: string
   showValidation?: boolean
 }>()
-const emit = defineEmits<{ 'update:modelValue': [value?: Record<string, any>] }>()
+const emit = defineEmits<{ 'update:modelValue': [value?: ResourceSelection] }>()
 const { t: $t } = useI18n()
 const localId = ref<string>()
 const options = computed(() => props.options || [])
@@ -137,7 +129,7 @@ const resourceIcon = computed(() => ({
 })[props.resourceType])
 
 /** 网络组件只显示一个公网地址，集群场景固定取首个节点，避免导入页展开全部运行配置。 */
-const getPublicAddress = (resource?: Record<string, any>) => {
+const getPublicAddress = (resource?: PackageResource) => {
   const configuration = resource?.shareCluster === false
     ? resource?.cluster?.[0]?.configuration
     : resource?.configuration
@@ -152,8 +144,11 @@ const getPublicAddress = (resource?: Record<string, any>) => {
 const publicAddress = computed(() => getPublicAddress(props.packageResource))
 const optionPublicAddress = (option: LocalResourceOption) => getPublicAddress(option.resource)
 
-const displayValue = (value: any) => value && typeof value === 'object' ? (value.text || value.name || value.value) : value || ''
-const resourceTypeName = (resource?: Record<string, any>, fallback?: string) => {
+const displayValue = (value: unknown): string => {
+  if (value && typeof value === 'object') return 'text' in value ? String(value.text || '') : 'name' in value ? String(value.name || '') : 'value' in value ? String(value.value ?? '') : ''
+  return String(value ?? '')
+}
+const resourceTypeName = (resource?: PackageResource, fallback?: string) => {
   const type = displayValue(resource?.type || resource?.provider || fallback)
   if (props.resourceType === 'gateway') return props.resourceTypeLabel || type
   return props.resourceType === 'plugin' ? getPluginTypeLabel(type) : type

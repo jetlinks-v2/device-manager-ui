@@ -18,7 +18,7 @@ function setup() {
   const response = new rx.Subject(), events = []
   let uploadAborted = false, readerCancelled = false
   const api = load('../api/link/pluginInstall.ts', id => {
-    if (id.endsWith('/components/Upload/utils')) return { createUploadCustomRequest: () => options => {
+    if (id.endsWith('/utils/upload-request')) return { createUploadCustomRequest: () => options => {
       uploadOptions = options; return { abort() { uploadAborted = true } }
     } }
     if (id.endsWith('/utils/ndjson-precision')) return { postRuntimeNdJson: (url, body) => {

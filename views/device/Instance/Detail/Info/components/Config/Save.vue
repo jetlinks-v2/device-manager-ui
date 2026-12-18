@@ -15,9 +15,10 @@
                         @click="onClose"
                     />{{ $t('Config.Save.696838-0') }}</span
                 >
-                <a-button type="primary" @click="saveBtn">{{ $t('Config.Save.696838-1') }}</a-button>
+                <a-button type="primary" :loading="saving" @click="saveBtn">{{ $t('Config.Save.696838-1') }}</a-button>
             </div>
         </template>
+        <a-alert v-if="failed" type="error" show-icon :message="$t('Product.directory.loadFailed')" />
         <a-form layout="vertical" ref="formRef" :model="modelRef">
             <a-collapse v-if="access.provider === 'composite-device-gateway'" v-model:activeKey="activeKey">
                 <a-collapse-panel v-for="gateway in gatewaysDetail" :key="gateway.id">
@@ -74,136 +75,11 @@
     </a-drawer>
 </template>
 
-<script lang="ts" setup>
-import { modify } from '../../../../../../../api/instance';
-import { useInstanceStore } from '../../../../../../../store/instance';
-import { onlyMessage } from '@jetlinks-web-core/utils/comm';
-import { useI18n } from 'vue-i18n';
-import {map, uniqBy} from "lodash-es";
+<script setup lang="ts">
 
-const { t: $t } = useI18n();
-const emit = defineEmits(['close', 'save']);
+import { useDeviceConfigurationEditor, DeviceConfigurationEditorProps, type DeviceConfigurationEditorEvents } from './useDeviceConfigurationEditor'
+const props = defineProps(DeviceConfigurationEditorProps)
+const emit = defineEmits(['close', 'save'])
+const { saving, failed, $t, formRef, modelRef, activeKey, getOptions, getRules, onClose, saveBtn } = useDeviceConfigurationEditor(props, emit)
 
-const formRef = ref();
-const modelRef = reactive({});
-
-const instanceStore = useInstanceStore();
-
-const props = defineProps({
-    config: {
-        type: Array,
-        default: [],
-    },
-    gatewaysDetail: {
-        type: Array,
-        default: () => [],
-    },
-    access: {
-        type: Object,
-        default: () => {},
-    }
-});
-
-const activeKey = ref(props.gatewaysDetail?.[0]?.id);
-
-const getOptions = (i: any) => {
-    if (i.type.type === 'enum') {
-        return (i.type?.elements || []).map((item) => {
-            return {
-                label: item?.text,
-                value: item?.value,
-            };
-        });
-    } else if (i.type.type === 'boolean') {
-        return [
-            {
-                label: i.type?.falseText,
-                value: i.type?.falseValue,
-            },
-            {
-                label: i.type?.trueText,
-                value: i.type?.trueValue,
-            }
-        ];
-    }
-    return undefined;
-};
-
-const getRules = (item: any) => {
-  const rules = [];
-  if (item?.type?.expands?.required) {
-    rules.push({
-      required: true,
-      message: `${
-          item.type.type === "enum" || item.type.type === "boolean"
-              ? $t("DeviceAccess.index.594346-12")
-              : $t("DeviceAccess.index.594346-13")
-      }${item.name}`,
-    });
-  }
-  if (item?.type?.expands?.maxLength) {
-    rules.push({
-      max: item.type.expands.maxLength,
-      message: `最多可输入${item.type.expands.maxLength}个字符`,
-    });
-  }
-  return rules;
-};
-// watchEffect(() => {
-//     const obj = instanceStore.current?.configuration;
-//     if (obj && Object.keys(obj).length) {
-//         (props?.config || []).map((item: any) => {
-//             if (Array.isArray(item.properties) && item?.properties.length) {
-//                 item.properties.map((i: any) => {
-//                     modelRef[i.property] = obj[i.property];
-//                 });
-//             }
-//         });
-//     }
-// });
-
-const handleValue = (arr = [], obj = {}) => {
-  arr.map((item: any) => {
-    if (Array.isArray(item.properties) && item?.properties.length) {
-      item.properties.map((i: any) => {
-        modelRef[i.property] = obj[i.property];
-      });
-    }
-  });
-}
-
-watch(() => instanceStore.current?.configuration, (obj) => {
-  if (obj && Object.keys(obj).length) {
-    if(props.access?.provider === 'composite-device-gateway'){
-      (props.gatewaysDetail || []).map((item: any) => {
-        handleValue(item.transportDetail.allConfig, obj)
-      });
-    } else {
-      handleValue(props.config, obj)
-    }
-  }
-}, {
-  immediate: true
-})
-
-const onClose = () => {
-    emit('close');
-    formRef.value.resetFields();
-};
-
-const saveBtn = () => {
-    formRef.value.validate().then(async (res) => {
-        if (res) {
-            const values = toRaw(modelRef);
-            const resp = await modify(instanceStore.current?.id || '', {
-                id: instanceStore.current?.id,
-                configuration: { ...values },
-            });
-            if (resp.status === 200) {
-                onlyMessage($t('Config.Save.696838-3'));
-                emit('save');
-            }
-        }
-    });
-};
 </script>

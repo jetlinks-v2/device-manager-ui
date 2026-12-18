@@ -23,7 +23,7 @@
 </template>
 
 <script setup>
-import { PopoverModal } from '../index'
+import PopoverModal from '../Popover/index.vue'
 import { cloneDeep } from 'lodash-es'
 import Item from './Item.vue'
 import {Form} from "ant-design-vue";

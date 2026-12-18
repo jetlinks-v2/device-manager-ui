@@ -1,0 +1,133 @@
+
+.config-card {
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    transition: all 0.3s ease;
+    border: 1px solid #f0f0f0;
+    margin-top: 16px;
+    margin-bottom: 16px;
+
+    &:hover {
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+        border-color: #d9d9d9;
+    }
+
+    :deep(.ant-card-head) {
+        border-bottom: 1px solid #f0f0f0;
+        padding: 12px 24px;
+        min-height: 48px;
+    }
+
+    :deep(.ant-card-body) {
+        padding: 16px 20px;
+    }
+}
+
+.compact-descriptions {
+    :deep(.ant-descriptions-item-label) {
+        font-size: 14px;
+        padding: 8px 12px;
+    }
+
+    :deep(.ant-descriptions-item-content) {
+        font-size: 15px;
+        padding: 8px 12px;
+    }
+
+    :deep(.ant-descriptions-row) {
+        > td {
+            padding-bottom: 8px;
+        }
+    }
+
+    :deep(.config-group-title) {
+        font-size: 12px;
+        font-weight: 600;
+        margin-bottom: 8px;
+        color: rgba(0, 0, 0, 0.55);
+    }
+}
+
+.card-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 15px;
+    font-weight: 500;
+    color: rgba(0, 0, 0, 0.85);
+
+    &.has-title-before {
+        position: relative;
+        flex-wrap: wrap;
+        padding-left: 10px;
+
+        > .title-before {
+            position: absolute;
+            left: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 4px;
+            height: 16px;
+            background-color: @primary-color;
+            border-radius: 0 3px 3px 0;
+        }
+
+        .card-title__actions {
+            flex-shrink: 0;
+        }
+    }
+
+}
+
+.action-button {
+    padding: 0;
+    height: auto;
+    font-size: 14px;
+}
+
+.plain-item-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+
+    &__left {
+        position: relative;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 12px;
+        padding-left: 10px;
+        min-height: 22px;
+        flex: 1;
+        min-width: 0;
+
+        > .title-before {
+            position: absolute;
+            left: 0;
+            top: 2px;
+            width: 4px;
+            height: calc(100% - 4px);
+            min-height: 14px;
+            background-color: @primary-color;
+            border-radius: 0 3px 3px 0;
+        }
+
+        .plain-item-head__actions {
+            flex-shrink: 0;
+        }
+    }
+}
+
+.plain-item-title {
+    font-weight: 600;
+    font-size: 16px;
+    color: rgba(0, 0, 0, 0.85);
+}
+
+.config-item {
+    :deep(.ant-list-item-meta-title) {
+        width: 100%;
+    }
+}
