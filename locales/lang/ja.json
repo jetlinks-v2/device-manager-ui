@@ -5509,6 +5509,7 @@
   "IotDeviceList.add.updateProductOk": "製品を更新",
   "IotDeviceList.add.productLoadFailed": "製品一覧の読み込みに失敗しました",
   "IotDeviceList.add.templateLoadFailed": "デバイステンプレートの読み込みに失敗しました",
+  "IotDeviceList.add.initialTemplateUnavailable": "選択したデバイステンプレートは利用できません。選び直してください。",
   "IotDeviceList.add.installedProductMissing": "このテンプレートは現在のプロジェクトにインストール済みですが、対応する製品が見つかりません。更新してからもう一度お試しください",
   "IotDeviceList.add.productUpdatedFromTemplate": "{name} の製品設定を更新しました。デバイスの追加を続けられます",
   "IotDeviceList.add.productCreatedFromTemplate": "{name} の製品設定を同期しました。デバイスの追加を続けられます",

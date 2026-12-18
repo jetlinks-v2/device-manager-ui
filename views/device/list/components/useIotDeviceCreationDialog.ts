@@ -16,6 +16,7 @@ export type IotAddDeviceDrawerProps = {
   parentId?: string
   device?: IotDevice | null
   initialProductId?: string
+  initialTemplateId?: string
   productFilter?: DeviceCreateDrawerOptions
 }
 export type IotAddDeviceDrawerEvents = {
@@ -50,6 +51,9 @@ export function useIotDeviceCreationDialog(props: Readonly<IotAddDeviceDrawerPro
     get initialProductId() {
       return props.initialProductId
     },
+    get initialTemplateId() {
+      return props.initialTemplateId
+    },
     get productFilter() {
       return props.productFilter
     },
@@ -79,6 +83,8 @@ export function useIotDeviceCreationDialog(props: Readonly<IotAddDeviceDrawerPro
     productFilterTerms,
     libraryLoading,
     libraryTagLoading,
+    initialTemplateLoading,
+    libraryMessage,
     busy,
     submitAction,
     errorMessage,
@@ -111,6 +117,7 @@ export function useIotDeviceCreationDialog(props: Readonly<IotAddDeviceDrawerPro
     selectUnclassifiedProductCategory,
     loadProductCandidates,
     loadDeviceLibraryTemplates,
+    browseTemplates,
     loadConfigOptions,
     onClose,
     onSubmit,
@@ -119,6 +126,7 @@ export function useIotDeviceCreationDialog(props: Readonly<IotAddDeviceDrawerPro
   } = useIotAddDeviceDrawer(addDrawerProps, {
     updateOpen: (value) => emit('update:open', value),
     created: (payload) => emit('created', payload),
+    templateReady: enterConfigurationStep,
   })
   const {
     busy: editBusy,
@@ -149,11 +157,14 @@ export function useIotDeviceCreationDialog(props: Readonly<IotAddDeviceDrawerPro
       ? !props.device
       : busy.value ||
         extensionSubmitting.value ||
+        initialTemplateLoading.value ||
         configOptionsLoading.value ||
         (currentStep.value === 0 && !selectedSource.value) ||
         Boolean(creationExtension.value && !selectedProduct.value),
   )
-  const activeErrorMessage = computed(() => (isEditMode.value ? editErrorMessage.value : errorMessage.value))
+  const activeErrorMessage = computed(() => (isEditMode.value
+    ? editErrorMessage.value
+    : errorMessage.value || (creationSource.value === 'library' && currentStep.value === 0 ? libraryMessage.value : '')))
   const activeForm = computed(() => (isEditMode.value ? editForm : form))
   const activeFormRules = computed(() => (isEditMode.value ? unref(editFormRules) : unref(formRules)))
   const activeAreaTreeData = computed(() => (isEditMode.value ? editAreaTreeData.value : areaTreeData.value))
@@ -179,6 +190,7 @@ export function useIotDeviceCreationDialog(props: Readonly<IotAddDeviceDrawerPro
     creationExtension.value = undefined
     currentStep.value = 0
     preserveFormOnSourceSelection.value = true
+    if (creationSource.value === 'library') browseTemplates()
     // 返回后保留选中的产品/模板，用户可看见当前选择并手动确认“下一步”。
     pendingInitialGuideAdvance.value = false
   }
@@ -270,6 +282,12 @@ export function useIotDeviceCreationDialog(props: Readonly<IotAddDeviceDrawerPro
     emit('update:open', false)
   }
   watch(
+    () => props.initialTemplateId,
+    () => {
+      if (props.open && !isEditMode.value) currentStep.value = 0
+    },
+  )
+  watch(
     () => props.open,
     (open) => {
       guidedProductAdvanceVersion++
@@ -301,6 +319,7 @@ export function useIotDeviceCreationDialog(props: Readonly<IotAddDeviceDrawerPro
     productFilterTerms,
     libraryLoading,
     libraryTagLoading,
+    initialTemplateLoading,
     busy,
     form,
     installProgressState,

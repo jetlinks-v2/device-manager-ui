@@ -6395,6 +6395,7 @@
   "IotDeviceList.add.updateProductOk": "Update Product",
   "IotDeviceList.add.productLoadFailed": "Failed to load product list.",
   "IotDeviceList.add.templateLoadFailed": "Failed to load device templates.",
+  "IotDeviceList.add.initialTemplateUnavailable": "The selected device template is unavailable. Choose another option.",
   "IotDeviceList.add.installedProductMissing": "This template is installed in the current project, but the product was not found. Refresh and try again.",
   "IotDeviceList.add.productUpdatedFromTemplate": "Updated product configuration from {name}. You can continue adding the device.",
   "IotDeviceList.add.productCreatedFromTemplate": "Synced product configuration from {name}. You can continue adding the device.",
