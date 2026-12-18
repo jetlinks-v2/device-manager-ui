@@ -41,7 +41,7 @@ async function component() {
       value: "import {h} from 'vue';export default {props:['value'],setup(p){return()=>h('span',{class:'value'},String(p.value))}}",
       registry: 'export const useObjectPresentationRegistry=()=>({value:{}})', presentation: 'export const objectPresentation=()=>undefined',
       units: "export const useValueUnits=()=>({load:()=>Promise.resolve(),format:value=>value,matches:(left,right)=>left===right})",
-      trend: "import {h} from 'vue';export default {props:['charts','queryRange','range'],setup(p){return()=>h('div',{class:'trend','data-series':p.charts?.flatMap(chart=>chart.series.map(series=>series.property.id)).join(','),'data-range':p.range,'data-window':`${p.queryRange?.from}:${p.queryRange?.to}`})}}",
+      trend: "import {h} from 'vue';export default {props:['charts','queryRange','range'],setup(p){return()=>h('div',{class:'trend','data-series':p.charts?.flatMap(chart=>chart.series.map(series=>series.property.id)).join(','),'data-has-samples':p.charts?.some(chart=>chart.series.some(series=>series.points.some(point=>Number.isFinite(point.value)))),'data-range':p.range,'data-window':`${p.queryRange?.from}:${p.queryRange?.to}`})}}",
       tools: "import {h} from 'vue';export default {props:['range'],setup(p,ctx){return()=>h('div',{class:'range-tools','data-range':p.range},ctx.slots.default?.())}}",
       aggregation: 'export default {render:()=>null}', timestamp: 'export default {render:()=>null}',
       capabilities: 'export const useDeviceOverviewCapabilities=(_id,_scope,_preview,rows)=>rows',
@@ -122,4 +122,74 @@ test('main trend prefers declared observations over a starred numeric status and
   assert.deepEqual(trends().map(node => node.props['data-series']), ['observation', 'plain'], 'new values cannot replace the selected main group')
   props.scope = 'empty-history'; await vue.nextTick()
   assert.deepEqual(trends().map(node => node.props['data-series']), ['observation', 'plain'], 'history availability cannot replace the selected main group')
+})
+
+const hasClass = (node, name) => String(node.props?.class).split(' ').includes(`device-overview-properties__${name}`)
+const overviewPanels = rootNode => findAll(rootNode, node => hasClass(node, 'panels'))[0]
+const communicationSlot = { panels: () => vue.h('div', { class: 'panels-slot' }) }
+
+test('property groups and their expansion control stay in one column next to communication, even without history', async (t) => {
+  const Panel = await component()
+  const rows = Array.from({ length: 7 }, (_, index) => row(`property-${index}`, `group-${index}`, `Group ${index}`, undefined))
+  const { app, rootNode } = mount(Panel, { deviceId: 'device-layout', preview: false, rows }, communicationSlot)
+  t.after(() => app.unmount()); await vue.nextTick()
+  const panels = overviewPanels(rootNode)
+  const columns = panels.children.filter(node => node.tag)
+  assert.ok(hasClass(panels, 'panels--split'))
+  assert.deepEqual(columns.map(node => [node.tag, node.props.class]), [
+    ['div', 'device-overview-properties__primary'], ['aside', 'device-overview-properties__aside'],
+  ])
+  const groups = columns[0].children.find(node => hasClass(node, 'groups'))
+  const groupOrder = () => groups.children.filter(node => node.tag).map(node => node.props['aria-label'] || 'more')
+  assert.deepEqual(groupOrder(), ['Group 0', 'Group 1', 'Group 2', 'Group 3', 'Group 4', 'Group 5', 'more'])
+  assert.deepEqual(findAll(groups, node => node.props?.class === 'trend').map(node => node.props['data-has-samples']), Array(6).fill(false))
+  findAll(groups, node => node.tag === 'button' && node.props?.['aria-label'] === 'Group 0')[0].props.onClick(); await vue.nextTick()
+  assert.equal(findAll(groups, node => node.props?.class === 'trend').length, 5)
+  assert.ok(hasClass(panels, 'panels--split'), 'collapsing the primary group does not move communication')
+  findAll(groups, node => hasClass(node, 'more'))[0].props.onClick(); await vue.nextTick()
+  assert.deepEqual(groupOrder(), ['Group 0', 'Group 1', 'Group 2', 'Group 3', 'Group 4', 'Group 5', 'Group 6'])
+  assert.deepEqual(panels.children.filter(node => node.tag), columns)
+})
+
+test('overview only splits when both property groups and communication are present', async (t) => {
+  const Panel = await component()
+  const props = vue.reactive({ deviceId: 'device-visible-columns', rows: [row('power', 'readings', 'Readings', 5)], sourceLoading: false, sourceError: false })
+  const overview = mount(Panel, props, communicationSlot); t.after(() => overview.app.unmount())
+  const propertiesOnly = mount(Panel, { ...props }, {}); t.after(() => propertiesOnly.app.unmount())
+  await vue.nextTick()
+  const panels = overviewPanels(overview.rootNode)
+  assert.equal(findAll(panels, node => node.props?.class === 'trend')[0].props['data-has-samples'], true)
+  assert.ok(hasClass(panels, 'panels--split'))
+  assert.ok(!hasClass(overviewPanels(propertiesOnly.rootNode), 'panels--split'))
+  props.sourceLoading = true; await vue.nextTick()
+  assert.ok(!hasClass(panels, 'panels--split'))
+  props.sourceLoading = false; props.sourceError = true; await vue.nextTick()
+  assert.ok(!hasClass(panels, 'panels--split'))
+  props.sourceError = false; await vue.nextTick()
+  assert.ok(hasClass(panels, 'panels--split'))
+  props.rows = []; await vue.nextTick()
+  assert.ok(!hasClass(panels, 'panels--split'))
+  assert.deepEqual(panels.children.filter(node => node.tag).map(node => node.tag), ['aside'])
+})
+
+
+test('metrics stay after the property groups and outside communication regardless of property data', async t => {
+  const Panel = await component()
+  const props = vue.reactive({ deviceId: 'device-metrics-placement', rows: [row('first', 'g', 'Group', undefined)], sourceLoading: false, sourceError: false })
+  const { app, rootNode } = mount(Panel, props, { ...communicationSlot, 'after-properties': () => vue.h('div', { class: 'metrics-fixture' }) })
+  t.after(() => app.unmount())
+  await vue.nextTick()
+  const findMetric = () => findAll(rootNode, node => node.props?.class === 'metrics-fixture')[0]
+  const metric = findMetric()
+  const [primary, communication] = overviewPanels(rootNode).children.filter(node => node.tag)
+  const groupList = primary.children.find(node => hasClass(node, 'groups'))
+  assert.ok(primary.children.indexOf(metric) > primary.children.indexOf(groupList))
+  assert.equal(findAll(communication, node => node === metric).length, 0)
+  props.rows = [row('first', 'g', 'Group', 1), row('second', 'b', 'Other', 2), row('third', 'b', 'Other', 3)]; await vue.nextTick()
+  assert.equal(findMetric(), metric)
+  props.rows = []; props.sourceLoading = true; await vue.nextTick()
+  assert.equal(findMetric(), metric)
+  props.sourceLoading = false; await vue.nextTick()
+  assert.equal(findMetric(), metric, 'the metrics do not depend on a populated property group')
+  assert.equal(findAll(primary, node => hasClass(node, 'groups')).length, 0)
 })

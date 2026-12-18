@@ -36,7 +36,9 @@ test('overview navigation uses the current device and stays inert in preview', a
   deviceId.value = 'device-b'
   actions.openAlarms()
   assert.deepEqual(pushed.pop(), { project: 'project-a', id: 'device-b', query: { tab: 'alarm' } })
+  actions.openMetrics()
+  assert.deepEqual(pushed.pop(), { project: 'project-a', id: 'device-b', query: { tab: 'metrics' } })
   preview.value = true
-  actions.openProperties(); actions.openAlarms(); actions.configureProperties()
+  actions.openProperties(); actions.openAlarms(); actions.openMetrics(); actions.configureProperties()
   assert.equal(pushed.length, 0)
 })

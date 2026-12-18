@@ -2,8 +2,8 @@
   <section class="overview-communication" :aria-label="t('deviceOverviewVisual.communication')">
     <header>
       <div>
-        <h2>{{ t('deviceOverviewVisual.communication') }}</h2>
-        <span>{{ rangeLabel }}</span>
+        <h2><AIcon type="SwapOutlined" aria-hidden="true" />{{ t('deviceOverviewVisual.communication') }}</h2>
+        <span class="overview-communication__range">{{ rangeLabel }}</span>
       </div>
     </header>
     <div v-if="summary && !isUnavailable" class="overview-communication__totals">
@@ -50,12 +50,12 @@ const activeDuration = computed(() => summary.value?.activeDuration.total === un
 </script>
 
 <style scoped>
-.overview-communication { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); gap: var(--space-3); min-width: 0; height: 100%; padding: var(--space-3); border: 1px solid var(--jet-theme-border-color-1); border-radius: var(--r-3); background: var(--jet-theme-bg-container); }
-.overview-communication > header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-2) var(--space-4); min-width: 0; min-height: var(--overview-heading-track, 3rem); }
-.overview-communication > header > div:first-child { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-2); }
-.overview-communication h2 { margin: 0; font-size: var(--fs-14); font-weight: 500; }
-.overview-communication header span { color: var(--jet-theme-text-secondary); font-size: var(--fs-12); }
-.overview-communication__totals { display: flex; flex-wrap: wrap; align-content: start; min-width: 0; min-height: var(--overview-readings-track, 6.25rem); gap: var(--space-2) var(--space-4); color: var(--jet-theme-text-secondary); font-size: var(--fs-12); }
+.overview-communication { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); gap: var(--space-3); min-width: 0; padding: var(--space-3); border: 1px solid var(--jet-theme-border-color-1); border-radius: var(--r-3); background: var(--jet-theme-bg-container); }
+.overview-communication > header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-2) var(--space-4); min-width: 0; min-height: 1.5rem; }
+.overview-communication > header > div:first-child { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.overview-communication h2 { display: flex; align-items: center; gap: var(--space-2, 8px); margin: 0; font-size: var(--fs-14, 14px); font-weight: 600; line-height: 1.5; }
+.overview-communication__range { color: var(--jet-theme-text-secondary); font-size: var(--fs-12); }
+.overview-communication__totals { display: flex; flex-wrap: wrap; align-content: start; min-width: 0; gap: var(--space-2) var(--space-4); color: var(--jet-theme-text-secondary); font-size: var(--fs-12); }
 .overview-communication__totals > span { display: inline-flex; align-items: baseline; gap: var(--space-1); }
 .overview-communication__totals strong { color: var(--jet-theme-text); font-size: var(--fs-18); font-weight: 500; font-variant-numeric: tabular-nums; }
 .overview-communication__totals small { font-size: var(--fs-12); }

@@ -54,15 +54,14 @@ function mapAlarmRows(rows: Record<string, unknown>[], levels: { value: number; 
   })
 }
 
-/** 当前告警与近期历史独立读取；字典失败沿用接口文案。 */
+/** 概览只读取未恢复告警；字典失败沿用接口文案。 */
 export async function loadAlarmOverview(deviceId: string, limit: number): Promise<AlarmOverview> {
-  const [currentResponse, recentResponse, levels] = await Promise.all([
+  const [currentResponse, levels] = await Promise.all([
     iotDeviceDetailRealApi.queryAlarmByDevice(buildCurrentAlarmQuery(deviceId, limit)),
-    iotDeviceDetailRealApi.queryAlarmByDevice(buildAlarmQuery(deviceId, limit)),
     queryDefaultAlarmLevels().catch(() => []),
   ])
-  const current = rowsAndTotal(currentResponse), recent = rowsAndTotal(recentResponse)
-  return { current: mapAlarmRows(current.rows, levels), currentTotal: current.total, recent: mapAlarmRows(recent.rows, levels) }
+  const current = rowsAndTotal(currentResponse)
+  return { current: mapAlarmRows(current.rows, levels), currentTotal: current.total }
 }
 
 /** 保留列表消费者的既有最近告警读取契约。 */

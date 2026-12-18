@@ -1,4 +1,4 @@
-import type { OverviewSummary, RecentAlarmRecord, RealtimePropertyRow, SummaryRange } from '../shared'
+import type { OverviewSummary, AlarmOverview, RealtimePropertyRow, SummaryRange } from '../shared'
 import { summaryWindowOf } from './summary'
 
 /** 设计态使用独立样例，不查真实设备或写入宿主数据。 */
@@ -32,7 +32,7 @@ export function previewProperties(): RealtimePropertyRow[] {
     sample('current', 'Current', 1.8, 'A', 'power', 'Power'),
   ]
 }
-export function previewAlarms(): RecentAlarmRecord[] {
-  return [{ id: 'sample-recent-alarm', title: 'Data collection delay', time: '12:34', duration: '2 min',
-    level: 'Warning', levelValue: 3, trigger: 'Reporting interval exceeded', summary: 'Data reporting resumed' }]
+export function previewAlarms(): AlarmOverview {
+  return { currentTotal: 1, current: [{ id: 'sample-current-alarm', title: 'Data collection delay', time: '12:34', duration: '2 min',
+    level: 'Warning', levelValue: 3, trigger: 'Reporting interval exceeded', summary: 'Device reporting is delayed' }] }
 }

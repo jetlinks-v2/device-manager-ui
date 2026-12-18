@@ -11,18 +11,20 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const group = path.join(root, 'visDashboard/DeviceDetail')
 const core = path.resolve(root, '../../jetlinks-web-core/src')
 const kinds = ['ActiveDuration', 'Upstream', 'Downstream', 'Traffic', 'MessageTrend', 'Properties', 'RecentAlarms']
+const widgetKinds = [...kinds, 'Metrics']
 const tick = async () => { await vue.nextTick(); await new Promise(setImmediate) }
 const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b }); return { promise, resolve, reject } }
 let code
 async function bundle() {
   if (code) return code
-  const imports = kinds.map(kind => `import * as ${kind} from ${JSON.stringify(path.join(group, kind, 'index.ts'))}`).join('\n')
+  const imports = widgetKinds.map(kind => `import * as ${kind} from ${JSON.stringify(path.join(group, kind, 'index.ts'))}`).join('\n')
   const result = await build({ stdin: { contents: `
     export * from ${JSON.stringify(path.join(group, 'shared.ts'))}
     export * from ${JSON.stringify(path.join(group, 'hooks/resourcePool.ts'))}
     export * from ${JSON.stringify(path.join(group, 'hooks/context.ts'))}
     export * from ${JSON.stringify(path.join(group, 'hooks/useDeviceDetailWidget.ts'))}
     export * from ${JSON.stringify(path.join(group, 'hooks/deviceDetailLayout.ts'))}
+    export * from ${JSON.stringify(path.join(group, 'hooks/deviceDetailSources.ts'))}
     export * from ${JSON.stringify(path.join(group, 'services/summary.ts'))}
     export * from ${JSON.stringify(path.join(group, 'services/alarms.ts'))}
     export * from ${JSON.stringify(path.join(group, 'services/properties.ts'))}
@@ -30,7 +32,7 @@ async function bundle() {
     export { loadDashboardCatalog } from ${JSON.stringify(path.join(core, 'components/DashBoardCanvas/discovery/catalog.ts'))}
     export { normalizeGridItem } from ${JSON.stringify(path.join(core, 'components/DashBoardCanvas/utils/layout.ts'))}
     ${imports}
-    export const entries = { ${kinds.join(',')} }
+    export const entries = { ${widgetKinds.join(',')} }
   `, resolveDir: root, loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', packages: 'external',
     tsconfigRaw: { compilerOptions: {} }, plugins: [{ name: 'device-detail-boundaries', setup(api) {
       api.onResolve({ filter: /^@jetlinks-web-core\/components\/DashBoardCanvas\/object-context$/ },
@@ -47,6 +49,8 @@ async function bundle() {
               : 'export const getBaseApi=()=>context.baseApi.value', loader: 'js' }))
       api.onResolve({ filter: /^@jetlinks-web-core\/locales$/ }, () => ({ path: 'locale', namespace: 'boundary-locale' }))
       api.onLoad({ filter: /.*/, namespace: 'boundary-locale' }, () => ({ contents: `export default {global:{t:key=>key,locale:{value:'zh'}}}`, loader: 'js' }))
+      api.onResolve({ filter: /Metrics\/thumbnail\.svg\?url$/ }, () => ({ path: 'metrics-thumbnail', namespace: 'thumbnail' }))
+      api.onLoad({ filter: /.*/, namespace: 'thumbnail' }, () => ({ contents: `export default '/metrics.svg'`, loader: 'js' }))
       api.onResolve({ filter: /\.vue$/ }, args => ({ path: args.path, namespace: 'sfc' }))
       api.onLoad({ filter: /.*/, namespace: 'sfc' }, () => ({ contents: 'export default {}', loader: 'js' }))
     } }] })
@@ -98,15 +102,35 @@ function mount(context, consumers, { host = true, object, deviceId = 'standalone
   return { states, edits, infos, ranges, stop: () => app.unmount() }
 }
 
-test('seven independent entries satisfy the real core discovery export contract', async () => {
+test('eight independent entries satisfy the real core discovery export contract', async () => {
   const { lib } = await fixture()
-  const entries = Object.fromEntries(kinds.map(kind => [`device-manager-ui/visDashboard/DeviceDetail/${kind}`, async () => lib.entries[kind]]))
+  const entries = Object.fromEntries(widgetKinds.map(kind => [`device-manager-ui/visDashboard/DeviceDetail/${kind}`, async () => lib.entries[kind]]))
   const result = await lib.loadDashboardCatalog(new Map([['device-manager-ui', { 'visDashboard/DeviceDetail': { name: 'Device detail', directory: 'visDashboard', sort: 1, entries } }]]), { modules: ['device-manager-ui'], groups: ['device-manager-ui/visDashboard/DeviceDetail'] })
   assert.deepEqual(result.errors, [])
-  assert.deepEqual(Object.keys(result.catalog.components).sort(), kinds.map(lib.typeOf).sort())
+  assert.deepEqual(Object.keys(result.catalog.components).sort(), widgetKinds.map(lib.typeOf).sort())
+  assert.equal(result.catalog.components.deviceDetailMetrics.defaultConfig.componentProps.deviceDetailMetrics.refreshSeconds, 0)
   for (const definition of Object.values(result.catalog.components)) {
     assert.equal(definition.configs.length, 1)
     assert.ok(definition.defaultConfig.componentProps[definition.defaultConfig.type])
+  }
+})
+
+test('personal dashboard resolves its default metrics widget when the host still serves the old glob catalog', async () => {
+  const { lib } = await fixture()
+  const module = 'device-manager-ui', group = 'visDashboard/DeviceDetail'
+  const metricsEntry = `${module}/${group}/Metrics`
+  const entries = Object.fromEntries(kinds.map(kind => [`${module}/${group}/${kind}`, async () => lib.entries[kind]]))
+  const source = { name: 'Device detail', directory: 'visDashboard', sort: 1, entries }
+  const scope = { modules: [module], groups: [lib.deviceDetailGroupId] }
+  const original = new Map([[module, { [group]: source }]])
+  assert.equal((await lib.loadDashboardCatalog(original, scope)).catalog.components.deviceDetailMetrics, undefined)
+  for (const hostEntries of [entries, { ...entries, [metricsEntry]: async () => lib.entries.Metrics }]) {
+    const supplied = new Map([[module, { [group]: { ...source, entries: hostEntries } }]])
+    const result = await lib.loadDashboardCatalog(lib.deviceDetailSources(supplied), scope)
+    assert.deepEqual(result.errors, [])
+    assert.deepEqual(Object.keys(result.catalog.components).sort(), widgetKinds.map(lib.typeOf).sort())
+    assert.equal(result.catalog.components.deviceDetailMetrics.thumbnail, '/metrics.svg')
+    assert.equal(supplied.get(module)[group].entries, hostEntries, 'the shared source is not mutated')
   }
 })
 
@@ -154,11 +178,13 @@ test('all viewport defaults prioritize device data and current issues before com
   const { lib } = await fixture()
   for (const width of [360, 639, 640, 839, 840, 899, 900, 1600]) {
     const layout = lib.buildDeviceDetailLayout(width).map(({ kind, grid }) => ({ kind, ...lib.normalizeGridItem(grid, 24) }))
-    assert.equal(layout.length, 7)
-    assert.deepEqual(layout.map(item => item.kind), ['Properties', 'RecentAlarms', 'Upstream', 'Downstream', 'Traffic', 'MessageTrend', 'ActiveDuration'])
+    assert.equal(layout.length, 8)
+    assert.deepEqual(layout.map(item => item.kind), ['Properties', 'RecentAlarms', 'Upstream', 'Downstream', 'Traffic', 'MessageTrend', 'ActiveDuration', 'Metrics'])
     for (const a of layout) for (const b of layout) if (a !== b) assert.ok(!(a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y))
     for (let y = 0; y < Math.max(...layout.map(i => i.y + i.h)); y++) assert.equal(layout.filter(i => i.y <= y && i.y + i.h > y).reduce((n, i) => n + i.w, 0), 24)
-    const [properties, alarms, upstream, downstream, traffic, trend, lifetime] = layout
+    const [properties, alarms, upstream, downstream, traffic, trend, lifetime, metrics] = layout
+    assert.equal(metrics.y, lifetime.y + lifetime.h)
+    assert.equal(metrics.w, 24)
     assert.equal(trend.x, 0); assert.equal(trend.w, 24)
     assert.equal(properties.y, 0)
     assert.ok(upstream.y >= alarms.y + alarms.h)
@@ -174,7 +200,7 @@ test('five metrics consumers share one summary; host property data needs no seco
   const context = await fixture(), view = mount(context, kinds)
   await tick()
   assert.equal(context.calls.filter(([kind]) => kind === 'summary').length, 1)
-  assert.equal(context.calls.filter(([kind]) => kind === 'alarms').length, 2)
+  assert.equal(context.calls.filter(([kind]) => kind === 'alarms').length, 1)
   assert.equal(context.calls.filter(([kind]) => kind === 'levels').length, 1)
   assert.equal(context.calls.some(([kind]) => ['detail', 'properties'].includes(kind)), false)
   for (const state of Object.values(view.states)) assert.equal(state.error.value, false)
@@ -275,50 +301,37 @@ test('alarm query preserves source device and maps enum levels without duplicate
   assert.deepEqual(query.terms[0].terms, [{ column: 'sourceId', value: 'device-A', termType: 'eq' }, { column: 'targetType', value: 'device', termType: 'eq' }])
 })
 
-test('alarm overview keeps current warning state, pagination total, history and failures distinct', async () => {
+test('alarm overview makes only the warning query and keeps the total, empty result and failure distinct', async () => {
   const context = await fixture()
   context.api.queryAlarmByDevice = async query => {
     context.calls.push(['alarms', query])
-    const current = query.terms[0].terms.some(term => term.column === 'state' && term.value === 'warning')
-    return current
-      ? { result: { total: 9, data: [{ id: 'current', alarmName: 'CPU', alarmTime: 1000, state: { value: 'warning' }, level: 1 }] } }
-      : { result: { total: 1, data: [{ id: 'history', alarmName: 'Memory', alarmTime: 1000, handleTime: 2000, state: { value: 'normal' }, level: 1 }] } }
+    return { result: { total: 9, data: [{ id: 'current', alarmName: 'CPU', alarmTime: 1000, state: { value: 'warning' }, level: 1 }] } }
   }
   const overview = await context.lib.loadAlarmOverview('device-A', 4)
   assert.equal(overview.currentTotal, 9, 'pagination total must not be inferred from the limited current rows')
   assert.deepEqual(overview.current.map(item => item.id), ['current'])
-  assert.deepEqual(overview.recent.map(item => item.id), ['history'])
-  const [currentQuery, historyQuery] = context.calls.filter(([kind]) => kind === 'alarms').map(([, query]) => query)
-  assert.deepEqual(currentQuery.terms[0].terms, [
+  const queries = context.calls.filter(([kind]) => kind === 'alarms').map(([, query]) => query)
+  assert.equal(queries.length, 1, 'the overview never loads a second page of all alarm states')
+  assert.equal(queries[0].pageSize, 4)
+  assert.deepEqual(queries[0].sorts, [{ name: 'alarmTime', order: 'desc' }])
+  assert.deepEqual(queries[0].terms[0].terms, [
     { column: 'sourceId', value: 'device-A', termType: 'eq' },
     { column: 'targetType', value: 'device', termType: 'eq' },
     { column: 'state', value: 'warning', termType: 'eq' },
   ])
-  assert.equal(historyQuery.terms[0].terms.some(term => term.column === 'state'), false)
 
-  context.api.queryAlarmByDevice = async query => query.terms[0].terms.some(term => term.column === 'state')
-    ? { result: { total: 0, data: [] } }
-    : { result: { data: [{ id: 'history', alarmName: 'Memory', alarmTime: 1000, handleTime: 2000, state: { value: 'normal' }, level: 1 }] } }
-  const noCurrent = await context.lib.loadAlarmOverview('device-A', 4)
-  assert.equal(noCurrent.currentTotal, 0)
-  assert.deepEqual(noCurrent.current, [])
-  assert.deepEqual(noCurrent.recent.map(item => item.id), ['history'])
+  context.api.queryAlarmByDevice = async () => ({ result: { total: 0, data: [] } })
+  assert.deepEqual(await context.lib.loadAlarmOverview('device-A', 4), { currentTotal: 0, current: [] })
 
   const currentPage = Array.from({ length: 4 }, (_, index) => ({ id: `current-${index}`, alarmName: 'CPU', alarmTime: 1000, state: { value: 'warning' }, level: 1 }))
-  context.api.queryAlarmByDevice = async query => query.terms[0].terms.some(term => term.column === 'state')
-    ? { result: { data: currentPage } }
-    : { result: { data: [] } }
+  context.api.queryAlarmByDevice = async () => ({ result: { data: currentPage } })
   const unknownTotal = await context.lib.loadAlarmOverview('device-A', 4)
   assert.equal(unknownTotal.current.length, 4)
   assert.equal(unknownTotal.currentTotal, undefined, 'the current page size is not a total')
-  context.api.queryAlarmByDevice = async query => query.terms[0].terms.some(term => term.column === 'state')
-    ? { result: { total: null, data: currentPage } }
-    : { result: { data: [] } }
+  context.api.queryAlarmByDevice = async () => ({ result: { total: null, data: currentPage } })
   assert.equal((await context.lib.loadAlarmOverview('device-A', 4)).currentTotal, undefined, 'null total is unknown, not zero')
 
-  context.api.queryAlarmByDevice = async query => query.terms[0].terms.some(term => term.column === 'state')
-    ? { success: false, message: 'forbidden' }
-    : { result: { data: [] } }
+  context.api.queryAlarmByDevice = async () => ({ success: false, message: 'forbidden' })
   await assert.rejects(() => context.lib.loadAlarmOverview('device-A', 4), /Device detail query failed/)
 })
 

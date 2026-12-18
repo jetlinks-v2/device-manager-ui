@@ -419,7 +419,7 @@ test('product parsing navigation follows shared backend capabilities without cla
     '@jetlinks-web-core/components/DetailMetaItem': { detailMetaIcons: { access: 'ApiOutlined' } },
   })
   const support = createProductCodecSupport(), product = { features: [{ id: 'transparentCodec' }] }
-  const tabs = () => buildProductDetailTabs(product, { hasProductCodecProvider: Boolean(support.providers.value?.length), showAlarm: false, showFirmware: false, showDashboard: false, isNoCommunity: true })
+  const tabs = () => buildProductDetailTabs(product, { hasProductCodecProvider: Boolean(support.providers.value?.length), showMetrics: false, showAlarm: false, showFirmware: false, showDashboard: false, isNoCommunity: true })
   assert.equal(tabs().some(tab => tab.key === 'DataAnalysis'), false)
   await support.load()
   assert.equal(tabs().some(tab => tab.key === 'DataAnalysis'), true)

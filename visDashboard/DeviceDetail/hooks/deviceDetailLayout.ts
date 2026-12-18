@@ -20,6 +20,7 @@ export function buildDeviceDetailLayout(width: number): Array<{ kind: DeviceDeta
     } })),
     { kind: 'MessageTrend', grid: { x: 0, y: detailsHeight + trafficHeight, w: 24, h: 11, minW: 6, minH: 8 } },
     { kind: 'ActiveDuration', grid: { x: 0, y: detailsHeight + trafficHeight + 11, w: 24, h: 4, minW: 3, minH: 4 } },
+    { kind: 'Metrics', grid: { x: 0, y: detailsHeight + trafficHeight + 15, w: 24, h: 10, minW: 8, minH: 5 } },
   ]
 }
 

@@ -12,8 +12,8 @@
     </CloudEmpty>
     <template v-else-if="active || preview">
       <DashBoardCanvas v-if="usePersonalLayout" :key="canvasIdentity" :model-value="dashboard" :catalog="catalog"
-      :editable="false" :layout-editable="active && !preview" :storage-key="storageKey" :preview-mode="preview" scroll-mode="page" />
-      <DeviceOverviewDefault v-else :key="defaultIdentity" :device-id="deviceId" :properties="properties" :preview="preview" :scope="context.scope.value">
+      :editable="false" :layout-editable="active && !preview" :storage-key="storageKey" :append-missing-layout-ids="appendMissingLayoutIds" :preview-mode="preview" scroll-mode="page" />
+      <DeviceOverviewDefault v-else :key="defaultIdentity" :device-id="deviceId" :properties="properties" :preview="preview" :scope="context.scope.value" :show-metrics="metricSupported">
         <template v-if="active && !preview" #presentation>
           <TableActions>
             <template #trigger="{ open }">
@@ -39,6 +39,8 @@ import TableActions, { TableActionsItem } from '@jetlinks-web-core/components/Ta
 import type { RealtimePropertyRow } from '@device-manager-ui/views/device/list/components/device-detail/iotDeviceDetail.types'
 import { provideDeviceDetailContext } from '@device-manager-ui/visDashboard/DeviceDetail/hooks/context'
 import { useDeviceDetailDashboard } from '@device-manager-ui/visDashboard/DeviceDetail/hooks/useDeviceDetailDashboard'
+import { typeOf } from '@device-manager-ui/visDashboard/DeviceDetail/shared'
+import { useMetricSupport } from '@device-manager-ui/hooks/useMetricSupport'
 import DeviceOverviewDefault from './DeviceOverviewDefault.vue'
 import { useDeviceOverviewLayout } from './useDeviceOverviewLayout'
 
@@ -57,7 +59,9 @@ const readable = computed(() => props.active && !props.preview ? props.deviceId 
 const context = props.properties
   ? provideDeviceDetailContext(readable, computed(() => props.properties ?? []))
   : provideDeviceDetailContext(readable)
-const { catalog, dashboard, storageKey, loading, errors, reload } = useDeviceDetailDashboard(context, width)
+const appendMissingLayoutIds = [typeOf('Metrics')]
+const metricSupported = useMetricSupport(() => Boolean(readable.value))
+const { catalog, dashboard, storageKey, loading, errors, reload } = useDeviceDetailDashboard(context, width, metricSupported)
 const canvasIdentity = computed(() => JSON.stringify([storageKey.value, props.active && !props.preview, props.refreshKey]))
 const defaultIdentity = computed(() => JSON.stringify([props.deviceId, props.preview, props.refreshKey]))
 const { presentation, hasPersonalLayout, setPresentation } = useDeviceOverviewLayout(context.scope, storageKey)

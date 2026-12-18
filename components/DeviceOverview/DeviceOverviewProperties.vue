@@ -9,47 +9,48 @@
     </div>
     <a-spin v-if="sourceLoading" class="device-overview-properties__state" />
     <CloudEmpty v-else-if="!sourceError && !rows.length" :image-style="{ height: '2rem' }" :description="t('IotDeviceDetail.overview.emptyPropertiesHint')" />
-    <div v-if="layoutItems.length" class="device-overview-properties__panels" :class="{ 'device-overview-properties__panels--no-history': noHistory }">
-      <template v-for="item in layoutItems" :key="item.key">
-      <section v-if="item.kind === 'group'" class="device-overview-properties__group" :class="{ 'device-overview-properties__group--primary': item.group === controlPanel, 'device-overview-properties__group--last': isLastSecondary(item.group), 'device-overview-properties__group--collapsed': collapsed.has(item.group.id) }" :aria-label="item.group.name">
-        <template v-for="group in [item.group]" :key="group.id">
-        <header class="device-overview-properties__group-header">
-          <h3><a-button type="text" size="small" :aria-expanded="!collapsed.has(group.id)" :aria-label="group.name" @click="toggleGroup(group.id)">
-            <AIcon :type="collapsed.has(group.id) ? 'RightOutlined' : 'DownOutlined'" aria-hidden="true" />{{ group.name }}
-          </a-button></h3>
-          <div class="device-overview-properties__controls">
-            <DeviceOverviewAggregation v-if="!collapsed.has(group.id)" v-model="aggregations" :rows="group.rows" />
-            <DeviceOverviewTools v-if="group === controlPanel" v-model:range="range" :options="rangeOptions" :ariaLabel="t('deviceOverviewVisual.timeRange')"><slot name="actions" /></DeviceOverviewTools>
-          </div>
-        </header>
-        <div v-if="!collapsed.has(group.id)" class="device-overview-properties__readings">
-          <article v-for="metric in group.rows" :key="metric.id" class="device-overview-property">
-            <header>
-              <span class="device-overview-property__name">
-                <i v-if="isNumeric(metric)" class="device-overview-property__swatch" :style="{ backgroundColor: colorFor(group, metric) }" aria-hidden="true" />
-                <span v-if="metric.focused" class="device-overview-property__star" role="img" :aria-label="t('IotDeviceDetail.overview.focusedProperty')">★</span>{{ metric.name }}
-              </span>
-              <a-button v-if="!preview" type="text" size="small" :aria-label="metric.name + ' · ' + t('IotDeviceDetail.properties.historyAria')" @click="showHistory(metric)">
-                <template #icon><AIcon type="HistoryOutlined" /></template>
-              </a-button>
+    <div v-if="panelItems.length || slots['after-properties'] || slots.panels" class="device-overview-properties__panels" :class="{ 'device-overview-properties__panels--split': (panelItems.length || slots['after-properties']) && slots.panels }">
+      <div v-if="panelItems.length || slots['after-properties']" class="device-overview-properties__primary">
+        <div v-if="panelItems.length" class="device-overview-properties__groups">
+          <section v-for="group in panelItems" :key="group.id" class="device-overview-properties__group" :aria-label="group.name">
+            <header class="device-overview-properties__group-header">
+              <h3><a-button type="text" size="small" :aria-expanded="!collapsed.has(group.id)" :aria-label="group.name" @click="toggleGroup(group.id)">
+                <AIcon :type="collapsed.has(group.id) ? 'RightOutlined' : 'DownOutlined'" aria-hidden="true" />{{ group.name }}
+              </a-button></h3>
+              <div class="device-overview-properties__controls">
+                <DeviceOverviewAggregation v-if="!collapsed.has(group.id)" v-model="aggregations" :rows="group.rows" />
+                <DeviceOverviewTools v-if="group === controlPanel" v-model:range="range" :options="rangeOptions" :ariaLabel="t('deviceOverviewVisual.timeRange')"><slot name="actions" /></DeviceOverviewTools>
+              </div>
             </header>
-            <strong :class="{ 'device-overview-property__numeric': isNumeric(metric) }">
-              <ObjectMemberValue :value="metric.hasValue ? metric.rawValue : undefined" :object="{ type: 'device', id: deviceId }" :member="member(metric)" :metadata="metadata(metric)" compact @open="openObject" />
-            </strong>
-            <DeviceOverviewTimestamp :value="metric.timestamp ?? metric.updatedAt" :label="t('IotDeviceDetail.runtime.reportTime')" />
-          </article>
+            <div v-if="!collapsed.has(group.id)" class="device-overview-properties__readings">
+              <article v-for="metric in group.rows" :key="metric.id" class="device-overview-property">
+                <header>
+                  <span class="device-overview-property__name">
+                    <i v-if="isNumeric(metric)" class="device-overview-property__swatch" :style="{ backgroundColor: colorFor(group, metric) }" aria-hidden="true" />
+                    <span v-if="metric.focused" class="device-overview-property__star" role="img" :aria-label="t('IotDeviceDetail.overview.focusedProperty')">★</span>{{ metric.name }}
+                  </span>
+                  <a-button v-if="!preview" type="text" size="small" :aria-label="metric.name + ' · ' + t('IotDeviceDetail.properties.historyAria')" @click="showHistory(metric)">
+                    <template #icon><AIcon type="HistoryOutlined" /></template>
+                  </a-button>
+                </header>
+                <strong :class="{ 'device-overview-property__numeric': isNumeric(metric) }">
+                  <ObjectMemberValue :value="metric.hasValue ? metric.rawValue : undefined" :object="{ type: 'device', id: deviceId }" :member="member(metric)" :metadata="metadata(metric)" compact @open="openObject" />
+                </strong>
+                <DeviceOverviewTimestamp :value="metric.timestamp ?? metric.updatedAt" :label="t('IotDeviceDetail.runtime.reportTime')" />
+              </article>
+            </div>
+            <div v-if="!collapsed.has(group.id) && group.charts.length" class="device-overview-properties__trend-body">
+              <DeviceOverviewTrend :emphasis="group === primaryPanel" :charts="group.charts" :colors="trendColors" :query-range="queryRange" :range="range" :aggregation-label="aggregationLabel" :pending="group.rows.some(row => pendingProperties.includes(row.identifier))" :unavailable="group.rows.some(row => failedProperties.includes(row.identifier))" />
+            </div>
+          </section>
+          <a-button v-if="remainingGroups && !sourceLoading && !sourceError" type="text" class="device-overview-properties__more" @click="visibleBatches++">
+            <AIcon type="DownOutlined" aria-hidden="true" />{{ t('deviceOverviewVisual.moreGroups', { count: remainingGroups }) }}
+          </a-button>
         </div>
-        <div v-if="!collapsed.has(group.id) && group.charts.length" class="device-overview-properties__trend-body">
-          <DeviceOverviewTrend :emphasis="group === primaryPanel" :charts="group.charts" :colors="trendColors" :query-range="queryRange" :range="range" :aggregation-label="aggregationLabel" :pending="group.rows.some(row => pendingProperties.includes(row.identifier))" :unavailable="group.rows.some(row => failedProperties.includes(row.identifier))" />
-        </div>
-        </template>
-      </section>
-      <aside v-else class="device-overview-properties__aside"><slot name="panels" :range="range" /></aside>
-      </template>
+        <slot name="after-properties" />
+      </div>
+      <aside v-if="slots.panels" class="device-overview-properties__aside"><slot name="panels" :range="range" /></aside>
     </div>
-    <a-button v-if="remainingGroups && !sourceLoading && !sourceError" type="text" class="device-overview-properties__more" @click="visibleBatches++">
-      <AIcon type="DownOutlined" aria-hidden="true" />{{ t('deviceOverviewVisual.moreGroups', { count: remainingGroups }) }}
-    </a-button>
     <PropertyDetail v-if="detailOpen && historyProperty" v-model:open="detailOpen" :device-id="deviceId" :property="historyProperty" tone="primary" />
   </section>
 </template>
@@ -73,7 +74,7 @@ import DeviceOverviewTimestamp from './DeviceOverviewTimestamp.vue'
 import { deviceOverviewAggregateProperty, deviceOverviewAggregation, type DeviceOverviewAggregationSelection } from './deviceOverviewAggregation'
 import { useDeviceOverviewCapabilities } from './useDeviceOverviewCapabilities'
 import { useDeviceOverviewTrend, type DeviceOverviewTrendRange } from './useDeviceOverviewTrend'
-import { declaredDeviceOverviewUnit, deviceOverviewTrendGroups, type DeviceOverviewTrendGroup } from './deviceOverviewTrendGroups'
+import { declaredDeviceOverviewUnit, deviceOverviewTrendGroups } from './deviceOverviewTrendGroups'
 import { deviceOverviewPropertyContentGroup, deviceOverviewPropertyMember, deviceOverviewPropertyMetadata, isDeviceOverviewTrendProperty } from './deviceOverviewPropertySemantics'
 
 const PropertyDetail = defineAsyncComponent(() => import('../../views/device/list/components/device-detail/IotDevicePropertyDetailModal.vue'))
@@ -131,17 +132,10 @@ const primaryPanel = computed(() => {
   }
   return selected
 })
-const secondaryPanels = computed(() => panels.value.filter(group => group !== primaryPanel.value))
 const controlPanel = computed(() => primaryPanel.value ?? panels.value[0])
 const panelItems = computed(() => controlPanel.value
   ? [controlPanel.value, ...panels.value.filter(group => group !== controlPanel.value)]
   : [])
-const layoutItems = computed(() => [
-  ...panelItems.value.slice(0, 1).map(group => ({ kind: 'group' as const, key: `group:${group.id}`, group })),
-  ...(slots.panels ? [{ kind: 'communication' as const, key: 'communication' }] : []),
-  ...panelItems.value.slice(1).map(group => ({ kind: 'group' as const, key: `group:${group.id}`, group })),
-])
-const isLastSecondary = (group: (typeof panels.value)[number]) => secondaryPanels.value.length % 2 === 1 && group === secondaryPanels.value.at(-1)
 watch(() => props.preview ? [] : visibleNumeric.value.map(declaredDeviceOverviewUnit), units => {
   if (units.some(Boolean)) void valueUnits.load()
 }, { immediate: true })
@@ -157,8 +151,6 @@ function showHistory(metric: RealtimePropertyRow) {
 }
 const metadata = deviceOverviewPropertyMetadata
 const member = deviceOverviewPropertyMember
-const hasTrendSamples = (charts: DeviceOverviewTrendGroup[]) => charts.some(chart => chart.series.some(series => series.points.some(point => Number.isFinite(point.value))))
-const noHistory = computed(() => Boolean(controlPanel.value && collapsed.value.has(controlPanel.value.id)) || !loading.value && !error.value && !hasTrendSamples(primaryPanel.value?.charts ?? []))
 const aggregationLabel = (row: RealtimePropertyRow) => t(`deviceOverviewVisual.aggregation.${deviceOverviewAggregation(row, aggregations.value) ?? 'auto'}`)
 function openObject(object: ObjectReference) { if (!props.preview) objectPresentation(object.type, presentations.value)?.open?.({ ...object }) }
 </script>
@@ -168,17 +160,15 @@ function openObject(object: ObjectReference) { if (!props.preview) objectPresent
 .device-overview-properties h3 { margin: 0; font-size: var(--fs-14); font-weight: 500; }
 .device-overview-properties__fallback-controls, .device-overview-properties__controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); min-width: 0; }
 .device-overview-properties__fallback-controls { min-height: 2rem; }
-.device-overview-properties__more { align-self: center; }
-.device-overview-properties__panels { --overview-heading-track: 1.5rem; --overview-readings-track: 0rem; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: minmax(var(--overview-heading-track), auto) minmax(var(--overview-readings-track), auto) minmax(0, 1fr); grid-auto-rows: auto; gap: var(--space-3); align-items: stretch; min-width: 0; }
-.device-overview-properties__aside { grid-column: 5 / span 2; grid-row: 1 / span 3; min-width: 0; }
-.device-overview-properties__aside :slotted(*) { height: 100%; }
-.device-overview-properties__group { grid-column: span 3; grid-row: span 3; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(var(--overview-heading-track, 1.5rem), auto) minmax(var(--overview-readings-track, 0rem), auto) minmax(0, 1fr); gap: var(--space-2); min-width: 0; padding: var(--space-3); border: 1px solid var(--jet-theme-border-color-1); border-radius: var(--r-3); background: var(--jet-theme-bg-container); }
-.device-overview-properties__group--primary { grid-column: span 4; }
-.device-overview-properties__group--last { grid-column: 1 / -1; }
+.device-overview-properties__more { justify-self: center; }
+.device-overview-properties__panels { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); align-items: start; min-width: 0; }
+.device-overview-properties__panels--split { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.device-overview-properties__groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); min-width: 0; }
+.device-overview-properties__primary { display: grid; gap: var(--space-3); min-width: 0; }
+.device-overview-properties__aside { min-width: 0; }
+.device-overview-properties__group { display: grid; gap: var(--space-2); min-width: 0; padding: var(--space-3); border: 1px solid var(--jet-theme-border-color-1); border-radius: var(--r-3); background: var(--jet-theme-bg-container); }
 .device-overview-properties__group-header { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); min-width: 0; }
 .device-overview-properties__group-header h3 { overflow-wrap: anywhere; }
-.device-overview-properties__panels--no-history .device-overview-properties__group { grid-column: 1 / -1; grid-row: auto; }
-.device-overview-properties__panels--no-history .device-overview-properties__aside { grid-column: 1 / -1; grid-row: auto; }
 .device-overview-properties__readings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); align-content: start; gap: var(--space-2) var(--space-3); min-width: 0; margin: 0; }
 .device-overview-property { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .device-overview-property header { display: flex; justify-content: space-between; align-items: center; gap: var(--space-1); min-width: 0; }
@@ -188,25 +178,8 @@ function openObject(object: ObjectReference) { if (!props.preview) objectPresent
 .device-overview-property strong { overflow-wrap: anywhere; font-size: var(--fs-14); font-weight: 500; line-height: 1.3; }
 .device-overview-property__numeric { --object-value-font-size: var(--fs-20); font-variant-numeric: tabular-nums; }
 .device-overview-properties__trend-body { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: var(--space-1); }
-.device-overview-properties__group--collapsed { grid-column: 1 / -1; grid-row: auto; display: block; }
 .device-overview-properties__state { display: grid; place-items: center; min-height: 3rem; }
-@supports (grid-template-rows: subgrid) {
-  .device-overview-properties__group,
-  .device-overview-properties__aside { display: grid; grid-template-rows: subgrid; }
-  .device-overview-properties__group { gap: var(--space-3); }
-  .device-overview-properties__group--collapsed { display: block; grid-template-rows: none; }
-  .device-overview-properties__aside :slotted(.overview-communication) { display: grid; grid-row: span 3; grid-template-rows: subgrid; }
-  .device-overview-properties__panels--no-history .device-overview-properties__group { grid-template-rows: minmax(var(--overview-heading-track), auto) minmax(var(--overview-readings-track), auto) minmax(0, 1fr); }
-  .device-overview-properties__panels--no-history .device-overview-properties__aside { display: block; grid-template-rows: none; height: auto; }
-  .device-overview-properties__panels--no-history .device-overview-properties__aside :slotted(.overview-communication) { grid-row: auto; grid-template-rows: auto auto minmax(0, 1fr); height: auto; }
-}
 @container device-overview (max-width: 46rem) {
-  .device-overview-properties__panels { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
-  .device-overview-properties__group, .device-overview-properties__group--primary, .device-overview-properties__group--last, .device-overview-properties__aside { grid-column: auto; grid-row: auto; }
-  @supports (grid-template-rows: subgrid) {
-    .device-overview-properties__group { grid-template-rows: minmax(var(--overview-heading-track), auto) minmax(var(--overview-readings-track), auto) minmax(0, 1fr); gap: var(--space-2); }
-    .device-overview-properties__aside { display: block; grid-template-rows: none; height: auto; }
-    .device-overview-properties__aside :slotted(.overview-communication) { grid-row: auto; grid-template-rows: auto auto minmax(0, 1fr); height: auto; }
-  }
+  .device-overview-properties__panels--split { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

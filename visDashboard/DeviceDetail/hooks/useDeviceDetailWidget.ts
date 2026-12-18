@@ -1,7 +1,7 @@
 import { computed, onActivated, onDeactivated, onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue'
 import { useDashboardObject } from '@jetlinks-web-core/components/DashBoardCanvas/object-context'
 import { createDeviceDetailContext, useDeviceDetailContext } from './context'
-import { settingsOf, type AlarmOverview, type DeviceDetailInfo, type DeviceDetailKind, type OverviewSummary, type SummaryRange } from '../shared'
+import { settingsOf, type AlarmOverview, type DeviceDetailInfo, type DeviceDetailDataKind, type OverviewSummary, type SummaryRange } from '../shared'
 import { loadSummary } from '../services/summary'
 import { loadAlarmOverview } from '../services/alarms'
 import { loadProperties, mergeProperty, subscribeDeviceProperties, type PropertySnapshot } from '../services/properties'
@@ -10,7 +10,7 @@ import { previewSummary, previewProperties, previewAlarms } from '../services/pr
 type Data = OverviewSummary | AlarmOverview | PropertySnapshot
 
 /** 同一宿主按设备和数据源复用请求；切换设备、停用或卸载立即解除旧消费者。 */
-export function useDeviceDetailWidget(kind: DeviceDetailKind, info: Readonly<Ref<DeviceDetailInfo | undefined>>, isEdit: Readonly<Ref<boolean>>, range?: Readonly<Ref<SummaryRange | undefined>>) {
+export function useDeviceDetailWidget(kind: DeviceDetailDataKind, info: Readonly<Ref<DeviceDetailInfo | undefined>>, isEdit: Readonly<Ref<boolean>>, range?: Readonly<Ref<SummaryRange | undefined>>) {
   const config = computed(() => settingsOf(kind, info.value))
   const host = useDeviceDetailContext()
   const object = useDashboardObject()
@@ -22,9 +22,8 @@ export function useDeviceDetailWidget(kind: DeviceDetailKind, info: Readonly<Ref
     kind === 'RecentAlarms' ? ['alarms', config.value.limit] : kind === 'Properties' ? 'properties'
       : range?.value ? ['summary', range.value] : 'summary']))
   const summary = computed(() => data.value as OverviewSummary | undefined)
-  const alarmOverview = computed<AlarmOverview>(() => kind === 'RecentAlarms'
-    ? data.value as AlarmOverview ?? { current: [], recent: [] }
-    : { current: [], recent: [] })
+  const alarmOverview = computed<AlarmOverview>(() =>
+    (kind === 'RecentAlarms' ? data.value as AlarmOverview | undefined : undefined) ?? { current: [] })
   const properties = computed(() => {
     if (kind !== 'Properties') return []
     if (isEdit.value) return previewProperties()
@@ -38,7 +37,7 @@ export function useDeviceDetailWidget(kind: DeviceDetailKind, info: Readonly<Ref
     if (!active.value) return
     if (isEdit.value) {
       data.value = kind === 'Properties' ? { productId: '', rows: previewProperties() }
-        : kind === 'RecentAlarms' ? { current: [], currentTotal: 0, recent: previewAlarms() } : previewSummary(range?.value)
+        : kind === 'RecentAlarms' ? previewAlarms() : previewSummary(range?.value)
       return
     }
     if (!deviceId.value || (kind === 'Properties' && host?.properties)) return
