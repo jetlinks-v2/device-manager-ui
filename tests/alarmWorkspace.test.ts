@@ -1,3 +1,4 @@
+import { editScopeAlarm, newScopeAlarm, scopePayload, thresholdOverlap, type Rule } from '../views/device/alarm/scopeAlarm'
 import { useAlarmRecipients } from '../views/device/alarm/hooks/useAlarmRecipients'
 import { createAlarmRecipientCache } from '../views/device/alarm/hooks/alarmRecipientCache'
 import { useAlarmNotificationBlocks } from '../views/device/alarm/hooks/useAlarmNotificationBlocks'
@@ -460,6 +461,12 @@ test('rule query preserves stable identity and caller filters; global history re
   ])
   await queryRuleRecords(undefined, { pageIndex: 0, pageSize: 10 })
   assert.equal(JSON.stringify(calls[1].body).includes('alarmConfigId'), false)
+  await queryRuleRecords('policy', { pageIndex: 0, pageSize: 10 }, undefined, true)
+  assert.equal(calls[2].url, '/alarm/record/_query/')
+  assert.deepEqual(calls[2].body.terms, [
+    { column: 'alarmConfigId', termType: 'eq', value: 'policy' },
+    { column: 'alarmConfigSource', termType: 'eq', value: 'alarmCenter' }, { terms: [] },
+  ])
 })
 
 test('history uses permission-checked record endpoints with real pagination', async () => {
@@ -1585,13 +1592,13 @@ test('alarm button grants remain independent and react to revocation', () => {
   rulePermissionState.granted = ['device/Instance:update', 'iot-user/device/list:update']
   const permissions = useDeviceAlarmPermissions()
   try {
-    assert.deepEqual(Object.values(permissions).map(value => value.value), [false, false, false, false])
-    for (const [action, key] of [['add', 'canAdd'], ['update', 'canUpdate'], ['delete', 'canDelete'], ['handle', 'canHandle']] as const) {
+    assert.deepEqual(Object.values(permissions).map(value => value.value), [false, false, false, false, false])
+    for (const [action, key] of [['add', 'canAdd'], ['update', 'canUpdate'], ['delete', 'canDelete'], ['handle', 'canHandle'], ['manageScope', 'canManageScope']] as const) {
       rulePermissionState.granted = [`iot-user/device/alarm:${action}`]
       for (const [name, value] of Object.entries(permissions)) assert.equal(value.value, name === key)
     }
     rulePermissionState.granted = []
-    assert.deepEqual(Object.values(permissions).map(value => value.value), [false, false, false, false])
+    assert.deepEqual(Object.values(permissions).map(value => value.value), [false, false, false, false, false])
   } finally { rulePermissionState.allowAll = true; rulePermissionState.granted = [] }
 })
 
@@ -1685,4 +1692,48 @@ test('revoking edit or delete during rule loading prevents the pending write', a
       { url: '/message/preprocessor/product/product-a/property/temperature', method: 'DELETE' },
     ])
   } finally { unmount(); rulePermissionState.allowAll = true; rulePermissionState.granted = [] }
+})
+
+test('混合范围自动生成单输入、成员路径与统一恢复，编辑回填保留原修订', () => {
+  const form = newScopeAlarm(2)
+  form.name = '冷库'
+  form.property = 'temperature'
+  form.roots = [{ objectType: 'product', objectId: 'P' }, { objectType: 'deviceGroup', objectId: 'G' },
+    { objectType: 'space', objectId: 'R' }, { objectType: 'device', objectId: 'D' }]
+  form.trigger.value = 8
+  form.recovery.value = 6
+  form.targetMode = 'fixed'
+  form.targetType = 'space'
+  form.targetId = 'target'
+  const data = scopePayload(form)
+  assert.deepEqual(data.scopes.map(root => 'relationId' in root ? [root.relationId, root.direction] : root.kind),
+    [['product','in'], ['members','out'], ['contains','out'], 'direct'])
+  assert.deepEqual(data.evaluation.onUpdate, [data.evaluation.inputs[0].id])
+  assert.equal(data.evaluation.recoveryMode, 'allClear')
+  assert.deepEqual(data.evaluation.inputs[0].source.configuration, { property: 'temperature', providerId: 'device-data' })
+  const row: Rule = { ...data, id: 'a', revision: 7, state: 'enabled' }
+  const read = editScopeAlarm(row)!
+  assert.equal(read.revision, 7)
+  assert.deepEqual(scopePayload(read), { ...data, id: 'a', revision: 7 })
+  assert.equal(editScopeAlarm({ ...row, detailReadable: false }), undefined)
+  row.evaluation.trigger.root.type = 'logical'
+  assert.equal(editScopeAlarm(row), undefined)
+})
+
+test('单设备外部来源、空间归属与简单阈值边界', () => {
+  const form = newScopeAlarm(1)
+  form.roots = [{ objectType: 'device', objectId: 'C1' }]
+  form.property = 'temperature'
+  form.sourceId = 'S1'
+  form.targetMode = 'resolved'
+  form.trigger.value = 8
+  form.recovery.value = 8
+  const data = scopePayload(form)
+  assert.equal(data.evaluation.inputs[0].source.subject?.id, 'S1')
+  assert.equal(data.targetBinding?.path[0].direction, 'in')
+  assert.equal(editScopeAlarm({ ...data, id: 'a', revision: 1, state: 'disabled' })?.sourceId, 'S1')
+  assert.equal(thresholdOverlap(form.trigger, form.recovery), false)
+  assert.equal(thresholdOverlap({ operator: 'ge', value: 8 }, form.recovery), true)
+  assert.equal(thresholdOverlap({ operator: 'gt', value: 5 }, form.recovery), true)
+  assert.equal(thresholdOverlap({ operator: 'lt', value: 5 }, { operator: 'ge', value: 7 }), false)
 })

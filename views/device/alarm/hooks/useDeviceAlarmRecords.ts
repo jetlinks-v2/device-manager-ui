@@ -11,7 +11,7 @@ interface RecordResponse {
 }
 
 /** 为 ProTable 提供记录查询、范围隔离与重试；分页和加载状态由表格维护。 */
-export function useDeviceAlarmRecords(ruleId: Ref<string | undefined>, t: (key: string) => string, deviceId?: Readonly<Ref<string>>) {
+export function useDeviceAlarmRecords(ruleId: Ref<string | undefined>, t: (key: string) => string, deviceId?: Readonly<Ref<string>>, scoped?: Readonly<Ref<boolean>>) {
   const tableRef = shallowRef<{ reload: () => void }>()
   const error = ref(false)
   const terms = ref<ConditionFilterTerm[]>([])
@@ -30,11 +30,12 @@ export function useDeviceAlarmRecords(ruleId: Ref<string | undefined>, t: (key: 
   const revision = ref(0)
   let disposed = false
   // 换范围时重建表格，清空旧记录并回到首页；旧表格的延迟请求不能污染新范围。
-  watch([ruleId, submitted, ...(deviceId ? [deviceId] : [])], () => { revision.value += 1; error.value = false }, { flush: 'sync' })
+  watch([ruleId, submitted, ...(deviceId ? [deviceId] : []), ...(scoped ? [scoped] : [])], () => { revision.value += 1; error.value = false }, { flush: 'sync' })
   const table = computed(() => {
     const key = revision.value
     const scope = ruleId.value
     const targetDevice = deviceId?.value
+    const scopedRule = scoped?.value
     const filters = submitted.value
     let sequence = 0
     let latest: Promise<RecordResponse> | undefined
@@ -44,7 +45,7 @@ export function useDeviceAlarmRecords(ruleId: Ref<string | undefined>, t: (key: 
 
     function queryPage(pageIndex: number, pageSize: number) {
       return queryRuleRecords(scope, { pageIndex, pageSize, terms: filters,
-        sorts: [{ name: 'lastAlarmTime', order: 'desc' }, { name: 'id', order: 'desc' }] }, targetDevice)
+        sorts: [{ name: 'lastAlarmTime', order: 'desc' }, { name: 'id', order: 'desc' }] }, targetDevice, scopedRule)
     }
 
     /** 同一表格并发翻页时，旧请求等待最新结果，避免 ProTable 回写过期记录或提前结束加载。 */

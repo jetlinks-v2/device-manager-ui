@@ -1,5 +1,5 @@
 import { request } from '@jetlinks-web/core'
-import { handlePreconditioning, queryByDevice, queryLogList, queryPreHandleHistory } from '../../../api/rule-engine/log'
+import { handlePreconditioning, query as queryRecords, queryByDevice, queryLogList, queryPreHandleHistory } from '../../../api/rule-engine/log'
 import { METRIC_ALARM_SOURCE } from './metricAlarm'
 import type { DeviceAlarmEvent, HistoryTab } from './workspaceTypes'
 
@@ -25,13 +25,15 @@ function pageOf(response: unknown): { data: DeviceAlarmEvent[]; total: number } 
 }
 
 /** 预处理 id 由产品、设备范围和属性生成；缺失时不能降级为按名称或设备匹配。 */
-export async function queryRuleRecords(ruleId: string | undefined, query: AlarmQuery, deviceId?: string) {
-  return pageOf(await queryByDevice({ ...query, terms: [
+export async function queryRuleRecords(ruleId: string | undefined, query: AlarmQuery, deviceId?: string, scoped = false) {
+  // 统一配置可能以空间为处置目标，按配置权限查询，不能套设备目标过滤。
+  const search = scoped && ruleId && !deviceId ? queryRecords : queryByDevice
+  return pageOf(await search({ ...query, terms: [
     ...(ruleId ? [{ column: 'alarmConfigId', termType: 'eq', value: ruleId }] : []),
     ...(deviceId ? [
       { column: 'sourceId', termType: 'eq', value: deviceId },
       { column: 'targetType', termType: 'eq', value: 'device' },
-    ] : [iotRuleSource()]),
+    ] : scoped && ruleId ? [{ column: 'alarmConfigSource', termType: 'eq', value: 'alarmCenter' }] : [iotRuleSource()]),
     { terms: query.terms || [] },
   ] }))
 }

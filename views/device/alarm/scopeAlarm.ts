@@ -1,0 +1,129 @@
+import { request, type Request } from '@jetlinks-web/core'
+import type { IotAlarmTargetSelectQuery as Query } from './components/IotAlarmTargetSelect.vue'
+
+export const rootTypes = ['product', 'device', 'deviceGroup', 'space'] as const
+export type RootType = typeof rootTypes[number]
+export type Root = { objectType: RootType; objectId: string }
+export type Target = 'self' | 'fixed' | 'resolved'
+export type Operator = 'gt' | 'ge' | 'lt' | 'le'
+export type Threshold = { operator: Operator; value?: number }
+export type Form = {
+  id?: string; revision?: number; description?: string; name: string; level?: number; roots: Root[]
+  property?: string; sourceId?: string; targetMode: Target; targetId?: string; targetType: 'device' | 'space'
+  trigger: Threshold; recovery: Threshold
+}
+export type Property = { id: string; name: string; unit?: string }
+const paths = {
+  product: { relationId: 'product', direction: 'in' },
+  deviceGroup: { relationId: 'members', direction: 'out' },
+  space: { relationId: 'contains', direction: 'out' },
+} as const
+const urls = { device: '/device-instance', product: '/device/product', deviceGroup: '/device/group', space: '/space' }
+const http: Pick<Request, 'post'> = request
+const base = '/alarm/config'
+const providerId = 'device-data'
+const subjectType = 'device'
+export const operators = { gt: '>', ge: '≥', lt: '<', le: '≤' }
+export const complements = { gt: 'le', ge: 'lt', lt: 'ge', le: 'gt' } as const
+
+export function newScopeAlarm(level?: number): Form {
+  return { name: '', level, roots: [], targetMode: 'self', targetType: 'device',
+    trigger: { operator: 'gt' }, recovery: { operator: 'le' } }
+}
+
+function scope({ objectType, objectId }: Root) {
+  return objectType === 'device' ? { objectType, objectId, kind: 'direct' }
+    : { objectType, objectId, kind: 'members', ...paths[objectType] }
+}
+
+function condition({ operator, value }: Threshold) {
+  return { version: 1, root: { type: 'binary', operator, left: { type: 'reference', id: 'value' },
+    right: { type: 'literal', valueType: 'double', value } } }
+}
+
+export function scopePayload(form: Form) {
+  const { id, revision, name, description, level, targetMode, sourceId, property } = form
+  return { id, revision, name: name.trim(), description, level, subjectType, scopes: form.roots.map(scope), targetMode,
+    targetType: targetMode === 'self' ? subjectType : targetMode === 'resolved' ? 'space' : form.targetType,
+    targetId: targetMode === 'fixed' ? form.targetId : undefined,
+    targetBinding: targetMode === 'resolved' ? { from: 'subject', path: [
+      { relationId: 'contains', direction: 'in', objectType: 'space' },
+    ] } : undefined,
+    evaluation: { version: 1, inputs: [{ id: 'value', source: { provider: 'objects', sourceType: 'property',
+      configuration: { providerId, property }, subject: sourceId ? { type: subjectType, id: sourceId } : undefined } }],
+      onUpdate: ['value'], trigger: condition(form.trigger), recovery: condition(form.recovery),
+      recoveryMode: targetMode === 'self' ? undefined : 'allClear' } }
+}
+
+export type Rule = ReturnType<typeof scopePayload> & {
+  id: string; revision: number; detailReadable?: boolean; state: string | { value: string }
+}
+export const enabled = (row: Rule) => (typeof row.state === 'string' ? row.state : row.state?.value) === 'enabled'
+
+// 只允许回写该编辑器能完整表示的策略，不能把复杂表达式或其他关系静默改成简单阈值。
+export function editScopeAlarm(row: Rule): Form | undefined {
+  const e = row.evaluation
+  const input = e?.inputs?.[0]
+  const source = input?.source
+  const path = row.targetBinding?.path
+  if (row.detailReadable === false || !row.scopes?.length || !row.revision || e?.version !== 1 ||
+    e.inputs?.length !== 1 || !input || source?.provider !== 'objects' || source.sourceType !== 'property' ||
+    source.configuration?.providerId !== providerId || !source.configuration.property ||
+    (source.subject && source.subject.type !== subjectType) ||
+    !['self', 'fixed', 'resolved'].includes(row.targetMode) || !['device', 'space'].includes(row.targetType) ||
+    (row.targetMode === 'resolved' && (path?.length !== 1 || path[0].relationId !== 'contains' ||
+      path[0].direction !== 'in' || path[0].objectType !== 'space')) ||
+    !row.scopes.every(item => rootTypes.includes(item.objectType) &&
+      Object.entries(scope(item)).every(([key, value]) => item[key as keyof typeof item] === value))) return
+  function parse(expr: ReturnType<typeof condition>): Threshold | undefined {
+    const node = expr?.root
+    if (node?.type !== 'binary' || !(node.operator in operators) || node.left?.type !== 'reference' ||
+      node.left.id !== input.id || node.right?.type !== 'literal' || !Number.isFinite(node.right.value) ||
+      !['int', 'double'].includes(node.right.valueType)) return
+    return { operator: node.operator, value: node.right.value }
+  }
+  const trigger = parse(e.trigger)
+  const recovery = parse(e.recovery)
+  if (!trigger || !recovery) return
+  return { id: row.id, revision: row.revision, name: row.name, description: row.description, level: row.level,
+    roots: row.scopes.map(({ objectType, objectId }) => ({ objectType, objectId })),
+    property: source.configuration.property, sourceId: source.subject?.id, targetMode: row.targetMode,
+    targetType: row.targetType === 'space' ? 'space' : 'device', targetId: row.targetId, trigger, recovery }
+}
+
+export function thresholdOverlap(a: Threshold, b: Threshold) {
+  if (a.value == null || b.value == null) return false
+  const high = a.operator === 'gt' || a.operator === 'ge'
+  return high === (b.operator === 'gt' || b.operator === 'ge') ||
+    (high ? a.value < b.value : a.value > b.value) ||
+    (a.value === b.value && ['le', 'ge'].includes(a.operator) && ['le', 'ge'].includes(b.operator))
+}
+
+async function post<T>(url: string, body: object) {
+  const response = await http.post<T>(url, body)
+  if (response.success === false || (response.status ?? 200) >= 400) throw new Error('Alarm request failed (' + response.status + ')')
+  return response.result
+}
+
+export async function scopeOptions(type: RootType, { keyword, pageIndex, pageSize }: Query, ids?: string[]) {
+  const terms = ids ? [{ column: 'id', termType: 'in', value: ids }]
+    : keyword ? [{ column: 'name', termType: 'like', value: '%' + keyword + '%' }] : []
+  const page = await post<{ data: { id: string; name?: string }[] }>(urls[type] + '/_query', { pageIndex, pageSize, terms })
+  return { data: page.data.map(item => ({ label: item.name || item.id, value: item.id })) }
+}
+
+export function commonProperties(roots: Root[]) {
+  return post<Property[]>(base + '/properties/_query', { subjectType, scopes: roots.map(scope), providerId })
+}
+export function scopeRules(pageIndex: number, keyword: string) {
+  const terms = [{ column: 'subjectType', termType: 'eq', value: subjectType }]
+  if (keyword.trim()) terms.push({ column: 'name', termType: 'like', value: '%' + keyword.trim() + '%' })
+  return post<{ data: Rule[]; total: number }>(base + '/detail/_query', {
+    pageIndex, pageSize: 10, terms, sorts: [{ name: 'modifyTime', order: 'desc' }, { name: 'id', order: 'desc' }],
+  })
+}
+export const toggleRule = (row: Rule) => post<void>(base + '/' + encodeURIComponent(row.id) + (enabled(row) ? '/_disable' : '/_enable'), {})
+export const validate = (form: Form) => post(base + '/_validate', scopePayload(form))
+export const saveRule = (form: Form) => post<Rule>(base + '/detail/_save', scopePayload(form))
+export const simulate = (form: Form, value: number) =>
+  post<'enter' | 'hold' | 'clear' | 'unknown'>(base + '/_simulate', { policy: scopePayload(form), value })

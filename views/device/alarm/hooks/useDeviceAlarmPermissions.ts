@@ -8,5 +8,6 @@ export function useDeviceAlarmPermissions() {
   const canUpdate = computed(() => auth.hasPermission('iot-user/device/alarm:update'))
   const canDelete = computed(() => auth.hasPermission('iot-user/device/alarm:delete'))
   const canHandle = computed(() => auth.hasPermission('iot-user/device/alarm:handle'))
-  return { canAdd, canUpdate, canDelete, canHandle }
+  const canManageScope = computed(() => auth.hasPermission('iot-user/device/alarm:manageScope'))
+  return { canAdd, canUpdate, canDelete, canHandle, canManageScope }
 }
