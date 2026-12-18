@@ -10459,5 +10459,16 @@
   "DeviceDiagnostics.topic.general.excerpt": "处置前记录异常值、时间和作用范围。应以同一时间段的日志与属性值相互印证，再判断是否需要变更设备配置。",
   "DeviceRelationship.RelationshipEditModal.selectRelation": "请选择{name}",
   "DeviceRelationship.TreeList.collapse": "收起",
-  "DeviceRelationship.TreeList.expand": "展开"
+  "DeviceRelationship.TreeList.expand": "展开",
+  "IotDeviceDetail.header.viewConnection": "查看连接",
+  "IotDeviceDetail.overview.propertyPreview": "属性预览",
+  "IotDeviceDetail.overview.viewAllProperties": "查看全部属性",
+  "IotDeviceDetail.overview.viewAllAlarms": "查看记录",
+  "IotDeviceDetail.overview.unreported": "未上报",
+  "IotDeviceDetail.overview.emptyPropertiesTitle": "尚未定义属性",
+  "IotDeviceDetail.overview.emptyAlarmsTitle": "暂无告警记录",
+  "IotDeviceDetail.overview.emptyMessageTrend": "今日暂无上下行消息记录",
+  "IotDeviceDetail.overview.refreshFailed": "更新失败",
+  "IotDeviceDetail.overview.resetLayout": "恢复默认布局",
+  "IotDeviceDetail.overview.resetLayoutDone": "已恢复默认概览布局"
 }

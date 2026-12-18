@@ -85,3 +85,50 @@ export function collectOverviewPropertyKeys(metadata: unknown, limit?: number): 
 
   return typeof limit === 'number' ? keys.slice(0, limit) : keys
 }
+
+export type OverviewPropertyMode = 'focused' | 'preview' | 'empty'
+
+export interface OverviewPropertySelection {
+  keys: string[]
+  mode: OverviewPropertyMode
+  totalCount: number
+}
+
+export const DEFAULT_OVERVIEW_PREVIEW_LIMIT = 4
+
+/**
+ * 概览属性统一选择规则：优先展示已标星的关键属性；
+ * 当物模型已定义属性但尚未标星时，按物模型定义顺序稳定取样前 limit 项作为只读预览，
+ * 不写回或伪造星标配置；仅当物模型无属性定义时返回 empty。
+ */
+export function selectOverviewProperties(
+  metadata: unknown,
+  previewLimit = DEFAULT_OVERVIEW_PREVIEW_LIMIT,
+): OverviewPropertySelection {
+  const properties = normalizeDeviceThingModelMetadata(metadata).properties
+  const allKeys: string[] = []
+  const focusedKeys: string[] = []
+  const seen = new Set<string>()
+
+  for (const property of properties) {
+    const rawKey = property?.id || property?.property || property?.key || property?.name
+    if (!rawKey) continue
+    const key = String(rawKey)
+    if (seen.has(key)) continue
+    seen.add(key)
+    allKeys.push(key)
+    if (isKeyMetricProperty(property)) focusedKeys.push(key)
+  }
+
+  if (focusedKeys.length) {
+    return { keys: focusedKeys, mode: 'focused', totalCount: allKeys.length }
+  }
+  if (allKeys.length) {
+    return {
+      keys: allKeys.slice(0, Math.max(1, previewLimit)),
+      mode: 'preview',
+      totalCount: allKeys.length,
+    }
+  }
+  return { keys: [], mode: 'empty', totalCount: 0 }
+}

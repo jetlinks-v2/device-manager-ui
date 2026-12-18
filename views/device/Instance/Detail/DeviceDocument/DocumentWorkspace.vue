@@ -73,11 +73,11 @@
         <template #action="record">
           <div class="document-workspace__row-actions">
             <DocumentFileActions :document="record" download-only />
-            <a-button v-if="canUpdate && !record.inherited" size="small" type="link" @click="openEditor(record)">
+            <a-button v-if="canUpdate && !record.inherited" size="small" class="shell-compact-action" type="default" @click="openEditor(record)">
               {{ $t('DeviceDocument.index.000001-12') }}
             </a-button>
             <a-popconfirm v-if="canDelete && !record.inherited" :title="$t('DeviceDocuments.confirmDelete')" @confirm="deleteRow(record)">
-              <a-button size="small" type="link" danger :loading="deleting === record.id">
+              <a-button size="small" class="shell-compact-action" type="default" danger :loading="deleting === record.id">
                 {{ $t('DeviceDocument.index.000001-13') }}
               </a-button>
             </a-popconfirm>
@@ -137,7 +137,7 @@ const columns = computed(() => [
   ...(documents.value.some(hasKnowledgeStatus) ? [
     { title: $t('DeviceDocuments.knowledgeStatus'), dataIndex: 'knowledge', key: 'knowledge', scopedSlots: true, width: 172 },
   ] : []),
-  { title: $t('DeviceDocument.index.000001-9'), dataIndex: 'action', key: 'action', scopedSlots: true, width: canUpdate.value || canDelete.value ? 180 : 96 },
+  { title: $t('DeviceDocument.index.000001-9'), dataIndex: 'action', key: 'action', scopedSlots: true, width: canUpdate.value || canDelete.value ? 236 : 116 },
 ])
 const tableWidth = computed(() => columns.value.reduce((width, column) => width + (column.width ?? 180), 0))
 const editorOpen = ref(false), editing = ref<DeviceDocument>(), saving = ref(false), deleting = ref('')
@@ -212,7 +212,7 @@ a.document-workspace__filename:hover { text-decoration:underline; text-underline
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  margin-inline-start: calc(-1 * var(--space-2));
+  gap: var(--space-1);
 }
 
 </style>

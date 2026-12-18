@@ -15,13 +15,21 @@ export function useSummaryPresentation(summary: Readonly<Ref<OverviewSummary | u
   const traffic = computed(() => ({ up: formatBytes(summary.value?.traffic.upstreamBytes ?? 0), down: formatBytes(summary.value?.traffic.downstreamBytes ?? 0) }))
   const cards = computed(() => {
     const data = summary.value
+    const activeTotal = data?.activeDuration.total ?? 0
+    const trafficTotal = data?.traffic.total ?? 0
     return {
-      ActiveDuration: createStatCard('active', t('IotDeviceDetail.overview.stat.activeDuration'), formatDuration(data?.activeDuration.total ?? 0), '', t('IotDeviceDetail.overview.stat.activeDurationHint'), 'purple', values(data?.activeDuration.buckets), labels(data?.activeDuration.buckets)),
-      Upstream: createStatCard('up', t('IotDeviceDetail.overview.stat.todayUpstream'), formatCount(totals.value.up), t('IotDeviceDetail.overview.unit.message'), t('IotDeviceDetail.overview.stat.peakPerHour', { value: formatCount(Math.max(...series.value.up, 0)) }), 'violet', series.value.up, axis.value),
-      Downstream: createStatCard('down', t('IotDeviceDetail.overview.stat.todayDownstream'), formatCount(totals.value.down), t('IotDeviceDetail.overview.unit.message'), t('IotDeviceDetail.overview.stat.peakPerHour', { value: formatCount(Math.max(...series.value.down, 0)) }), 'orange', series.value.down, axis.value),
-      Traffic: createStatCard('traffic', t('IotDeviceDetail.overview.stat.todayTraffic'), formatBytes(data?.traffic.total ?? 0), '', t('IotDeviceDetail.overview.trafficSummary', { upstream: traffic.value.up, downstream: traffic.value.down }), 'cyan', values(data?.traffic.buckets), labels(data?.traffic.buckets)),
+      ActiveDuration: createStatCard('active', t('IotDeviceDetail.overview.stat.activeDuration'), formatDuration(activeTotal), '', t('IotDeviceDetail.overview.stat.activeDurationHint'), 'up', values(data?.activeDuration.buckets), labels(data?.activeDuration.buckets), activeTotal),
+      Upstream: createStatCard('up', t('IotDeviceDetail.overview.stat.todayUpstream'), formatCount(totals.value.up), t('IotDeviceDetail.overview.unit.message'), t('IotDeviceDetail.overview.stat.peakPerHour', { value: formatCount(Math.max(...series.value.up, 0)) }), 'up', series.value.up, axis.value, totals.value.up),
+      Downstream: createStatCard('down', t('IotDeviceDetail.overview.stat.todayDownstream'), formatCount(totals.value.down), t('IotDeviceDetail.overview.unit.message'), t('IotDeviceDetail.overview.stat.peakPerHour', { value: formatCount(Math.max(...series.value.down, 0)) }), 'down', series.value.down, axis.value, totals.value.down),
+      Traffic: createStatCard('traffic', t('IotDeviceDetail.overview.stat.todayTraffic'), formatBytes(trafficTotal), '', t('IotDeviceDetail.overview.trafficSummary', { upstream: traffic.value.up, downstream: traffic.value.down }), 'up', values(data?.traffic.buckets), labels(data?.traffic.buckets), trafficTotal),
     }
   })
+  const hasTrendActivity = computed(() => (
+    totals.value.up > 0
+    || totals.value.down > 0
+    || series.value.up.some(item => item > 0)
+    || series.value.down.some(item => item > 0)
+  ))
   const option = computed(() => createMessageTrendOption(axis.value, series.value, Math.max(...series.value.up, ...series.value.down, 1)))
-  return { cards, totals, traffic, option }
+  return { cards, totals, traffic, hasTrendActivity, option }
 }

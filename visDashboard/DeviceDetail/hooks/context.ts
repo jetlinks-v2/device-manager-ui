@@ -5,11 +5,14 @@ import { useUserStore } from '@jetlinks-web-core/store/user'
 import { getProjectCodeFromLocation } from '@jetlinks-web-core/utils/project-runtime'
 import { getBaseApi } from '@jetlinks-web-core/utils/request-context'
 import { createResourcePool } from './resourcePool'
+import type { OverviewPropertyMode } from '../../../utils/deviceThingModel'
 import type { RealtimePropertyRow } from '../shared'
 
 export interface DeviceDetailContext {
   deviceId: Readonly<Ref<string>>
   properties?: Readonly<Ref<RealtimePropertyRow[]>>
+  propertyMode?: Readonly<Ref<OverviewPropertyMode>>
+  totalPropertyCount?: Readonly<Ref<number>>
   scope: Readonly<Ref<string>>
   pool: ReturnType<typeof createResourcePool>
 }
@@ -26,7 +29,9 @@ function dashboardPool(object: DashboardObject) {
 export function createDeviceDetailContext(
   deviceId: Readonly<Ref<string>>,
   properties?: Readonly<Ref<RealtimePropertyRow[]>>,
-  object?: DashboardObject
+  object?: DashboardObject,
+  propertyMode?: Readonly<Ref<OverviewPropertyMode>>,
+  totalPropertyCount?: Readonly<Ref<number>>,
 ): DeviceDetailContext {
   const user = useUserStore(), route = useRoute()
   const pool = object ? dashboardPool(object) : createResourcePool()
@@ -37,10 +42,15 @@ export function createDeviceDetailContext(
   })
   // A dashboard pool releases each entry when its last card unsubscribes.
   if (!object) onScopeDispose(() => pool.dispose())
-  return { deviceId, properties, scope, pool }
+  return { deviceId, properties, propertyMode, totalPropertyCount, scope, pool }
 }
-export function provideDeviceDetailContext(deviceId: Readonly<Ref<string>>, properties: Readonly<Ref<RealtimePropertyRow[]>>) {
-  const context = createDeviceDetailContext(deviceId, properties)
+export function provideDeviceDetailContext(
+  deviceId: Readonly<Ref<string>>,
+  properties: Readonly<Ref<RealtimePropertyRow[]>>,
+  propertyMode?: Readonly<Ref<OverviewPropertyMode>>,
+  totalPropertyCount?: Readonly<Ref<number>>,
+) {
+  const context = createDeviceDetailContext(deviceId, properties, undefined, propertyMode, totalPropertyCount)
   provide(contextKey, context)
   return context
 }

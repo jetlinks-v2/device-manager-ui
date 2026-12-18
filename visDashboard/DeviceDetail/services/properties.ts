@@ -1,9 +1,19 @@
 import { iotDeviceDetailRealApi, formatApiTime, subscribeDeviceProperties } from '../../../views/device/list/services/iotDeviceDetailReal.service'
-import { resolveEffectiveDeviceThingModel, isKeyMetricProperty } from '../../../utils/deviceThingModel'
+import {
+  resolveEffectiveDeviceThingModel,
+  isKeyMetricProperty,
+  selectOverviewProperties,
+  type OverviewPropertyMode,
+} from '../../../utils/deviceThingModel'
 import { recordOf, resultOf, textOf } from './summary'
 import type { RealtimePropertyRow } from '../shared'
 
-export interface PropertySnapshot { productId: string; rows: RealtimePropertyRow[] }
+export interface PropertySnapshot {
+  productId: string
+  rows: RealtimePropertyRow[]
+  mode?: OverviewPropertyMode
+  totalCount?: number
+}
 
 function definitionUnit(valueType: Record<string, unknown>): string {
   const nested = recordOf(valueType.unit)
@@ -13,20 +23,29 @@ function definitionUnit(valueType: Record<string, unknown>): string {
     || valueType.name || valueType.text || valueType.label || valueType.symbol || valueType.id || '')
 }
 
-/** 独立画布没有详情宿主时，只加载物模型中明确关注的属性，不回退到全部属性。 */
+/** 独立画布与设备详情共享同一属性选择契约：优先标星关键属性，未标星时取前若干项只读预览。 */
 export async function loadProperties(deviceId: string): Promise<PropertySnapshot> {
   const detail = recordOf(resultOf(await iotDeviceDetailRealApi.getDeviceDetail(deviceId)))
   const metadata = resolveEffectiveDeviceThingModel({ productMetadata: detail.productMetadata ?? detail.deriveMetadata,
     deviceMetadata: detail.metadata, independentMetadata: Boolean(detail.independentMetadata) })
   const productId = String(detail.productId || '')
-  const rows: RealtimePropertyRow[] = metadata.properties.filter(isKeyMetricProperty).map((item): RealtimePropertyRow => {
-    const valueType = recordOf(item.valueType), expands = recordOf(item.expands), id = String(item.id || '')
-    return { id, identifier: id, name: String(item.name || id), value: '--', unit: definitionUnit(valueType),
-      dataType: String(valueType.type || 'string'), valueType, accessMode: 'none', writable: false,
-      updatedAt: '--', groupId: String(expands.groupId || '__default__'), groupName: String(expands.groupName || ''),
-      description: String(item.description || ''), tone: 'stale', expands, focused: true }
-  }).filter(item => item.id)
-  if (!rows.length) return { productId, rows }
+  const selection = selectOverviewProperties(metadata)
+  const selectedKeys = new Set(selection.keys)
+  const rows: RealtimePropertyRow[] = metadata.properties
+    .filter(item => {
+      const key = String(item?.id || item?.property || item?.key || item?.name || '')
+      return key && selectedKeys.has(key)
+    })
+    .map((item): RealtimePropertyRow => {
+      const valueType = recordOf(item.valueType), expands = recordOf(item.expands)
+      const id = String(item.id || item.property || item.key || item.name || '')
+      return { id, identifier: id, name: String(item.name || id), value: '--', unit: definitionUnit(valueType),
+        dataType: String(valueType.type || 'string'), valueType, accessMode: 'none', writable: false,
+        updatedAt: '--', groupId: String(expands.groupId || '__default__'), groupName: String(expands.groupName || ''),
+        description: String(item.description || ''), tone: 'stale', expands, focused: isKeyMetricProperty(item) }
+    })
+    .filter(item => item.id)
+  if (!rows.length) return { productId, rows, mode: selection.mode, totalCount: selection.totalCount }
   const result = resultOf(await iotDeviceDetailRealApi.queryDashboard([{ dashboard: 'device', object: productId || deviceId,
     measurement: 'properties', dimension: 'history', params: { deviceId, history: 1, properties: rows.map(item => item.id) } }]))
   if (!Array.isArray(result)) throw new Error('Invalid property snapshot')
@@ -34,7 +53,7 @@ export async function loadProperties(deviceId: string): Promise<PropertySnapshot
     const data = recordOf(recordOf(item).data), value = recordOf(data.value)
     mergeProperty(rows, { ...data, ...value })
   }
-  return { productId, rows }
+  return { productId, rows, mode: selection.mode, totalCount: selection.totalCount }
 }
 export function mergeProperty(rows: RealtimePropertyRow[], value: Record<string, unknown>) {
   const row = rows.find(item => item.id.toLowerCase() === String(value.property || value.id || '').toLowerCase())

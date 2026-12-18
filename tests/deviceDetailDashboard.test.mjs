@@ -116,6 +116,10 @@ test('all viewport defaults have seven visible cells without overlap or empty ho
     assert.equal(layout.length, 7)
     for (const a of layout) for (const b of layout) if (a !== b) assert.ok(!(a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y))
     for (let y = 0; y < Math.max(...layout.map(i => i.y + i.h)); y++) assert.equal(layout.filter(i => i.y <= y && i.y + i.h > y).reduce((n, i) => n + i.w, 0), 24)
+    const propertiesCell = layout.find(i => i.kind === 'Properties')
+    const alarmsCell = layout.find(i => i.kind === 'RecentAlarms')
+    const trendCell = layout.find(i => i.kind === 'MessageTrend')
+    assert.ok(propertiesCell.y < trendCell.y && alarmsCell.y < trendCell.y)
   }
 })
 
@@ -240,4 +244,43 @@ test('last consumer releases polling and ignores pending results after teardown'
   await tick(); stop(); pending.resolve(12); await tick()
   assert.equal(results.some(item => item.data === 12), false)
   pool.dispose()
+})
+
+test('resource pool background refresh keeps existing data visible and retains stale data on refresh failure', async () => {
+  const { lib } = await fixture(), pool = lib.createResourcePool()
+  let attempt = 0
+  const calls = []
+  const stop = pool.subscribe('S', 0, () => {
+    attempt += 1
+    if (attempt === 1) return Promise.resolve({ total: 5 })
+    return Promise.reject(new Error('network blip'))
+  }, state => calls.push({ ...state }))
+  await tick()
+  assert.equal(calls.at(-1).loading, false)
+  assert.equal(calls.at(-1).refreshing, false)
+  assert.deepEqual(calls.at(-1).data, { total: 5 })
+  assert.equal(typeof calls.at(-1).updatedAt, 'number')
+
+  await pool.refresh('S')
+  const duringRefresh = calls.find(item => item.refreshing)
+  assert.ok(duringRefresh)
+  assert.equal(duringRefresh.loading, false)
+  assert.deepEqual(duringRefresh.data, { total: 5 })
+  assert.equal(calls.at(-1).error, true)
+  assert.deepEqual(calls.at(-1).data, { total: 5 })
+  stop(); pool.dispose()
+})
+
+test('standalone properties preview up to four unstarred definitions when no key metric is marked', async () => {
+  const context = await fixture()
+  context.api.getDeviceDetail = async () => ({ result: { productId: 'P', productMetadata: { properties: [
+    { id: 'p1', name: 'P1' }, { id: 'p2', name: 'P2' }, { id: 'p3', name: 'P3' }, { id: 'p4', name: 'P4' }, { id: 'p5', name: 'P5' },
+  ] } } })
+  context.api.queryDashboard = async () => ({ result: [] })
+  const view = mount(context, ['Properties'], { host: false })
+  await tick()
+  assert.deepEqual(view.states[0].properties.value.map(item => item.id), ['p1', 'p2', 'p3', 'p4'])
+  assert.equal(view.states[0].propertyMode.value, 'preview')
+  assert.equal(view.states[0].totalPropertyCount.value, 5)
+  view.stop()
 })

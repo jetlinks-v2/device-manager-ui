@@ -23,6 +23,11 @@ test('popover and retained drawer slots mount one observation body across respon
   const view = createComponentRenderer(), app = view.renderer.createApp({ render: () => vue.h(Component, { observation: state, deviceId: 'a', status: 'online', label: 'Online' }) })
   app.component('a-popover', passthrough('retained-popover'))
   app.mount(view.root); t.after(() => app.unmount())
+  const popover = walk(view.root, node => node.type === 'retained-popover')[0].props
+  assert.equal(popover.placement, 'bottomRight')
+  assert.equal(popover['overlay-class-name'], 'device-detail-connection__popover')
+  assert.deepEqual(popover['overlay-style'], { width: 'min(520px, calc(100vw - 48px))', maxWidth: 'calc(100vw - 32px)' })
+  assert.ok('destroy-tooltip-on-hide' in popover)
   const bodies = () => walk(view.root, node => node.type === 'observation-body')
   assert.equal(bodies().length, 0)
   state.open = true; await flush(); assert.equal(bodies().length, 1)
@@ -47,6 +52,12 @@ test('online/offline ages update locally, while disabled, missing and future tim
   props.status = 'offline'; props.offlineAt = undefined; await flush(); assert.equal(age(), '')
   props.offlineAt = now + 3600000; await flush(); assert.equal(age(), '')
   assert.equal(observation.open, false)
+
+  const statusTag = () => walk(view.root, node => node.type === 'status')[0]
+  props.status = 'online'; await flush(); assert.equal(statusTag().props.status, 'success')
+  props.status = 'offline'; await flush(); assert.equal(statusTag().props.status, 'error')
+  props.status = 'alarm'; await flush(); assert.equal(statusTag().props.status, 'warning')
+  props.status = 'disabled'; await flush(); assert.equal(statusTag().props.status, 'disabled')
 })
 
 test('closing shared observation returns to its actual opener, falling back when that opener is hidden', async t => {

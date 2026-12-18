@@ -9,11 +9,11 @@
           <span v-if="summary">{{ summary }}</span>
         </div>
         <a-space :size="4" wrap>
-          <a-button size="small" :type="showSearch ? 'default' : 'text'" :aria-pressed="showSearch" @click="showSearch = !showSearch">
+          <a-button size="small" class="shell-compact-action" type="default" :aria-pressed="showSearch" @click="showSearch = !showSearch">
             <template #icon><AIcon :type="showSearch ? 'LeftOutlined' : 'SearchOutlined'" /></template>
             {{ $t(showSearch ? 'DeviceDiagnostics.conversation' : 'DeviceDocuments.textSearch') }}
           </a-button>
-          <a-button size="small" type="text" @click="openDocuments">
+          <a-button size="small" class="shell-compact-action" type="default" @click="openDocuments">
             <template #icon><AIcon type="FileTextOutlined" /></template>{{ $t('DeviceDiagnostics.deviceDocuments') }}
           </a-button>
         </a-space>

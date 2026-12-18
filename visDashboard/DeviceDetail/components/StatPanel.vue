@@ -1,9 +1,12 @@
 <template>
-  <article class="detail-stat" :data-key="card.key" :data-tone="card.tone">
-    <div class="detail-stat__label" :title="title || card.label"><span />{{ title || card.label }}</div>
-    <div class="detail-stat__main"><strong :title="card.value">{{ card.value }}</strong><em>{{ card.unit }}</em></div>
+  <article class="detail-stat" :class="{ 'is-zero': card.isZero }" :data-key="card.key">
+    <div class="detail-stat__label" :title="title || card.label">{{ title || card.label }}</div>
+    <div class="detail-stat__main">
+      <strong :title="card.value">{{ card.value }}</strong>
+      <em v-if="card.unit">{{ card.unit }}</em>
+    </div>
     <div class="detail-stat__sub" :title="card.sub">{{ card.sub }}</div>
-    <JEcharts class="detail-stat__spark" :option="card.chartOption" />
+    <JEcharts v-if="!card.isZero" class="detail-stat__spark" :option="card.chartOption" />
   </article>
 </template>
 <script setup lang="ts">
@@ -12,16 +15,67 @@ import type { OverviewStatCard } from '../../../views/device/list/components/dev
 defineProps({ card: { type: Object as PropType<OverviewStatCard>, required: true }, title: String })
 </script>
 <style scoped lang="less">
-.detail-stat { position: relative; height: 100%; display: grid; align-content: center; grid-template-columns: minmax(0, 1fr) 4.875rem; gap: var(--space-1) var(--space-4); min-width: 0; }
-.detail-stat__label { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-2); color: var(--jet-theme-text-secondary); }
-.detail-stat__label span { width: .375rem; height: .375rem; border-radius: var(--r-pill); background: var(--jet-theme-primary); }
-.detail-stat[data-tone="orange"] .detail-stat__label span { background: var(--jet-theme-warning); }
-.detail-stat[data-tone="cyan"] .detail-stat__label span { background: var(--jet-theme-success); }
-.detail-stat__main { display: flex; align-items: baseline; min-width: 0; }
-.detail-stat__main strong { color: var(--jet-theme-text); font-size: var(--fs-26); line-height: 1.2; overflow-wrap: anywhere; }
-.detail-stat__main em { margin-left: var(--space-1); font-style: normal; color: var(--jet-theme-text-secondary); }
-.detail-stat__sub { color: var(--jet-theme-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.detail-stat__spark { grid-column: 2; grid-row: 2 / 4; width: 100%; height: 2.125rem; align-self: center; }
+.detail-stat {
+  position: relative;
+  height: 100%;
+  display: grid;
+  align-content: center;
+  grid-template-columns: minmax(0, 1fr) 4.5rem;
+  gap: 3px 12px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.detail-stat.is-zero {
+  grid-template-columns: minmax(0, 1fr);
+}
+.detail-stat__label {
+  grid-column: 1 / -1;
+  color: var(--shell-ink-muted, #8f959e);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.detail-stat__main {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+}
+.detail-stat__main strong {
+  color: var(--shell-ink-1, #1f2329);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.detail-stat.is-zero .detail-stat__main strong {
+  color: var(--shell-ink-disabled, #c9cdd4);
+  font-weight: 500;
+}
+.detail-stat__main em {
+  margin-left: 4px;
+  font-style: normal;
+  font-size: 12px;
+  color: var(--shell-ink-muted, #8f959e);
+}
+.detail-stat__sub {
+  color: var(--shell-ink-muted, #8f959e);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.detail-stat__spark {
+  grid-column: 2;
+  grid-row: 2 / 4;
+  width: 100%;
+  height: 2rem;
+  align-self: center;
+}
 .detail-stat[data-key="active"] .detail-stat__main { grid-column: 1 / -1; }
 .detail-stat[data-key="active"] .detail-stat__main strong { word-break: keep-all; }
 .detail-stat[data-key="active"] .detail-stat__spark { grid-row: 3; height: 1.25rem; }

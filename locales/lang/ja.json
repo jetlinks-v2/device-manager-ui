@@ -10442,5 +10442,16 @@
   "GatewayOutline.retry": "再試行",
   "DeviceRelationship.RelationshipEditModal.selectRelation": "{name}を選択してください",
   "DeviceRelationship.TreeList.collapse": "折りたたむ",
-  "DeviceRelationship.TreeList.expand": "展開"
+  "DeviceRelationship.TreeList.expand": "展開",
+  "IotDeviceDetail.header.viewConnection": "接続確認",
+  "IotDeviceDetail.overview.propertyPreview": "プロパティプレビュー",
+  "IotDeviceDetail.overview.viewAllProperties": "すべて表示",
+  "IotDeviceDetail.overview.viewAllAlarms": "記録を表示",
+  "IotDeviceDetail.overview.unreported": "未報告",
+  "IotDeviceDetail.overview.emptyPropertiesTitle": "プロパティ未定義",
+  "IotDeviceDetail.overview.emptyAlarmsTitle": "アラーム記録なし",
+  "IotDeviceDetail.overview.emptyMessageTrend": "本日の送受信メッセージはありません",
+  "IotDeviceDetail.overview.refreshFailed": "更新に失敗",
+  "IotDeviceDetail.overview.resetLayout": "デフォルト配置に戻す",
+  "IotDeviceDetail.overview.resetLayoutDone": "概要レイアウトを初期状態に戻しました"
 }

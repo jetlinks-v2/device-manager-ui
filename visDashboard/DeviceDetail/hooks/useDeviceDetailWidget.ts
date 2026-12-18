@@ -17,7 +17,8 @@ export function useDeviceDetailWidget(kind: DeviceDetailKind, info: Readonly<Ref
   const deviceId = computed(() => host?.deviceId.value ?? (config.value.deviceId ||
     (object?.value?.type === 'device' ? object.value.id : '')))
   const context = host ?? createDeviceDetailContext(deviceId, undefined, object)
-  const active = ref(true), data = shallowRef<Data>(), loading = ref(false), error = ref(false)
+  const active = ref(true), data = shallowRef<Data>(), loading = ref(false), refreshing = ref(false), error = ref(false)
+  const updatedAt = ref<number | undefined>()
   const key = computed(() => JSON.stringify([context.scope.value, deviceId.value,
     kind === 'RecentAlarms' ? ['alarms', config.value.limit] : kind === 'Properties' ? 'properties' : 'summary']))
   const summary = computed(() => data.value as OverviewSummary | undefined)
@@ -25,16 +26,35 @@ export function useDeviceDetailWidget(kind: DeviceDetailKind, info: Readonly<Ref
   const properties = computed(() => {
     if (kind !== 'Properties') return []
     if (isEdit.value) return previewProperties()
-    if (host?.properties) return host.properties.value.filter(item => item.focused)
+    if (host?.properties) {
+      const list = host.properties.value
+      const focused = list.filter(item => item.focused)
+      if (focused.length) return focused
+      return host.propertyMode?.value === 'preview' ? list : []
+    }
     return (data.value as PropertySnapshot | undefined)?.rows ?? []
+  })
+  const propertyMode = computed(() => {
+    if (kind !== 'Properties') return 'empty' as const
+    if (isEdit.value) return 'focused' as const
+    if (host?.propertyMode) return host.propertyMode.value
+    const snapshot = data.value as PropertySnapshot | undefined
+    if (snapshot?.mode) return snapshot.mode
+    if (!properties.value.length) return 'empty' as const
+    return properties.value.some(item => item.focused) ? 'focused' as const : 'preview' as const
+  })
+  const totalPropertyCount = computed(() => {
+    if (kind !== 'Properties') return 0
+    if (host?.totalPropertyCount) return host.totalPropertyCount.value
+    return (data.value as PropertySnapshot | undefined)?.totalCount ?? properties.value.length
   })
   let stop = () => {}, stopRealtime = () => {}, epoch = 0
   watch([key, () => config.value.refreshSeconds, isEdit, active], () => {
     stop(); stopRealtime(); ++epoch
-    data.value = undefined; error.value = false; loading.value = false
+    data.value = undefined; error.value = false; loading.value = false; refreshing.value = false; updatedAt.value = undefined
     if (!active.value) return
     if (isEdit.value) {
-      data.value = kind === 'Properties' ? { productId: '', rows: previewProperties() }
+      data.value = kind === 'Properties' ? { productId: '', rows: previewProperties(), mode: 'focused', totalCount: 1 }
         : kind === 'RecentAlarms' ? previewAlarms() : previewSummary()
       return
     }
@@ -45,6 +65,7 @@ export function useDeviceDetailWidget(kind: DeviceDetailKind, info: Readonly<Ref
     stop = context.pool.subscribe<Data>(key.value, config.value.refreshSeconds, load, result => {
       if (version !== epoch) return
       data.value = result.data; error.value = result.error; loading.value = result.loading
+      refreshing.value = result.refreshing; updatedAt.value = result.updatedAt
     })
   }, { immediate: true, flush: 'sync' })
   // 独立属性组件拥有自己的订阅；设备详情继续复用宿主已有的实时属性流。
@@ -71,5 +92,19 @@ export function useDeviceDetailWidget(kind: DeviceDetailKind, info: Readonly<Ref
   onDeactivated(() => { active.value = false })
   onScopeDispose(() => { ++epoch; stop(); stopRealtime() })
   const retry = () => context.pool.refresh(key.value)
-  return { config, deviceId, identity: key, summary, alarms, properties, loading, error, retry }
+  return {
+    config,
+    deviceId,
+    identity: key,
+    summary,
+    alarms,
+    properties,
+    propertyMode,
+    totalPropertyCount,
+    loading,
+    refreshing,
+    updatedAt,
+    error,
+    retry,
+  }
 }

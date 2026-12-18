@@ -23,14 +23,14 @@
       <div class="alarm-record-actions">
         <div class="alarm-record-actions__links">
           <span class="alarm-record-action">
-            <a-button type="text" @click="emit('history', row, 'logs')">
+            <a-button type="default" size="small" class="shell-compact-action" @click="emit('history', row, 'logs')">
               <template #icon><AIcon type="FileTextOutlined" /></template>
               {{ $t('DeviceAlarm.workspace.logs') }}
             </a-button>
             <DocumentHelp code="iot-user/device/alarm" help-key="history.logs" />
           </span>
           <span class="alarm-record-action">
-            <a-button type="text" @click="emit('history', row, 'handles')">
+            <a-button type="default" size="small" class="shell-compact-action" @click="emit('history', row, 'handles')">
               <template #icon><AIcon type="HistoryOutlined" /></template>
               {{ $t('DeviceAlarm.workspace.handles') }}
             </a-button>
@@ -139,9 +139,7 @@ const fields = computed(() => [
 }
 .alarm-record-actions__links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-width: 0; }
 .alarm-record-action { display: inline-flex; align-items: center; }
-.alarm-record-action > :deep(.ant-btn:not(.document-help__trigger)),
 .alarm-record-actions > :deep(.ant-btn) { height: 2.5rem; font-size: var(--fs-14); }
-.alarm-record-action > :deep(.ant-btn:not(.document-help__trigger)) { padding-inline: var(--space-2); color: var(--jet-theme-text-secondary); }
 .alarm-record-actions > :deep(.ant-btn-primary) { flex-shrink: 0; padding-inline: var(--space-5); }
 @media (max-width: 600px) {
   .alarm-record-actions { flex-wrap: wrap; }

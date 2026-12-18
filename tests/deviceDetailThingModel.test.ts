@@ -5,6 +5,7 @@ import {
   collectOverviewPropertyKeys,
   isKeyMetricProperty,
   resolveEffectiveDeviceThingModel,
+  selectOverviewProperties,
 } from '../utils/deviceThingModel.ts'
 
 test('writes and reads the canonical key metric marker while accepting historical markers', () => {
@@ -55,4 +56,27 @@ test('returns to product key metrics after an independent device model is reset'
     })),
     ['temperature'],
   )
+})
+
+test('selectOverviewProperties prefers starred properties and falls back to bounded preview without mutating flags', () => {
+  const unstarred = { properties: [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }, { id: 'e' }] }
+  assert.deepEqual(selectOverviewProperties(unstarred), {
+    keys: ['a', 'b', 'c', 'd'],
+    mode: 'preview',
+    totalCount: 5,
+  })
+  assert.equal(unstarred.properties.some(isKeyMetricProperty), false)
+
+  const starred = { properties: [{ id: 'a' }, { id: 'b', expands: { isKeyMetric: true } }, { id: 'c' }] }
+  assert.deepEqual(selectOverviewProperties(starred), {
+    keys: ['b'],
+    mode: 'focused',
+    totalCount: 3,
+  })
+
+  assert.deepEqual(selectOverviewProperties({ properties: [] }), {
+    keys: [],
+    mode: 'empty',
+    totalCount: 0,
+  })
 })

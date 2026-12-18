@@ -1,5 +1,5 @@
 <template>
-  <a-button v-if="knowledgePreviewEnabled && snapshot.deviceId" size="small" type="link" class="device-diagnostics-action" @click.stop="open(snapshot)">
+  <a-button v-if="knowledgePreviewEnabled && snapshot.deviceId" size="small" type="default" class="device-diagnostics-action shell-compact-action" @click.stop="open(snapshot)">
     <template #icon><AIcon type="BulbOutlined" /></template>{{ $t('DeviceDiagnostics.action') }}
   </a-button>
 </template>

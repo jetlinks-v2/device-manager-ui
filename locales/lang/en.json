@@ -10459,5 +10459,16 @@
   "DeviceDiagnostics.topic.general.excerpt": "Record the observed value, time, and affected scope. Cross-check logs and property values from the same interval before changing device configuration.",
   "DeviceRelationship.RelationshipEditModal.selectRelation": "Please select {name}",
   "DeviceRelationship.TreeList.collapse": "Collapse",
-  "DeviceRelationship.TreeList.expand": "Expand"
+  "DeviceRelationship.TreeList.expand": "Expand",
+  "IotDeviceDetail.header.viewConnection": "Connection",
+  "IotDeviceDetail.overview.propertyPreview": "Property preview",
+  "IotDeviceDetail.overview.viewAllProperties": "View all",
+  "IotDeviceDetail.overview.viewAllAlarms": "View records",
+  "IotDeviceDetail.overview.unreported": "Unreported",
+  "IotDeviceDetail.overview.emptyPropertiesTitle": "No properties defined",
+  "IotDeviceDetail.overview.emptyAlarmsTitle": "No alarm records",
+  "IotDeviceDetail.overview.emptyMessageTrend": "No uplink or downlink messages today",
+  "IotDeviceDetail.overview.refreshFailed": "Update failed",
+  "IotDeviceDetail.overview.resetLayout": "Reset layout",
+  "IotDeviceDetail.overview.resetLayoutDone": "Overview layout reset to default"
 }

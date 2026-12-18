@@ -11,9 +11,17 @@ export function useOverviewConfiguration(deviceId: Readonly<Ref<string>>, isEdit
     if (!canConfigure.value) return
     void router.push(buildIotDeviceDetailPath(resolveIotProjectId(route), deviceId.value, { tab: 'thing-model' }, route))
   }
+  function openAllProperties() {
+    if (!canConfigure.value) return
+    void router.push(buildIotDeviceDetailPath(resolveIotProjectId(route), deviceId.value, { tab: 'data' }, route))
+  }
+  function openAllAlarms() {
+    if (!canConfigure.value) return
+    void router.push(buildIotDeviceDetailPath(resolveIotProjectId(route), deviceId.value, { tab: 'alarm' }, route))
+  }
   function configureAlarms() {
     if (!canConfigureAlarms.value) return
     menu.jumpPage('iot-user/device/alarm')
   }
-  return { canConfigure, canConfigureAlarms, configureProperties, configureAlarms }
+  return { canConfigure, canConfigureAlarms, configureProperties, openAllProperties, openAllAlarms, configureAlarms }
 }

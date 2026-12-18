@@ -84,7 +84,7 @@
         <template v-else-if="column.key === 'action'">
           <a-space :size="12">
             <a-tooltip :title="$t('IotDeviceChildren.action.view')">
-              <a-button type="text" class="children-icon-btn" @click="viewChild(record)">
+              <a-button type="default" size="small" class="children-icon-btn shell-compact-action" :aria-label="$t('IotDeviceChildren.action.view')" @click="viewChild(record)">
                 <template #icon>
                   <AIcon type="EyeOutlined" aria-hidden="true" />
                 </template>
@@ -98,8 +98,9 @@
               "
             >
               <a-button
-                type="text"
-                class="children-icon-btn"
+                type="default" size="small"
+                class="children-icon-btn shell-compact-action"
+                :aria-label="$t(isChildDisabled(record) ? 'IotDeviceChildren.action.enable' : 'IotDeviceChildren.action.disable')"
                 :danger="!isChildDisabled(record)"
                 :loading="rowActionBusyId === record.id"
                 @click="toggleChildEnabled(record)"
@@ -119,7 +120,7 @@
               @confirm="unbindOne(record)"
             >
               <a-tooltip :title="$t('IotDeviceChildren.unbind.ok')">
-                <a-button type="text" danger class="children-icon-btn">
+                <a-button type="default" size="small" danger class="children-icon-btn shell-compact-action" :aria-label="$t('IotDeviceChildren.unbind.ok')">
                   <template #icon>
                     <AIcon type="DisconnectOutlined" aria-hidden="true" />
                   </template>
