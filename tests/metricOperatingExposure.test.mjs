@@ -27,22 +27,34 @@ test('uses one numeric device property, with bounds in its unit and configurable
 test('uses existing formulas and temporal condition, without a custom calculator or a closed-window output', () => {
   assert.ok(template.definitions.every(({ calculator, window }) => !calculator && window.emitPolicy === 'onSchedule'))
   assert.equal(template.definitions.find(({ id }) => id === 'temporalRisk').temporalCondition.recovery, 'PT2M')
-  assert.equal(template.version, '6')
+  assert.equal(template.version, '7')
   assert.equal(simulation.configuration.templateVersion, template.version)
   assert.ok(template.definitions.every(rule => !rule.options?.unitFromInput && !rule.options?.differenceUnit))
   const deviation = template.outputs.find(output => output.metricId === 'deviation')
   assert.deepEqual(deviation.options.displayUnitFromInput, { input:'point', difference:true })
   assert.equal(deviation.unit, undefined)
+  assert.deepEqual(template.outputs.find(output => output.metricId === 'operatingObservationFact').options.displayUnitFromInput, { input:'point', difference:false })
   assert.deepEqual(template.outputs.map(({ metricId, label }) => [metricId, label]), [
-    ['condition', '当前工况'], ['deviation', '超限幅度'], ['observationAge', '距上次观测'], ['risk', '持续超限状态'], ['operatingObservationFact', '工况判定读数'],
+    ['condition', '当前工况'], ['deviation', '超限幅度'], ['observationAge', '距上次观测'], ['risk', '持续超限状态'], ['operatingObservationFact', '监测值'],
   ])
-  assert.deepEqual(template.options.presentation.settings, { primaryOutput: 'condition', summaryOutputs: ['risk', 'deviation'], resultFactsOutput: 'operatingObservationFact' })
+  assert.deepEqual(template.options.presentation.settings, { primaryOutput: 'condition', summaryOutputs: ['operatingObservationFact', 'deviation'] })
 })
 
-test('records each evaluated operating condition, sustained excursion and magnitude without publishing events', async () => {
+test('requires the temporal verdict from the same evaluation before returning a sustained excursion status', () => {
+  const risk = template.definitions.find(rule => rule.id === 'risk').expressionTree.root
+  assert.deepEqual(risk.condition.operands[1], {
+    type: 'logical', operator: 'and', operands: [
+      { type: 'binary', operator: 'ne', left: { type: 'reference', id: 'temporalRisk', path: [] }, right: { type: 'literal', valueType: 'null', value: null } },
+      { type: 'binary', operator: 'eq', left: { type: 'reference', id: 'metricValues', path: ['temporalRisk', 'evaluationTime'] }, right: { type: 'reference', id: 'sample', path: ['processTime'] } },
+    ],
+  })
+  assert.equal(risk.whenFalse.value, '2')
+})
+
+test('records operating condition, sustained excursion, magnitude and the evaluated reading without publishing events', async () => {
   const { metricRecordingOutputIds, metricStorageMode } = await loadMetricTestModule('../../rule-engine-manager-ui/components/Metric/outputStorage.ts')
-  assert.deepEqual(metricRecordingOutputIds(template.outputs), ['condition', 'deviation', 'risk'])
-  assert.deepEqual(template.outputs.map(metricStorageMode), ['all', 'all', 'latest', 'all', 'latest'])
+  assert.deepEqual(metricRecordingOutputIds(template.outputs), ['condition', 'deviation', 'risk', 'operatingObservationFact'])
+  assert.deepEqual(template.outputs.map(metricStorageMode), ['all', 'all', 'latest', 'all', 'all'])
   assert.ok(template.outputs.every(({ publish }) => publish === false))
   assert.ok(template.definitions.every(({ window }) => window.emitInterval === 'PT1M'))
 })
@@ -61,13 +73,14 @@ test('uses the platform card contract for state colors and localized hover expla
   }
   const conditionLabels = metricRuleStateLabels(template, 'condition')
   assert.equal(stateLabel(1, conditionLabels, 'zh-CN'), '超出正常范围')
-  assert.equal(stateLabel(3, conditionLabels, 'zh-CN'), '无可用观测')
-  assert.equal(stateLabel(5, conditionLabels, 'zh-CN'), '工况上下限配置数值有误')
-  assert.equal(stateLabel(6, conditionLabels, 'zh-CN'), '需配置工况上下限')
+  assert.equal(stateLabel(3, conditionLabels, 'zh-CN'), '无有效数据')
+  assert.equal(stateLabel(4, conditionLabels, 'zh-CN'), '数据已过期')
+  assert.equal(stateLabel(5, conditionLabels, 'zh-CN'), '指标参数配置错误')
+  assert.equal(stateLabel(6, conditionLabels, 'zh-CN'), '请配置工况上下限')
   const riskLabels = metricRuleStateLabels(template, 'risk')
   assert.deepEqual([0, 1, 2].map(value => stateLabel(value, riskLabels, 'zh-CN')), ['无持续超限', '持续超限', '无法判定'])
   const condition = template.outputs.find(({ metricId }) => metricId === 'condition')
-  assert.match(condition.displayHint.zh, /每组上限不得小于下限，且正常范围须在极限范围内/)
+  assert.equal(condition.displayHint.zh, '根据最新有效监测值与正常范围、极限范围的关系判断当前工况。')
   for (const output of template.outputs) {
     for (const [locale, key] of [['zh-CN', 'zh'], ['en-US', 'en'], ['ja-JP', 'ja']]) {
       const { hint } = metricCardReading(output, undefined, undefined, template, undefined, locale)
@@ -75,6 +88,30 @@ test('uses the platform card contract for state colors and localized hover expla
       assert.equal(hint, output.displayHint[key])
     }
   }
-  const risk = template.outputs.find(({ metricId }) => metricId === 'risk')
-  assert.match(metricCardReading(risk, undefined, undefined, template, undefined, 'zh-CN').hint, /缺测或过期显示「无法判定」，不视为恢复/)
+})
+
+test('explains the current condition and its plain, independently explained sustained state', async () => {
+  const { metricCardReading, metricVisibleOutputs } = await loadMetricTestModule('../../rule-engine-manager-ui/components/Metric/resultSummary.ts')
+  const definitions = template.definitions.map(rule => rule.id === 'temporalRisk'
+    ? { ...rule, temporalCondition: { ...rule.temporalCondition, dwell: 'PT10M' } } : rule)
+  const configured = { ...template, definitions }
+  const { condition, risk } = Object.fromEntries(template.outputs.map(output => [output.metricId, output]))
+  const time = 1_794_800_000_000
+  const sample = (value, unit) => ({ value, unit, evaluationTime: time, status: 'success', quality: { valid: true } })
+  const outputs = { condition: sample(2), risk: sample(1), operatingObservationFact: sample(46, '°C'), deviation: sample(6, '°C') }
+  const t = (key, { count } = {}) => ({ minutes: '分钟', intervalMinutes: `${count} 分钟` })[key] || key
+  const read = (values = outputs) => metricCardReading(condition, values.condition, undefined, configured, values, 'zh-CN', t)
+  const reading = read()
+  assert.equal(reading.hint, '监测值 46 °C 已超出极限范围，偏离正常范围 6 °C。')
+  assert.equal(reading.detail, '持续超限')
+  assert.equal(reading.detailColor, undefined)
+  assert.match(reading.detailHint, /已达到设定的 10 分钟/)
+  assert.match(reading.detailHint, /达到恢复确认时长后解除/)
+  assert.equal(reading.detailHint, metricCardReading(risk, outputs.risk, undefined, configured, outputs, 'zh-CN', t).hint)
+  assert.equal(read({ ...outputs, risk: { ...outputs.risk, evaluationTime: time - 1 } }).detail, undefined)
+  assert.equal(read({ ...outputs, deviation: { ...outputs.deviation, quality: { stale: true } } }).hint, condition.displayHint.zh)
+  assert.match(read({ ...outputs, condition: sample(3), risk: sample(2) }).detailHint, /不视为已恢复/)
+  assert.match(read({ ...outputs, condition: sample(4), observationAge: sample(900) }).hint, /已过 15 分钟/)
+  assert.ok(metricVisibleOutputs(template).some(item => item.metricId === 'operatingObservationFact'))
+  assert.ok(template.parameterDefinitions.every(item => item.description))
 })
