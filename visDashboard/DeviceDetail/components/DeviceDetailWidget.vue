@@ -16,15 +16,17 @@
         </button>
         <template v-if="kind === 'Properties'">
           <span v-if="propertyMode === 'focused'">{{ t('IotDeviceDetail.overview.thingModelReadonly') }}</span>
-          <button v-if="canConfigure" type="button" class="widget-link-btn" @click="openAllProperties">
+          <a-button v-if="canConfigure" type="link" size="small" class="widget-link-btn" @click="openProperties">
             {{ t('IotDeviceDetail.overview.viewAllProperties') }}
-          </button>
+          </a-button>
         </template>
         <template v-else-if="kind === 'RecentAlarms'">
-          <span>{{ t('IotDeviceDetail.overview.recentAlarmCount', { count: alarms.length }) }}</span>
-          <button v-if="canConfigure" type="button" class="widget-link-btn" @click="openAllAlarms">
+          <span v-if="!loading && !showFullError && (deviceId || isEdit)" class="widget-badge device-detail-widget__alarm-count" :title="t('IotDeviceDetail.overview.currentAlarms')">
+            {{ alarmOverview.currentTotal ?? t('comm.table.empty-2') }}
+          </span>
+          <a-button v-if="canConfigure" type="link" size="small" class="widget-link-btn" @click="openAlarms">
             {{ t('IotDeviceDetail.overview.viewAllAlarms') }}
-          </button>
+          </a-button>
         </template>
       </div>
     </header>
@@ -49,33 +51,27 @@
         </button>
       </template>
     </PropertiesPanel>
-    <AlarmsPanel v-else :rows="alarms">
-      <template #empty-action>
-        <button v-if="canConfigureAlarms" type="button" class="widget-pill-btn" @click="configureAlarms">
-          {{ t('deviceDetailOptimization.configureAlarms') }}
-        </button>
-      </template>
-    </AlarmsPanel>
+    <AlarmOverviewPanel v-else :key="identity" :overview="alarmOverview" />
   </section>
 </template>
 <script setup lang="ts">
 import DocumentHelp from '@jetlinks-web-core/components/DocumentHelp'
 import { computed, toRef, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { titleKeys, type DeviceDetailKind, type DeviceDetailInfo } from '../shared'
+import { titleKeys, type DeviceDetailDataKind, type DeviceDetailInfo } from '../shared'
 import { useDeviceDetailWidget } from '../hooks/useDeviceDetailWidget'
 import { useSummaryPresentation } from '../hooks/useSummaryPresentation'
 import { useOverviewConfiguration } from '../hooks/useOverviewConfiguration'
 import StatPanel from './StatPanel.vue'
 import MessageTrendPanel from './MessageTrendPanel.vue'
 import PropertiesPanel from './PropertiesPanel.vue'
-import AlarmsPanel from './AlarmsPanel.vue'
+import AlarmOverviewPanel from './AlarmOverviewPanel.vue'
 
-const props = defineProps({ kind: { type: String as PropType<DeviceDetailKind>, required: true }, info: Object as PropType<DeviceDetailInfo>, isEdit: Boolean })
+const props = defineProps({ kind: { type: String as PropType<DeviceDetailDataKind>, required: true }, info: Object as PropType<DeviceDetailInfo>, isEdit: Boolean })
 const { t } = useI18n()
-const { config, deviceId, identity, summary, alarms, properties, propertyMode, loading, error, retry } = useDeviceDetailWidget(props.kind, toRef(props, 'info'), toRef(props, 'isEdit'))
+const { config, deviceId, identity, summary, alarmOverview, properties, propertyMode, loading, error, retry } = useDeviceDetailWidget(props.kind, toRef(props, 'info'), toRef(props, 'isEdit'))
 const { cards, totals, traffic, hasTrendActivity, option } = useSummaryPresentation(summary)
-const { canConfigure, canConfigureAlarms, configureProperties, openAllProperties, openAllAlarms, configureAlarms } = useOverviewConfiguration(deviceId, toRef(props, 'isEdit'))
+const { canConfigure, configureProperties, openProperties, openAlarms } = useOverviewConfiguration(deviceId, toRef(props, 'isEdit'))
 const isMetric = computed(() => ['ActiveDuration', 'Upstream', 'Downstream', 'Traffic'].includes(props.kind))
 const statCard = computed(() => cards.value[props.kind as keyof typeof cards.value])
 const title = computed(() => config.value.title || t(titleKeys[props.kind]))
@@ -83,7 +79,7 @@ const hasData = computed(() => (
   props.kind === 'Properties'
     ? properties.value.length > 0
     : props.kind === 'RecentAlarms'
-      ? alarms.value.length > 0
+      ? alarmOverview.value.currentTotal !== undefined || alarmOverview.value.current.length > 0
       : Boolean(summary.value)
 ))
 const showFullError = computed(() => error.value && !hasData.value)

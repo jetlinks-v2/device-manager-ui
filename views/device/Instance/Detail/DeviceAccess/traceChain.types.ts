@@ -7,6 +7,8 @@ export type TraceChainListProps = {
   mode?: 'realtime' | 'history'
   historyLoading?: boolean
   historyHasMore?: boolean
+  /** 只读通信记录不允许打开指令调试。 */
+  readOnly?: boolean
 }
 export type TraceChainListEvents = {
   (e: 'history-load-more'): void

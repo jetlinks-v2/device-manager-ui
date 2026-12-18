@@ -27,6 +27,7 @@ import { traceObservationStepLabel } from '../../../../../utils/deviceTraceObser
 export type TraceChainDetailDrawerProps = {
   open: boolean
   group: TraceGroup | null
+  deviceId?: string
 }
 export type TraceChainDetailDrawerEvents = {
   (e: 'update:open', v: boolean): void
@@ -40,6 +41,8 @@ export function useTraceChainDetailDrawer(
   const { t: $t } = useI18n()
   const instanceStore = useInstanceStore()
   const thingMetadata = computed(() => {
+    // 从外部通信记录打开时，全局实例可能仍指向上一台设备。
+    if (props.deviceId && instanceStore.current?.id !== props.deviceId) return {}
     try {
       return JSON.parse(instanceStore.current?.metadata || '{}') as {
         events?: { id: string; name: string }[]

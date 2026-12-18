@@ -10,8 +10,6 @@
           v-if="activeTab === 'overview'"
           :device="device"
           :properties="overviewRealtimeProperties"
-          :property-mode="overviewPropertyMode"
-          :total-property-count="overviewPropertyTotalCount"
         />
 
         <IotDeviceAccessDetailTab
@@ -130,8 +128,6 @@ const {
   deviceTodos,
   realtimeProperties,
   overviewRealtimeProperties,
-  overviewPropertyMode,
-  overviewPropertyTotalCount,
   realtimeEvents,
   healthConnectionRules,
   healthDeviationProperties,

@@ -42,6 +42,10 @@
         </div>
       </a-tab-pane>
 
+      <a-tab-pane v-if="mediaPlaybackComponent && traceEnabled" key="media-playback" class="device-access-tab-pane" :tab="$t('IotDeviceDetail.accessDetail.tab.mediaPlayback')">
+        <component v-if="innerTab === 'media-playback'" :is="mediaPlaybackComponent" :device-id="device.id" />
+      </a-tab-pane>
+
       <a-tab-pane v-if="simulatorSupported" key="simulator" class="device-access-tab-pane" :tab="$t('InstanceDeviceAccess.codecDebug.title')">
         <div class="tab-pane-inner tab-pane-inner--simulator">
           <CodecSimulatorPanel v-if="innerTab === 'simulator'" :key="device.id" :device-id="device.id"
@@ -82,6 +86,7 @@
 import DeviceDetailTabs from '@device-manager-ui/views/device/components/DeviceDetailTabs.vue'
 import type { PropType } from 'vue'
 import { computed, onMounted, ref, watch } from 'vue'
+import { useMediaPlaybackComponent } from '../../hooks/useDeviceDetailTabs'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import type { DeviceTemplate } from '../../services/device-library/types'
@@ -95,7 +100,7 @@ import CodecSimulatorPanel from '../../../Instance/Detail/DeviceAccess/CodecSimu
 import { useDeviceSimulatorSupport } from './useDeviceSimulatorSupport'
 import { useIotDeviceAccessSessions } from './useIotDeviceAccessSessions'
 
-type DeviceAccessInnerTab = 'access' | 'trace' | 'parsing' | 'children' | 'simulator'
+type DeviceAccessInnerTab = 'access' | 'trace' | 'parsing' | 'children' | 'simulator' | 'media-playback'
 
 /**
  * register.ts 公开此入口供 edge-master-ui 的网关详情嵌入。设备、产品模板、属性和指令由宿主提供，
@@ -121,6 +126,7 @@ const accessDetail = ref<Record<string, any>>({})
 const deviceId = computed(() => props.device.id || undefined)
 const simulatorSupported = useDeviceSimulatorSupport(deviceId, computed(() => props.device.transport), computed(() => props.traceEnabled))
 const isOnline = computed(() => props.device.status === 'online')
+const mediaPlaybackComponent = useMediaPlaybackComponent(() => props.traceEnabled ? props.device : undefined)
 // 跨模块可关闭重复的子设备入口；默认值保持设备详情现有行为。
 const canShowChildren = computed(() => props.showChildren && props.device.deviceTypeValue === 'gateway')
 const hasTransparentCodec = computed(() =>
@@ -142,6 +148,7 @@ const accessConfigRequested = computed(() =>
 
 function getDefaultInnerTab(): DeviceAccessInnerTab {
   if (accessConfigRequested.value) return 'access'
+  if (mediaPlaybackComponent.value && (route.query.sub === 'media-playback' || props.defaultTab === 'media-playback')) return 'media-playback'
   if (route.query.sub === 'simulator' && simulatorSupported.value) return 'simulator'
   if (legacyChildrenRequested.value && canShowChildren.value) return 'children'
   if (legacyParsingRequested.value && hasTransparentCodec.value) return 'parsing'
@@ -158,6 +165,9 @@ async function changeInnerTab(key: string | number) {
   if (innerTab.value === 'parsing' && !await parsingRef.value?.confirmLeave()) return
   innerTab.value = String(key) as DeviceAccessInnerTab
 }
+watch(mediaPlaybackComponent, component => {
+  if (!component && innerTab.value === 'media-playback') innerTab.value = 'access'
+})
 watch(simulatorSupported, supported => {
   if (supported && (route.query.sub === 'simulator' || props.defaultTab === 'simulator')) innerTab.value = 'simulator'
   else if (!supported && innerTab.value === 'simulator') innerTab.value = 'access'
@@ -168,7 +178,7 @@ const sessionOnline = computed(() => props.sessionEnabled && isOnline.value)
 const { loadSessions } = useIotDeviceAccessSessions(deviceId, sessionOnline)
 
 onMounted(() => {
-  if (props.traceEnabled && isOnline.value && !accessConfigRequested.value && innerTab.value !== 'parsing' && innerTab.value !== 'children' && innerTab.value !== 'simulator') {
+  if (props.traceEnabled && isOnline.value && !accessConfigRequested.value && innerTab.value !== 'parsing' && innerTab.value !== 'children' && innerTab.value !== 'simulator' && innerTab.value !== 'media-playback') {
     innerTab.value = 'trace'
     if (props.sessionEnabled) void loadSessions()
   }
@@ -180,7 +190,7 @@ watch([deviceId, sessionOnline], ([id, online]) => {
 })
 
 watch(isOnline, online => {
-  if (online && props.traceEnabled && !accessConfigRequested.value && innerTab.value !== 'parsing' && innerTab.value !== 'children' && innerTab.value !== 'simulator') {
+  if (online && props.traceEnabled && !accessConfigRequested.value && innerTab.value !== 'parsing' && innerTab.value !== 'children' && innerTab.value !== 'simulator' && innerTab.value !== 'media-playback') {
     innerTab.value = 'trace'
   }
 })

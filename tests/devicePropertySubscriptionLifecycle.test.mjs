@@ -137,7 +137,7 @@ test('only overview and property tabs consume realtime properties', async t => {
     api: { async queryDashboard([query]) { snapshots.push([...query.params.properties]); return { result: [] } } },
   })
   await f.state.ready
-  assert.deepEqual(f.activeKeys(), [['focused']])
+  assert.deepEqual(f.activeKeys(), [['focused', 'visible']])
   f.state.setPropertyPageRealtimeKeys(['visible'])
   f.state.setActiveTab('data')
   await flush()
@@ -151,7 +151,7 @@ test('only overview and property tabs consume realtime properties', async t => {
     assert.equal(f.state.activeTab.value, tab)
     assert.deepEqual(f.activeKeys(), [], tab)
   }
-  assert.deepEqual(snapshots, [['focused'], ['visible']])
+  assert.deepEqual(snapshots, [['focused', 'visible'], ['visible']])
   assert.equal(f.propertyCallbacks.length, 2)
 })
 

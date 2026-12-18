@@ -64,18 +64,45 @@
                 <!-- 设备为平铺数据，普通表格负责表体滚动并遵循 noPagination。 -->
                 <JProTable
                     ref="childDeviceRef"
-                    :columns="columns"
+                    :columns="tableColumns"
+                    :loading="loading"
                     :dataSource="_dataSource"
                     :noPagination="true"
                     :params="params"
                     :mode="'TABLE'"
-                    :scroll="{ x: 1500 }"
+                    :scroll="edgeMapping ? { x: 1500 } : undefined"
                     :rowSelection="{
                                     selectedRowKeys: _selectedRowKeys,
                                     onChange: onSelectChange,
                                 }"
                     :custom-row="customRow"
                 >
+                  <template #alertRender="{ onClose: clearSelection }">
+                    <a-alert type="info">
+                      <template #message>
+                        <a-space wrap>
+                          <span>{{ $t('IotDeviceList.toolbar.selected', { selected: _selectedRowKeys.length }) }}</span>
+                          <j-permission-button
+                              v-for="item in batchActions"
+                              :key="item.key"
+                              type="link"
+                              size="small"
+                              :danger="item.key === 'delete'"
+                              :disabled="item.disabled"
+                              :tooltip="item.disabled ? item.tooltip : undefined"
+                              @click="item.onClick"
+                          >
+                            {{ item.text }}
+                          </j-permission-button>
+                        </a-space>
+                      </template>
+                      <template #action>
+                        <a-button type="link" size="small" @click="clearSelection">
+                          {{ $t('UnifiedDeviceList.clearSelection') }}
+                        </a-button>
+                      </template>
+                    </a-alert>
+                  </template>
                   <template #emptyText>
                     <CloudEmpty :search="emptyCreateSearch" :search-name="$t('Detail.index.957187-23')" />
                   </template>
@@ -222,6 +249,7 @@
               <a-badge status="warning" :text="$t('Child.index.135369-11')"/>
             </a-space>
             <div
+                v-if="edgeMapping"
                 class="left-bottom"
                 @dragover.prevent
                 @drop="onDropAuto"
@@ -237,7 +265,7 @@ import ConditionFilter from '@jetlinks-web-core/components/ConditionFilter'
 import DocumentHelp from '@jetlinks-web-core/components/DocumentHelp'
 import type { useGatewayChildMapping } from './useGatewayChildMapping'
 const props = defineProps<{ model: ReturnType<typeof useGatewayChildMapping> }>()
-const { $t, isSaaS, _checked, saving, columns, stateMap, statusMap, searchColumns, onSearch, onClick, menuVisible, handleVisible, _customRow, action, childDeviceRef, _dataSource, params, _selectedRowKeys, onSelectChange, handleRow, emptyCreateSearch, dayjs, onJump, onDrop, onCover, onDelete, onDropAuto } = toRefs(reactive(props.model))
+const { $t, isSaaS, edgeMapping, loading, batchActions, tableColumns, stateMap, statusMap, searchColumns, onSearch, onClick, menuVisible, handleVisible, _customRow, action, childDeviceRef, _dataSource, params, _selectedRowKeys, onSelectChange, handleRow, emptyCreateSearch, dayjs, onJump, onDrop, onCover, onDelete, onDropAuto } = toRefs(reactive(props.model))
 function customRow(record: unknown) { return { onContextmenu: (event: MouseEvent) => handleRow.value(event, record) } }
 </script>
 <style scoped lang="less" src="./index.less"></style>

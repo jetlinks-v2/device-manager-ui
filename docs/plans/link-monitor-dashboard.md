@@ -409,6 +409,15 @@ PR 隔离交付核验：沿用 [core#195](https://github.com/jetlinks-v2/jetlink
 
 沿用现有链路瀑布图，只按已知 `spanName` 格式识别 `/agent-proxy/{thingType}/{thingId}` 与 `/agent-command/{thingType}:{thingId}/…`；不增加后端属性，不修改设备会话代码。平台结果先展示，再通过现有 `/edge/{thingType}/{thingId}/_/system/trace/{traceId}` 代理补查直接关联的边缘，最多 8 个、每条链路并发 3 个，每次查询只展开一层。每个边缘独立保留加载、无记录、失败和重试状态；按真实 Trace / Span 身份合并，来源单独标记，边缘节点不匹配云端节点目录。按用户确认，前端沿用 `link/Tracing:query`，不新增独立边缘按钮；代理后端继续以现有注解校验 `edge-manager:proxy` 和边缘资产权限，拒绝只影响该边缘。账号、项目或链路读取权限改变清理全部证据并取消请求，离页取消而保留已完成数据。
 
+设备通信由公开DeviceCommunicationEvidence承接，复用TraceChainList/TraceChainDetailDrawer/TracePayloadViewer，只读模式隐藏指令调试。提供entries（含空数组）时只展示记录快照，不读取历史或订阅实时消息；没有快照时仅调用/device/debug/log/{deviceId}/_query，按精确设备和Trace读取既有通信历史，同一proxyNodeId保持不变。账号、项目、权限、目标变化清空旧证据，隐藏取消请求；无权限、未开启、能力缺失与无匹配分别呈现，不自动开启保存、不查询系统Trace。
+
+媒体等业务需要按自身协议阶段组织通信时，使用公开只读组件DeviceCommunicationMessage逐条展示已授权归档的设备通信。该组件继续复用TracePayloadViewer、DeviceTraceObservation与标准时间格式，只接收entry及可选label，不查询或订阅任何数据；业务阶段归类由对应业务模块负责，不修改普通设备通信列表的分组规则。通信属性保留并显示SIP方法、SOAP action及可复制请求标识，便于关联SOAP正文和HTTP收发。该增量14项通信与字段测试通过，媒体正常/失败归档展开已实机核验。
+
+此前专为媒体日志增加的TraceEvidence及系统Trace到通信的转换和历史回退已删除，避免将通信记录与SQL/Java调用树混用。原平台追踪工作区及下方边缘链路能力保留。
+
+通信组件验证：16项通信/字段/消息关联检查通过，组件与媒体侧三个消费者SFC编译通过，六份语言JSON解析通过；完整vue-tsc保留1558项既有诊断，按文件与TS码新增0。本机正常播放20条、诊断3条、超时播放2条通信片段可直接只读展示，原报文详情仍可查看SIP与媒体服务请求，快照不发系统Trace或通信历史请求。账号/项目/权限切换、取消、分页失败由定向测试覆盖；真实在线云边未验收。
+
+
 实施入口：`views/link/Tracing`、`store/traceWorkspace.ts`、`api/link/diagnostics.ts` 与 core `RuntimeDiagnostics` 的来源展示。集中验证识别边界、代理 URL / 返回契约、去重与父子挂接、独立失败、重试及取消竞态，再进行浏览器布局和交互走查；真实云边完整性需要有在线边缘及仍在保留期内的同一 Trace 数据。
 
 验证结果：host 链路 / 传输 / 权限定向 41/41、宿主回归 25/25、core 链路回归 43/43；core 诊断类型检查通过，host 仍为 167 个既有错误，归一化后错误身份新增 0。最终 `pnpm build -- --module-name device-manager-ui` 成功（32.17 秒），保留既有大 chunk 警告；工程无独立 lint 脚本。两轮 IAB 验收覆盖宽 / 窄布局、边缘子调用合并、失败单独重试、来源浮层及视图恢复。真实 Trace 验收识别到一个边缘，代理成功返回空数组，平台六个 Span 保留且边缘标明无记录；真实非空云边拼接仍缺样本，不能据样例声称已验收。截图为 `runtime-ui/output/playwright/runtime-edge-trace-real.png`，验证日志为 `/private/tmp/runtime-edge-{trace-tests,host-regression,core-tests,host-types,core-types,build}.log`。本轮未修改后端或设备会话代码，也未新增菜单按钮。

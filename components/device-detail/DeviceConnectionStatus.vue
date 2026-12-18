@@ -10,7 +10,7 @@
     :overlay-style="{ width: 'min(520px, calc(100vw - 48px))', maxWidth: 'calc(100vw - 32px)' }"
     @open-change="open = $event"
   >
-    <button ref="trigger" type="button" class="device-detail-connection" :aria-label="`${t('IotDeviceDetail.connection.title')} · ${label}`" :title="connectionHint" :aria-expanded="open" aria-haspopup="dialog" @click="narrow && (open = !open)" @keydown.esc.stop.prevent="close">
+    <button ref="trigger" type="button" class="device-detail-connection" :aria-label="[t('IotDeviceDetail.connection.title'),label,duration].filter(Boolean).join(' · ')" :title="connectionHint" :aria-expanded="open" aria-haspopup="dialog" @click="narrow && (open = !open)" @keydown.esc.stop.prevent="close">
       <StatusTag :status="tagStatus" :text="label" />
       <span v-if="duration" class="device-detail-connection__duration" aria-hidden="true">{{ duration }}</span>
       <span class="device-detail-connection__action" aria-hidden="true">

@@ -1,21 +1,23 @@
-import { computed, ref, watch, type Ref } from 'vue'
+import { computed, type Ref } from 'vue'
 import { useDashboardCatalog } from '@jetlinks-web-core/components/DashBoardCanvas/discovery'
 import { dashboardSources } from '@jetlinks-web-core/components/DashBoardCanvas/dashboard-sources'
 import type { DashboardValue } from '@jetlinks-web-core/components/DashBoardCanvas'
 import { kinds, typeOf } from '../shared'
+import { deviceDetailGroupId, deviceDetailSources } from './deviceDetailSources'
 import type { DeviceDetailContext } from './context'
 import { buildDeviceDetailLayout, detailLayoutMode } from './deviceDetailLayout'
 
 const thumbnails = import.meta.glob('../*/thumbnail.svg', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
-export function useDeviceDetailDashboard(context: DeviceDetailContext, width: Readonly<Ref<number>>) {
-  const discovery = useDashboardCatalog(dashboardSources, {
+
+export function useDeviceDetailDashboard(context: DeviceDetailContext, width: Readonly<Ref<number>>, showMetrics: Readonly<Ref<boolean>>) {
+  const discovery = useDashboardCatalog(() => deviceDetailSources(dashboardSources), {
     modules: ['device-manager-ui'], directories: ['visDashboard'],
-    groups: ['device-manager-ui/visDashboard/DeviceDetail'],
+    groups: [deviceDetailGroupId],
   })
   const catalog = computed(() => ({ ...discovery.catalog.value,
     components: Object.fromEntries(Object.entries(discovery.catalog.value.components).map(([type, definition]) => {
       const kind = kinds.find(kind => typeOf(kind) === type)
-      return [type, { ...definition, thumbnail: kind ? thumbnails[`../${kind}/thumbnail.svg`] : undefined }]
+      return [type, { ...definition, thumbnail: (kind && thumbnails[`../${kind}/thumbnail.svg`]) || definition.thumbnail }]
     })),
   }))
   const dashboard = computed<DashboardValue>(() => ({
@@ -23,32 +25,12 @@ export function useDeviceDetailDashboard(context: DeviceDetailContext, width: Re
     components: buildDeviceDetailLayout(width.value).flatMap(({ kind, grid }) => {
       const type = typeOf(kind), definition = catalog.value.components[type]
       if (!definition) return []
+      // Keep the widget ID so disabling metrics does not invalidate the personal layout.
       return [{ ...definition.defaultConfig, id: type, type,
+        ...(kind === 'Metrics' && !showMetrics.value ? { visible: false } : {}),
         componentProps: { ...definition.defaultConfig.componentProps, gridItem: grid } }]
     }),
   }))
   const storageKey = computed(() => `device-detail-dashboard-v1:${encodeURIComponent(context.scope.value)}:${detailLayoutMode(width.value)}`)
-  const layoutRevision = ref(0)
-  const hasCustomLayout = ref(false)
-
-  function syncCustomLayoutFlag() {
-    try {
-      hasCustomLayout.value = typeof localStorage !== 'undefined' && Boolean(localStorage.getItem(storageKey.value))
-    } catch {
-      hasCustomLayout.value = false
-    }
-  }
-
-  watch(storageKey, syncCustomLayoutFlag, { immediate: true })
-
-  /** 清除当前视口档位保存的个人拖拽布局，并刷新画布实例以回到默认顺序。 */
-  function resetLayout() {
-    try {
-      if (typeof localStorage !== 'undefined') localStorage.removeItem(storageKey.value)
-    } catch { /* 存储不可用时仅刷新内存布局。 */ }
-    hasCustomLayout.value = false
-    layoutRevision.value += 1
-  }
-
-  return { ...discovery, catalog, dashboard, storageKey, layoutRevision, hasCustomLayout, syncCustomLayoutFlag, resetLayout }
+  return { ...discovery, catalog, dashboard, storageKey }
 }

@@ -16,11 +16,13 @@ import Child from './index.vue'
 import { useEmbeddedChildDeviceContext, type ChildDeviceMappingHandle } from './useChildDeviceContext'
 
 // deviceId 必须是运行时设备实例 ID，而非运营资产 ID。
-const props = defineProps<{ deviceId: string }>()
+const props = withDefaults(defineProps<{ deviceId: string; edgeMapping?: boolean }>(), {
+  edgeMapping: true,
+})
 const { t: $t } = useI18n()
 const mapping = ref<ChildDeviceMappingHandle>()
 const { loading, loadFailed, ready, refresh, beforeLeave } = useEmbeddedChildDeviceContext(
-  toRef(props, 'deviceId'), mapping,
+  toRef(props, 'deviceId'), mapping, toRef(props, 'edgeMapping'),
 )
 // 刷新动作交由宿主分类栏展示，继续使用同一保存确认与加载状态。
 defineExpose({ beforeLeave, refresh, loading })

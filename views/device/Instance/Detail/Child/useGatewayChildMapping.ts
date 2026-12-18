@@ -29,6 +29,9 @@ export function useGatewayChildMapping(props: GatewayChildMappingProps) {
       ...(dataIndex === 'describe' ? { width: 100 } : dataIndex === 'state' ? { width: 150 } : {}) })),
     { title: state.$t('Child.data.449454-10'), key: 'action', fixed: 'right', width: 350, scopedSlots: true },
   ])
+  const tableColumns = computed(() => state.edgeMapping.value
+    ? columns.value
+    : columns.value.filter(column => column.key !== 'state' && column.key !== 'action'))
   const timers = new Set<ReturnType<typeof setTimeout>>()
   function onSelectChange(keys: (string | number)[]) { state._selectedRowKeys.value = keys.map(String) }
   function handleRow(event: MouseEvent, record: unknown) {
@@ -50,11 +53,13 @@ export function useGatewayChildMapping(props: GatewayChildMappingProps) {
     const timer = setTimeout(() => { timers.delete(timer); if (state.detail.value.id === id) { state.edgeVisible.value = true; state.edgeCurrent.value = row } }, 300)
     timers.add(timer)
   }
-  function onSearch(query: ConditionFilterLegacySearchPayload) { leave.TabsChange(() => { state.params.value = query; void queries.handleSearch(query) }) }
+  function onSearch(query: ConditionFilterLegacySearchPayload) { leave.TabsChange(() => { state._selectedRowKeys.value = []; state.params.value = query; void queries.handleSearch(query) }) }
   function onRightSearch(query: ConditionFilterLegacySearchPayload) { leave.TabsChange(() => { state.rightSearchTerms.value = query.terms || []; void queries.getNoMapping() }) }
   function onJump(id: string) { leave.TabsChange(() => { state.isToDetail.value = true; state.childContext.openDevice(id) }) }
   watch(() => props.isRefresh, queries.handleRefresh)
-  watch(() => state.detail.value.id, () => {
+  // 边端能力可能晚于首屏数据到达，切换模式时清空旧选择和草稿，重新读取当前设备。
+  watch([() => state.detail.value.id, state.edgeMapping], () => {
+    state._checked.value = true; state.menuVisible.value = false; state.actionRef.visible = false; state.bindVisible.value = false
     timers.forEach(timer => clearTimeout(timer)); timers.clear()
     state.editStatus.value = false; state._selectedRowKeys.value = []; state._customRow.value = { id: '' }; state._drop.value = { id: '' }
     state._dataSource.value = []; state.edgeList.value = []; state._edgeInitList.value = []; state._dropList.value = []; state._bindInitList.value = []
@@ -63,6 +68,6 @@ export function useGatewayChildMapping(props: GatewayChildMappingProps) {
   })
   onMounted(() => { if (state.detail.value.id) queries.handleRefresh() })
   onScopeDispose(() => { timers.forEach(timer => clearTimeout(timer)); timers.clear() })
-  return { ...state, ...queries, ...mutations, ...actions, ...leave, dayjs, isSaaS, statusMap, stateMap, columns,
+  return { ...state, ...queries, ...mutations, ...actions, ...leave, dayjs, isSaaS, statusMap, stateMap, tableColumns,
     onSelectChange, handleRow, handleVisible, onChange, onFold, onClose, onDetail, onSearch, onRightSearch, onJump }
 }

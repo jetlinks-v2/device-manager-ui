@@ -2,6 +2,7 @@
   <div class="trace-chain-list">
     <div class="trace-chain-layout">
       <TraceToolPanel
+        v-if="!readOnly"
         class="trace-chain-layout__debug"
         @trace-match="onTraceMatch"
       />
@@ -145,6 +146,7 @@
     <TraceChainDetailDrawer
       v-model:open="detailOpen"
       :group="detailGroup"
+      :device-id="deviceId"
     />
   </div>
 </template>
@@ -160,7 +162,7 @@ import {
 } from '@ant-design/icons-vue'
 import TraceChainDetailDrawer from './TraceChainDetailDrawer.vue'
 import TraceToolPanel from './TraceToolPanel.vue'
-import { useTraceChainList, TraceChainListProps, type TraceChainListEvents } from './useTraceChainList'
+import { useTraceChainList, type TraceChainListProps, type TraceChainListEvents } from './useTraceChainList'
 const props = defineProps<TraceChainListProps>()
 const emit = defineEmits<TraceChainListEvents>()
 const { $t, detailOpen, detailGroup, selectedKey, matchedFlashKey, listRef, rows, visibleRows, virtualOffsetY, totalVirtualHeight, onListScroll, requestHistoryMore, listPrimaryLine, payloadOrHintLine, flowAriaLabel, lastLogLevelLabel, lastLogLevelTagColor, formatTime, fullPayloadTitle, openDetail, onTraceMatch } = useTraceChainList(props, emit)

@@ -62,6 +62,7 @@ export function resolveEffectiveDeviceThingModel(input: {
 /** 新写入只认 expands.isKeyMetric；读取时兼容已存在的等价历史标记。 */
 export function isKeyMetricProperty(property: Record<string, any> | undefined | null): boolean {
   const expands = property?.expands ?? property ?? {}
+  if (Object.prototype.hasOwnProperty.call(expands.presentation ?? {}, 'primary')) return expands.presentation.primary === true
   return [
     expands.focus,
     expands.focused,
@@ -74,61 +75,38 @@ export function isKeyMetricProperty(property: Record<string, any> | undefined | 
   ].some((value) => value === true || value === 'true' || value === 1 || value === '1')
 }
 
-/** 概览和实时订阅只使用明确标记的有效物模型属性，不回退到遥测或模板 mock 数据。 */
-export function collectOverviewPropertyKeys(metadata: unknown, limit?: number): string[] {
-  const keys = normalizeDeviceThingModelMetadata(metadata)
-    .properties
-    .filter(isKeyMetricProperty)
-    .map((property) => property.id || property.property || property.key || property.name)
-    .filter(Boolean)
-    .map(String)
-
-  return typeof limit === 'number' ? keys.slice(0, limit) : keys
+function propertyKey(property: Record<string, any>): string | undefined {
+  const value = property.id || property.property || property.key || property.name
+  return value === undefined || value === null || value === '' ? undefined : String(value)
 }
 
-export type OverviewPropertyMode = 'focused' | 'preview' | 'empty'
-
-export interface OverviewPropertySelection {
-  keys: string[]
-  mode: OverviewPropertyMode
-  totalCount: number
-}
-
-export const DEFAULT_OVERVIEW_PREVIEW_LIMIT = 4
-
-/**
- * 概览属性统一选择规则：优先展示已标星的关键属性；
- * 当物模型已定义属性但尚未标星时，按物模型定义顺序稳定取样前 limit 项作为只读预览，
- * 不写回或伪造星标配置；仅当物模型无属性定义时返回 empty。
- */
-export function selectOverviewProperties(
-  metadata: unknown,
-  previewLimit = DEFAULT_OVERVIEW_PREVIEW_LIMIT,
-): OverviewPropertySelection {
-  const properties = normalizeDeviceThingModelMetadata(metadata).properties
-  const allKeys: string[] = []
-  const focusedKeys: string[] = []
+/** 每组保留全部重点属性，并用声明顺序的普通属性补足两个代表项。 */
+export function selectOverviewProperties(metadata: unknown): Array<{ property: Record<string, any>; primary: boolean }> {
+  const groups = new Map<string, Array<{ property: Record<string, any>; primary: boolean }>>()
   const seen = new Set<string>()
-
-  for (const property of properties) {
-    const rawKey = property?.id || property?.property || property?.key || property?.name
-    if (!rawKey) continue
-    const key = String(rawKey)
+  for (const property of normalizeDeviceThingModelMetadata(metadata).properties) {
+    const key = propertyKey(property)
+    if (!key) continue
     if (seen.has(key)) continue
     seen.add(key)
-    allKeys.push(key)
-    if (isKeyMetricProperty(property)) focusedKeys.push(key)
+    const groupId = String(property.expands?.groupId || '__default__')
+    const items = groups.get(groupId) || []
+    items.push({ property, primary: isKeyMetricProperty(property) })
+    groups.set(groupId, items)
   }
+  return [...groups.values()]
+    .sort((left, right) => Number(right.some(item => item.primary)) - Number(left.some(item => item.primary)))
+    .flatMap(items => {
+      const primary = items.filter(item => item.primary)
+      return [...primary, ...items.filter(item => !item.primary).slice(0, Math.max(0, 2 - primary.length))]
+    })
+}
 
-  if (focusedKeys.length) {
-    return { keys: focusedKeys, mode: 'focused', totalCount: allKeys.length }
-  }
-  if (allKeys.length) {
-    return {
-      keys: allKeys.slice(0, Math.max(1, previewLimit)),
-      mode: 'preview',
-      totalCount: allKeys.length,
-    }
-  }
-  return { keys: [], mode: 'empty', totalCount: 0 }
+/** 概览、快照与实时订阅使用同一个选择结果，不回退到遥测或模板 mock 数据。 */
+export function collectOverviewPropertyKeys(metadata: unknown, limit?: number): string[] {
+  const keys = selectOverviewProperties(metadata)
+    .map(({ property }) => propertyKey(property))
+    .filter((key): key is string => !!key)
+
+  return typeof limit === 'number' ? keys.slice(0, limit) : keys
 }

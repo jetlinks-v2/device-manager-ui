@@ -2,9 +2,9 @@
 
     <div class="container">
       <a-alert v-if="failed" type="error" show-icon :message="$t('Product.directory.loadFailed')"><template #action><a-button size="small" @click="model.handleRefresh">{{ $t('Product.directory.retry') }}</a-button></template></a-alert>
-      <div class="header">
+      <div v-if="edgeMapping" class="header">
         <div>
-          <a-switch :disabled="saving" v-model:checked="_checked" @change="onChange"/>
+          <a-switch :aria-label="$t('Child.index.135369-0')" :disabled="saving" v-model:checked="_checked" @change="onChange"/>
           <span class="header-action-text">{{ $t('Child.index.135369-0') }}</span>
           <span class="header-action-desc">{{ $t('Child.index.135369-1') }}</span>
         </div>
@@ -17,7 +17,7 @@
       </div>
       <div class="content">
         <GatewayCloudMappingList :model="model" />
-        <div class="fold">
+        <div v-if="edgeMapping" class="fold">
           <div
               class="fold-item"
               :style="fold ? { left: '12px' } : { left: '8px' }"
@@ -31,7 +31,7 @@
             />
           </div>
         </div>
-        <div v-if="!fold" class="right">
+        <div v-if="edgeMapping && !fold" class="right">
           <div class="right-title">
             <span>{{ $t('Child.index.135369-13') }}</span>
             <ConditionFilter
@@ -93,12 +93,7 @@
             </template>
             <template v-else>
               <div style="margin-top: 30%">
-                <j-empty>
-                    <template #description>
-                        <p>{{ $t('comm.table.empty') }}</p>
-                        <span style="color: #999">请点击右上角「刷新按钮」，同步网关状态</span>
-                    </template>
-                </j-empty>
+                <j-empty :description="$t('child.index.5495434-0')" />
               </div>
             </template>
           </div>
@@ -109,7 +104,7 @@
                     </span>
           </div>
         </div>
-        <div v-else class="right-fold"></div>
+        <div v-else-if="edgeMapping" class="right-fold"></div>
       </div>
     </div>
         <Save v-if="!isSaaS && createVisible" @close="onClose" />
@@ -124,7 +119,7 @@
             :type="actionRef.type"
             :rows="actionRef.rows"
             :batch="actionRef.batch"
-            :is-map="isMap"
+            :is-map="edgeMapping && isMap"
             @close="onClose"
         />
 <!--        <DeviceDetail-->
@@ -147,7 +142,7 @@ import { useGatewayChildMapping, type GatewayChildMappingProps } from './useGate
 defineOptions({ name: 'Child' })
 const props = defineProps<GatewayChildMappingProps>()
 const model = useGatewayChildMapping(props)
-const { $t, _checked, saving, onChange, onSaveAll, fold, onFold, rightSearchColumns, onRightSearch, edgeList, dropLoading, onStart, onDetail,
+const { $t, edgeMapping, _checked, saving, onChange, onSaveAll, fold, onFold, rightSearchColumns, onRightSearch, edgeList, dropLoading, onStart, onDetail,
   isSaaS, createVisible, onClose, bindVisible, parentIds, actionRef, isMap, failed, loading } = toRefs(reactive(model))
 defineExpose({ handleRefresh: model.handleRefresh, beforeLeave: model.TabsChange })
 </script>

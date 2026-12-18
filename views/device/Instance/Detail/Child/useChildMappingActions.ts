@@ -21,7 +21,13 @@ export function useChildMappingActions(state: ChildMappingState, saveAll: (callb
         { key: 'delete', message: 'Child.index.135369-33', icon: 'DeleteOutlined' },
       ]
       return definitions.map(item => ({ key: item.key, text: $t(item.message), tooltip: { title: $t(online ? item.message : 'Child.index.135369-26') }, disabled: !online, icon: item.icon,
-        onClick: () => { const next = () => openAction(item.key, [..._selectedRowKeys.value], item.key !== 'unbind', true); if (_checked.value) next(); else void saveAll(next) } }))
+        onClick: () => {
+          // 手动模式先保存映射，弹窗仍使用点击时选中的设备。
+          const rows = [..._selectedRowKeys.value]
+          const next = () => openAction(item.key, rows, item.key !== 'unbind', true)
+          if (_checked.value) next()
+          else void saveAll(next)
+        } }))
     }
     const active = data.state?.value !== 'notActive'
     return [
@@ -33,7 +39,8 @@ export function useChildMappingActions(state: ChildMappingState, saveAll: (callb
         onClick: () => openAction('delete', [_customRow.value.id], data.MappingStatus === 'success', false) },
     ]
   }
-  const action = computed(() => getActions(_selectedRowKeys.value.length ? 'batch' : 'action', _customRow.value))
+  const batchActions = computed(() => getActions('batch', {}))
+  const action = computed(() => _selectedRowKeys.value.length ? batchActions.value : getActions('action', _customRow.value))
   function onClick(type: string) { beforeLeave(() => { if (type === 'add') { if (!isSaaS) createVisible.value = true } else bindVisible.value = true }) }
-  return { action, getActions, onClick }
+  return { action, batchActions, onClick }
 }

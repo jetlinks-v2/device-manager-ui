@@ -3,6 +3,8 @@ import { useI18n } from 'vue-i18n'
 import { deviceObservationCurrentPoint, formatDeviceObservationValue, type DeviceObservationSample, type DeviceObservationMetric } from '@jetlinks-web-core/components/RuntimeDiagnostics'
 import type { ViewState } from '@jetlinks-web-core/components/RuntimeDiagnostics/types'
 
+const metricIcons = { receive: 'ArrowDownOutlined', send: 'ArrowUpOutlined', messages: 'ThunderboltOutlined', pending: 'InboxOutlined', traffic: 'SwapOutlined' }
+
 /** 摘要与详情共用速率口径；未知计数不补零，首对有效样本前保留局部骨架。 */
 export function useDeviceConnectionMetrics(source: { history: DeviceObservationSample[]; state: ViewState; paused: boolean; requesting: boolean }) {
   const { t, locale } = useI18n()
@@ -12,9 +14,13 @@ export function useDeviceConnectionMetrics(source: { history: DeviceObservationS
     if (source.paused || ['error','forbidden','unsupported'].includes(source.state.status) || key === 'pending' || point.value?.[key] !== undefined) return false
     if (source.state.status === 'loading' && !source.state.sampledAt) return true
     const sample = source.history.at(-1)
-    return !!sample?.connections?.length && sample.connections.every(connection => connection[key] !== undefined)
+    return !!sample?.connections?.length && sample.connections.every(connection =>
+      connection[key] !== undefined && !!connection.physicalKey && Number.isFinite(connection.sampledAt))
   }
-  const metrics = computed(() => (['receive','send','messages','pending'] as const).map(key => ({ key, value: format(point.value?.[key], key), loading: waiting(key) })))
-  const traffic = computed(() => ({ key: 'traffic' as const, value: format(point.value?.receive !== undefined && point.value.send !== undefined ? point.value.receive + point.value.send : undefined, 'receive'), loading: waiting('receive') || waiting('send') }))
+  const metrics = computed(() => (['receive','send','messages','pending'] as const).map(key => ({ key, icon: metricIcons[key], value: format(point.value?.[key], key), available: point.value?.[key] !== undefined, loading: waiting(key), nonzero: (point.value?.[key] ?? 0) > 0 })))
+  const traffic = computed(() => {
+    const value = point.value?.receive !== undefined && point.value.send !== undefined ? point.value.receive + point.value.send : undefined
+    return { key: 'traffic' as const, icon: metricIcons.traffic, value: format(value, 'receive'), loading: waiting('receive') || waiting('send'), nonzero: value !== undefined && value > 0 }
+  })
   return { metrics, traffic }
 }

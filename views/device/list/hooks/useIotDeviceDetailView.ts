@@ -64,7 +64,7 @@ import { deviceProcessingEntry, deviceProcessingEntryKey, getDeviceProcessingSec
 import type { UnwrapRef } from 'vue'
 import { useInstanceStore } from '@device-manager-ui/store/instance'
 import type { DeviceInstance } from '@device-manager-ui/views/device/Instance/typings'
-import { isKeyMetricProperty, selectOverviewProperties } from '@device-manager-ui/utils/deviceThingModel'
+import { collectOverviewPropertyKeys, isKeyMetricProperty } from '@device-manager-ui/utils/deviceThingModel'
 
 /** 嵌入面板由宿主提供设备定义与权限，保存后通知宿主更新。 */
 export interface IotDeviceDetailViewProps {
@@ -505,6 +505,8 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
         name: template?.name || point.name,
         identifier: point.key,
         value: serializeRealtimePropertyValue(point.value),
+        rawValue: realtimePropertyValues.value[point.key]?.value,
+        hasValue: Object.prototype.hasOwnProperty.call(realtimePropertyValues.value[point.key] || {}, 'value'),
         unit: formatPropertyUnit(template?.valueType ?? point.unit),
         dataType: numeric ? 'number' : valueType,
         valueType: template?.valueType,
@@ -518,6 +520,9 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
         description: template?.description ?? template?.desc ?? point.hint,
         tone: point.status,
         expands: template?.expands,
+        sourceSemanticTypes: Array.isArray(template?.sourceSemanticTypes)
+          ? template.sourceSemanticTypes.filter((item: unknown): item is string => typeof item === 'string')
+          : undefined,
         metricEnabled: ['number', 'string', 'boolean', 'enum'].includes(numeric ? 'number' : template?.kind === 'status' ? 'enum' : template?.kind ?? 'string'),
         focused: isKeyMetricProperty(template),
       }
@@ -557,10 +562,8 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
     return [...keys]
   })
 
-  const overviewPropertySelection = computed(() => selectOverviewProperties(device.value?.thingModelMetadata))
-  const overviewRealtimePropertyKeys = computed(() => overviewPropertySelection.value.keys)
-  const overviewPropertyMode = computed(() => overviewPropertySelection.value.mode)
-  const overviewPropertyTotalCount = computed(() => overviewPropertySelection.value.totalCount)
+  // 订阅和展示共用同一有序列表，保留每组重点属性和补位的普通属性。
+  const overviewRealtimePropertyKeys = computed(() => collectOverviewPropertyKeys(device.value?.thingModelMetadata))
 
   // 只有概览和属性页消费实时属性，接入、日志等页签不应建立属性订阅。
   const activeRealtimePropertyKeys = computed(() => (
@@ -574,8 +577,10 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
   const activeRealtimePropertyKeySignature = computed(() => activeRealtimePropertyKeys.value.join(','))
 
   const overviewRealtimeProperties = computed(() => {
-    const keys = new Set(overviewRealtimePropertyKeys.value.map((item) => item.toLowerCase()))
-    return realtimeProperties.value.filter((item) => keys.has(item.identifier.toLowerCase()))
+    const rows = new Map(realtimeProperties.value.map(item => [item.identifier, item]))
+    return overviewRealtimePropertyKeys.value
+      .map(key => rows.get(key))
+      .filter((item): item is RealtimePropertyRow => !!item)
   })
 
   const realtimeEvents = computed<RealtimeEventRow[]>(() => {
@@ -740,14 +745,16 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
   function normalizeRealtimePropertyValue(value: DevicePropertyValue): (DevicePropertyValue & { timeString: string }) | undefined {
     const rawProperty = String(value.property || value.id || value.key || '')
     if (!rawProperty) return undefined
-    const property = realtimePropertyKeys.value.find((key) => key.toLowerCase() === rawProperty.toLowerCase()) || rawProperty
+    // 大小写不同的 ID 可以指向不同属性，历史上报仅在候选唯一时兼容大小写。
+    const exact = realtimePropertyKeys.value.includes(rawProperty)
+    const candidates = exact ? [] : realtimePropertyKeys.value.filter(key => key.toLowerCase() === rawProperty.toLowerCase())
+    const property = candidates.length === 1 ? candidates[0] : rawProperty
     const nextValue = value.formatValue ?? value.value ?? '--'
     const nextTime = value.timeString || formatApiTime(value.timestamp, $t('IotDeviceDetail.detail.noReport'))
     return {
       ...value,
       property,
       formatValue: nextValue,
-      value: nextValue,
       timeString: nextTime,
     }
   }
@@ -1245,8 +1252,6 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
     ruleInfoSub,
     realtimeProperties,
     overviewRealtimeProperties,
-    overviewPropertyMode,
-    overviewPropertyTotalCount,
     realtimeEvents,
     healthConnectionRules,
     healthDeviationProperties,

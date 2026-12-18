@@ -4,7 +4,7 @@ import { kinds, type DeviceDetailKind } from '../shared'
 export const detailLayoutMode = (width: number) => width > 0 && width < 560 ? 'compact' : width > 0 && width < 900 ? 'medium' : 'wide'
 
 /**
- * 默认布局保持 7 个稳定组件 ID 以兼容既有个人拖拽布局；
+ * 保留原有 7 个组件的位置与 ID，新指标组件追加在消息趋势下方，兼容已有个人布局。
  * 默认顺序调整为「紧凑指标带 → 属性快照 + 近期告警 → 精简高度消息趋势」，让核心业务数据前置进入首屏。
  */
 export function buildDeviceDetailLayout(width: number): Array<{ kind: DeviceDetailKind; grid: DashboardGridItem }> {
@@ -46,6 +46,9 @@ export function buildDeviceDetailLayout(width: number): Array<{ kind: DeviceDeta
           minH: 7,
         },
       }
+    }
+    if (kind === 'Metrics') {
+      return { kind, grid: { x: 0, y: trendY + 8, w: 24, h: 10, minW: 8, minH: 5 } }
     }
     return {
       kind,

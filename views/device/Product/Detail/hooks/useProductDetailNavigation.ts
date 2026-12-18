@@ -6,6 +6,7 @@ import { isNoCommunity } from '@jetlinks-web-core/utils/utils'
 import { isApplyDashboard } from '../../../../../utils/dashboardProject'
 import { useProductStore } from '../../../../../store/product'
 import { buildProductDetailTabs, buildProductDetailGroups, resolveProductDetailTab, type ProductDetailTabKey } from '../detailTabs'
+import { useMetricSupport } from '@device-manager-ui/hooks/useMetricSupport'
 import type { ProductCodecSupport } from '../DataAnalysis/useProductCodec'
 
 /** URL 继续记录具体功能，路由守卫拥有离开确认，组导航不提前切换内容。 */
@@ -14,8 +15,10 @@ export function useProductDetailNavigation(support?: ProductCodecSupport) {
   const store = useProductStore(), auth = useAuthStore(), system = useSystemStore()
   const { t } = useI18n()
   const activeTab = ref<ProductDetailTabKey>(route.query.tab === 'Metadata' ? 'Metadata' : 'Device')
+  const metricSupported = useMetricSupport()
   const visibleTabs = computed(() => buildProductDetailTabs(store.current, {
     showRules: system.showThreshold,
+    showMetrics: metricSupported.value,
     showAlarm: auth.hasPermission('rule-engine/Alarm/Log:view') && system.showThreshold,
     showFirmware: auth.hasPermission('device/Firmware:view'),
     showDashboard: isApplyDashboard(),

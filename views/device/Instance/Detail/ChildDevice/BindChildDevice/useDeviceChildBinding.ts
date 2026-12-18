@@ -14,7 +14,7 @@ export type DeviceChildBindingEvents = ['change']
 
 /** 绑定候选与选择由表格持有，网关映射先保存再绑定，失败保留选择。 */
 export function useDeviceChildBinding(_props: Readonly<DeviceChildBindingProps>, emit: SetupContext<DeviceChildBindingEvents>['emit']) {
-  const { t: $t } = useI18n(), { detail } = useChildDeviceContext()
+  const { t: $t } = useI18n(), { detail, edgeMapping } = useChildDeviceContext()
   const bindDeviceRef = ref<{ _dataSource: ChildDeviceChoice[] }>(), params = ref<ConditionFilterLegacySearchPayload>({ terms: [] })
   const _selectedRowKeys = ref<string[]>([]), btnLoading = ref(false), failed = ref(false)
   const statusMap = new Map<string, 'success' | 'error' | 'warning'>([['online', 'success'], ['offline', 'error'], ['notActive', 'warning']])
@@ -118,8 +118,9 @@ export function useDeviceChildBinding(_props: Readonly<DeviceChildBindingProps>,
     if (!id) return
     btnLoading.value = true; failed.value = false
     try {
-      if (detail.value.accessProvider === 'official-edge-gateway') {
+      if (edgeMapping.value && detail.value.accessProvider === 'official-edge-gateway') {
         const response = await queryDeviceMapping(id)
+        if (disposed || current !== version || id !== detail.value.id || !edgeMapping.value) return
         const bindings: { deviceId: string }[] = response.result?.[0] || []
         const info = (bindDeviceRef.value?._dataSource || []).filter(row => ids.includes(row.id) && !bindings.some(binding => binding.deviceId === row.id)).map(row => ({ deviceId: row.id, deviceName: row.name }))
         if (info.length) {
@@ -127,6 +128,7 @@ export function useDeviceChildBinding(_props: Readonly<DeviceChildBindingProps>,
           if (!mapped.success) throw new Error('mapping')
         }
       }
+      if (disposed || current !== version || id !== detail.value.id) return
       const response = await bindDevice(id, ids)
       if (disposed || current !== version || id !== detail.value.id) return
       if (!response.success) throw new Error('binding')

@@ -14,8 +14,9 @@ test('writes and reads the canonical key metric marker while accepting historica
   assert.equal(isKeyMetricProperty({ expands: { isKeyMetric: false } }), false)
 })
 
-test('returns an empty overview when no effective property is marked as key', () => {
-  assert.deepEqual(collectOverviewPropertyKeys({ properties: [{ id: 'temperature' }] }), [])
+test('previews an unmarked property and leaves an empty model empty', () => {
+  assert.deepEqual(collectOverviewPropertyKeys({ properties: [{ id: 'temperature' }] }), ['temperature'])
+  assert.deepEqual(collectOverviewPropertyKeys({ properties: [] }), [])
 })
 
 test('keeps every key property available to the overview pager', () => {
@@ -60,23 +61,18 @@ test('returns to product key metrics after an independent device model is reset'
 
 test('selectOverviewProperties prefers starred properties and falls back to bounded preview without mutating flags', () => {
   const unstarred = { properties: [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }, { id: 'e' }] }
-  assert.deepEqual(selectOverviewProperties(unstarred), {
-    keys: ['a', 'b', 'c', 'd'],
-    mode: 'preview',
-    totalCount: 5,
-  })
+  assert.deepEqual(collectOverviewPropertyKeys(unstarred), ['a', 'b'])
   assert.equal(unstarred.properties.some(isKeyMetricProperty), false)
 
-  const starred = { properties: [{ id: 'a' }, { id: 'b', expands: { isKeyMetric: true } }, { id: 'c' }] }
-  assert.deepEqual(selectOverviewProperties(starred), {
-    keys: ['b'],
-    mode: 'focused',
-    totalCount: 3,
-  })
-
-  assert.deepEqual(selectOverviewProperties({ properties: [] }), {
-    keys: [],
-    mode: 'empty',
-    totalCount: 0,
-  })
+  const properties = [
+    { id: 'a' },
+    { id: 'b', expands: { isKeyMetric: true } },
+    { id: 'c' },
+    { id: 'X', expands: { groupId: 'g', isKeyMetric: true, presentation: { primary: false } } },
+    { id: 'x', expands: { groupId: 'g' } },
+    { id: 'a' },
+  ]
+  assert.deepEqual(selectOverviewProperties({ properties }).map(({ property, primary }) => [property.id, primary]),
+    [['b', true], ['a', false], ['X', false], ['x', false]])
+  assert.deepEqual(selectOverviewProperties({ properties: [] }), [])
 })

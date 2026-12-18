@@ -168,7 +168,7 @@
 import { QuestionCircleOutlined } from '@ant-design/icons-vue'
 import TracePayloadViewer from './TracePayloadViewer.vue'
 import DeviceTraceObservation from '../../../../../components/DeviceTraceObservation.vue'
-import { useTraceChainDetailDrawer, TraceChainDetailDrawerProps, type TraceChainDetailDrawerEvents } from './useTraceChainDetailDrawer'
+import { useTraceChainDetailDrawer, type TraceChainDetailDrawerProps, type TraceChainDetailDrawerEvents } from './useTraceChainDetailDrawer'
 const props = defineProps<TraceChainDetailDrawerProps>()
 const emit = defineEmits<TraceChainDetailDrawerEvents>()
 const { traceObservationStepLabel,formatDisplayEventTime,formatTraceDurationParen, $t, drawerWidth, labelOp, summary, groupWallElapsedLabel, eventsSorted, panelActiveKeys, stepPanelExpanded, payloadTagColor, payloadFormatLabel, showPayloadFormatTag, deviceHintParts, logLevelTagText, logLevelTagColor, sessionBlockText, hidePayloadWhenSessionLineShown, resolveTraceErrorText } = useTraceChainDetailDrawer(props, emit)

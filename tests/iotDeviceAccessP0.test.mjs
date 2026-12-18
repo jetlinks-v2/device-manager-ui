@@ -72,6 +72,9 @@ function environment(t, overrides = {}) {
   ]))
   const deps = {
     vue,
+    '@jetlinks-web-core/utils/module-registry': { moduleRegistry: { onChange: () => () => {}, getResourceItem: () => undefined } },
+    '@jetlinks-web-core/store': { useMenuStore: () => ({ hasMenu: () => false }) },
+    '@device-manager-ui/hooks/useMetricSupport': {},
     'vue-router': { useRoute: () => ({ query: {} }), onBeforeRouteLeave() {}, onBeforeRouteUpdate() {} },
     'vue-i18n': { useI18n: () => ({ t: translate }) },
     'vue-clipboard3': () => ({ toClipboard: async () => {} }),
@@ -143,6 +146,37 @@ function mount(t, env, activeTab = 'overview') {
     confirm: () => walk(root, node => 'onOk' in node.props)[0].props.onOk(),
   }
 }
+
+test('拉流日志随权限、设备与媒体模块注册变化，退出后释放监听', t => {
+  const { deps, load, scope, props } = environment(t)
+  const permission = vue.ref(false)
+  const panel = { name: 'MediaDevicePlaybackStatus' }
+  let listener, registered = false
+  deps['@jetlinks-web-core/store'].useMenuStore = () => ({ hasMenu: key => key === 'video/resources' && permission.value })
+  deps['@jetlinks-web-core/utils/module-registry'].moduleRegistry = {
+    onChange(fn) { listener = fn; return () => { listener = undefined } },
+    getResourceItem(moduleId, group, key) {
+      if (!registered || moduleId !== 'jetlinks-media-ui') return
+      if (group === 'apis' && key === 'matchesPlaybackStatusDevice') return current => current.id === 'A'
+      if (group === 'components' && key === 'MediaDevicePlaybackStatus') return panel
+    },
+  }
+  const { useMediaPlaybackComponent } = load(base + 'hooks/useDeviceDetailTabs')
+  const playback = scope.run(() => useMediaPlaybackComponent(() => props.device))
+  assert.equal(playback.value, undefined)
+  permission.value = true
+  assert.equal(playback.value, undefined)
+  registered = true
+  listener()
+  assert.equal(playback.value, panel)
+  props.device = device('B')
+  assert.equal(playback.value, undefined)
+  props.device = device('A')
+  permission.value = false
+  assert.equal(playback.value, undefined)
+  scope.stop()
+  assert.equal(listener, undefined)
+})
 
 test('真实详情仅在进入接入配置时加载，每次切回只查当前设备一轮', async t => {
   const env = environment(t)
