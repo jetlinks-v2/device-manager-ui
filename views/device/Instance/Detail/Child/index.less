@@ -5,23 +5,6 @@
     width: 100%;
     height: 100%;
 
-    .header {
-        flex-shrink: 0;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 12px;
-        height: 30px;
-        .header-action-text {
-            margin-left: 0.5rem;
-            margin-right: 1.5rem;
-            font-weight: 600;
-        }
-        .header-action-desc {
-            color: #8d9399;
-        }
-    }
-
     .content {
         display: flex;
         flex: 1;
@@ -93,7 +76,7 @@
             .left-state{
                 flex-shrink: 0;
                 padding-block: var(--space-2);
-                margin-left: 30px
+                margin-left: var(--space-3);
             }
             .left-bottom {
                 flex-shrink: 0;
@@ -152,6 +135,13 @@
                 gap: 8px;
                 padding: var(--space-3);
             }
+            .right-heading {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                flex-wrap: wrap;
+                gap: var(--space-2);
+            }
             .right-list {
                 padding: 12px;
                 min-height: 0;
@@ -201,10 +191,15 @@
     }
 }
 
+/* 保留手动保存按钮的实际尺寸，切换时开关和筛选框保持原位。 */
+.mapping-save-hidden {
+    visibility: hidden;
+}
+
 .mapping-search {
     flex-shrink: 0;
     min-width: 0;
-    margin: var(--space-3);
+    margin: var(--space-3) var(--space-3) var(--space-2);
 }
 
 .mapping-table {
