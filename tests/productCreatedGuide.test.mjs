@@ -20,7 +20,7 @@ test('keeps product onboarding in the current tab until the user skips or select
 })
 
 test('resumes deferred onboarding from the product list and enables products without a detail-page detour', async () => {
-  const productIndexSource = await readFile(new URL('../views/device/Product/index.vue', import.meta.url), 'utf8')
+  const productIndexSource = await readFile(new URL('../views/device/Product/hooks/useProductPage.ts', import.meta.url), 'utf8')
   assert.match(productIndexSource, /onMounted\(\(\) => \{[\s\S]*resumePendingProductGuide/)
   assert.match(productIndexSource, /onActivated\(\(\) => \{[\s\S]*resumePendingProductGuide/)
   assert.match(hookSource, /async function enableProduct\(\)[\s\S]*await _deploy\(state\.value\.id\)[\s\S]*updateProductCreatedGuide\(state\.value\.id, \{ enabled: true \}\)/)

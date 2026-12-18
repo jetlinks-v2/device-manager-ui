@@ -62,7 +62,7 @@ function explainCondition(condition: DeviceAlarmCondition, property: ThingModelP
     ...(['inside', 'outside'].includes(condition.trigger)
       ? { lower: condition.limit.lower, upper: condition.limit.upper, inclusive: true }
       : ['in', 'nin'].includes(condition.trigger) ? { values: condition.values } : { value: condition.value }),
-    unit: formatPropertyUnit(property.valueType?.unit),
+    unit: formatPropertyUnit(property.valueType),
     description: formatTriggerText(condition, property, t),
   }
 }
@@ -179,7 +179,7 @@ export function explainPropertyRule(input: EffectivePropertyRule, resources: Rul
   return {
     property: { id: propertyIdOf(property), name: propertyNameOf(property),
       type: property.valueType?.type ?? property.type ?? property.dataType,
-      unit: formatPropertyUnit(property.valueType?.unit),
+      unit: formatPropertyUnit(property.valueType),
       group: property.expands?.groupName },
     source: { kind: source, configId: raw?.id, inherited: source === 'product', overridesProduct: Boolean(input.device && input.product) },
     status, interpretation: complete ? 'complete' : 'unsupported', summary, steps, alarm,

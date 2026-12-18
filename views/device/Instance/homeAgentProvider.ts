@@ -1,3 +1,4 @@
+import type { ObjectReference } from '@jetlinks-web-core/object-capability/types';
 import i18n from '@jetlinks-web-core/locales';
 import {
   registerHomeAgentCapabilityProvider,
@@ -6,9 +7,9 @@ import {
 } from '@jetlinks-web-core/layout/components/AiChat/homeAgentCapabilities';
 import type { AiClientToolDefinition } from '@jetlinks-web-core/layout/components/AiChat/clientTools';
 import { clientToolOutput, defineClientTool } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi';
-import { adaptDeviceSearchPage } from '../../../agentCapabilities/deviceSearchResult';
+import { adaptDeviceSearchPage, deviceRecordSet, withDeviceDisplayValues } from '../../../agentCapabilities/deviceSearchResult';
 import { saveAiAgentHandoff } from '@jetlinks-web-core/layout/components/AiChat/agentHandoff';
-import { getOrgList, queryDetails } from '../../../api/instance';
+import { deviceListQueryContext, getOrgList, queryDetails } from '../../../api/instance';
 import { findDeviceAgentMenu, isDeviceAgentMenuRoute } from '../../../agentCapabilities/deviceMenus';
 import { resolveDeviceAgentDetailNavigation } from '../../../agentCapabilities/deviceAgentNavigation';
 import { toDevice } from '../../../api/device';
@@ -465,8 +466,9 @@ const compactDevice = (
     buildDeviceHandoffContext(item, userGoal, searchContext.sourceContext, searchContext),
   );
   const detailLink = target ? buildDeviceDetailLink(target) : undefined;
-  return {
+  return withDeviceDisplayValues({
     id,
+    ...(id ? { reference: { type: 'device', id } satisfies ObjectReference } : {}),
     name: item.name,
     productId: item.productId,
     productName: item.productName,
@@ -488,7 +490,7 @@ const compactDevice = (
       singleDeviceDiagnosis: i18n.global.t('Instance.homeAgent.tool.search.handoffSingleDeviceDiagnosis'),
       contextPrepared: !!handoffReady,
     },
-  };
+  });
 };
 
 const buildHomeReplyPolicy = () => [
@@ -549,6 +551,7 @@ const searchDevices = async (args: Record<string, any>, context: HomeAgentCapabi
     paging: true,
     pageIndex,
     pageSize,
+    context: deviceListQueryContext,
     filter: buildSearchFilter(args, organizationFilter.filter),
   });
 
@@ -777,7 +780,7 @@ const createDeviceInstanceTools = (): AiClientToolDefinition<HomeAgentCapability
     ],
     output: [
       clientToolOutput.lookup({ name: 'device-id', shape: 'device.ids', select: result => result.items?.map(item => item.id) || [] }),
-      clientToolOutput.recordSet({ name: 'device-records', shape: 'tabular.records', select: result => result.items || [] }),
+      deviceRecordSet<Awaited<ReturnType<typeof searchDevices>>>(result => result.items || []),
     ],
     effect: { kind: 'READ' },
     owner: { module: 'device-manager-ui', group: 'device-search' },

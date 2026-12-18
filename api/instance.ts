@@ -1,3 +1,4 @@
+import { parseJsonResponseWithPrecision } from '@jetlinks-web-core/utils/json'
 import { request, ndJson } from '@jetlinks-web/core'
 import {getToken} from '@jetlinks-web/utils'
 import {TOKEN_KEY_URL} from '@jetlinks-web/constants'
@@ -40,6 +41,15 @@ export const detail = (id: string, hiddenError?: any) => request.get<DeviceInsta
  * @returns
  */
 export const query = (data?: Record<string, any>) => request.post('/device-instance/_query', data)
+
+// 列表只消费设备与产品字段，其他详情按需展开。
+export const deviceListQueryContext = {
+  includeTags: false,
+  includeBind: false,
+  includeRelations: false,
+  includeFirmwareInfos: false,
+  includeParent: false,
+} as const
 
 /**
  * 分页查询设备详情
@@ -519,119 +529,13 @@ export const settingProperties = (deviceId: string, data: any) => request.put(`/
  */
 export const execute = (id: string, action: string, data: any) => request.post(`/device/invoked/${id}/function/${action}`, data)
 
-/**
- * 查询通道列表不分页
- * @param data
- * @returns
- */
-export const queryChannelNoPaging = (data: any) => request.post(`data-collect/channel/_query/no-paging`, data)
+export const localCollectorCatalog = (kind: 'channel' | 'collector' | 'point', data: object) =>
+  request.post(`/data-collect/${kind}/_query`, data)
 
-/**
- * 查询采集器列表不分页
- * @param data
- * @returns
- */
-export const queryCollectorNoPaging = (data: any) => request.post(`/data-collect/collector/_query/no-paging`, data)
-
-/**
- * 查询点位列表不分页
- * @param data
- * @returns
- */
-export const queryPointNoPaging = (data: any) => request.post(`/data-collect/point/_query/no-paging`, data)
-
-export const gatewayCatalog = (gatewayId: string, kind: 'point' | 'collector' | 'channel', data: object) =>
-  request.post(`/edge/device/${gatewayId}/_/data-collect/${kind}/_query`, data)
-
-/**
- * 查询映射列表
- * @param thingType
- * @param thingId
- * @param params
- * @returns
- */
-export const queryMapping = (thingType: string, thingId: any, params?: any) => request.get(`/things/collector/${thingType}/${thingId}/_query`, params)
-
-/**
- * 删除映射
- * @param thingType
- * @param thingId
- * @param data
- * @returns
- */
-export const removeMapping = (thingType: string, thingId: any, data?: any) => request.post(`/things/collector/${thingType}/${thingId}/_delete`, data)
-
-/**
- * 映射树
- * @param data
- * @returns
- */
-export const treeMapping = (data?: any) => request.post(`/data-collect/channel/_all/tree`, data)
-
-/**
- * 保存映射
- * @param thingId
- * @param provider
- * @param data
- * @returns
- */
-export const saveMapping = (thingId: any, provider: string, data?: any) => request.patch(`/things/collector/device/${thingId}/${provider}`, data)
-
-/**
- * 查询边缘网关通道
- * @param deviceId
- * @param data
- * @returns
- */
-export const edgeChannel = (deviceId: string, data?: any) => request.post(`/edge/operations/${deviceId}/data-collector-channel-list/invoke`, data)
-
-/**
- * 查询边缘网关采集器
- * @param deviceId
- * @param data
- * @returns
- */
-export const edgeCollector = (deviceId: string, data?: any) => request.post(`/edge/operations/${deviceId}/data-collector-list/invoke`, data)
-
-/**
- * 查询边缘网关点位
- * @param deviceId
- * @param data
- * @returns
- */
-export const edgePoint = (deviceId: string, data?: any) => request.post(`/edge/operations/${deviceId}/data-collector-point-list/invoke`, data)
-
-/**
- *
- * @param deviceId
- * @param data
- * @returns
- */
-export const getEdgeMap = (deviceId: string, data?: any) => request.post(`/edge/operations/${deviceId}/device-collector-list/invoke`, data)
-
-/**
- *
- * @param deviceId
- * @param data
- * @returns
- */
-export const removeEdgeMap = (deviceId: string, data?: any) => request.post(`/edge/operations/${deviceId}/device-collector-delete/invoke`, data)
-
-/**
- *
- * @param deviceId
- * @param data
- * @returns
- */
-export const treeEdgeMap = (deviceId: string, data?: any) => request.post(`/edge/operations/${deviceId}/data-collector-channel-tree/invoke`, data)
-
-/**
- *
- * @param deviceId
- * @param data
- * @returns
- */
-export const saveEdgeMap = (deviceId: string, data?: any) => request.post(`/edge/operations/${deviceId}/device-collector-save/invoke`, data)
+export const gatewayCatalog = <T>(thingId: string, kind: 'point' | 'collector' | 'channel', params: object) =>
+  request.post<{ success: boolean; result: T; message?: string }[]>('/edge/command/_batch', [
+    { thingType: 'device', thingId, requestId: `collectorService:${kind}`, commandId: 'QueryPager', params }
+  ])
 
 /**
  * 查询属性详情
@@ -639,7 +543,7 @@ export const saveEdgeMap = (deviceId: string, data?: any) => request.post(`/edge
  * @param params
  * @returns
  */
-export const getPropertyData = (deviceId: string,property:string, params: Record<string, unknown>) => request.post(`/device/instance/${deviceId}/property/${property}/_query`, params)
+export { getPropertyData } from './propertyHistory'
 
 /**
  * 聚合查询设备属性
@@ -724,7 +628,7 @@ export const delDeviceCode = (productId: string, deviceId: string) => request.re
  * @returns
  */
 export const delProductCode = (productId: string) => request.remove(`/device/transparent-codec/${productId}`)
-export const queryLog = (deviceId: string, data: Record<string, unknown>) => request.post(`/device-instance/${deviceId}/logs`, data)
+export const queryLog = (deviceId: string, data: Record<string, unknown>, signal?: AbortSignal) => request.post(`/device-instance/${deviceId}/logs`, data, { signal, transformResponse: parseJsonResponseWithPrecision })
 
 /**
  * 查询设备日志类型
@@ -1020,19 +924,6 @@ export const bindDeviceToOrgAll = (assetType: string, assetId: string, targetTyp
  */
 export const getBindOrgAuthList = (assetType: string, assetId: string, targetType: string, data: string[] = []) => request.post(`/assets/bindings/${assetType}/${assetId}/${targetType}/target/_query`, data)
 
-/**
- * 下载数采映射导入模版
- * @param format 文件格式
- */
-export const downloadAnalyzeMetadataTemplate = (format: string) => request.get(`/device/instance/download/point/mapping/template.${format}`, {}, { responseType: 'blob' })
-
-/**
- * 导入物模型映射
- * @param deviceId 设备ID
- * @param fileUrl 文件URL
- * @param autoCreate 是否自动创建
- */
-export const importAnalyzeMetadata = (deviceId: string, fileUrl: string, autoCreate: boolean) => ndJson.get(`/device/instance/${deviceId}/property/point/import?fileUrl=${fileUrl}&autoCreate=${autoCreate}`)
 export const queryPropertyMetric = (deviceId: string, data: any) => request.post(`/device-instance/${deviceId}/metric/properties`, data)
 
 /**

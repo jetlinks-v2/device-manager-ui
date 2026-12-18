@@ -348,7 +348,7 @@ test('100-hour custom range falls back to 1d instead of throwing on inclusive 1h
   }
 })
 
-test('1h custom from drops minutes and includes the current hour bucket', async () => {
+test('1h custom window keeps exact filters independently of the aligned bucket labels', async () => {
   const original = iotDeviceDetailRealApi.queryOverviewSummary
   const queries: Record<string, unknown>[] = []
   iotDeviceDetailRealApi.queryOverviewSummary = async (data: Record<string, unknown>) => {
@@ -366,6 +366,12 @@ test('1h custom from drops minutes and includes the current hour bucket', async 
     assert.equal(groupByTime.from, '2026-09-15 08:00:00.000')
     assert.match(String(groupByTime.from), /\d{2}:00:00\.000$/)
     assert.equal(queries[0]?.limit, 14)
+    assert.deepEqual(queries[0]?.filter, { terms: [
+      { column: 'deviceId', termType: 'eq', value: device.id },
+      { column: 'timestamp', termType: 'btw', value: [
+        localTime(2026, 8, 15, 8, 34, 12, 345), localTime(2026, 8, 15, 21, 34, 12, 345),
+      ] },
+    ] })
   } finally {
     iotDeviceDetailRealApi.queryOverviewSummary = original
   }
@@ -497,6 +503,27 @@ test('traffic aggregate converts bytes to MB without *Bytes summary keys', async
     const points = data.points as Array<{ upstream: number; downstream: number }>
     assert.equal(points[0]?.upstream, 1)
     assert.equal(points[0]?.downstream, 2)
+  } finally {
+    iotDeviceDetailRealApi.queryOverviewSummary = original
+  }
+})
+
+test('message statistics distinguish disabled overview from a measured zero', async () => {
+  const service = createDeviceDetailMetricsService(device)
+  const original = iotDeviceDetailRealApi.queryOverviewSummary
+  const args = { timeRange: 'custom', startTime: rollingSevenDayEvening.start, endTime: rollingSevenDayEvening.end }
+  const response = { upstream: { total: 0 }, downstream: { total: 0 }, messageTrend: [] }
+  try {
+    iotDeviceDetailRealApi.queryOverviewSummary = async () => response
+    assert.equal((await service.messageAggregate(args)).status, 'unavailable')
+    iotDeviceDetailRealApi.queryOverviewSummary = async (_, completedSamples) => {
+      assert.equal(completedSamples, true)
+      return { ...response, sampledThrough: args.endTime - 100,
+        messageTrend: [{ time: args.startTime, upstream: 0, downstream: 0 }] }
+    }
+    const measured = await service.messageAggregate(args)
+    assert.equal(measured.data.total, 0)
+    assert.equal(measured.data.sampledThrough, args.endTime - 100)
   } finally {
     iotDeviceDetailRealApi.queryOverviewSummary = original
   }

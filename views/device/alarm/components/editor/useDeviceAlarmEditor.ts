@@ -6,6 +6,14 @@ import { removeNotificationRecipient, notificationRecipientGroups, recipientGrou
 import type { AlarmLevelOption, DeviceAlarmFormModel, DeviceAlarmNotifyMethod, DeviceAlarmTargetOption, ThingModelProperty, DeviceAlarmRecipientSelection } from '../../types'
 
 export type EditorPanel = 'level' | 'target' | 'trigger' | 'notification'
+export interface EditorTargetDetails {
+  valid: boolean
+  summary: string
+  output: string
+  outputLabelKey: string
+  targetDescription?: string
+  triggerDescription?: string
+}
 type ConfigState = 'complete' | 'pending' | 'off'
 interface EditorProps {
   open: boolean
@@ -16,6 +24,8 @@ interface EditorProps {
   notifyMethods?: DeviceAlarmNotifyMethod[]
   productOption?: DeviceAlarmTargetOption
   deviceOption?: DeviceAlarmTargetOption
+  targetDetails?: EditorTargetDetails
+  notificationPreview?: string
 }
 
 const editorPanels = [
@@ -41,8 +51,8 @@ export function useDeviceAlarmEditor(props: EditorProps, t: (key: string) => str
   const empty = computed(() => t('DeviceAlarm.editor.notSelected'))
   const pending = computed(() => t('DeviceAlarm.editor.pending'))
   const level = computed(() => props.levelOptions.find(option => option.value === props.model.level))
-  const targetReady = computed(() => Boolean(props.model.targetId && props.model.property))
-  const triggerReady = computed(() => Boolean(props.model.property && validCondition(props.model, selectedProperty.value)))
+  const targetReady = computed(() => props.targetDetails?.valid ?? Boolean(props.model.targetId && props.model.property))
+  const triggerReady = computed(() => Boolean(props.targetDetails?.valid !== false && props.model.property && validCondition(props.model, selectedProperty.value)))
   const relieveReady = computed(() => triggerReady.value
     && validCondition(recoveryCondition(props.model), selectedProperty.value)
     && !validateAlarmConditions(props.model, selectedProperty.value))
@@ -50,7 +60,7 @@ export function useDeviceAlarmEditor(props: EditorProps, t: (key: string) => str
   // 与保存入口保持相同的通道、接收人与自定义消息完整性口径；关闭通知不算缺少必填项。
   const notificationReady = computed(() => {
     const notification = props.model.notification
-    return Boolean(notificationIsConfigured(notification)
+    return props.notificationPreview !== undefined || Boolean(notificationIsConfigured(notification)
       && hasNotificationRecipients(notification)
       && (props.model.source !== 'device' || !validateNotificationMessage(notification)))
   })
@@ -66,23 +76,23 @@ export function useDeviceAlarmEditor(props: EditorProps, t: (key: string) => str
     ? formatTriggerText(props.model, selectedProperty.value, t) : pending.value)
   const relievePreviewText = computed(() => relieveReady.value
     ? formatRelieveText(props.model, selectedProperty.value, t) : pending.value)
-  const targetSummary = computed(() => [
+  const targetSummary = computed(() => props.targetDetails?.summary ?? [
     props.model.productName || props.productOption?.label || empty.value,
     props.model.source === 'device'
       ? props.model.targetName || props.deviceOption?.label || empty.value
       : t('DeviceAlarm.deviceRange.all'),
   ].join(' / '))
-  const propertySummary = computed(() => props.model.propertyName || props.model.property || empty.value)
-  const notificationSummary = computed(() => t(!props.model.notification.enabled
+  const propertySummary = computed(() => props.targetDetails?.output ?? (props.model.propertyName || props.model.property || empty.value))
+  const notificationSummary = computed(() => props.notificationPreview ?? t(!props.model.notification.enabled
     ? 'DeviceAlarm.editor.off'
     : notificationReady.value ? 'DeviceAlarm.notification.configured' : 'DeviceAlarm.editor.pending'))
 
   const summaryItems = computed(() => [
     { key: 'level', panel: 'level' as const, labelKey: 'DeviceAlarm.editor.level', value: level.value?.label || empty.value, state: panelStates.value.level },
     { key: 'target', panel: 'target' as const, labelKey: 'DeviceAlarm.editor.target', value: targetSummary.value,
-      state: props.model.targetId ? 'complete' : 'pending' },
-    { key: 'property', panel: 'target' as const, labelKey: 'DeviceAlarm.form.property', value: propertySummary.value,
-      state: props.model.property ? 'complete' : 'pending' },
+      state: props.targetDetails ? panelStates.value.target : props.model.targetId ? 'complete' : 'pending' },
+    { key: 'property', panel: 'target' as const, labelKey: props.targetDetails?.outputLabelKey ?? 'DeviceAlarm.form.property', value: propertySummary.value,
+      state: props.targetDetails ? panelStates.value.target : props.model.property ? 'complete' : 'pending' },
     { key: 'trigger', panel: 'trigger' as const, labelKey: 'DeviceAlarm.column.trigger', value: previewText.value,
       state: triggerReady.value ? 'complete' : 'pending' },
     { key: 'relieve', panel: 'trigger' as const, labelKey: 'DeviceAlarm.editor.relieve',

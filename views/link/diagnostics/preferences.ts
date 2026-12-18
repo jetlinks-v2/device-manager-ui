@@ -1,6 +1,5 @@
 import { diagnosticSamplingIntervals, defaultDiagnosticSamplingInterval, isDiagnosticSamplingInterval, normalizeDiagnosticSamplingInterval, type DiagnosticSamplingInterval } from '@jetlinks-web-core/components/RuntimeDiagnostics'
 
-export type DiagnosticTool = 'overview' | 'jvm' | 'sessions' | 'mbean' | 'logs'
 export interface DiagnosticPreferenceScope { accountId: string; projectId: string }
 export interface DiagnosticNodePreference {
   bean?: string
@@ -20,7 +19,7 @@ export interface DiagnosticNodePreference {
 export interface DiagnosticPreferences {
   version: 1
   nodeId?: string
-  tool?: DiagnosticTool
+  tool?: string
   historyRange?: { from: number; to: number; relativeSeconds?: number }
   bufferIntervalSeconds?: BufferInterval
   nodes: Record<string, DiagnosticNodePreference>
@@ -34,7 +33,6 @@ export function diagnosticIntervalSeconds(value: unknown): BufferInterval {
   return normalizeDiagnosticSamplingInterval(value)
 }
 
-export const diagnosticTools: DiagnosticTool[] = ['overview', 'jvm', 'sessions', 'mbean', 'logs']
 export const emptyDiagnosticPreferences = (): DiagnosticPreferences => ({ version: 1, nodes: {} })
 const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 4096
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
@@ -54,7 +52,8 @@ export function sanitizeDiagnosticPreferences(value: unknown): DiagnosticPrefere
     result.historyRange = { from: Number(value.historyRange.from), to: Number(value.historyRange.to) }
     if (Number.isSafeInteger(value.historyRange.relativeSeconds) && Number(value.historyRange.relativeSeconds) > 0 && Number(value.historyRange.relativeSeconds) <= 86400) result.historyRange.relativeSeconds = Number(value.historyRange.relativeSeconds)
   }
-  if (diagnosticTools.includes(value.tool as DiagnosticTool)) result.tool = value.tool as DiagnosticTool
+  // 内置和插卡使用同样的有限标识；恢复时还须通过当前可用页签列表校验。
+  if (typeof value.tool === 'string' && /^[a-z][a-z0-9-]{0,63}$/.test(value.tool)) result.tool = value.tool
   if (isDiagnosticSamplingInterval(value.bufferIntervalSeconds) || value.bufferIntervalSeconds === 3) result.bufferIntervalSeconds = diagnosticIntervalSeconds(value.bufferIntervalSeconds)
   if (!object(value.nodes)) return result
   for (const [nodeId, config] of Object.entries(value.nodes).slice(-30)) {

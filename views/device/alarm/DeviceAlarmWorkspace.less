@@ -1,0 +1,79 @@
+.device-alarm-page { --visual-alarm-control-row-height: 2rem; display: flex; flex-direction: column; gap: var(--space-4); }
+.alarm-content { overflow: hidden; }
+.alarm-workspace { display: grid; flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(300px, 26%) minmax(0, 1fr); }
+.alarm-rule-list, .alarm-record-list { height: 100%; display: flex; min-width: 0; min-height: 0; flex-direction: column; gap: var(--space-4); overflow: hidden; }
+.alarm-list-heading { display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; }
+.alarm-list-heading strong { font-size: var(--fs-18) }
+.alarm-list-heading span { color: var(--jet-theme-text-secondary); font-size: 12px; }
+.alarm-rule-heading { display: flex; min-height: var(--visual-alarm-control-row-height); align-items: center; justify-content: space-between; gap: var(--space-3); flex: none; }
+.alarm-rule-heading__content { display: flex; min-width: 0; align-items: baseline; gap: var(--space-2); }
+.alarm-rule-heading__content strong { color: var(--ink-1); font-size: var(--fs-18); font-weight: 700; }
+.alarm-rule-heading__content span { color: var(--ink-4); font-size: var(--fs-12); white-space: nowrap; }
+.alarm-rule-search { height: var(--visual-alarm-control-row-height); flex: none; }
+.alarm-rule-search :deep(.ant-input-affix-wrapper) { height: 100%; }
+.alarm-all-records {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 3.5rem;
+  width: 100%;
+  padding: 0.875rem;
+  border: 1px solid var(--jet-theme-border-color-1);
+  border-radius: var(--r-1);
+  background: var(--jet-theme-bg-container);
+  color: var(--jet-theme-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+  &:hover, &:focus-visible { border-color: var(--jet-theme-primary-3); }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  &.is-selected { border-color: var(--jet-theme-primary); background: var(--jet-theme-primary-soft); }
+  &.is-selected .alarm-all-records__title strong { color: var(--jet-theme-primary); }
+}
+.alarm-all-records__icon {
+  display: grid;
+  width: 1.5rem;
+  height: 1.5rem;
+  place-items: center;
+  color: var(--jet-theme-primary);
+  font-size: var(--fs-18);
+}
+.alarm-all-records__content { display: grid; min-width: 0; gap: var(--space-1); }
+.alarm-all-records__content strong { overflow: hidden; color: var(--ink-1); font-size: var(--fs-14); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.alarm-all-records__title { display: flex; min-width: 0; align-items: center; gap: var(--space-2); }
+.alarm-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.alarm-scroll:has(.cloud-empty) {
+  display: flex;
+  flex-direction: column;
+
+  :deep(.ant-spin-nested-loading),
+  :deep(.ant-spin-container) {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    flex-direction: column;
+    justify-content: safe center;
+  }
+}
+.alarm-rule-more { display: flex; min-height: 2.25rem; align-items: center; justify-content: center; gap: var(--space-1); color: var(--jet-theme-text-secondary); font-size: var(--fs-12); }
+.alarm-rule-footer { flex-shrink: 0; }
+// ConditionFilter 默认在横排工具栏伸缩；在纵向记录区只占自身高度。
+.alarm-record-filter { flex: none; min-width: 0; display: flex; align-items: flex-start; gap: var(--space-2); }
+.alarm-record-table { flex: 1 1 0; height: 0; min-height: 0; }
+.alarm-record-table :deep(.alarm-record-card) { width: 100%; }
+.alarm-record-scope { display: flex; align-items: center; gap: var(--space-2); font-size: 12px; min-width: 0; }
+.alarm-record-scope > span:first-child { color: var(--jet-theme-text-secondary); }
+.alarm-record-scope :deep(.ant-tag) { max-width: 75%; overflow: hidden; text-overflow: ellipsis; }
+.alarm-record-scope :deep(.ant-btn) { margin-left: auto; }
+.alarm-history-caption { color: var(--jet-theme-text-secondary); }
+@media (max-width: 800px) {
+  .alarm-workspace { display: flex; flex-direction: column; overflow-y: auto; }
+  .alarm-rule-list { border-right: 0; border-bottom: 1px solid var(--jet-theme-border); flex-shrink: 0; }
+  .alarm-rule-list .alarm-scroll { max-height: 230px; flex: auto; }
+  .alarm-record-list { flex: 1 0 auto; overflow: visible; }
+}

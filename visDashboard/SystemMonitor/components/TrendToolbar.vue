@@ -12,7 +12,7 @@
           <div class="trend-time-panel" @keydown.esc.stop="setOpen(false)">
             <a-segmented class="trend-controls__switch trend-time-panel__shortcuts" :value="view.shortcut ?? ''" :options="shortcuts" :disabled="view.disabled" @change="selectShortcut" />
             <div class="trend-time-panel__label">{{ t('components.MonitorTrend.customRange') }}</div>
-            <a-range-picker :value="draft" :disabled="view.disabled" :allow-clear="true"
+            <a-range-picker :value="draft ?? undefined" :disabled="view.disabled" :allow-clear="true"
               :show-time="{ format: 'HH:mm:ss' }" format="YYYY-MM-DD HH:mm:ss"
               :placeholder="[t('components.MonitorTrend.startTime'), t('components.MonitorTrend.endTime')]"
               :get-popup-container="rangeContainer" popup-class-name="system-monitor-range-dropdown" @change="setDraft">
@@ -53,12 +53,7 @@ const rangeContainer = (trigger: HTMLElement) => trigger.closest<HTMLElement>('.
 <style scoped>
 .trend-controls { display: flex; flex: 1 1 auto; align-items: center; flex-wrap: wrap; gap: var(--space-2, 8px); min-width: 0; }
 .trend-controls__metric { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2, 8px); min-width: 0; }
-.trend-controls__switch.ant-segmented { max-width: 100%; overflow-x: auto; padding: 2px; border-radius: 4px; background: var(--bg-2, #f2f3f5); color: var(--ink-2, #4e5969); font-size: 12px; }
-.trend-controls__switch :deep(.ant-segmented-group) { gap: 2px; }
-.trend-controls__switch :deep(.ant-segmented-item) { border-radius: 3px; transition: color .2s; }
-.trend-controls__switch :deep(.ant-segmented-item-label) { min-height: 22px; padding: 2px 8px; line-height: 18px; font-size: 12px; font-weight: 400; }
-.trend-controls__switch :deep(.ant-segmented-item-selected), .trend-controls__switch :deep(.ant-segmented-thumb) { border-radius: 3px; background: var(--bg, #fff); color: var(--primary-color, #165dff); font-weight: 500; box-shadow: 0 1px 2px rgb(0 0 0 / 8%); }
-.trend-controls__switch :deep(.ant-segmented-item:has(input:focus-visible)) { outline: 2px solid var(--primary-color, #1677ff); outline-offset: -1px; }
+.trend-controls__switch { max-width: 100%; overflow-x: auto; }
 .trend-controls__scope { color: var(--ink-3, #86909c); font-size: 12px; white-space: nowrap; cursor: help; }
 .trend-controls__time { display: flex; align-items: center; gap: 4px; margin-left: auto; flex: none; }
 .trend-controls__range { background: var(--primary-1, #eef5ff); color: var(--primary-color, #1677ff); border-radius: 4px; font-size: 12px; }
