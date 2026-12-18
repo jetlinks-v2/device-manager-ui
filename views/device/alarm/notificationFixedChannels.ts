@@ -7,9 +7,13 @@ const text = (value: unknown) => typeof value === 'string' ? value.trim() : ''
 const enabled = (value: unknown) => !value || (record(value).value ?? value) === 'enabled'
 const binding = (channel: RecordValue) => record(channel.channelConfiguration)
 
-/** WebHook 与群机器人使用配置中的固定地址，不依赖人员名单。 */
+// 这两类渠道的目标由配置或模板指定，钉钉还需区分工作通知与群机器人。
+const fixedProviders = new Map<string, Pick<DeviceAlarmNotifyMethod, 'key' | 'icon'>>([
+  ['notifier-webhook', { key: 'webhook', icon: 'ApiOutlined' }],
+  ['notifier-telegram', { key: 'telegram', icon: 'SendOutlined' }],
+])
 export function isFixedNotificationChannel(channel: RecordValue, notifiers: ReadonlyMap<string, RecordValue>): boolean {
-  if (channel.channelProvider === 'notifier-webhook') return true
+  if (fixedProviders.has(text(channel.channelProvider))) return true
   const config = notifiers.get(text(binding(channel).notifierId))
   return config?.type === 'dingTalk' && config.provider === 'dingTalkRobotWebHook'
 }
@@ -22,7 +26,7 @@ export function fixedNotificationMethods(providers: RecordValue[], details: Read
   const fixed = channels.filter(({ channel }) => isFixedNotificationChannel(channel, notifiers))
   return fixed.filter(({ provider }) => provider.provider === 'alarm-device').map<DeviceAlarmNotifyMethod>(({ channel, provider }) => {
     const config = binding(channel)
-    const webhook = channel.channelProvider === 'notifier-webhook'
+    const providerId = text(channel.channelProvider)
     // 只连接同一通知配置的解除模板；多个候选时按实例 key 消除歧义。
     const candidates = fixed.filter(item => item.provider.provider === 'alarm-device-relieve'
       && item.channel.channelProvider === channel.channelProvider
@@ -30,9 +34,10 @@ export function fixedNotificationMethods(providers: RecordValue[], details: Read
     const recovery = candidates.length === 1 ? candidates[0]
       : candidates.find(item => channel.channelKey && item.channel.channelKey === channel.channelKey)
     return {
-      id: text(channel.id), providerId: text(channel.channelProvider), key: webhook ? 'webhook' : 'dingtalk',
+      id: text(channel.id), providerId,
+      ...(fixedProviders.get(providerId) ?? { key: 'dingtalk', icon: 'DingdingOutlined' }),
       label: text(channel.name) || text(notifiers.get(text(config.notifierId))?.name) || text(channel.id),
-      desc: '', icon: webhook ? 'ApiOutlined' : 'DingdingOutlined',
+      desc: '',
       templates: {
         trigger: verifiedTemplateState(details.get(text(provider.id)), channel),
         relieve: recovery ? verifiedTemplateState(details.get(text(recovery.provider.id)), recovery.channel) : 'missing',
