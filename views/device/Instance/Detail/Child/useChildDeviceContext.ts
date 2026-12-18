@@ -9,6 +9,7 @@ import { buildIotDeviceDetailPath, resolveIotProjectId } from '../../../list/hoo
 
 interface ChildDeviceContext {
   detail: Ref<DeviceInstance>
+  edgeMapping: Readonly<Ref<boolean>>
   refresh: () => Promise<void>
   openDevice: (id: string) => void
 }
@@ -30,6 +31,7 @@ export function useChildDeviceContext(): ChildDeviceContext {
   const menu = useMenuStore()
   return {
     detail,
+    edgeMapping: ref(true),
     refresh: () => store.refresh(detail.value.id),
     openDevice: id => { menu.jumpPage('device/Instance/Detail', { params: { id } }) },
   }
@@ -39,6 +41,7 @@ export function useChildDeviceContext(): ChildDeviceContext {
 export function useEmbeddedChildDeviceContext(
   deviceId: Readonly<Ref<string>>,
   mapping: Ref<ChildDeviceMappingHandle | undefined>,
+  edgeMapping: Readonly<Ref<boolean>>,
 ) {
   const route = useRoute()
   const router = useRouter()
@@ -87,7 +90,7 @@ export function useEmbeddedChildDeviceContext(
     })
   }
 
-  provide(childDeviceContextKey, { detail, refresh: loadDetail, openDevice })
+  provide(childDeviceContextKey, { detail, edgeMapping, refresh: loadDetail, openDevice })
   watch(deviceId, () => {
     detail.value = {} as DeviceInstance
     void loadDetail()

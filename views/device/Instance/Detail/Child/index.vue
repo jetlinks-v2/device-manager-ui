@@ -1,7 +1,7 @@
 <template>
 
     <div class="container">
-      <div class="header">
+      <div v-if="edgeMapping" class="header">
         <div>
           <a-switch v-model:checked="_checked" @change="onChange"/>
           <span class="header-action-text">{{ $t('Child.index.135369-0') }}</span>
@@ -80,12 +80,12 @@
                 <!-- 设备为平铺数据，普通表格负责表体滚动并遵循 noPagination。 -->
                 <JProTable
                     ref="childDeviceRef"
-                    :columns="columns"
+                    :columns="tableColumns"
                     :dataSource="_dataSource"
                     :noPagination="true"
                     :params="params"
                     :mode="'TABLE'"
-                    :scroll="{ x: 1500 }"
+                    :scroll="edgeMapping ? { x: 1500 } : undefined"
                     :rowSelection="{
                                     selectedRowKeys: _selectedRowKeys,
                                     onChange: onSelectChange,
@@ -243,6 +243,7 @@
               <a-badge status="warning" :text="$t('Child.index.135369-11')"/>
             </a-space>
             <div
+                v-if="edgeMapping"
                 class="left-bottom"
                 @dragover.prevent
                 @drop="onDropAuto"
@@ -251,7 +252,7 @@
             </div>
           </div>
         </div>
-        <div class="fold">
+        <div v-if="edgeMapping" class="fold">
           <div
               class="fold-item"
               :style="fold ? { left: '12px' } : { left: '8px' }"
@@ -265,7 +266,7 @@
             />
           </div>
         </div>
-        <div v-if="!fold" class="right">
+        <div v-if="edgeMapping && !fold" class="right">
           <div class="right-title">
             <span>{{ $t('Child.index.135369-13') }}</span>
             <ConditionFilter
@@ -343,7 +344,7 @@
                     </span>
           </div>
         </div>
-        <div v-else class="right-fold"></div>
+        <div v-else-if="edgeMapping" class="right-fold"></div>
       </div>
     </div>
         <Save v-if="!isSaaS && createVisible" @close="onClose" />
@@ -355,6 +356,7 @@
         />
         <actionModal
             v-if="actionRef.visible"
+            :key="edgeMapping ? 'mapping' : 'platform'"
             :type="actionRef.type"
             :rows="actionRef.rows"
             :batch="actionRef.batch"
@@ -413,7 +415,11 @@ const childContext = useChildDeviceContext();
 const _checked = ref(true);
 const _selectedRowKeys = ref([]);
 const childDeviceRef = ref();
-const { detail } = childContext;
+const { detail, edgeMapping } = childContext;
+const tableColumns = computed(() => edgeMapping.value
+    ? columns
+    : columns.filter(column => column.key !== 'state' && column.key !== 'action'),
+);
 const params = ref({});
 const menuVisible = ref(false);
 const _customRow = ref({});
@@ -538,6 +544,7 @@ const handleSearch = async (e) => {
         if (e?.terms?.length) {
             terms.push(e.terms[0]);
         }
+        const withMapping = edgeMapping.value;
         const res = await queryNoPagingPost({
             paging: false,
             sorts: [{ name: 'createTime', order: 'desc' }],
@@ -546,12 +553,18 @@ const handleSearch = async (e) => {
             editStatus.value = false;
         });
 
-        if (res.success) {
+        // 直达页签时边端能力可能晚于平台查询返回，切换后由新的刷新接管。
+        if (res.success && withMapping === edgeMapping.value) {
+            if (!withMapping) {
+                _dataSource.value = res.result;
+                return;
+            }
             try {
                 const resp = await _queryByEdge(detail.value.id, {
                     sorts: [{ name: '_bind.createTime', order: 'desc' }],
                     terms: [{ column: 'key', value: '', termType: 'notnull' }],
                 });
+                if (!edgeMapping.value) return;
                 if (resp.success) {
                     _dropList.value = [...resp.result];
                     _bindInitList.value = [...resp.result];
@@ -582,6 +595,7 @@ const handleSearch = async (e) => {
                     }
                 });
             } catch (error) {
+                if (!edgeMapping.value) return;
                 _dataSource.value = res.result.map((item) => {
                     const isMap = _dropList.value?.find(
                         (i) => i.id === item.id || i.mappingId === item.id,
@@ -965,8 +979,8 @@ const getNoMapping = async () => {
     }
 };
 const handleRefresh = () => {
-    getNoMapping();
-    handleSearch(params.value);
+    if (edgeMapping.value) getNoMapping();
+    return handleSearch(params.value);
 };
 
 const onJump = (id) => {
@@ -1261,8 +1275,12 @@ onBeforeRouteLeave((to, from, next) => {
 });
 
 watch(
-    () => props.isRefresh,
-    (val) => {
+    [() => props.isRefresh, edgeMapping],
+    () => {
+        if (!edgeMapping.value) {
+            _checked.value = true;
+            editStatus.value = false;
+        }
         handleRefresh();
     },
 );
