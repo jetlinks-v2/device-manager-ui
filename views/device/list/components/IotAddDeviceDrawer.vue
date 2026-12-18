@@ -15,7 +15,8 @@
     </template>
     <section class="add-device">
       <a-alert v-if="activeErrorMessage && !isCreating" type="error" show-icon :message="activeErrorMessage" />
-      <template v-if="creationExtension && selectedProduct">
+      <a-skeleton v-if="initialTemplateLoading" active :paragraph="{ rows: 3 }" />
+      <template v-else-if="creationExtension && selectedProduct">
         <IotAddDeviceSelectedTemplate :template="selectedProduct" @change="backToSource" />
         <component
           ref="creationExtensionRef"
@@ -189,7 +190,7 @@ import IotDeviceBasicFields from './IotDeviceBasicFields.vue'
 import { useIotDeviceCreationDialog, IotAddDeviceDrawerProps, type IotAddDeviceDrawerEvents } from './useIotDeviceCreationDialog'
 const props = withDefaults(defineProps<IotAddDeviceDrawerProps>(), { device: null })
 const emit = defineEmits<IotAddDeviceDrawerEvents>()
-const { $t, isEditMode, currentStep, creationExtension, creationSource, creationMode, isLibraryAvailable, selectedProductKey, selectedProduct, selectedTemplateKey, selectedSource, productMessage, productLoading, productFilterTerms, libraryLoading, libraryTagLoading, busy, form, installProgressState, areaTreeData, groupTreeData, spaceAreaSupported, categoryTree, categoryLoading, totalProductCount, unclassifiedProductCount, selectedCategoryId, productCandidates, productTotal, productPageIndex, productPageSize, libraryProducts, libraryTagGroups, libraryPageIndex, libraryPageSize, libraryTotal, selectSource, selectProductCategory, selectUnclassifiedProductCategory, loadProductCandidates, loadDeviceLibraryTemplates, onAreaChange, editSpaceAreaSupported, sourceOptions, activePrimaryBusy, activeSubmitDisabled, activeErrorMessage, activeForm, activeFormRules, activeAreaTreeData, activeGroupTreeData, activeOnAreaChange, isCreating, creationExtensionRef, activeSubmitText, setActiveFormRef, onActiveClose, backToSource, handleProductSelect, handleTemplateSelect, onActiveSubmit, handleExtensionCreated } = useIotDeviceCreationDialog(props, emit)
+const { $t, isEditMode, currentStep, creationExtension, creationSource, creationMode, isLibraryAvailable, selectedProductKey, selectedProduct, selectedTemplateKey, selectedSource, productMessage, productLoading, productFilterTerms, libraryLoading, libraryTagLoading, initialTemplateLoading, busy, form, installProgressState, areaTreeData, groupTreeData, spaceAreaSupported, categoryTree, categoryLoading, totalProductCount, unclassifiedProductCount, selectedCategoryId, productCandidates, productTotal, productPageIndex, productPageSize, libraryProducts, libraryTagGroups, libraryPageIndex, libraryPageSize, libraryTotal, selectSource, selectProductCategory, selectUnclassifiedProductCategory, loadProductCandidates, loadDeviceLibraryTemplates, onAreaChange, editSpaceAreaSupported, sourceOptions, activePrimaryBusy, activeSubmitDisabled, activeErrorMessage, activeForm, activeFormRules, activeAreaTreeData, activeGroupTreeData, activeOnAreaChange, isCreating, creationExtensionRef, activeSubmitText, setActiveFormRef, onActiveClose, backToSource, handleProductSelect, handleTemplateSelect, onActiveSubmit, handleExtensionCreated } = useIotDeviceCreationDialog(props, emit)
 </script>
 
 <style scoped src="./IotAddDeviceDrawer.css"></style>

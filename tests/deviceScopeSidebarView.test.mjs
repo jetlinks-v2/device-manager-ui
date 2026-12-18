@@ -76,13 +76,20 @@ test('shortcut pills stay local and directory rows use the shared tree skin', ()
 })
 
 test('empty spaces replace the entire directory and show a management guide only for an accessible menu', async () => {
-  const html = await render({ menus: ['space/AreaManagement'], permissions: ['space/AreaManagement:view'] })
+  const html = await render({ menus: ['space/Situation'], permissions: ['space/Situation:view'] })
   assert.match(html, /暂无空间/)
   assert.match(html, /去空间管理/)
   assert.match(html, /可在空间管理中配置空间/)
   assert.doesNotMatch(html, /空间目录|全部空间|data-tree|展开空间搜索/)
   assert.equal((html.match(/class="iot-device-scope__shortcut(?: |")/g) || []).length, 2)
-  for (const options of [{ menus: ['space/AreaManagement'] }, { permissions: ['space/AreaManagement:view'] }]) {
+  const legacyHtml = await render({ menus: ['space/AreaManagement'], permissions: ['space/AreaManagement:view'] })
+  assert.match(legacyHtml, /去空间管理/)
+  for (const options of [
+    { menus: ['space/Situation'] },
+    { permissions: ['space/Situation:view'] },
+    { menus: ['space/AreaManagement'] },
+    { permissions: ['space/AreaManagement:view'] },
+  ]) {
     const denied = await render(options)
     assert.match(denied, /暂无空间/)
     assert.doesNotMatch(denied, /去空间管理|可在空间管理中配置空间/)
