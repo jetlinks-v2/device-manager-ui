@@ -15,7 +15,8 @@
     </template>
     <section class="add-device">
       <a-alert v-if="activeErrorMessage && !isCreating" type="error" show-icon :message="activeErrorMessage" />
-      <template v-if="creationExtension && selectedProduct">
+      <a-skeleton v-if="initialTemplateLoading" active :paragraph="{ rows: 3 }" />
+      <template v-else-if="creationExtension && selectedProduct">
         <IotAddDeviceSelectedTemplate :template="selectedProduct" @change="backToSource" />
         <component
           ref="creationExtensionRef"
@@ -202,6 +203,7 @@ const props = withDefaults(defineProps<{
   parentId?: string
   device?: IotDevice | null
   initialProductId?: string
+  initialTemplateId?: string
   productFilter?: DeviceCreateDrawerOptions
 }>(), { device: null })
 const emit = defineEmits<{
@@ -223,6 +225,7 @@ const addDrawerProps = {
   get deviceType() { return props.deviceType },
   get parentId() { return props.parentId },
   get initialProductId() { return props.initialProductId },
+  get initialTemplateId() { return props.initialTemplateId },
   get productFilter() { return props.productFilter },
 }
 const editDrawerProps = {
@@ -233,17 +236,18 @@ const editDrawerProps = {
 const {
   creationSource, creationMode, isLibraryAvailable, selectedProductKey, selectedProduct, selectedTemplateKey, selectedSource,
   productMenuAvailable,
-  productMessage, productLoading, productFilterTerms, libraryLoading, libraryTagLoading, busy, submitAction, errorMessage,
+  productMessage, productLoading, productFilterTerms, libraryLoading, libraryTagLoading, initialTemplateLoading, libraryMessage, busy, submitAction, errorMessage,
   formRef, form, formRules, installProgressState,
   areaTreeData, groupTreeData, spaceAreaSupported, configOptionsLoading,
   categoryTree, categoryLoading, totalProductCount, unclassifiedProductCount, selectedCategoryId, productCandidates, productTotal, productPageIndex, productPageSize,
   libraryProducts, libraryTagGroups, libraryPageIndex, libraryPageSize, libraryTotal,
   selectSource, selectProduct, selectTemplate, selectProductCategory, selectUnclassifiedProductCategory,
-  loadProductCandidates, loadDeviceLibraryTemplates, loadConfigOptions, onClose, onSubmit, bindCreatedDevice,
+  loadProductCandidates, loadDeviceLibraryTemplates, browseTemplates, loadConfigOptions, onClose, onSubmit, bindCreatedDevice,
   onAreaChange,
 } = useIotAddDeviceDrawer(addDrawerProps, {
   updateOpen: (value) => emit('update:open', value),
   created: (payload) => emit('created', payload),
+  templateReady: enterConfigurationStep,
 })
 const {
   busy: editBusy, errorMessage: editErrorMessage,
@@ -263,9 +267,11 @@ const sourceOptions = computed(() => [
 const activePrimaryBusy = computed(() => isEditMode.value ? editBusy.value : busy.value)
 const activeSubmitDisabled = computed(() => isEditMode.value
   ? !props.device
-  : busy.value || configOptionsLoading.value || (currentStep.value === 0 && !selectedSource.value) || Boolean(creationExtension.value && !selectedProduct.value),
+  : busy.value || initialTemplateLoading.value || configOptionsLoading.value || (currentStep.value === 0 && !selectedSource.value) || Boolean(creationExtension.value && !selectedProduct.value),
 )
-const activeErrorMessage = computed(() => isEditMode.value ? editErrorMessage.value : errorMessage.value)
+const activeErrorMessage = computed(() => isEditMode.value
+  ? editErrorMessage.value
+  : errorMessage.value || (creationSource.value === 'library' && currentStep.value === 0 ? libraryMessage.value : ''))
 const activeForm = computed(() => isEditMode.value ? editForm : form)
 const activeFormRules = computed(() => isEditMode.value ? editFormRules : formRules)
 const activeAreaTreeData = computed(() => isEditMode.value ? editAreaTreeData.value : areaTreeData.value)
@@ -296,6 +302,7 @@ function backToSource() {
   creationExtension.value = undefined
   currentStep.value = 0
   preserveFormOnSourceSelection.value = true
+  if (creationSource.value === 'library') browseTemplates()
   // 返回后保留选中的产品/模板，用户可看见当前选择并手动确认“下一步”。
   pendingInitialGuideAdvance.value = false
 }
@@ -387,6 +394,10 @@ async function handleExtensionCreated(payload: IotAddDeviceCreatedPayload) {
   emit('created', payload)
   emit('update:open', false)
 }
+
+watch(() => props.initialTemplateId, () => {
+  if (props.open && !isEditMode.value) currentStep.value = 0
+})
 
 watch(() => props.open, (open) => {
   guidedProductAdvanceVersion++

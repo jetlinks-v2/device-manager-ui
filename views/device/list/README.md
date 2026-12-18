@@ -285,7 +285,13 @@
 
 ## 设备库模板选择弹窗
 
-`components/IotAddDeviceDrawer.vue` 的设备库模板选择步骤随筛选和卡片内容收缩；`components/IotAddDeviceDrawer.css` 不再为模板列表或空状态预留固定高度。视口较矮时，沿用设备导入弹窗的正文限高与滚动方式，页脚操作保持可见。模板卡片保留统一的最小高度，标签或接入信息换行时可随内容增高，避免压缩底部内距。产品选择、设备配置以及模板查询和分页参数不变。
+工作台点击设备模板后，统一设备列表 `unified/useUnifiedDeviceActions.ts` 从 `type=device&action=create&templateId=<能力资源 ID>` 读取一次性意图，按列表的新增按钮权限校验并清理创建参数。`hooks/useIotAddDeviceDrawer.ts` 复用设备库的精确回查，匹配后将模板带入可修改的设备信息步骤，用户确认前不安装、不创建设备。模板失效时保留正常选择路径。验证覆盖跨页模板、重复进入、无权限、选择失效、取消和旧产品引导。
+
+更换模板时，`api/device-library/index.ts` 在 SaaS 环境通过 `_query` 读取总数。私有化部署通过 `_search` 获取数组页，满页时额外查询下一条记录，不加载版本资源，仅用于判断能否继续翻页。此时分页中的总数为当前已知下限。
+
+工作台入口验证通过 `node --test tests/{workbenchDeviceTemplate,gatewayProductCreateFilter,productCreatedGuide,iotAddDeviceStepNavigation,unifiedDeviceBatchActions,deviceCreationExtension}.test.mjs` 共 33 项，Vue SFC、TypeScript 语法、三语 JSON 与 `git diff --check` 检查通过。额外运行 `tests/deviceLibraryMarketplaceSupport.test.mjs` 时，网关保存逻辑位置与模板副标题写法的两条既有断言仍失败。未执行完整类型检查、构建和部署环境联调。
+
+`components/IotAddDeviceDrawer.vue` 的设备库模板选择步骤随筛选和卡片内容收缩；`components/IotAddDeviceDrawer.css` 不再为模板列表或空状态预留固定高度。视口较矮时，沿用设备导入弹窗的正文限高与滚动方式，页脚操作保持可见。模板卡片保留统一的最小高度，标签或接入信息换行时可随内容增高，避免压缩底部内距。
 
 验证：本地 Edge 夹具使用真实模板列表、卡片和 Ant Modal，模拟模板数据；同等桌面条件下六张卡片到分页的间距从 120px 降至 16px，确认末页和空结果不会保留整页高度。1280×600、390×780 验证正文可滚动、分页可达且页脚在视口内。`node --test tests/iotAddDeviceStepNavigation.test.mjs tests/productCreatedGuide.test.mjs` 10 项通过，Vue SFC 编译和 `git diff --check` 通过。无独立 lint 脚本；未重新运行全量 typecheck、产物构建或在部署环境联调，完整构建命令为在运行时根目录执行 `pnpm --config.verify-deps-before-run=false build:modules device-manager-ui`。
 

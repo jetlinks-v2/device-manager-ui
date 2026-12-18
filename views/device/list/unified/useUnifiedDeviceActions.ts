@@ -28,10 +28,12 @@ export function useUnifiedDeviceActions(
   const auth = useAuthStore()
   const route = useRoute()
   const router = useRouter()
+  const listRouteName = route.name
   const projectId = computed(() => resolveIotProjectId(route))
   const editing = ref<UnifiedDevice | null>(null)
   const editOpen = ref(false)
   const initialProductId = ref<string>()
+  const initialTemplateId = ref<string>()
   const productOnboardingDeviceCreation = ref(false)
   const deviceImportOpen = ref(false)
   const deviceImportProductId = ref<string>()
@@ -44,8 +46,13 @@ export function useUnifiedDeviceActions(
     && (provider.id !== 'gateway' || canDeviceAction('add'))
     && (!provider.create.permission || auth.hasPermission(provider.create.permission))
   // 消费一次性创建动作，刷新页面不重开；未提供新增弹层的分类只保留列表。
-  watch([() => route.query.action, () => route.query.onboarding, () => route.query.productId, activeProvider, () => route.query.type], async ([action, onboarding, productId, provider, requestedType]) => {
-    if (action !== 'create' && action !== 'import') return
+  watch([
+    () => route.query.action, () => route.query.onboarding, () => route.query.productId,
+    activeProvider, () => route.query.type, () => route.query.templateId, () => route.name,
+  ], async ([action, onboarding, productId, provider, requestedType, templateId, routeName]) => {
+    // 缓存的列表仍能收到其他页面的路由变化，只消费当前列表自己的新增动作。
+    if (routeName !== listRouteName) return
+    if (action !== 'import' && action !== 'create') return
 
     const targetCategory = requestedType || (route.path.endsWith('/gateway') ? 'gateway' : route.path.endsWith('/video') ? 'video' : 'device')
 
@@ -59,7 +66,7 @@ export function useUnifiedDeviceActions(
     // Product creation is intentionally shown as a short, visible sequence: list first, then its dialog.
     if (onboarding === 'product-created') {
       await new Promise<void>((resolve) => window.setTimeout(resolve, 350))
-      if (route.query.action !== action || route.query.onboarding !== onboarding) return
+      if (route.name !== listRouteName || route.query.action !== action || route.query.onboarding !== onboarding || route.query.productId !== productId) return
     }
 
     // Legacy batch import is deliberately unavailable in SaaS; do not consume its route intent there.
@@ -74,10 +81,17 @@ export function useUnifiedDeviceActions(
 
     // 设备接入（默认全部或明确为 device）：打开设备接入抽屉
     if (targetCategory === 'device' || !provider || provider.id === 'device') {
-      if (!canDeviceAction('add')) return
+      delete query.templateId
+      if (!canDeviceAction('add')) {
+        if (templateId !== undefined) void router.replace({ query })
+        return
+      }
       editing.value = null
       createDrawerOptions.value = undefined
       initialProductId.value = typeof productId === 'string' ? productId : undefined
+      initialTemplateId.value = !productId && !onboarding && typeof templateId === 'string'
+        ? templateId.trim() || undefined
+        : undefined
       // 设备创建后的启用和接入配置只属于刚创建产品的引导，不能影响普通“接入设备”。
       productOnboardingDeviceCreation.value = onboarding === 'product-created'
       editOpen.value = true
@@ -122,6 +136,7 @@ export function useUnifiedDeviceActions(
   watch(editOpen, open => {
     if (!open) {
       initialProductId.value = undefined
+      initialTemplateId.value = undefined
       productOnboardingDeviceCreation.value = false
     }
   })
@@ -251,5 +266,5 @@ export function useUnifiedDeviceActions(
     })
   }
 
-  return { projectId, editing, editOpen, initialProductId, productOnboardingDeviceCreation, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, allowed, openDetail, edit, toggle, remove, canDelete, batchToggle, batchRemove, batchOperation, assignmentError, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, openDeviceImport, enableOnboardedDeviceAndOpenAccess }
+  return { projectId, editing, editOpen, initialProductId, initialTemplateId, productOnboardingDeviceCreation, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, allowed, openDetail, edit, toggle, remove, canDelete, batchToggle, batchRemove, batchOperation, assignmentError, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, openDeviceImport, enableOnboardedDeviceAndOpenAccess }
 }

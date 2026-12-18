@@ -162,8 +162,8 @@ function handleGroupAction(action: GroupTreeAction, group?: DeviceGroup) {
 }
 const areaManagementCode = computed(() => {
   const codes = route.params.projectId
-    ? ['project/space/AreaManagement', 'space/AreaManagement']
-    : ['space/AreaManagement', 'project/space/AreaManagement']
+    ? ['project/space/Situation', 'space/Situation', 'project/space/AreaManagement', 'space/AreaManagement']
+    : ['space/Situation', 'project/space/Situation', 'space/AreaManagement', 'project/space/AreaManagement']
   return codes.find(code => menu.hasMenu(code) && auth.hasPermission(`${code}:view`))
 })
 function openAreaManagement() { if (areaManagementCode.value) void menu.jumpPage(areaManagementCode.value) }

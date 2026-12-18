@@ -19,6 +19,7 @@ import {
   installDeviceLibraryAndCreateDevice_api,
   probeDeviceLibraryCapability_api,
   queryDeviceLibraryTags_api,
+  queryDeviceLibraryTemplateById_api,
   queryDeviceLibraryTemplates_api,
 } from '@device-manager-ui/api/device-library'
 import { queryDeviceGroupDetailList_api, type DeviceGroup } from '@device-manager-ui/api/deviceGroup'
@@ -50,6 +51,7 @@ export type IotAddDeviceDrawerProps = {
   open: boolean
   projectId: string
   initialProductId?: string
+  initialTemplateId?: string
   deviceType?: string
   parentId?: string
   productFilter?: DeviceCreateDrawerOptions
@@ -73,6 +75,7 @@ export type IotAddDeviceInstallProgressState = {
 type IotAddDeviceDrawerHandlers = {
   updateOpen: (value: boolean) => void
   created: (payload: IotAddDeviceCreatedPayload) => void
+  templateReady?: () => void
 }
 
 function normalizeCategoryTree(nodes: Record<string, any>[] = []): ProductCategoryTreeNode[] {
@@ -99,6 +102,7 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   const errorMessage = ref('')
   const productLoading = ref(false)
   const libraryLoading = ref(false)
+  const initialTemplateLoading = ref(false)
   const libraryTagLoading = ref(false)
   const configOptionsLoading = ref(false)
   const busy = ref(false)
@@ -189,6 +193,7 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   }
 
   function selectProduct(productId: string, preserveForm = false) {
+    errorMessage.value = ''
     creationMode.value = 'local'
     selectedProductKey.value = productId
     selectedProduct.value = productCandidates.value.find((item) => item.id === productId) ?? null
@@ -196,6 +201,7 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   }
 
   function selectTemplate(templateId: string, preserveForm = false) {
+    errorMessage.value = ''
     selectedTemplateKey.value = templateId
     selectedTemplate.value = libraryTemplates.value.find((item) => item.id === templateId) ?? null
     if (!preserveForm) applySourceDefaults(selectedTemplate.value)
@@ -370,20 +376,55 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
     }
   }
 
+  // 工作台模板可能在分页之外。精确回查成功后只打开配置，安装仍由确认操作触发。
+  async function openInitialTemplate(id: string) {
+    const sequence = openSequence
+    initialTemplateLoading.value = true
+    const template = await queryDeviceLibraryTemplateById_api(id).catch(() => null)
+    if (sequence !== openSequence || !props.open || props.initialTemplateId !== id) return
+    initialTemplateLoading.value = false
+    if (!template || template.id !== id) {
+      errorMessage.value = $t('IotDeviceList.add.initialTemplateUnavailable')
+      await probeMarketplace()
+      if (sequence === openSequence && props.open && isLibraryAvailable.value && productMenuAvailable.value) {
+        void loadProductCategories()
+      }
+      return
+    }
+    marketplaceCapability.value = 'available'
+    creationSource.value = 'library'
+    selectedTemplate.value = template
+    selectedTemplateKey.value = id
+    applySourceDefaults(template)
+    handlers.templateReady?.()
+  }
+
+  function browseTemplates() {
+    // 直达模板未加载过选择页。返回时不要让用户提交当前分页中不可见的预选项。
+    if (!props.initialTemplateId || selectedTemplateKey.value !== props.initialTemplateId || libraryTemplates.value.length) return
+    clearSelectedSource()
+    void loadDeviceLibraryTags()
+    void loadDeviceLibraryTemplates(true)
+    if (productMenuAvailable.value) void loadProductCategories()
+  }
+
   async function loadConfigOptions() {
     if (configOptionsLoading.value) return
+    const sequence = openSequence
     configOptionsLoading.value = true
     try {
       const supported = await existsDeviceSpaceAreaSupport_api()
+      if (sequence !== openSequence || !props.open) return
       spaceAreaSupported.value = supported
       const [areaSettings, groups] = await Promise.all([
         supported ? queryProjectSpaceAreaSettings_api(props.projectId).catch(() => ({ areas: [] })) : Promise.resolve({ areas: [] }),
         queryDeviceGroupDetailList_api().catch(() => []),
       ])
+      if (sequence !== openSequence || !props.open) return
       areaOptions.value = areaSettings.areas
       groupOptions.value = groups
     } finally {
-      configOptionsLoading.value = false
+      if (sequence === openSequence) configOptionsLoading.value = false
     }
   }
 
@@ -405,6 +446,10 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   function resetForm() {
     creationMode.value = 'local'
     openSequence += 1; productRequestSequence += 1; libraryRequestSequence += 1
+    initialTemplateLoading.value = false
+    configOptionsLoading.value = false
+    productLoading.value = false
+    libraryLoading.value = false
     creationSource.value = 'product'; marketplaceCapability.value = 'checking'
     clearSelectedSource()
     selectedCategoryId.value = undefined
@@ -419,7 +464,10 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
 
   function onClose() {
     handlers.updateOpen(false)
-    window.setTimeout(resetForm, 200)
+    const sequence = openSequence
+    window.setTimeout(() => {
+      if (sequence === openSequence && !props.open) resetForm()
+    }, 200)
   }
 
   function buildDeviceCreateInput(product: IotDeviceProductTemplate | undefined, imageUrl: string) {
@@ -503,8 +551,7 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
           // 创建设备的回包可能未带接入方式，使用已选产品补齐分类所需的信息。
           device: { ...device, accessProvider: device.accessProvider || product.accessProvider },
         })
-        handlers.updateOpen(false)
-        window.setTimeout(resetForm, 200)
+        onClose()
       }
     } catch (error) {
       // 403 已由请求层在右上角通知；抽屉内不重复渲染错误横幅。
@@ -519,10 +566,9 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   }
 
   // 快捷入口会让抽屉首次挂载时就处于打开状态，必须立即初始化，不能只响应后续按钮触发的 false -> true。
-  watch(() => props.open, (open) => {
+  watch([() => props.open, () => props.initialTemplateId], ([open, templateId]) => {
     if (!open) return
     resetForm()
-    openSequence += 1
     // 受限新增（如私有化边缘网关）只允许从产品创建，不探测设备库能力。
     if (isProductOnly.value) {
       marketplaceCapability.value = 'unavailable'
@@ -538,6 +584,10 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
       void loadProductCandidates(true)
       return
     }
+    if (templateId && !props.deviceType) {
+      void openInitialTemplate(templateId)
+      return
+    }
     // 先展示当前项目产品；仅在市场服务确认可用后才切换到设备库来源。
     void loadProductCategories()
     void loadProductCandidates(true)
@@ -547,7 +597,7 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   return {
     creationSource, creationMode, marketplaceCapability, isLibraryAvailable, productMenuAvailable,
     selectedProductKey, selectedTemplateKey, selectedProduct, selectedTemplate, selectedSource,
-    productMessage, libraryMessage, errorMessage, productLoading, productFilterTerms, libraryLoading, libraryTagLoading,
+    productMessage, libraryMessage, errorMessage, productLoading, productFilterTerms, libraryLoading, libraryTagLoading, initialTemplateLoading,
     busy, submitAction, installProgressState,
     formRef, form, formRules, areaTreeData, groupTreeData, spaceAreaSupported,
     configOptionsLoading,
@@ -555,7 +605,7 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
     libraryProducts, libraryTagGroups, libraryPageIndex, libraryPageSize, libraryTotal,
     onAreaChange,
     selectSource, selectProduct, selectTemplate, clearSelectedSource, selectProductCategory, selectUnclassifiedProductCategory,
-    loadProductCandidates, loadDeviceLibraryTemplates, loadConfigOptions,
+    loadProductCandidates, loadDeviceLibraryTemplates, browseTemplates, loadConfigOptions,
     clearBasicFields, onClose, onSubmit, bindCreatedDevice,
   }
 }
