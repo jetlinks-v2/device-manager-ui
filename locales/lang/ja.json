@@ -9671,6 +9671,7 @@
   "Product.directory.noDevices": "デバイスなし",
   "Product.detail.accessConfiguration": "接続設定",
   "Product.directory.loaded": "{count} 件の製品を表示",
+  "Product.directory.loadedCount": "{total} 件中 {loaded} 件を読み込み済み",
   "Product.access.help.parameters.text": "製品内のデバイスで共用する接続パラメーターを設定します。製品単位の認証パラメーターもここで設定します。",
   "Product.access.help.parameters.title": "接続パラメーター",
   "ModbusMapping.workspace.pointConfig": "ポイント設定",

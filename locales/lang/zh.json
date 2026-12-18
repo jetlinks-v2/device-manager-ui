@@ -9786,6 +9786,7 @@
   "Product.access.saveParameters": "保存参数",
   "Product.directory.informationUnavailable": "暂无法获取",
   "Product.directory.loaded": "已展示 {count} 个产品",
+  "Product.directory.loadedCount": "已加载 {loaded} / {total} 个",
   "ModbusMapping.workspace.encode": "生成报文",
   "Product.access.help.parameters.title": "接入参数",
   "Product.access.validationFailed": "请检查参数。",

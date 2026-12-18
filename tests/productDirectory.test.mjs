@@ -27,9 +27,47 @@ test('product toolbar and virtual grid share outer spacing without footer divide
   assert.doesNotMatch(results, /\.product-results__footer[^{]*\{[^}]*border-top/)
 })
 
-test('product cards, loading placeholders and action menus use concentric radii', () => {
+test('product list table headers stay transparent without vertical dividers or footer top borders', () => {
+  const results = compileProductStyle('components/ProductDirectoryResults.vue').code
+  assert.match(results, /\.product-results\[[^\]]+\]\s+\.ant-table-thead > tr > th[^{]*\{[^}]*background:\s*var\(--shell-table-head-bg,\s*transparent\)/)
+  assert.match(results, /\.product-results\[[^\]]+\]\s+\.ant-table-thead > tr > th::before\s*\{[^}]*display:\s*none/)
+  assert.doesNotMatch(results, /\.product-results__footer[^{]*\{[^}]*border-top/)
+  assert.match(results, /\.product-results__field\[[^\]]+\]\s*\{[^}]*display:\s*inline-block;[^}]*max-width:\s*100%/)
+  assert.match(results, /\.product-results\s+small\[[^\]]+\]\s*\{[^}]*display:\s*inline-block;[^}]*max-width:\s*100%/)
+})
+
+test('product directory columns split progressively as available width grows', () => {
+  const presentationCode = transformSync(
+    readFileSync(new URL('../views/device/Product/components/productDirectoryPresentation.ts', import.meta.url), 'utf8'),
+    { loader: 'ts', format: 'cjs' }
+  ).code
+  const mod = { exports: {} }
+  new Function('require', 'module', 'exports', presentationCode)(
+    () => ({ getI18nText: (obj, key) => obj?.[key] || '' }),
+    mod,
+    mod.exports
+  )
+  const { productDirectoryColumns, productDirectoryTableWidth } = mod.exports
+  const t = (key) => key
+  const compactTable = productDirectoryColumns(t, 960)
+  assert.deepEqual(compactTable.map(col => col.key), ['name', 'state', 'access', 'attributes', 'devices', 'action'])
+  assert.ok(productDirectoryTableWidth(compactTable) <= 960)
+
+  const mediumTable = productDirectoryColumns(t, 1100)
+  assert.deepEqual(mediumTable.map(col => col.key), ['name', 'state', 'deviceType', 'access', 'attributes', 'devices', 'action'])
+  assert.ok(productDirectoryTableWidth(mediumTable) <= 1100)
+
+  const desktopTable = productDirectoryColumns(t, 1240)
+  assert.deepEqual(desktopTable.map(col => col.key), ['name', 'state', 'deviceType', 'access', 'brandModel', 'classification', 'devices', 'action'])
+  assert.ok(productDirectoryTableWidth(desktopTable) <= 1240)
+
+  const wideTable = productDirectoryColumns(t, 1360)
+  assert.deepEqual(wideTable.map(col => col.key), ['name', 'state', 'deviceType', 'access', 'manufacturer', 'model', 'classification', 'devices', 'action'])
+  assert.ok(productDirectoryTableWidth(wideTable) <= 1360)
+})
+
+test('product workspace, compact cards and action menus use concentric radii', () => {
   const page = compileProductStyle('index.vue')
-  const results = compileProductStyle('components/ProductDirectoryResults.vue')
   const card = compileProductStyle('components/ProductDirectoryCard.vue')
   function declarations(css, selector) {
     const rule = css.rawResult.root.nodes.find(node => node.selectors?.includes(selector))
@@ -38,13 +76,12 @@ test('product cards, loading placeholders and action menus use concentric radii'
   }
 
   const panel = declarations(card, '.product-directory-card[data-v-products]')
-  const skeleton = declarations(results, '.product-results__skeleton > .ant-skeleton[data-v-products]')
   const workspace = declarations(page, '.product-page__workspace[data-v-products]')
   const menu = declarations(card, '.product-action-menu[data-v-products]')
-  for (const surface of [panel, skeleton, workspace, menu]) {
+  for (const surface of [panel, workspace, menu]) {
     assert.equal(surface['border-radius'], 'var(--r-6, 16px)')
   }
-  for (const surface of [panel, skeleton, workspace]) {
+  for (const surface of [panel, workspace]) {
     assert.equal(surface.background, 'var(--shell-surface-solid, var(--bg-solid))')
   }
   assert.equal(menu.background, 'var(--shell-surface-solid, var(--bg-elev))')
