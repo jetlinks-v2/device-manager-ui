@@ -195,11 +195,8 @@ import StatusTag from '@jetlinks-web-core/components/StatusTag/index.vue'
 import ObjectTypeIcon from '@jetlinks-web-core/components/IconValue/ObjectTypeIcon.vue'
 import { I18nTextEditable } from '@jetlinks-web-core/components/I18n'
 import ProductCategoryField from './ProductCategoryField.vue'
-export type ProductHeaderChange = {
-  value: unknown
-  i18nMessages?: Record<string, Record<string, string>>
-  classifiedName?: string
-}
+import type { ProductHeaderChange } from '../productHeader'
+export type { ProductHeaderChange } from '../productHeader'
 const props = defineProps<{
   product: Partial<ProductItem>
   canUpdate: boolean
@@ -251,87 +248,4 @@ async function copyProductId() {
   onlyMessage($t('IotDeviceDetail.accessDetail.copied'))
 }
 </script>
-<style scoped>
-.product-summary {
-  padding: var(--space-3) var(--space-4);
-  min-width: 0;
-}
-.product-summary__image {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  border-radius: inherit;
-  background: none;
-  color: inherit;
-  font-size: inherit;
-  cursor: pointer;
-}
-.product-summary__image:focus-visible {
-  outline: 2px solid var(--jet-theme-primary);
-  outline-offset: -2px;
-}
-.product-summary__image:disabled {
-  cursor: default;
-}
-.product-summary__image-edit {
-  position: absolute;
-  inset-inline-end: 0;
-  bottom: 0;
-  width: 14px;
-  border-radius: var(--r-1);
-  background: var(--jet-theme-bg-container);
-  font-size: 10px;
-  line-height: 14px;
-  opacity: 0;
-}
-.product-summary__image:not(:disabled):is(:hover, :focus-visible, [aria-expanded="true"]) .product-summary__image-edit {
-  opacity: 1;
-}
-.product-summary__avatar {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 100%;
-  border-radius: inherit;
-  background: transparent;
-  color: inherit;
-  font-size: inherit;
-  line-height: 1;
-}
-.product-summary__image-editor {
-  width: 240px;
-  max-width: calc(100vw - 40px);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-3);
-}
-.product-summary__description {
-  width: 320px;
-  max-width: calc(100vw - 40px);
-}
-.product-summary__status {
-  height: auto;
-  padding: 0;
-}
-@media (hover: none) {
-  .product-summary__image:not(:disabled) .product-summary__image-edit {
-    opacity: 1;
-  }
-}
-.product-summary__menu {
-  display: flex;
-  flex-direction: column;
-  background: var(--bg-solid);
-  padding: var(--space-1);
-  border-radius: var(--r-2);
-  box-shadow: var(--shadow-2);
-}
-.product-summary__menu .ant-btn {
-  text-align: start;
-}
-</style>
+<style scoped src="./productDetailSummary.css"></style>

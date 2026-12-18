@@ -46,7 +46,8 @@
                     @reject="onReject"
                     @drop="handleDrop"
                 >
-                    <div class="dragger-box">
+                    <a-alert v-if="error" :message="error" type="error" show-icon />
+      <div class="dragger-box">
                       <div>
                         <AIcon class="icon" type="PlusCircleFilled" />
                       </div>
@@ -74,182 +75,22 @@
     </a-modal>
 </template>
 
-<script setup>
-import {TOKEN_KEY_URL} from '@jetlinks-web/constants';
-import {getToken, onlyMessage, downloadFileByUrl} from '@jetlinks-web/utils';
-import {validate} from './util'
-import {getUploadHeaders, isFullScreen} from '@jetlinks-web-core/utils'
-import { getTemplate, uploadAnalyzeMetadata} from '../../../../../../../api/instance'
-import {getTemplate as getProductTemplate} from '../../../../../../../api/product'
-import {useGroupActive, useTableWrapper} from "../../../../../../../components/Metadata/context";
-import { useProductStore } from '../../../../../../../store/product';
-import { useInstanceStore } from '@device-manager-ui/store/instance';
-import { useI18n } from 'vue-i18n';
-
+<script setup lang="ts">
+import { usePropertyImport } from './usePropertyImport'
+import type { MetadataItem } from '@jetlinks-web-core/components/Metadata/types'
+import type { PropType } from 'vue'
 defineOptions({ name: 'MetadataImport' })
-
-const { t: $t } = useI18n();
-
 const props = defineProps({
-    target: {
-        type: String,
-        default: undefined,
-    },
-    metadata: {
-        type: Array,
-        default: () => [],
-    },
-    type: {
-      type: String,
-      default: undefined,
-    },
-  disabled: {
-      type: Boolean,
-      default: false,
-    },
-  permission: {
-    type: [String, Array, Boolean],
-    default: undefined,
-  },
-});
-
-const emit = defineEmits(['ok']);
-const { current } = props.target === 'product' ? useProductStore() : useInstanceStore();
-const visible = ref(false);
-const successCount = ref(0);
-const errorCount = ref(0);
-const showUploadList = ref(false);
-const groupActive = useGroupActive();
-const tableWrapperRef = useTableWrapper();
-
-let submitMetadata = [];
-
-const route = useRoute();
-
-const modalContainer = (e) => {
-    if (isFullScreen()) {
-        return tableWrapperRef.value || document.body;
-    }
-    return document.body;
-};
-
-const init = () => {
-    showUploadList.value = false;
-    successCount.value = 0;
-    errorCount.value = 0;
-};
-
-const showImport = () => {
-    init();
-    visible.value = true;
-};
-
-const onCancel = () => {
-    visible.value = false;
-};
-
-const submitData = async (metadataStr) => {
-    successCount.value = 0;
-    errorCount.value = 0;
-    if (metadataStr) {
-        showUploadList.value = true;
-        const _metadataObject = JSON.parse(metadataStr || '{}');
-        const properties = _metadataObject.properties;
-        const _metadata = props.metadata.filter(
-            (item) => item.id //&& !item.expands?.isProduct,
-        );
-        const result = properties.map((item) => {
-            if (item.expands) {
-                item.expands.groupId = groupActive.value;
-                item.expands.groupName = groupActive.label;
-            } else {
-                item.expands = {
-                    groupId: groupActive.value,
-                    groupName: groupActive.label,
-                };
-            }
-            return item;
-        });
-
-        submitMetadata = validate(result, _metadata, (validate) => {
-            if (validate) {
-                successCount.value += 1;
-            } else {
-                errorCount.value += 1;
-            }
-        });
-        console.log(submitMetadata, 'submitMetadata')
-    } else {
-        onlyMessage($t('Import.Import.317604-8'), 'error');
-        showUploadList.value = false;
-    }
-};
-
-const onOk = () => {
-    onlyMessage($t('Import.Import.317604-9'));
-    emit('ok', submitMetadata);
-    visible.value = false;
-};
-
-const onReject = () => {
-    init();
-    onlyMessage($t('Import.Import.317604-10'), 'warning');
-};
-
-const downFile = (type) => {
-    const url =
-        props.target === 'device'
-            ? getTemplate(current.id, type)
-            : getProductTemplate(route.params.id, type);
-
-    downloadFileByUrl(
-        url + `?${TOKEN_KEY_URL}=${getToken()}`,
-        $t('Import.Import.317604-11'),
-        type,
-    );
-};
-
-const handleDrop = () => {};
-
-const handleError = () => {
-    onlyMessage($t('Import.Import.317604-12'), 'error');
-    init();
-};
-
-const beforeUpload = (file) => {
-    const isCsv = file.type === 'text/csv';
-    const isXlsx =
-        file.type ===
-        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-    if (!isCsv && !isXlsx) {
-        onReject();
-    } else {
-        const formData = new FormData();
-        formData.append('file', file);
-        uploadAnalyzeMetadata(props.target === 'product' ? current?.id : current.productId, formData)
-            .then((res) => {
-                if (res.success) {
-                    submitData(res.result);
-                } else {
-                    handleError();
-                }
-            })
-            .catch(() => {
-                handleError();
-            });
-    }
-    return false;
-};
-
-const uploadChange = async (info) => {
-    if (info.file.status === 'done') {
-        const resp = info.file.response || { result: {} };
-        await submitData(resp?.result || '');
-    }
-    if (info.file.status === 'error') {
-        onlyMessage($t('Import.Import.317604-12'), 'error');
-    }
-};
+  target: { type: String, default: undefined },
+  metadata: { type: Array as PropType<MetadataItem[]>, default: () => [] },
+  type: { type: String, default: undefined },
+  disabled: { type: Boolean, default: false },
+  permission: { type: [String, Array, Boolean], default: undefined },
+})
+const emit = defineEmits<{ ok: [rows: MetadataItem[]] }>()
+const { $t, visible, successCount, errorCount, showUploadList, loading, error, modalContainer,
+  showImport, onCancel, onOk, onReject, downFile, beforeUpload, uploadChange, getUploadHeaders, handleDrop,
+  handleError } = usePropertyImport(props, emit)
 </script>
 
 <style scoped lang="less">

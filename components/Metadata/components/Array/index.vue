@@ -80,226 +80,38 @@
     </PopoverModal>
 </template>
 
-<script setup>
-import { PopoverModal, TypeSelect } from '../index';
-import ArrayTypeSelect from './ArrayTypeSelect.vue';
-import ScaleItem from '../Double/ScaleItem.vue';
-import StringItem from '../String/Item.vue';
-import BooleanItem from '../Boolean/Item.vue';
-import DateItem from '../Date/Item.vue';
-import EnumItem from '../Enum/Item.vue';
-import ObjectItem from '../Object/Item.vue';
-import { cloneDeep, pick } from 'lodash-es';
-import { Form } from 'ant-design-vue';
-import { useI18n } from 'vue-i18n';
+<script setup lang="ts">
+import PopoverModal from '../Popover/index.vue'
+import TypeSelect from '../Type/index.vue'
+import ArrayTypeSelect from './ArrayTypeSelect.vue'
+import ScaleItem from '../Double/ScaleItem.vue'
+import StringItem from '../String/Item.vue'
+import BooleanItem from '../Boolean/Item.vue'
+import DateItem from '../Date/Item.vue'
+import EnumItem from '../Enum/Item.vue'
+import { defineAsyncComponent } from 'vue'
+// 数组只有选择对象类型并打开时才展开递归字段编辑器。
+const ObjectItem = defineAsyncComponent(() => import('../Object/Item.vue'))
+import { useArrayTypeDraft } from './useArrayTypeDraft'
+import type { MetadataValueType } from '@jetlinks-web-core/components/Metadata/types'
+import type { PopoverProps } from 'ant-design-vue'
+import type { PropType } from 'vue'
 
 defineOptions({ name: 'MetadataArray' })
-
-const { t: $t } = useI18n();
-
-const emit = defineEmits(['update:value', 'cancel', 'confirm']);
-
+const emit = defineEmits<{
+  'update:value': [value: MetadataValueType]
+  confirm: [value: MetadataValueType]
+  cancel: []
+}>()
 const props = defineProps({
-    value: {
-        type: Object,
-        default: () => ({}),
-    },
-    unitOptions: {
-        type: [Array, Function],
-        default: () => [],
-    },
-    placement: {
-        type: String,
-        default: 'top',
-    },
-    disabled: {
-        type: Boolean,
-        default: false,
-    },
-    level: {
-      type: Number,
-      default: 1
-    }
-});
-
-const formItemContext = Form.useInjectFormItemContext();
-
-const formRef = ref();
-const enumTableRef = ref();
-const tableRef = ref();
-const visible = ref(false);
-const formData = ref({
-    type: props.value?.type,
-    scale: props.value?.scale,
-    expands: {
-        maxLength: props.value?.maxLength || props.value?.expands?.maxLength,
-    },
-    boolean: {
-        trueText: props.value?.trueText || $t('Array.index.399995-3'),
-        trueValue: props.value?.trueValue || 'true',
-        falseText: props.value?.falseText || $t('Array.index.399995-4'),
-        falseValue: props.value?.falseValue || 'false',
-    },
-    format: props.value?.format,
-    enum: {
-        multiple: props.value?.multiple,
-        elements: cloneDeep(props.value?.elements) || [],
-    },
-    elementType:
-        props.value?.type === 'array'
-            ? props.value.elementType
-            : {
-                type: undefined,
-            },
-    properties: props.value?.properties || [],
-});
-
-const showDouble = computed(() => {
-    return ['float', 'double'].includes(formData.value.type);
-});
-
-const showString = computed(() => {
-    return ['string', 'password'].includes(formData.value.type);
-});
-
-const showBoolean = computed(() => {
-    return formData.value.type === 'boolean';
-});
-
-const showDate = computed(() => {
-    return formData.value.type === 'date';
-});
-
-const showEnum = computed(() => {
-    return formData.value.type === 'enum';
-});
-
-const showArray = computed(() => {
-    return formData.value.type === 'array';
-});
-
-const showObject = computed(() => {
-    return formData.value.type === 'object';
-});
-
-const rules = [
-    {
-        validator(_, value) {
-            if (!value) {
-                return Promise.reject($t('Array.index.399995-5'));
-            }
-            return Promise.resolve();
-        },
-        trigger: 'change',
-    },
-];
-
-const typeChange = (e) => {
-    if (['float', 'double'].includes(e)) {
-        formData.value.scale = 2;
-    }
-};
-
-const initValue = () => {
-    formData.value.type = props.value?.type;
-    formData.value.scale = props.value?.scale;
-    formData.value.expands.maxLength =
-        props.value?.maxLength || props.value?.expands?.maxLength;
-    formData.value.boolean = {
-        trueText: props.value?.trueText || $t('Array.index.399995-3'),
-        trueValue: props.value?.trueValue || 'true',
-        falseText: props.value?.falseText || $t('Array.index.399995-4'),
-        falseValue: props.value?.falseValue || 'false',
-    };
-    formData.value.format = props.value?.format;
-    formData.value.enum = {
-        multiple: props.value?.multiple,
-        elements: cloneDeep(props.value?.elements || []),
-    };
-
-    formData.value.elementType =
-        props.value?.type === 'array'
-            ? props.value.elementType
-            : {
-                type: undefined,
-            };
-    formData.value.properties = props.value.properties || []
-};
-
-const handleValue = (type, data) => {
-    let newObject = {};
-    switch (type) {
-        case 'float':
-        case 'double':
-            newObject = pick(data, 'scale');
-            break;
-        case 'boolean':
-            newObject = { ...data.boolean };
-            break;
-        case 'enum':
-            newObject.elements = data.enum.elements;
-            break;
-        case 'string':
-        case 'password':
-            newObject = pick(data, 'expands');
-            break;
-        case 'date':
-            newObject = pick(data, 'format');
-            break;
-        case 'object':
-            newObject = pick(data, 'properties');
-          break;
-        case 'array':
-            newObject = pick(data, 'elementType');
-    }
-
-    return {
-        type: type,
-        ...newObject,
-    };
-};
-
-const onOk = async () => {
-    const data = await formRef.value.validate();
-    let enumTable = true;
-    let tableData = true;
-    if (enumTableRef.value) {
-        enumTable = !!(await enumTableRef.value.validate());
-    }
-
-    if (tableRef.value) {
-        tableData = await tableRef.value.validate();
-        formData.value.properties = tableData
-    }
-    if (data && (enumTable || tableData)) {
-        visible.value = false;
-        const _value = handleValue(formData.value.type, formData.value);
-        emit('update:value', _value);
-        emit('confirm', _value);
-        formItemContext.onFieldChange();
-    }
-};
-
-const onCancel = () => {
-    formRef.value?.resetFields();
-    initValue();
-    emit('cancel');
-};
-
-const TypeChange = (extra) => {
-    if (JSON.stringify(extra) !== '{}') {
-        formData.value.boolean = {
-            ...extra,
-        };
-    }
-};
-
-watch(
-    () => JSON.stringify(props.value),
-    () => {
-        initValue();
-    },
-);
+  value: { type: Object as PropType<MetadataValueType>, default: () => ({}) },
+  unitOptions: { type: [Array, Function], default: () => [] },
+  placement: { type: String as PropType<PopoverProps['placement']>, default: 'top' },
+  disabled: { type: Boolean, default: false },
+  level: { type: Number, default: 1 },
+})
+const { $t, formRef, enumTableRef, tableRef, visible, formData, rules, showDouble, showString,
+  showBoolean, showDate, showEnum, showArray, showObject, onOk, onCancel, TypeChange } = useArrayTypeDraft(props, emit)
 </script>
 
 <style scoped></style>

@@ -6,9 +6,9 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 const hookSource = await readFile(new URL('../views/device/Product/hooks/useProductCreatedGuide.ts', import.meta.url), 'utf8')
 const dialogSource = await readFile(new URL('../views/device/Product/DialogTips/index.vue', import.meta.url), 'utf8')
-const detailSource = await readFile(new URL('../views/device/Product/Detail/index.vue', import.meta.url), 'utf8')
+const detailSource = (await Promise.all(['index.vue', 'hooks/useProductDetailPage.ts', 'hooks/useProductDetailOnboarding.ts'].map(file => readFile(new URL('../views/device/Product/Detail/' + file, import.meta.url), 'utf8')))).join('\n')
 const navigationSource = await readFile(new URL('../views/device/Product/Detail/hooks/useProductDetailNavigation.ts', import.meta.url), 'utf8')
-const saveSource = await readFile(new URL('../views/device/Product/Save/index.vue', import.meta.url), 'utf8')
+const saveSource = await readFile(new URL('../views/device/Product/Save/useProductSave.ts', import.meta.url), 'utf8')
 
 test('keeps product onboarding in the current tab until the user skips or selects a device handoff', () => {
   assert.match(hookSource, /const storagePrefix = 'product-created-guide:'/)
@@ -46,7 +46,7 @@ test('only prompts from the explicit newly-created-product detail flow', () => {
 })
 
 test('confirms product enablement before the guide invokes the enable API', () => {
-  assert.match(saveSource, /import \{ Form, Modal \} from 'ant-design-vue';/)
+  assert.match(saveSource, /import \{ Modal \} from 'ant-design-vue'/)
   assert.match(saveSource, /const handleEnableCreatedProduct = \(\) => \{[\s\S]*Modal\.confirm\([\s\S]*onOk: async \(\) => \{[\s\S]*await enableCreatedProduct\(\)/)
 })
 
@@ -114,14 +114,14 @@ test('guided creation enables the device before navigating to its access page', 
 test('guided batch import waits for the dialog and selected product before advancing', async () => {
   const actionsSource = await readFile(new URL('../views/device/list/unified/useUnifiedDeviceActions.ts', import.meta.url), 'utf8')
   const listSource = await readFile(new URL('../views/device/list/unified/index.vue', import.meta.url), 'utf8')
-  const importModalSource = await readFile(new URL('../views/device/Instance/Import/modal.vue', import.meta.url), 'utf8')
+  const importWizardSource = await readFile(new URL('../views/device/Instance/Import/useDeviceImportWizard.ts', import.meta.url), 'utf8')
   const importHookSource = await readFile(new URL('../views/device/Instance/Import/hooks/useInitialDeviceImportProduct.ts', import.meta.url), 'utf8')
 
   assert.match(actionsSource, /await new Promise<void>\(\(resolve\) => window\.setTimeout\(resolve, 350\)\)/)
   assert.match(actionsSource, /productOnboardingDeviceImport\.value = onboarding === 'product-created'/)
   assert.match(listSource, /:auto-advance-initial-product="productOnboardingDeviceImport"/)
-  assert.match(importModalSource, /function advanceInitialProduct\(\)[\s\S]*props\.autoAdvanceInitialProduct[\s\S]*next\(\)/)
-  assert.match(importHookSource, /window\.setTimeout\(resolve, 250\)/)
-  assert.match(importHookSource, /watch\(initialProductId, \(productId\) => \{[\s\S]*void load\(productId\)[\s\S]*immediate: true/)
-  assert.match(importHookSource, /window\.setTimeout\(resolve, 450\)[\s\S]*advance\(\)/)
+  assert.match(importWizardSource, /useInitialDeviceImportProduct[\s\S]*props\.autoAdvanceInitialProduct && initialSelectionAccepted\) next\(\)/)
+  assert.match(importHookSource, /await pause\(250\)/)
+  assert.match(importHookSource, /watch\(initialProductId, id => \{[\s\S]*void load\(id\)[\s\S]*immediate: true/)
+  assert.match(importHookSource, /await pause\(450\)[\s\S]*advance\(\)/)
 })

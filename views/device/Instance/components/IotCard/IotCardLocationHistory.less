@@ -1,0 +1,43 @@
+.items {
+  margin-bottom: 16px;
+
+  .item {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+
+    &:not(:last-child) {
+      margin-bottom: 8px;
+    }
+  }
+}
+
+.drawer {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+
+  .table-content {
+    flex: 1;
+    min-height: 0;
+  }
+
+  ._items-box {
+    border: 1px solid #D9D9D9;
+    border-radius: 6px;
+    width: 100%;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  ._items {
+    display: flex;
+    gap: 16px;
+  }
+
+  .icon {
+    color: @primary-color;
+  }
+}

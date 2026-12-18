@@ -16,6 +16,15 @@ export interface DeviceDetailContext {
 const contextKey: InjectionKey<DeviceDetailContext> = Symbol('device-detail-dashboard')
 const dashboardPools = new WeakMap<DashboardObject, ReturnType<typeof createResourcePool>>()
 
+/** Shared identity for device-detail reads and personal dashboard state. */
+export function useDeviceDetailScope() {
+  const user = useUserStore(), route = useRoute()
+  return computed(() => {
+    void route?.fullPath
+    return JSON.stringify([user.userInfo.id || '', route?.params.projectId || route?.query.projectId || getProjectCodeFromLocation() || '', getBaseApi()])
+  })
+}
+
 function dashboardPool(object: DashboardObject) {
   const pool = dashboardPools.get(object) ?? createResourcePool()
   dashboardPools.set(object, pool)
@@ -28,18 +37,13 @@ export function createDeviceDetailContext(
   properties?: Readonly<Ref<RealtimePropertyRow[]>>,
   object?: DashboardObject
 ): DeviceDetailContext {
-  const user = useUserStore(), route = useRoute()
   const pool = object ? dashboardPool(object) : createResourcePool()
-  const scope = computed(() => {
-    // URL本身不是缓存键；读取响应式路由仅用于使项目根地址/编码随导航重新求值。
-    void route?.fullPath
-    return JSON.stringify([user.userInfo.id || '', route?.params.projectId || route?.query.projectId || getProjectCodeFromLocation() || '', getBaseApi()])
-  })
+  const scope = useDeviceDetailScope()
   // A dashboard pool releases each entry when its last card unsubscribes.
   if (!object) onScopeDispose(() => pool.dispose())
   return { deviceId, properties, scope, pool }
 }
-export function provideDeviceDetailContext(deviceId: Readonly<Ref<string>>, properties: Readonly<Ref<RealtimePropertyRow[]>>) {
+export function provideDeviceDetailContext(deviceId: Readonly<Ref<string>>, properties?: Readonly<Ref<RealtimePropertyRow[]>>) {
   const context = createDeviceDetailContext(deviceId, properties)
   provide(contextKey, context)
   return context

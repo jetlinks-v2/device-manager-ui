@@ -41,6 +41,8 @@ async function loadList(environment) {
         export const productCalls = [];
         export const countCalls = [];
         export const request = {post: async () => ({result:[]})};
+        export const dictionaryItems=async()=>({status:200,result:[]});
+        export const queryConditionOptions=async()=>({status:200,result:[]});
         export const catalog = ref([]);
         let releaseCatalog;
         const catalogReady = new Promise(resolve => {releaseCatalog=resolve});
@@ -128,7 +130,7 @@ async function mountList(environment, initialTerms = [{column:'productId',termTy
     return ()=>vue.h(Filter,{fields:list.filterFields.value,modelValue:list.searchTerms.value})
   }})
   app.mount({children:[]})
-  const state = app._instance.subTree.component.setupState
+  const state = vue.proxyRefs(app._instance.subTree.component.setupState.editor)
   await settle()
   return {api,list,state,stop:()=>app.unmount(),label:()=>state.getValueLabel(state.termsModel[0])}
 }

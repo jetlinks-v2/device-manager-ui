@@ -1,6 +1,6 @@
 import type { UploadProps } from 'ant-design-vue'
 import type { Subscription } from 'rxjs'
-import { createUploadCustomRequest } from '@jetlinks-web-core/components/Upload/utils'
+import { createUploadCustomRequest } from '@jetlinks-web-core/utils/upload-request'
 import { postRuntimeNdJson } from '@jetlinks-web-core/utils/ndjson-precision'
 import { pluginCheckResult, type PluginPackageDescription, type PluginInstallProgress } from './pluginInstallProgress'
 

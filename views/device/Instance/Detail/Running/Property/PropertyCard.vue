@@ -32,7 +32,7 @@
                                 v-else
                                 :popConfirm="i.popConfirm"
                                 :tooltip="i.tooltip"
-                                @click="i.onClick && i.onClick(slotProps)"
+                                @click="i.onClick && i.onClick(data)"
                                 type="link"
                                 size="small"
                                 style="padding: 0;"
@@ -62,26 +62,10 @@
 </template>
 
 <script lang="ts" setup>
-import ValueRender from './ValueRender.vue';
-
-const _props = defineProps({
-    data: {
-        type: Object,
-        default: () => {},
-    },
-    actions: {
-        type: Array,
-        default: () => [],
-    },
-});
-// const loading = ref<boolean>(true);
-
-// watchEffect(() => {
-//     if (_props.data) {
-//         console.log(_props.data)
-//         // loading.value = false;
-//     }
-// });
+import ValueRender from './ValueRender.vue'
+import type { MetadataItem } from '@jetlinks-web-core/components/Metadata/types'
+import type { ActionsType } from '../../../typings'
+const _props = withDefaults(defineProps<{ data?: MetadataItem; actions?: ActionsType[] }>(), { data: () => ({}), actions: () => [] })
 </script>
 
 <style lang="less" scoped>

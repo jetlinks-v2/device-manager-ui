@@ -127,8 +127,9 @@ import { detailMetaIcons } from '@jetlinks-web-core/components/DetailMetaItem'
 import StatusTag from '@jetlinks-web-core/components/StatusTag/index.vue'
 import { getIotDeviceTypeIcon } from '../../../../hooks/useIotDeviceMeta'
 import { getI18nText } from '../../../../utils/i18n'
+import type { ProductListAction } from '../services/productListRequest'
 import type { ProductDirectoryItem } from '../hooks/useProductDirectory'
-const props = defineProps<{ product: ProductDirectoryItem; actions: any[]; canViewDevices: boolean }>()
+const props = defineProps<{ product: ProductDirectoryItem; actions: ProductListAction[]; canViewDevices: boolean }>()
 const emit = defineEmits<{ (e: 'view', id: string, tab?: string): void; (e: 'devices', id: string): void }>()
 const { t, locale } = useI18n()
 const name = computed(() => getI18nText(props.product, 'name') || props.product.id)

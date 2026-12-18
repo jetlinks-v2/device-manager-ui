@@ -105,7 +105,7 @@
 
 <script setup lang="ts">
 import type { PropType } from 'vue'
-import { computed, ref, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { isPrivateDeployment } from '@jetlinks-web-core/utils/deployment'
 import type { DeviceTemplate } from '../../services/device-library/types'
@@ -117,6 +117,8 @@ import IotDeviceAccessConfigSection from './IotDeviceAccessConfigSection.vue'
 import IotDeviceAccessGuideAside from './IotDeviceAccessGuideAside.vue'
 import IotDeviceAccessPrincipalSection from './IotDeviceAccessPrincipalSection.vue'
 
+// 设备与产品模板由接入页签提供。Hook 持有配置草稿和加载状态，面板只在确认时提交，
+// 通过 accessDetailChange 同步展示数据，configSaved 仅上报当前设备已生效的保存。
 const emit = defineEmits<{
   (e: 'accessDetailChange', value: Record<string, any>): void
   (e: 'configSaved', deviceId: string): void
@@ -128,8 +130,8 @@ const props = defineProps({
 })
 
 const { t: $t } = useI18n()
-const accessLoading = ref(false)
 const {
+  accessLoading,
   accessDetail,
   accessGuideDocument,
   accessGuideLoadFailed,
@@ -193,16 +195,6 @@ function displayText(value?: string | null) {
   return value && String(value).trim() ? String(value) : '--'
 }
 
-async function loadAccess() {
-  resetAccessState()
-  accessLoading.value = true
-  try {
-    await loadAll()
-  } finally {
-    accessLoading.value = false
-  }
-}
-
 watch(
   accessDetail,
   (value) => emit('accessDetailChange', value || {}),
@@ -212,7 +204,8 @@ watch(
 watch(
   () => props.device.id,
   () => {
-    void loadAccess()
+    resetAccessState()
+    void loadAll()
   },
   { immediate: true },
 )

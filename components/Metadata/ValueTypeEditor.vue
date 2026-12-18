@@ -5,7 +5,8 @@ import type { ObjectValueType } from '@jetlinks-web-core/object-capability/types
 
 /** 纯物模型值类型编辑，不读取设备／产品状态或保存业务配置。 */
 defineProps({ disabled: Boolean })
-const value = defineModel<ObjectValueType>('value', { required: true })
+interface LegacyValueType extends ObjectValueType { format?: string }
+const value = defineModel<LegacyValueType>('value', { required: true })
 </script>
 <template>
   <a-space class="model-value-type" :wrap="true">

@@ -1,4 +1,4 @@
-import { computed, inject, onUnmounted, provide, ref, watch } from 'vue'
+import { computed, inject, onActivated, onDeactivated, onUnmounted, provide, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { Modal } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
@@ -40,6 +40,7 @@ export function useModelEditor(props: ModelEditorProps) {
   const loading = ref(false),
     saveError = ref('')
   let savedMetadata = ''
+  let validating = false, active = true, disposed = false
   const detail = computed(() => (target === 'device' ? device.current : product.current))
   const scope = computed(() => `${target}:${detail.value?.id || ''}:${props.type}`)
   const authorized = computed(
@@ -82,12 +83,15 @@ export function useModelEditor(props: ModelEditorProps) {
   })
 
   async function save(next?: () => void) {
-    if (!authorized.value || loading.value) return false
+    if (!authorized.value || loading.value || validating || !active || disposed) return false
     const saveScope = scope.value,
       snapshot = cloneDeep(detail.value),
       productId = target === 'device' ? device.current.productId : ''
-    const items = await editor.value?.validate()
-    if (!items || saveScope !== scope.value) return false
+    validating = true
+    let items: MetadataItem[] | false | undefined
+    try { items = await editor.value?.validate() }
+    finally { validating = false }
+    if (!items || saveScope !== scope.value || !active || disposed) return false
     const savedDraft = cloneDeep(dataSource.value)
     const rules: Record<string, unknown>[] = []
     const rows = items.map((item) => {
@@ -110,7 +114,7 @@ export function useModelEditor(props: ModelEditorProps) {
       }
       const result = await asyncUpdateMetadata(target, candidate)
       if (!result.success && result.status !== 200) throw new Error(t('ThingModelEditor.saveFailed'))
-      if (saveScope !== scope.value) return false
+      if (saveScope !== scope.value || !active || disposed) return false
       editor.value?.accept(savedDraft)
       savedMetadata = candidate.metadata
       if (target === 'device') device.setCurrent({ ...device.current, metadata: candidate.metadata })
@@ -120,11 +124,11 @@ export function useModelEditor(props: ModelEditorProps) {
       next?.()
       return true
     } catch (error) {
-      if (saveScope === scope.value)
+      if (saveScope === scope.value && active && !disposed)
         saveError.value = error instanceof Error ? error.message : t('ThingModelEditor.saveFailed')
       return false
     } finally {
-      loading.value = false
+      if (!disposed) loading.value = false
     }
   }
   const dirty = computed(() => !!editor.value?.dirty)
@@ -154,13 +158,27 @@ export function useModelEditor(props: ModelEditorProps) {
       event.returnValue = ''
     }
   }
-  window.addEventListener('beforeunload', beforeUnload)
-  EventEmitter.subscribe(['MetadataTabs'], beforeLeave)
+  let listening = false
+  function listen() {
+    if (listening) return
+    listening = true
+    window.addEventListener('beforeunload', beforeUnload)
+    EventEmitter.subscribe(['MetadataTabs'], beforeLeave)
+  }
+  function stopListening() {
+    listening = false
+    window.removeEventListener('beforeunload', beforeUnload)
+    EventEmitter.unSubscribe(['MetadataTabs'], beforeLeave)
+  }
+  listen()
+  onActivated(() => { active = true; listen() })
+  onDeactivated(() => { active = false; stopListening() })
   onBeforeRouteUpdate((_to, _from, next) => beforeLeave(next))
   onBeforeRouteLeave((_to, _from, next) => beforeLeave(next))
   onUnmounted(() => {
-    window.removeEventListener('beforeunload', beforeUnload)
-    EventEmitter.unSubscribe(['MetadataTabs'], beforeLeave)
+    disposed = true
+    active = false
+    stopListening()
   })
   function importMetadata(value: MetadataItem[]) {
     if (editor.value) editor.value.replace(value)

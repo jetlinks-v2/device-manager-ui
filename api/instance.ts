@@ -476,8 +476,12 @@ export const executeFunctions = (deviceId: string, functionId: string, data: any
 export const sendDeviceMessage = (deviceId: string, data: Record<string, any>) =>
   request.post(`/device/instance/${deviceId}/message`, data)
 
-export const getDebugLogConfig = (deviceId: string) =>
-  request.get(`/device/debug/log/${deviceId}/config`)
+export interface DebugLogRequestOptions { signal?: AbortSignal; proxyNodeId?: string; hiddenError?: boolean }
+const debugLogPath = (deviceId: string, options: DebugLogRequestOptions) =>
+  `${options.proxyNodeId ? `/edge/device/${encodeURIComponent(options.proxyNodeId)}/_` : ''}/device/debug/log/${encodeURIComponent(deviceId)}`
+
+export const getDebugLogConfig = (deviceId: string, options: DebugLogRequestOptions = {}) =>
+  request.get(`${debugLogPath(deviceId, options)}/config`, {}, { signal: options.signal, hiddenError: options.hiddenError })
 
 export const enableDebugLog = (deviceId: string) =>
   request.post(`/device/debug/log/${deviceId}/_enable`)
@@ -485,8 +489,8 @@ export const enableDebugLog = (deviceId: string) =>
 export const disableDebugLog = (deviceId: string) =>
   request.post(`/device/debug/log/${deviceId}/_disable`)
 
-export const queryDebugLogList = (deviceId: string, data: Record<string, any>) =>
-  request.post(`/device/debug/log/${deviceId}/_query`, data)
+export const queryDebugLogList = (deviceId: string, data: Record<string, any>, options: DebugLogRequestOptions = {}) =>
+  request.post(`${debugLogPath(deviceId, options)}/_query`, data, { signal: options.signal, hiddenError: options.hiddenError })
 
 export const existsDeviceDebugLogSupport = () =>
   request.get<boolean>(`/command-supports/service/deviceService:debug-log/exists`)

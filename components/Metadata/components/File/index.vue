@@ -24,7 +24,7 @@
 
 <script setup>
 import Type from './Type.vue'
-import {PopoverModal} from '../index'
+import PopoverModal from '../Popover/index.vue'
 import {Form} from "ant-design-vue";
 
 defineOptions({ name: 'MetadataFile' })

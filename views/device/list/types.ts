@@ -61,6 +61,8 @@ export interface IotDeviceAiSummary {
 }
 
 export interface IotDevice {
+  /** 设备创建或注册时间的展示文本。 */
+  createdAt?: string
   latestValues?: import('@device-manager-ui/api/deviceLatestData').LatestPageValue[]
   id: string
   projectId: string
@@ -110,8 +112,6 @@ export interface IotDevice {
   /** 真实接入方式枚举值，与旧版 accessProvider 对齐。 */
   accessProvider?: string
   accessId?: string
-  parentId?: string
-  parentName?: string
   /** 真实设备实例协议 ID，透明编解码调试查询协议路由时使用。 */
   protocol?: string
   protocolName?: string

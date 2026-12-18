@@ -1,19 +1,11 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import test from 'node:test'
-import { transformSync } from 'esbuild'
-import ts from 'typescript'
+import { nextTick } from 'vue'
+import { createDetail } from './iotDeviceDetailP0.test.mjs'
+import { runtimeModules } from './helpers/runtimeModules.mjs'
 
-const require = createRequire(import.meta.url)
-const feature = new URL('../views/device/list/components/device-detail/tags/', import.meta.url)
-function load(name) {
-  const module = { exports: {} }
-  new Function('require', 'module', 'exports', transformSync(readFileSync(new URL(name + '.ts', feature), 'utf8'), { loader: 'ts', format: 'cjs' }).code)(
-    id => id === './tagEditor' ? load('tagEditor') : require(id), module, module.exports,
-  )
-  return module.exports
-}
+const modules = runtimeModules()
+const load = name => modules.load('views/device/list/components/device-detail/tags/' + name + '.ts')
 const { createTagDraft, serializeTagDraft, hasTagValue, findStoredTag, mergeTagDefinitions, formatTagValue } = load('tagEditor')
 const { useTagEditor } = load('useTagEditor')
 
@@ -124,54 +116,58 @@ test('read-only or busy tags cannot edit, save or remove', async () => {
   assert.equal(calls, 0)
 })
 
-// 执行宿主真实保存函数，仅替换接口和刷新 I/O。
-const source = readFileSync(new URL('../views/device/list/hooks/useIotDeviceDetailView.ts', import.meta.url), 'utf8')
-const ast = ts.createSourceFile('detail.ts', source, ts.ScriptTarget.Latest, true)
-const hook = ast.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'useIotDeviceDetailView')
-const names = ['getTagKey', 'isEmptyTagValue', 'saveTags', 'canRemoveTag', 'removeTag']
-const functions = hook.body.statements.filter(node => ts.isFunctionDeclaration(node) && names.includes(node.name?.text)).map(node => node.getText(ast)).join('\n')
-const factory = new Function('findStoredTag', transformSync(`return function(state) {
- const {device,deviceId,projectId,savingTags,tagEditorOpen,iotDeviceDetailRealApi,loadDevice}=state;
- const disposed=false, canDeviceAction=()=>state.allowed, $t=key=>key, onlyMessage=()=>{};
- const detailContent={value:false},detailContentRef={value:null};
- const beginLoad=()=>({id:deviceId.value}),isCurrentLoad=context=>context.id===deviceId.value;
- ${functions}
- return {saveTags,canRemoveTag,removeTag};
-}`, { loader: 'ts', format: 'cjs' }).code)(findStoredTag)
-function fixture() {
-  const calls = []
-  const state = { allowed: true, device: { value: { id: 'A', thingModelTags: [{ key: 'point', id: 'stored', value: 'old' }] } }, deviceId: { value: 'A' }, projectId: { value: 'P' }, savingTags: { value: false }, tagEditorOpen: { value: true },
-    iotDeviceDetailRealApi: { saveTags: async (...args) => calls.push(['save', ...args]), deleteTag: async (...args) => calls.push(['delete', ...args]) },
-    loadDevice: async () => calls.push(['refresh']) }
-  return {state,calls,...factory(state)}
+// 挂载真实宿主，首次加载完成后只记录本次标签动作引起的写入和刷新。
+async function fixture(t) {
+  const calls = [], permission = { allowed: true }
+  const f = createDetail(t, {
+    device: { thingModelTags: [{ key: 'point', id: 'stored', value: 'old' }] },
+    allowed: () => permission.allowed,
+    api: {
+      saveTags: async (...args) => calls.push(['save', ...args]),
+      deleteTag: async (...args) => calls.push(['delete', ...args]),
+    },
+  })
+  await f.state.ready
+  const getDevice = f.service.getDevice
+  f.service.getDevice = (...args) => { calls.push(['refresh']); return getDevice(...args) }
+  f.state.tagEditorOpen.value = true
+  return { ...f, calls, permission }
 }
 
-test('remove uses the actual device record and never deletes an unfilled definition', async () => {
-  const f = fixture()
-  assert.equal(await f.removeTag({ id: 'missing-definition' }), false)
+test('remove uses the actual device record and never deletes an unfilled definition', async t => {
+  const f = await fixture(t)
+  assert.equal(await f.state.removeTag({ id: 'missing-definition' }), false)
   assert.equal(f.calls.length, 0)
-  assert.equal(await f.removeTag({ id: 'point' }), true)
+  assert.equal(await f.state.removeTag({ id: 'point' }), true)
   assert.deepEqual(f.calls, [['delete', 'A', 'stored'], ['refresh']])
   assert.equal(f.state.savingTags.value, false)
 })
 
-test('failed delete preserves values and releases busy state', async () => {
-  const f = fixture()
-  f.state.iotDeviceDetailRealApi.deleteTag = async () => { throw Error('failed') }
-  await assert.rejects(f.removeTag({ id: 'point' }), /failed/)
+test('failed delete preserves values and releases busy state', async t => {
+  const f = await fixture(t)
+  f.api.deleteTag = async () => { throw Error('failed') }
+  await assert.rejects(f.state.removeTag({ id: 'point' }), /failed/)
   assert.equal(f.state.device.value.thingModelTags[0].value, 'old')
   assert.equal(f.state.savingTags.value, false)
   assert.equal(f.calls.length, 0)
 })
 
-test('permissions and route changes prevent stale mutation completion from refreshing another device', async () => {
-  const f = fixture()
-  f.state.allowed = false
-  assert.equal(await f.removeTag({ id: 'point' }), false)
+test('permissions and route changes prevent stale mutation completion from refreshing another device', async t => {
+  const f = await fixture(t)
+  f.permission.allowed = false
+  assert.equal(await f.state.removeTag({ id: 'point' }), false)
   assert.equal(f.calls.length, 0)
-  f.state.allowed = true
-  f.state.iotDeviceDetailRealApi.saveTags = async () => { f.state.deviceId.value = 'B' }
-  assert.equal(await f.saveTags([{ key: 'point', value: 'new' }]), false)
+  f.permission.allowed = true
+  const request = Promise.withResolvers()
+  f.api.saveTags = () => request.promise
+  const pending = f.state.saveTags([{ key: 'point', value: 'new' }])
+  f.route.params.id = 'B'
+  await nextTick()
+  // 路由切换会主动关闭旧编辑器，迟到的保存不得关闭随后打开的编辑器。
+  assert.equal(f.state.tagEditorOpen.value, false)
+  f.state.tagEditorOpen.value = true
+  request.resolve()
+  assert.equal(await pending, false)
   assert.equal(f.calls.length, 0)
   assert.equal(f.state.tagEditorOpen.value, true)
   assert.equal(f.state.savingTags.value, false)

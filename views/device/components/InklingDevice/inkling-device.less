@@ -1,0 +1,100 @@
+.inkling-device {
+    min-height: 200px;
+}
+
+.search-box {
+    padding-bottom: 24px;
+    border-bottom: 1px solid #f0f0f0;
+    display: flex;
+    margin-bottom: 12px;
+    gap: 24px;
+    align-items: center;
+
+    :deep(.device-inkling) {
+        padding: 0;
+        margin: 0;
+        padding-bottom: 0;
+    }
+
+    .search-warp {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .multiple {
+        width: 60px;
+    }
+}
+
+.device-list-warp {
+    height: min(400px, 45vh);
+    overflow: hidden;
+    .device-list-items {
+        :deep(.device-list-item) {
+            padding: 10px 16px;
+            color: #4f4f4f;
+            border-bottom: 1px solid #f0f0f0;
+            display: flex;
+            justify-content: space-between;
+
+            > .item-title {
+                display: flex;
+                min-width: 0;
+                flex-grow: 1;
+                gap: 8px;
+
+                .title-name {
+                    max-width: 70%;
+                }
+
+                .no-tooltip {
+                    overflow: hidden;
+                    vertical-align: bottom;
+                    cursor: pointer;
+                    display: -webkit-box;
+                    -webkit-box-orient: vertical;
+                    word-break: break-all;
+                    max-height: 380px;
+                    -webkit-line-clamp: 1;
+                    text-overflow: ellipsis;
+                }
+
+                .title-id {
+                    flex: 1 1 auto;
+                    color: #a3a3a3;
+                }
+            }
+
+            &:hover {
+                background-color: rgba(47, 84, 235, 0.06);
+            }
+
+            &.active {
+                background-color: rgba(153, 153, 153, 0.06);
+                color: @primary-color;
+                .title-id {
+                    color: @primary-color;
+                    opacity: 0.8;
+                }
+            }
+
+            &.disabled {
+                cursor: not-allowed;
+                background-color: rgba(153, 153, 153, 0.06);
+            }
+        }
+    }
+
+}
+
+// 分页参与弹窗内容排版，不能溢出列表的固定滚动高度覆盖底部操作。
+.device-list-pagination {
+    padding-block: var(--space-4) var(--space-2);
+    display: flex;
+    justify-content: flex-end;
+    :deep(.ant-pagination) {
+        display: flex;
+        flex-wrap: wrap;
+        row-gap: var(--space-2);
+    }
+}

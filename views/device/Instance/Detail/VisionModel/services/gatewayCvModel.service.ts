@@ -1,4 +1,4 @@
-import { request } from '@jetlinks-web/core'
+import { gatewayCvModelApi } from '@device-manager-ui/api/gatewayCvModel'
 import { err, ok, type ServiceResult } from '@jetlinks-web-core/utils/service-result'
 import {
   DEFAULT_MODEL_PAGE_SIZE,
@@ -35,8 +35,8 @@ interface EdgeCommandBatchResult<T = unknown> {
 }
 
 export async function queryCvModels(gateway: RuntimeGatewayDevice): Promise<ServiceResult<AiModelDetail[]>> {
-  const proxyPath = edgeProxyPath(gateway)
-  if (!proxyPath) return ok([])
+  const gatewayId = runtimeGatewayId(gateway)
+  if (!gatewayId) return ok([])
 
   // 运行时已处于项目接口上下文，直接代理到当前边端网关，不再请求运营端项目 token。
   const queryBody = {
@@ -47,10 +47,7 @@ export async function queryCvModels(gateway: RuntimeGatewayDevice): Promise<Serv
   }
 
   try {
-    const response = await request.post(
-      `${proxyPath}/ai/model/detail/_query`,
-      queryBody,
-    )
+    const response = await gatewayCvModelApi.queryModels(gatewayId, queryBody)
 
     return ok(unwrapRows<AiModelDetail>(response).filter(item => Boolean(item.id)))
   } catch (error) {
@@ -109,13 +106,7 @@ export async function checkCvModelUpgrade(
 
   try {
     // 检查升级由运行时 AI-edge 编排：平台包与网关文件差异在后端计算，后端再代理网关命令。
-    const response = await request.post(
-      `${aiModelUpgradePath(gatewayId, modelId)}/_check-upgrade`,
-      {},
-      {
-        timeout: 120_000,
-      },
-    )
+    const response = await gatewayCvModelApi.checkModelUpgrade(gatewayId, modelId)
     return ok(unwrapResult<EdgeGatewayModelUpgradeCheckResult>(response) || emptyUpgradeCheckResult(modelId))
   } catch (error) {
     const unsupportedReason = resolveUpgradeUnsupportedReason(error)
@@ -134,13 +125,7 @@ export async function upgradeCvModel(
   if (!gatewayId) return ok(undefined)
 
   try {
-    await request.post(
-      `${aiModelUpgradePath(gatewayId, modelId)}/_upgrade`,
-      {},
-      {
-        timeout: 120_000,
-      },
-    )
+    await gatewayCvModelApi.upgradeModel(gatewayId, modelId)
     return ok(undefined)
   } catch (error) {
     return err('NETWORK', 'cv_model_upgrade_failed', error)
@@ -194,25 +179,15 @@ async function updateCvModelState(
   modelId: string,
   action: 'enable' | 'disable',
 ): Promise<ServiceResult<void>> {
-  const proxyPath = edgeProxyPath(gateway)
-  if (!proxyPath || !modelId) return ok(undefined)
+  const gatewayId = runtimeGatewayId(gateway)
+  if (!gatewayId || !modelId) return ok(undefined)
 
   try {
-    await request.post(
-      `${proxyPath}/ai/model/${encodeURIComponent(modelId)}/${action}`,
-      {},
-      {
-        timeout: 120_000,
-      },
-    )
+    await gatewayCvModelApi.updateModelState(gatewayId, modelId, action)
     return ok(undefined)
   } catch (error) {
     return err('NETWORK', `cv_model_${action}_failed`, error)
   }
-}
-
-function aiModelUpgradePath(gatewayId: string, modelId: string) {
-  return `/ai/edge/gateway/${encodeURIComponent(gatewayId)}/model/${encodeURIComponent(modelId)}`
 }
 
 function emptyUpgradeCheckResult(modelId: string): EdgeGatewayModelUpgradeCheckResult {
@@ -306,10 +281,7 @@ async function executeGatewayAiModelCommand<T>(
 
   try {
     // 模型版本能力在网关命令服务中，不能拼 edge 本地 HTTP `/ai/model/{id}/versions/**`。
-    const response = await request.post(
-      `/edge/command/_batch?stream=${stream}`,
-      [commandRequest],
-    )
+    const response = await gatewayCvModelApi.executeModelCommands([commandRequest], stream)
     const rows = unwrapCommandBatchRows<T>(response)
     const failed = rows.find(row => row.success === false)
     if (failed) {
@@ -337,9 +309,4 @@ function unwrapCommandBatchRows<T>(response: unknown): Array<EdgeCommandBatchRes
 
 function runtimeGatewayId(gateway: RuntimeGatewayDevice) {
   return gateway.id?.trim() || ''
-}
-
-function edgeProxyPath(gateway: RuntimeGatewayDevice) {
-  const gatewayId = runtimeGatewayId(gateway)
-  return gatewayId ? `/edge/device/${encodeURIComponent(gatewayId)}/_` : ''
 }

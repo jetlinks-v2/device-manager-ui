@@ -53,7 +53,7 @@ const props = defineProps({
   onClose: { type: Function, default: () => {} },
   onClick: { type: Function, default: () => {} },
   onCopy: { type: Function, default: () => {} },
-  paste: { type: Object, default: () => ({}) }
+  paste: { type: Boolean, default: false }
 });
 
 const contextMenu = ref(null);

@@ -14,9 +14,9 @@
               @confirm="$emit('reset')"
             >
               <a-button
-                type="link"
+                type="default"
                 size="small"
-                class="reset-button"
+                class="reset-button shell-compact-action"
                 :loading="resetting"
                 :disabled="resetting"
               >

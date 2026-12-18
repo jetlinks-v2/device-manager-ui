@@ -1,4 +1,5 @@
 <template>
+    <a-alert v-if="error" :message="error" type="error" show-icon />
     <div class="simple-wrapper">
         <div class="tips">
             <a-space>
@@ -7,7 +8,7 @@
             </a-space>
         </div>
         <a-tabs
-            v-model="activeKey"
+            v-model:activeKey="activeKey"
             tab-position="left"
             :style="{ height: '400px' }"
             @change="onTabChange"
@@ -89,7 +90,7 @@
                                                 valueFormat="YYYY-MM-DD HH:mm:ss"
                                                 :itemType="record.type === 'array' ? 'object' : (record.type === 'file' ? 'string' : record.type)"
                                                 :options="
-                                                    (record?.options || []).map((item:any) => ({
+                                                    (record?.options || []).map((item: {text?: string; value: unknown}) => ({
                                                         label: item.text,
                                                         value: item.value,
                                                     }))
@@ -140,223 +141,9 @@
 </template>
 
 <script setup lang="ts">
-import { useInstanceStore } from '../../../../../../store/instance';
-import { execute } from '../../../../../../api/instance';
-import { onlyMessage } from '@jetlinks-web/utils';
-import { isNil } from "lodash-es";
-import { useI18n } from 'vue-i18n';
-import { i18nText } from '@jetlinks-web-core/components/I18n';
-
-const { t: $t, locale } = useI18n();
-const instanceStore = useInstanceStore();
-const route = useRoute();
-
-const activeKey = ref('');
-const loading = ref<boolean>(false);
-const serchName = ref('')
-// 物模型数据
-const metadata = computed(() => JSON.parse(instanceStore.detail.metadata));
-const columns = ref([
-    {
-        title: $t('components.Simple.448047-6'),
-        dataIndex: 'name',
-        width: 150,
-        ellipsis: true,
-    },
-    {
-        title: $t('components.Simple.448047-7'),
-        dataIndex: 'type',
-        width: 150,
-    },
-    {
-        title: $t('components.Simple.448047-8'),
-        dataIndex: 'value',
-    },
-]);
-
-const executeResult = ref('');
-const RefMap = {}
-
-const filteredFunctions = computed(() => {
-    return newFunctions.value.filter((func: any) => func.name.includes(serchName.value))
-})
-const newFunctions = computed({
-    get() {
-        const result: any = [];
-        metadata.value.functions?.forEach((func: any) => {
-            const array = [];
-            const tableData = func.inputs || func.properties || [];
-            for (const tableItem of tableData) {
-                const type = tableItem.valueType ? tableItem.valueType.type : '-';
-                if (type === 'boolean') {
-                    tableItem.valueType.elements = [
-                        {
-                            text: tableItem.valueType.trueText,
-                            value: String(tableItem.valueType.trueValue),
-                        },
-                        {
-                            text: tableItem.valueType.falseText,
-                            value: String(tableItem.valueType.falseValue),
-                        },
-                    ];
-                }
-                array.push({
-                    id: tableItem.id,
-                    name: i18nText(tableItem.name, tableItem.expands?.i18nMessages?.name, locale.value),
-                    description: i18nText(tableItem.description, tableItem.expands?.i18nMessages?.description, locale.value),
-                    type: type,
-                    format: tableItem.valueType
-                        ? tableItem.valueType.format
-                        : undefined,
-                    options: tableItem.valueType
-                        ? tableItem.valueType.elements
-                        : undefined,
-                    json:
-                        type === 'object'
-                            ? tableItem['json']?.['properties'][0]
-                            : undefined,
-                    value: undefined,
-                    required: tableItem.expands?.required,
-                });
-            }
-
-            result.push({
-                ...func,
-                table: array,
-                executeResult: '',
-            });
-        });
-        // console.log('newFunctions: ', result);
-        return result;
-    },
-    set(e) {
-        return e
-    }
-})
-
-// 设备功能数据处理
-// const newFunctions = computed(() => {
-//     const result: any = [];
-//     metadata.value.functions?.forEach((func: any) => {
-//         const array = [];
-//         const tableData = func.inputs || func.properties;
-//         for (const tableItem of tableData) {
-//             const type = tableItem.valueType ? tableItem.valueType.type : '-';
-//             if (type === 'boolean') {
-//                 tableItem.valueType.elements = [
-//                     {
-//                         text: tableItem.valueType.trueText,
-//                         value: String(tableItem.valueType.trueValue),
-//                     },
-//                     {
-//                         text: tableItem.valueType.falseText,
-//                         value: String(tableItem.valueType.falseValue),
-//                     },monacoEditor 页面无法滚动
-//                 ];
-//             }
-//             array.push({
-//                 id: tableItem.id,
-//                 name: tableItem.name,
-//                 type: type,
-//                 format: tableItem.valueType
-//                     ? tableItem.valueType.format
-//                     : undefined,
-//                 options: tableItem.valueType
-//                     ? tableItem.valueType.elements
-//                     : undefined,
-//                 json:
-//                     type === 'object'
-//                         ? tableItem['json']?.['properties'][0]
-//                         : undefined,
-//                 value: undefined,
-//                 required: tableItem.expands?.required,
-//             });
-//         }
-//
-//         result.push({
-//             ...func,
-//             table: array,
-//             executeResult: '',
-//         });
-//     });
-//     // console.log('newFunctions: ', result);
-//     return result;
-// });
-
-/**
- * 执行
- */
-const handleExecute = async (func: any) => {
-    RefMap[func.id]
-        .validate()
-        .then(async () => {
-            const obj = {};
-            func.table.forEach((item: any) => {
-                if (item.type === 'object' && item.value) {
-                    obj[item.id] = JSON.parse(item.value);
-                } else if (!isNil(item.value)) {
-                    obj[item.id] = item.value;
-                }
-            });
-            loading.value = true;
-            const { success, result } = await execute(
-                route.params.id as string,
-                func.id,
-                obj,
-            )
-                .catch(() => {
-                    loading.value = false;
-                })
-                .finally(() => {
-                    loading.value = false;
-                });
-            if (!success) return;
-            onlyMessage($t('components.Simple.448047-9'));
-            executeResult.value = result instanceof Array ? result[0] : result;
-            RefMap[func.id]?.$forceUpdate();
-        })
-        .catch((err: any) => {
-            console.log('err: ', err);
-        });
-};
-/**
- * 清空
- */
-const handleClear = (func: any) => {
-    newFunctions.value = newFunctions.value.map(item => {
-        if (item.id === func.id) {
-            item.table = item.table.map(tItem => {
-                tItem.value = undefined
-                return tItem
-            })
-        }
-        return item
-    })
-
-    executeResult.value = '';
-    RefMap[func.id]?.resetFields()
-};
-
-const onTabChange = (_key: string) => {
-    executeResult.value = '';
-};
-
-const getPopupContainer = () => {
-    return document.body
-}
-
-const setRefMap = (el, item) => {
-    RefMap[item.id] = el
-}
-
-watch(
-    () => serchName.value,
-    (newVal) => {
-        activeKey.value = filteredFunctions.value?.[0]?.id || '';
-        onTabChange(activeKey.value)
-    }
-)
-
+import { useSimpleFunctions } from '../hooks/useSimpleFunctions'
+const { $t, activeKey, serchName, filteredFunctions, columns, loading, executeResult, error,
+  handleExecute, handleClear, onTabChange, getPopupContainer, setRefMap } = useSimpleFunctions()
 </script>
 
 <style lang="less" scoped>

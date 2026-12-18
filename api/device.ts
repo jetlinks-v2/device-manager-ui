@@ -1,3 +1,5 @@
+import {normalizeDeviceTypeValue} from '../utils/deviceType'
+export {normalizeDeviceTypeValue} from '../utils/deviceType'
 import dayjs from 'dayjs'
 import { request } from '@jetlinks-web/core'
 import { TOKEN_KEY } from '@jetlinks-web/constants'
@@ -10,7 +12,7 @@ import deviceProductImage from '@device-manager-ui/assets/device/device-product.
 
 import type { IotDevice, IotDeviceConnectionStatus } from '@device-manager-ui/views/device/list/types'
 import { withIotDeviceListDefaultTerms } from './deviceListDefaultTerms'
-import { queryDeviceBoundGroups_api } from './deviceGroup'
+import { queryDeviceBoundGroups_api, type DeviceGroup } from './deviceGroup'
 import { queryDeviceSpaceAreaBindings_api } from './spaceArea'
 import { prepareDeviceQueryTerm, scopeDeviceQueryTerms } from './deviceQueryTerms'
 import type {
@@ -37,6 +39,7 @@ import type {
   IotDeviceTypeValue,
   MaybeEnum,
   ProductDetailResponse,
+  PagerResult,
   ProjectRuntimeContext,
   RoleResponse,
   TreeNodeResponse,
@@ -69,17 +72,6 @@ const deviceTypeTextMap: Record<string, string> = {
   get device() { return t('IotDeviceList.deviceType.device') },
   get childrenDevice() { return t('IotDeviceList.deviceType.childrenDevice') },
   get gateway() { return t('IotDeviceList.deviceType.gateway') },
-}
-
-const deviceTypeValueMap: Record<string, IotDeviceTypeValue> = {
-  device: 'device',
-  direct: 'device',
-  directdevice: 'device',
-  childrendevice: 'childrenDevice',
-  childdevice: 'childrenDevice',
-  subdevice: 'childrenDevice',
-  gateway: 'gateway',
-  gatewaydevice: 'gateway',
 }
 
 const accessModeTransportMap: Record<string, string> = {
@@ -146,12 +138,6 @@ const toEnumValue = (value: MaybeEnum | undefined) => {
   }
 
   return String(value ?? '')
-}
-
-export const normalizeDeviceTypeValue = (deviceType?: unknown): IotDeviceTypeValue => {
-  const value = toEnumValue(deviceType as MaybeEnum).trim()
-  const key = value.replace(/[-_]/g, '').toLowerCase()
-  return deviceTypeValueMap[key] ?? 'device'
 }
 
 const toEnumText = (value: MaybeEnum | undefined, fallbackMap?: Record<string, string>) => {
@@ -385,7 +371,7 @@ const enrichDeviceAreaGroups = async (
   const [areaBindings, groupBindings] = await Promise.all([
     queryDeviceSpaceAreaBindings_api(ids, projectId, signal).catch(() => []),
     // 分组运行态补查必须沿用当前分类的范围；否则默认设备过滤会把网关、视频设备排除。
-    queryDeviceBoundGroups_api(ids, groupBaseTerms, signal).catch(() => ({})),
+    queryDeviceBoundGroups_api(ids, groupBaseTerms, signal).catch((): Record<string, DeviceGroup[]> => ({})),
   ])
   signal?.throwIfAborted()
   const areasByDeviceId = areaBindings.reduce<Record<string, typeof areaBindings>>((acc, item) => {
@@ -532,7 +518,7 @@ const buildUpdateDeviceBasicInfoBody = (input: UpdateDeviceBasicInfoApiInput) =>
 })
 
 const unwrapFileAccessUrl = (response: ApiResponse<FileUploadResponse> | FileUploadResponse) => {
-  const result = 'result' in response ? response.result : response
+  const result = unwrapResult<FileUploadResponse>(response)
   return result?.accessUrl || result?.url || result?.fileUrl || ''
 }
 

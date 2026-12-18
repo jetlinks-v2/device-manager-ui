@@ -19,8 +19,8 @@
         <template v-else-if="column.key === 'description'">{{ record.description || record.describe || '—' }}</template>
         <template v-else-if="column.key === 'action'">
           <a-tooltip :title="$t('DeviceAlarm.record.detail')">
-            <a-button type="link" size="small" :aria-label="$t('DeviceAlarm.record.detail')" @click="openDetail(record.id)">
-              <AIcon type="EyeOutlined" />
+            <a-button type="default" size="small" class="shell-compact-action" :aria-label="$t('DeviceAlarm.record.detail')" @click="openDetail(record.id)">
+              <template #icon><AIcon type="EyeOutlined" /></template>
             </a-button>
           </a-tooltip>
         </template>

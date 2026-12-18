@@ -51,6 +51,38 @@ test('shows the estimate alongside its matching status without borrowing older r
   assert.equal(detail(12.25, { quality: { valid: true, estimated: true } }), undefined)
 })
 
+test('reads the bound battery property history in both value-column and property-ID formats', async () => {
+  const calls = []
+  const bounds = [10_000, 20_000]
+  const mapping = simulation.configuration.inputMappings.battery
+  const property = mapping.id
+  const { readCardPropertyHistory } = await loadMetricTestModule('../views/device/metrics/readCardPropertyHistory.ts', {
+    '@jetlinks-web/core': `export const request = { post: (...args) => globalThis.__batteryCardHistory(...args) }`,
+  })
+  globalThis.__batteryCardHistory = async (...args) => {
+    calls.push(args)
+    return { status: 200, result: { data: [
+      { timestamp: 19_000, [property]: '67.5' },
+      { timestamp: 18_000, value: { value: 65 } },
+      { timestamp: 17_000, numberValue: 0 },
+      { timestamp: 16_000, value: '', numberValue: 60 },
+      { timestamp: 15_000, [property]: null },
+      { timestamp: 9_000, [property]: 89 },
+    ] } }
+  }
+  try {
+    const { values } = await readCardPropertyHistory(mapping, 'battery-device', bounds)
+    assert.equal(calls[0][0], `/device/instance/battery-device/property/${property}/_query`)
+    assert.deepEqual(calls[0][1].terms, [{ column:'timestamp', termType:'btw', value:bounds }])
+    assert.equal(calls[0][1].paging, true)
+    assert.deepEqual(values.map(({ eventTime, value }) => [eventTime, value]), [
+      [19_000, 67.5], [18_000, 65], [17_000, 0], [16_000, 60], [15_000, null],
+    ])
+    globalThis.__batteryCardHistory = async () => ({ status: 403 })
+    await assert.rejects(readCardPropertyHistory(mapping, 'battery-device', bounds), /history unavailable/)
+  } finally { delete globalThis.__batteryCardHistory }
+})
+
 test('keeps the activity adjustment fractional even with an integer period and sample count', () => {
   const { expressionTree } = template.definitions.find(({ id }) => id === 'remainingDays')
   const adjustment = expressionTree.root.whenTrue.left.right

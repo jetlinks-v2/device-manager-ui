@@ -169,3 +169,30 @@ Owning module：仅 `runtime-ui/modules/device-manager-ui`，复用 core 现有 
 物模型帮助补齐：产品和设备共用同一组物模型说明，设备继承限制单独在只读提示旁说明；数据类型按固定类型标识、存储选项按接口枚举标识匹配。统一注册后通过文档管理配置，验证编译、配置读取及帮助点击不切换页签/选项。
 
 存储策略标题的旧 tooltip 改用 `device/Product` / `access.storagePolicy` 文档帮助，保留策略选项与保存行为；文案说明修改策略后的历史数据迁移与查询范围。组件脚本和模板编译、差异检查通过；真实页面帮助交互待整批验收。
+
+## 第三阶段的产品业务样板
+
+产品入口继续使用本目录的 `index.vue` 和 `Detail/index.vue`。页面负责组合状态、组件与事件，业务命令由对应 hook 持有。
+
+| 场景 | 生产入口 | 状态与行为归属 |
+| --- | --- | --- |
+| 产品目录与状态缓存 | `index.vue`、`components/ProductDirectoryResults.vue` | `hooks/useProductPage.ts` 组合筛选、分类、数量与操作，`useProductDirectory.ts` 管理分页、请求取消、补充字段及 KeepAlive 恢复 |
+| 条件搜索与分类范围 | `hooks/useProductFilters.ts` | 编辑条件与接口条件分别持有，分类后代、未分类及资产条件只在请求侧转换，字段标题响应语言切换 |
+| 行操作与运行时扩展 | `hooks/useProductListActions.ts` | 原权限编码、确认流程与 `getActions` 注入入口保留，逐产品提交锁避免重复状态写入 |
+| 产品分类管理 | `hooks/useProductCategoryManagement.ts` | 分类树读取、分类弹窗和刷新归此 hook，查询竞态由请求代次隔离 |
+| 新增编辑 | `Save/index.vue` | `useProductSaveDraft.ts` 持有独立草稿，`useProductSave.ts` 编排保存与创建引导，`services/productEditSource.ts` 只读取编辑所需明细 |
+| 单字段编辑 | `Detail/components/ProductDetailSummary.vue` | `Detail/hooks/useProductHeaderActions.ts` 校验字段、提交 patch 并同步服务端枚举及国际化展示值 |
+| 详情导航与创建引导 | `Detail/hooks/useProductDetailPage.ts` | 导航、读取与创建引导各由独立 hook 管理，事件订阅在停用与销毁时释放，异步接入引导不会在停用页面弹出 |
+| JSON 与资源包导入 | `ResourcePackage/index.vue` | `useResourcePackageWorkflow.ts` 组合文件准备、资源选项、环境预检与进度处理，换文件或关闭推进会话代次 |
+| 产品与设备物模型映射 | `Detail/MetadataMap/index.vue` | 复用 `../../shared/standard-model/` 中的映射会话、纯转换与表格，产品入口提供协议字段和项目端只读边界 |
+| 历史阈值入口 | `Detail/Threshold/index.vue` | 保留兼容入口，复用共享阈值转换、编辑会话、摘要和弹窗，领域 hook 负责接口范围 |
+
+编辑草稿使用完整明细，不再为了编辑弹窗修改共享产品详情 Store，也不会把前一个产品的可选字段带入下一个产品。取消会丢弃当前草稿，失败保留当前草稿以供重试。关闭、重开与卸载后，旧请求结果不会触发当前会话的成功事件。
+
+资源包关闭时取消 NDJSON 订阅，所有异步解析和导入结果同时校验会话代次。未收到终态的已结束导入流显示错误并释放执行中状态。确认提交使用当前草稿的独立快照。
+
+产品映射保留项目端只读、私有化可编辑和历史默认映射离开保存语义。存在尚未确认完成的映射提交时，离开不会另行提交默认映射，避免覆盖正在保存的选择。设备映射只保存已有原始属性的默认条目，设备阈值仍按设备覆盖优先、产品继承次之的规则展示。
+
+`utils/managementRecords.ts` 提供产品与设备共用的列表信封提取和时间格式化。旧设备 service 入口保持兼容。时间戳 `0` 已修正为有效 Unix 时间，布尔值及无法解析的值保持原文。
+
+回归入口为模块根目录下的 `node --test tests/productArchitectureBehavior.test.mjs tests/productManagementRecords.test.mjs tests/productHeaderEditing.test.mjs tests/productImportDeviceType.test.mjs tests/productCreatedGuide.test.mjs tests/productDirectoryCache.test.mjs`。这些测试执行真实 hooks、服务接线与数据转换，覆盖提交锁、失败恢复、竞态、订阅释放、零值、翻译草稿隔离与阈值继承。完整构建、浏览器与模块类型结果由模块级治理验证文档统一记录。

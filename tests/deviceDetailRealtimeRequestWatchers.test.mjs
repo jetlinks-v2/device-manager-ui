@@ -46,11 +46,11 @@ function sparklineHarness(t, initialRows = [propertyRow()]) {
 }
 
 const cases = [
-  ['../views/device/list/components/device-detail/IotDevicePropertyHistoryChart.vue', 'queryCharts'],
-  ['../views/device/list/components/device-detail/IotDevicePropertyMiniChart.vue', 'queryMiniChart'],
+  ['../views/device/list/components/device-detail/useIotDevicePropertyHistoryChart.ts', 'queryCharts'],
+  ['../views/device/list/components/device-detail/useIotDevicePropertyMiniChart.ts', 'queryMiniChart'],
   ['../views/device/list/components/device-detail/useIotDevicePropertySparklineData.ts', 'scheduleLoad'],
   ['../views/device/list/components/device-detail/useIotDevicePropertyTrajectory.ts', 'queryTrajectory'],
-  ['../views/device/list/components/device-detail/IotDevicePropertyDetailModal.vue', 'loadRows'],
+  ['../views/device/list/components/device-detail/useIotDevicePropertyDetailModal.ts', 'loadRows'],
 ]
 
 function scriptContent(path, source) {
@@ -225,6 +225,7 @@ test('the real sparkline component moves from empty to one point to a line witho
   new Function('require', 'module', 'exports', code)(id => {
     if (id === 'vue-i18n') return { useI18n: () => ({ t: key => key }) }
     if (id === '@device-manager-ui/api/deviceTrend') return harness.modules.load('api/deviceTrend.ts')
+    if (id === '@device-manager-ui/utils/deviceTrend') return harness.modules.load('utils/deviceTrend.ts')
     if (id.startsWith('./')) return harness.modules.load(`views/device/list/components/device-detail/${id.slice(2)}.ts`)
     return require(id)
   }, module, module.exports)

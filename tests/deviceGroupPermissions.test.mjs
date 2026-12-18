@@ -18,6 +18,7 @@ const groupMenuSource = read('../views/device/list/components/IotDeviceGroupNode
 const groupInteractions = runtimeModules().load('views/device/list/hooks/iotDeviceGroupTreeInteractions.ts')
 const sidebarSource = read('../views/device/list/components/IotDeviceScopeSidebar.vue')
 const unifiedPageSource = read('../views/device/list/unified/index.vue')
+const legacyWorkspaceSource = read('../views/device/list/components/useIotDeviceAssetListView.ts')
 const legacyPageSource = read('../views/device/list/components/IotDeviceAssetListView.vue')
 
 function transpileCjs(source) {
@@ -300,6 +301,6 @@ test('sidebar and device list hosts wire group permission props and compile clea
     assert.match(host, /:can-add-group="canAddGroup"/)
     assert.match(host, /:can-update-group="canUpdateGroup"/)
     assert.match(host, /:can-delete-group="canDeleteGroup"/)
-    assert.match(host === unifiedPageSource ? workspaceSource : host, /function confirmDeleteGroup\([\s\S]*?if \(!canDeleteGroup\.value\) return/)
+    assert.match(host === unifiedPageSource ? workspaceSource : legacyWorkspaceSource, /function confirmDeleteGroup\([\s\S]*?if \(!canDeleteGroup\.value\) return/)
   }
 })

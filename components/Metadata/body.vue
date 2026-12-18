@@ -4,18 +4,18 @@
     class="metadata-edit-table-body-viewport" :style="{ ...style, height: height + 'px'}" ref="viewScrollRef" @scroll="onScroll">
     <div :style="{position: 'relative'}">
       <div class="metadata-edit-scrollbar" :style="containerStyle"> </div>
-      <div class="metadata-edit-table-center" ref="tableCenterRef" >
+      <div class="metadata-edit-table-center" :style="centerStyle" ref="tableCenterRef" >
         <div
             v-if="virtualData.length"
             v-for="(item, index) in virtualData"
             :class="{
               'metadata-edit-table-row': true,
-              'metadata-edit-table-row-selected': selectedRowKeys?.includes(item[rowKey] || virtualRang.start + index + 1)
+              'metadata-edit-table-row-selected': selectedRowKeys?.includes(item[rowKey] ?? virtualRang.start + index + 1)
             }"
-            :key="`record_${item.__key}`"
+            :key="`record_${rowIdentity(item)}`"
             :style="{height: `${cellHeight}px`,}"
-            :data-row-key="item[rowKey] || virtualRang.start + index + 1"
-            @click.right.native="(e) => showContextMenu(e,item, virtualRang.start + index)"
+            :data-row-key="item[rowKey] ?? virtualRang.start + index + 1"
+            @contextmenu="(e) => showContextMenu(e,item, virtualRang.start + index)"
             @click.stop="() => rowClick(item)"
         >
           <div
@@ -52,185 +52,18 @@
   </template>
 </template>
 
-<script setup>
-import ContextMenu from './components/ContextMenu'
-import {useRightMenuContext} from "./context";
-import {randomString} from "@jetlinks-web/utils";
-import {bodyProps} from "./props";
-
+<script setup lang="ts">
+import { bodyProps } from './props'
+import { useLegacyTableViewport } from './hooks/useLegacyTableViewport'
 defineOptions({ name: 'MetadataBaseTableBody' })
-
-const props = defineProps({
-  ...bodyProps(),
-  groupKey: {
-    type: [String, Number],
-    default: undefined
-  },
-  readonly: {
-    type: Boolean,
-    default: false
-  }
+const props = defineProps({ ...bodyProps(),
+  groupKey: { type: [String, Number], default: undefined },
+  readonly: { type: Boolean, default: false },
 })
-
 const emit = defineEmits(['update:dataSource', 'scrollDown'])
-
-const viewScrollRef = ref()
-const tableCenterRef = ref()
-// const virtualData = ref([])
-const virtualRang = reactive({
-  start: 0,
-  end: 15
-})
-const containerStyle = ref(0)
-const context = useRightMenuContext()
-
-let scrollLock = ref(false)
-let menuInstance
-
-const maxLen = computed(() => {
-  return Math.trunc(props.height / props.cellHeight)
-})
-
-const selectedRowKeys = ref([])
-
-const virtualData = computed(()=> {
-
-  const array = props.dataSource.slice(virtualRang.start, virtualRang.end)
-  if (tableCenterRef.value) {
-    tableCenterRef.value.style.webkitTransform  =  `translate3d(0, ${virtualRang.start * props.cellHeight}px, 0)`
-  }
-  // console.log(array, 'arry')
-  return array
-})
-// const updateVirtualData = (start, end) => {
-//   debugger
-//   virtualData.value = props.dataSource.slice(start, end)
-//   if (tableCenterRef.value) {
-//     tableCenterRef.value.style.webkitTransform  =  `translate3d(0, ${start * props.cellHeight}px, 0)`
-//   }
-// }
-
-const onScroll = () => {
-  if (!viewScrollRef.value) return
-  const height = viewScrollRef.value.scrollTop
-  const clientHeight = viewScrollRef.value.clientHeight
-  const scrollHeight = viewScrollRef.value.scrollHeight
-
-  const _index = Math.round(height / props.cellHeight) - 1
-
-  const start = _index < 0 ? 0 : _index
-  const end = start + maxLen.value + 4
-
-  if (height + clientHeight >= props.dataSource.length * props.cellHeight && !scrollLock.value) { // 滚动到底
-    emit('scrollDown')
-    scrollLock.value = true
-  }
-
-  virtualRang.start = start
-  virtualRang.end = end
-  // updateVirtualData(start, end)
-}
-
-const scrollTo = (index) => {
-  if (viewScrollRef.value) {
-    let top = index * props.cellHeight
-    viewScrollRef.value.scrollTop = top
-  }
-}
-
-const showContextMenu = (e, record, _index) => {
-  e.preventDefault()
-  if (props.disableMenu) {
-    record = {
-      ...record,
-      __index: _index
-    }
-    menuInstance = ContextMenu(e, record, context)
-  }
-}
-
-// const updateView = () => {
-//   updateVirtualData(virtualRang.start, virtualRang.start + maxLen.value)
-// }
-
-const rowClick = (record) => {
-  if (props.rowSelection?.selectedRowKeys) {
-    const rowSet = new Set(selectedRowKeys.value)
-    const key = record[props.rowKey]
-    const selected = !rowSet.has(key)
-
-    if (selected) {
-      rowSet.delete(key)
-    } else {
-      rowSet.add(key)
-    }
-
-    props.rowSelection.onSelect?.(record, selected )
-
-    selectedRowKeys.value = [...rowSet.values()]
-  }
-}
-
-const updateSelectedKeys = (keys) => {
-  selectedRowKeys.value = keys
-}
-
-onMounted(() => {
-  nextTick(() => {
-    onScroll()
-  })
-})
-
-onBeforeUnmount(() => {
-  menuInstance?.destroy()
-  menuInstance?.cleanCopy()
-})
-
-watch(() => JSON.stringify(props.rowSelection?.selectedRowKeys), (val) => {
-  selectedRowKeys.value = JSON.parse(val || '[]')
-}, { immediate: true })
-
-watch(() => props.dataSource, (val, oldVal) => {
-
-  props.dataSource.forEach((item, index) => {
-    if (!item.__key) {
-      item.__key = randomString()
-    }
-  })
-
-  // updateView()
-
-}, {
-  immediate: true,
-  deep: true
-})
-
-watch(() => props.dataSource.length, () => {
-  scrollLock.value = false
-  containerStyle.value = {
-    height: props.dataSource.length * props.cellHeight + 'px'
-  }
-
-  if (props.dataSource.length <= maxLen.value || props.dataSource.length === 0) {
-    emit('scrollDown', maxLen.value - props.dataSource.length + 3)
-  }
-}, { immediate: true})
-
-// watch(() => props.height, () => {
-//   updateView()
-// })
-
-watch(() => props.groupKey, () => {
-  if (props.openGroup) {
-    scrollTo(0)
-  }
-})
-
-defineExpose({
-  scrollTo,
-  updateSelectedKeys
-})
-
+const { viewScrollRef, tableCenterRef, virtualRang, virtualData, containerStyle, centerStyle,
+  selectedRowKeys, rowIdentity, onScroll, scrollTo, showContextMenu, rowClick, updateSelectedKeys } = useLegacyTableViewport(props, emit)
+defineExpose({ scrollTo, updateSelectedKeys })
 </script>
 
 <style scoped lang="less">

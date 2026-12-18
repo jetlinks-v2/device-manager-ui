@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as vue from 'vue'
 import { createReusableTemplate } from '@vueuse/core'
-import { pathToFileURL } from 'node:url'
+import { pathToFileURL, fileURLToPath } from 'node:url'
 
 const helpers = process.env.JETLINKS_RUNTIME_UI_ROOT
   ? pathToFileURL(`${process.env.JETLINKS_RUNTIME_UI_ROOT}/jetlinks-web-core/tests/helpers/componentRuntime.mjs`)
@@ -40,7 +40,7 @@ test('cached product states retain their cursor and only reload after invalidati
   })
   const moduleRoot = process.env.JETLINKS_RUNTIME_UI_ROOT
     ? `${process.env.JETLINKS_RUNTIME_UI_ROOT}/modules/device-manager-ui`
-    : new URL('..', import.meta.url).pathname
+    : fileURLToPath(new URL('..', import.meta.url))
   const Results = load(`${moduleRoot}/views/device/Product/components/ProductDirectoryResults.vue`).default
   const state = vue.ref(), revision = vue.ref(0), view = createComponentRenderer()
   const app = view.renderer.createApp({ render: () => vue.h(vue.KeepAlive, { max: 3 }, { default: () => vue.h(Results, {

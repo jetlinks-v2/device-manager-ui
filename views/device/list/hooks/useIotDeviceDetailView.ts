@@ -1,24 +1,28 @@
-import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from 'vue'
+/**
+ * 每个详情实例持有自己的设备、工作台、标签写入和命令结果。独立页按路由加载，
+ * 嵌入面板复用宿主定义，权限身份变化、元数据通知和保存按需刷新。
+ * 主加载代次与项目、设备共同限定写回范围。KeepAlive 停用暂停推送，激活按身份恢复，
+ * 作用域销毁时本实例撤销订阅、事件监听和仍由自己持有的旧物模型上下文。
+ */
+import { computed, nextTick, onActivated, onDeactivated, onMounted, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore, useMenuStore, useSystemStore } from '@jetlinks-web-core/store'
 import { isNoCommunity } from '@jetlinks-web-core/utils/utils'
 import { EventEmitter, onlyMessage } from '@jetlinks-web/utils'
 import useClipboard from 'vue-clipboard3'
-import { findStoredTag, mergeTagDefinitions, formatTagValue as getFormattedTagValue, type DeviceTag } from '../components/device-detail/tags/tagEditor'
+import { findStoredTag, getTagKey, hasTagValue, mergeTagDefinitions, formatTagValue, type DeviceTag } from '../components/device-detail/tags/tagEditor'
 import {
   deleteDevice_api,
   deployDevice_api,
   undeployDevice_api,
 } from '@device-manager-ui/api/device'
-import { DEVICE_CATEGORY_META } from './useDeviceLibraryMeta'
-import { getObjectTypeIcon } from '@jetlinks-web-core/components/IconValue/objectTypeIcons'
 import { useIotDeviceParentLink } from './useIotDeviceParentLink'
 import { useDeviceLibrary } from './useDeviceLibrary'
 import { useIotDataAccessRefresh } from './useIotDataAccessRefresh'
-import { buildIotDeviceHealthPath, buildIotDeviceListPath, resolveIotProjectId } from './useIotDeviceRouting'
+import { buildIotDeviceListPath, resolveIotProjectId } from './useIotDeviceRouting'
 import { getIotDeviceConnectionStatus } from './useIotDeviceStatus'
-import type { DeviceCategory, DeviceTemplate } from '../services/device-library/types'
+import type { DeviceTemplate } from '../services/device-library/types'
 import { iotDeviceService } from '../services/iotDevice.service'
 import { mapApiDevice } from '../services/adapters/iotDeviceApiAdapter'
 import {
@@ -44,18 +48,8 @@ import type {
 } from '../deviceLibrary.types'
 import type {
   RealtimeAccessMode,
-  RealtimeEventLevel,
   RealtimeEventRow,
   RealtimePropertyRow,
-  RealtimeServiceRow,
-  SimulatorActionMode,
-  SimulatorDirection,
-  SimulatorLog,
-  SimulatorPreset,
-  SimulatorSession,
-  SimulatorStatus,
-  SimulatorTrace,
-  SimulatorTraceStep,
 } from '../components/device-detail/iotDeviceDetail.types'
 import {
   buildThingModelDefinitionFromMetadata,
@@ -65,8 +59,6 @@ import {
 import { useDeviceDetailTabs } from './useDeviceDetailTabs'
 import { useDeviceDetailPermissions } from './useDeviceDetailPermissions'
 import { useDeviceListProvider } from './useDeviceListProvider'
-import { useIotDeviceParentLink } from './useIotDeviceParentLink'
-import type { OverviewAccessSummary } from './useIotDeviceOverview'
 import { normalizeDeviceDetailTab, type DeviceDetailTab } from './deviceDetailTabs'
 import { deviceProcessingEntry, deviceProcessingEntryKey, getDeviceProcessingSections, resolveDeviceProcessingEntry } from '../../components/deviceProcessingTabs'
 import type { UnwrapRef } from 'vue'
@@ -89,13 +81,41 @@ const IOT_DEVICE_DETAIL_ROUTE_NAMES = new Set([
   'iot-user/device/list/Detail',
 ])
 
+/**
+ * 兼容旧详情摘要的简写与完整提示。占位符不参与去重或计数，最近活动时间不替代属性上报时间。
+ * 新版头部直接编辑绑定关系，无需为每个详情实例创建这五个计算属性。
+ */
+export function formatDeviceDetailSummary(
+  device: Partial<Pick<IotDevice, 'areaBindings' | 'area' | 'groupBindings' | 'groupName' | 'lastSeen'>>,
+  translate: (key: string, params?: Record<string, string | number>) => string,
+) {
+  const separator = translate('IotDeviceList.presentation.separator')
+  function summarize(values: (string | undefined)[]) {
+    const items = [...new Set(values.map(value => String(value ?? '').trim())
+      .filter(value => value && !['--', '未分组', '未设置位置'].includes(value)))]
+    const visible = items.slice(0, 2).join(separator) || translate('comm.table.empty')
+    return {
+      text: items.length > 2 ? translate('IotDeviceDetail.detail.moreItems', { value: visible, count: items.length }) : visible,
+      full: items.join(separator) || visible,
+    }
+  }
+  const region = summarize([...(device.areaBindings ?? []).map(item => item.area), device.area])
+  const group = summarize([...(device.groupBindings ?? []).map(item => item.name), device.groupName])
+  const lastSeen = device.lastSeen?.trim()
+  return {
+    regionText: region.text,
+    regionFullText: region.full,
+    businessGroupText: group.text,
+    businessGroupFullText: group.full,
+    lastSeenText: lastSeen && lastSeen !== '--' ? lastSeen : translate('IotDeviceDetail.detail.notReported'),
+  }
+}
+
 /** 编排设备详情的加载、订阅、路由和用户操作；展示区块只消费状态与动作。 */
 export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onEmbeddedMetadataChanged?: () => void) {
   type DataInnerTab = 'property' | 'event' | 'function' | 'trace'
-  type RecordsInnerTab = 'alarm' | 'log' | 'threshold'
-  type AdvancedInnerTab = 'connection' | 'thing-model' | 'parsing' | 'children' | 'health' | 'threshold'
-  type ThingModelKind = 'properties' | 'events' | 'functions' | 'tags'
 
+  // === 1. 设备身份与主加载 ===
   const route = useRoute()
   const deviceMenu = useMenuStore()
   const auth = useAuthStore()
@@ -114,16 +134,24 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
   })
   // 独立详情按设备 ID 重建；Suspense 保留的旧实例不能跟随新路由继续加载。
   const standaloneDeviceId = props.embedded ? undefined : deviceId.value
-  const healthPath = computed(() => buildIotDeviceHealthPath(projectId.value, deviceId.value, undefined, route))
+  const realtimeActive = ref(true)
+  let acceptedLoadIdentity = ''
+  let statusSubscriptionGeneration = 0, propertySubscriptionGeneration = 0
   let disposed = false
   let loadVersion = 0
   let snapshotVersion = 0
+  // 进入异步边界前一次性冻结项目、设备和加载代次，同 ID 的再次加载也会淘汰旧结果。
   const currentLoad = () => ({ version: loadVersion, projectId: projectId.value, deviceId: deviceId.value })
   type DetailLoad = ReturnType<typeof currentLoad>
   const isCurrentLoad = (context: DetailLoad) => !disposed && context.version === loadVersion
     && context.projectId === projectId.value && context.deviceId === deviceId.value
     && (Boolean(props.embedded) || context.deviceId === standaloneDeviceId)
-  const beginLoad = () => { loadVersion += 1; return currentLoad() }
+  // 重载允许新操作立即发起，旧请求的 finally 不能释放新会话的锁。
+  function beginLoad() {
+    loadVersion++
+    invalidateActions()
+    return currentLoad()
+  }
 
   const device = ref<IotDevice | null>(null)
   const parentDeviceLink = useIotDeviceParentLink(device)
@@ -138,9 +166,6 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
   const canInlineEditDeviceMetadata = computed(() => canDeviceAction('update') && !provider.value?.editRoute)
   // 物模型编辑与详情头部“编辑”共用同一授权规则，避免物联旧菜单缺少按钮 id 时出现权限分叉。
   const deviceUpdatePermission = computed(() => props.embedded?.updatePermission ?? canDeviceAction('update'))
-  const hasTransparentCodec = computed(() =>
-    Boolean(device.value?.features?.some((item: any) => item?.id === 'transparentCodec')),
-  )
   const workbench = ref<IotDeviceWorkbench | null>(null)
   const healthDiagnosis = ref<IotDeviceHealthDiagnosis | null>(null)
   const deviceCommands = ref<IotDeviceCommandDefinition[]>([])
@@ -158,45 +183,24 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
   const tagsListRef = ref<HTMLElement | null>(null)
   const tagsExpanded = ref(false)
   const tagsOverflow = ref(false)
-  const tagsExpandedOffset = ref(0)
   const actionBusyId = ref('')
   const actionKind = ref<'toggle' | 'delete' | ''>('')
   const actionError = ref('')
 
-  const realtimeKeyword = ref('')
-  const realtimeAccessFilter = ref<'all' | RealtimeAccessMode>('all')
   const realtimePropertyValues = ref<Record<string, DevicePropertyValue>>({})
-  const realtimeStatusSubscription = ref<any>()
-  const realtimePropertySubscription = ref<any>()
+  const realtimeStatusSubscription = shallowRef<ReturnType<typeof subscribeDeviceStatus>>()
+  const realtimePropertySubscription = shallowRef<ReturnType<typeof subscribeDeviceProperties>>()
   const realtimeStatusSubscriptionKey = ref('')
   const realtimePropertySubscriptionKey = ref('')
-  const liveSimulatorTraces = ref<SimulatorTrace[]>([])
   const childDeviceCount = ref(0)
   const propertyPageRealtimeKeys = ref<string[]>([])
 
+  // === 2. Tab 导航 ===
+  // 嵌入面板服从宿主，独立页保留旧深链。一级入口聚合规则和指标，URL 仍记录叶子页签。
   const DATA_TAB_KEYS: DataInnerTab[] = ['property', 'event', 'function', 'trace']
-  const RECORDS_TAB_KEYS: RecordsInnerTab[] = ['alarm', 'log', 'threshold']
-  const ADVANCED_TAB_KEYS: AdvancedInnerTab[] = ['connection', 'thing-model', 'parsing', 'children', 'health', 'threshold']
-  const THING_MODEL_KIND_KEYS: ThingModelKind[] = ['properties', 'events', 'functions', 'tags']
 
   function normalizeDataInnerTab(value: unknown): DataInnerTab {
     return typeof value === 'string' && DATA_TAB_KEYS.includes(value as DataInnerTab) ? value as DataInnerTab : 'property'
-  }
-
-  function normalizeRecordsInnerTab(value: unknown): RecordsInnerTab {
-    return typeof value === 'string' && RECORDS_TAB_KEYS.includes(value as RecordsInnerTab) ? value as RecordsInnerTab : 'alarm'
-  }
-
-  function normalizeAdvancedInnerTab(value: unknown): AdvancedInnerTab {
-    if (value === 'function') return 'connection'
-    if (value === 'deviation') return 'health'
-    return typeof value === 'string' && ADVANCED_TAB_KEYS.includes(value as AdvancedInnerTab) ? value as AdvancedInnerTab : 'connection'
-  }
-
-  function normalizeThingModelKind(value: unknown): ThingModelKind {
-    return typeof value === 'string' && THING_MODEL_KIND_KEYS.includes(value as ThingModelKind)
-      ? value as ThingModelKind
-      : 'properties'
   }
 
   const dataInnerTab = computed<DataInnerTab>(() => {
@@ -205,45 +209,6 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
     if (route.query.tab === 'commands' || route.query.tab === 'function') return 'function'
     return normalizeDataInnerTab(route.query.sub)
   })
-  const recordsInnerTab = computed<RecordsInnerTab>(() => route.query.tab === 'records' ? normalizeRecordsInnerTab(route.query.sub) : 'alarm')
-  const advancedInnerTab = computed<AdvancedInnerTab>(() => {
-    if (route.query.tab !== 'advanced' && activeTab.value !== 'access') return 'connection'
-    const tab = normalizeAdvancedInnerTab(route.query.sub)
-    if (tab === 'parsing' && !hasTransparentCodec.value) return 'connection'
-    if (tab === 'children' && !isGatewayDevice.value) return 'connection'
-    return tab
-  })
-
-  const thingModelKind = computed<ThingModelKind>(() => normalizeThingModelKind(route.query.thingModelKind))
-
-  const simulatorPaused = ref(false)
-  const simulatorActiveMode = ref<SimulatorActionMode>('property-report')
-  const simulatorTarget = ref('')
-  const simulatorPayload = ref('')
-  const simulatorDrawerOpen = ref(false)
-  const simulatorSelectedTraceId = ref('')
-  const accessDetailRef = ref<{
-    refresh?: () => Promise<void>
-    accessDetail?: { configuration?: Record<string, unknown> }
-    addressRows?: Array<{ address: string; health?: number }>
-    configGroups?: Array<{ name: string; properties: AccessConfigProperty[] }>
-    principalRows?: OverviewAccessSummary['principalRows']
-    connectionRows?: Array<{ label: string; value: string }>
-  } | null>(null)
-
-  type AccessConfigProperty = {
-    property: string
-    name: string
-    type?: {
-      type?: string
-      elements?: Array<{ text: string; value: unknown }>
-      trueText?: string
-      trueValue?: unknown
-      falseText?: string
-      falseValue?: unknown
-    }
-    value?: string
-  }
 
   const activeTab = computed<DeviceDetailTab>(() => {
     const tab = props.embedded?.panel ?? (['advanced', 'records'].includes(String(route.query.tab)) && route.query.sub === 'threshold'
@@ -266,47 +231,9 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
       tab,
     } as Record<string, string>
 
-    if (tab === 'access') {
-      nextQuery.sub = 'connection'
-    } else if (tab === 'commands') {
-      delete nextQuery.sub
-    } else if (tab === 'data') {
-      delete nextQuery.sub
-    } else if (tab === 'alarm') {
-      delete nextQuery.sub
-    } else if (tab === 'logs') {
-      delete nextQuery.sub
-    } else {
-      delete nextQuery.sub
-    }
-
-    router.replace({
-      query: nextQuery,
-    })
-  }
-
-  function setInnerTab(tab: 'data' | 'records' | 'advanced', sub: string): void {
-    const tabMap: Record<string, DeviceDetailTab> = {
-      data: sub === 'function' ? 'commands' : 'data',
-      records: 'logs',
-      advanced: 'access',
-    }
-    router.replace({
-      query: {
-        ...route.query,
-        tab: tabMap[tab],
-        ...(tabMap[tab] === 'access' ? { sub: 'connection' } : {}),
-      },
-    })
-  }
-
-  function openThingModelTab() {
-    router.replace({
-      query: {
-        ...route.query,
-        tab: 'thing-model',
-      },
-    })
+    if (tab === 'access') nextQuery.sub = 'connection'
+    else delete nextQuery.sub
+    router.replace({ query: nextQuery })
   }
 
   function openEditDrawer() {
@@ -399,23 +326,6 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
     return value && String(value).trim() ? String(value) : '--'
   }
 
-  function displayRealText(value?: string | null, placeholders: string[] = []) {
-    const text = displayText(value)
-    return text !== '--' && !placeholders.includes(text) ? text : '--'
-  }
-
-  function uniqueDisplayTexts(values: Array<string | undefined | null>) {
-    return [...new Set(values
-      .map((value) => String(value ?? '').trim())
-      .filter((value) => value && !['--', '未分组', '未设置位置'].includes(value)))]
-  }
-
-  function limitedDisplayText(values: string[]) {
-    if (!values.length) return $t('comm.table.empty')
-    const visible = values.slice(0, 2).join($t('IotDeviceList.presentation.separator'))
-    return values.length > 2 ? $t('IotDeviceDetail.detail.moreItems', { value: visible, count: values.length }) : visible
-  }
-
   const deviceNameText = computed(() => displayText(device.value?.name))
   const deviceSnText = computed(() => displayText(device.value?.identifier || device.value?.id))
   const productNameText = computed(() => displayText(productTemplate.value?.name || device.value?.productName))
@@ -426,26 +336,7 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
     if (value === 'device') return $t('IotDeviceList.deviceType.device')
     return displayText(device.value?.deviceType)
   })
-  const regionItems = computed(() => uniqueDisplayTexts([
-    ...(device.value?.areaBindings ?? []).map((item) => item.area),
-    device.value?.area,
-  ]))
-  const regionText = computed(() => limitedDisplayText(regionItems.value))
-  const regionFullText = computed(() => regionItems.value.join($t('IotDeviceList.presentation.separator')) || regionText.value)
-  const deviceAddressText = computed(() => displayRealText((device.value as any)?.address || device.value?.location, ['未设置位置']))
-  const businessGroupItems = computed(() => uniqueDisplayTexts([
-    ...(device.value?.groupBindings ?? []).map((item) => item.name),
-    device.value?.groupName,
-  ]))
-  const businessGroupText = computed(() => limitedDisplayText(businessGroupItems.value))
-  const businessGroupFullText = computed(() => businessGroupItems.value.join($t('IotDeviceList.presentation.separator')) || businessGroupText.value)
-  const lastSeenText = computed(() => {
-    const text = device.value?.lastSeen?.trim()
-    return text && text !== '--' ? text : $t('IotDeviceDetail.detail.notReported')
-  })
   const isDeviceDisabled = computed(() => device.value ? getIotDeviceConnectionStatus(device.value) === 'disabled' : false)
-  // 启用状态或其他操作执行中时，删除入口和确认弹层必须同时禁用。
-  const deleteActionDisabled = computed(() => Boolean(actionBusyId.value && actionKind.value !== 'delete') || !isDeviceDisabled.value)
 
   const productTemplate = computed(() => {
     if (!device.value?.productKey) return null
@@ -457,41 +348,17 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
 
   const isGatewayDevice = computed(() => device.value?.deviceTypeValue === 'gateway')
 
-  const thingModelTags = computed<Record<string, any>[]>(() => {
+  // === 3. 标签草稿与保存 ===
+  // 编辑器独占草稿，宿主只提交有效值或已落库的删除记录。保存期间若切换身份，不刷新新设备。
+  const thingModelTags = computed<DeviceTag[]>(() => {
     const definitions = device.value?.thingModelMetadata?.tags || []
     const values = device.value?.thingModelTags || []
     return mergeTagDefinitions(definitions, values)
   })
 
-  function getTagKey(item: Record<string, any>) {
-    return String(item.key || item.id || item.name || '')
-  }
-
-  function getTagLabel(item: Record<string, any>) {
-    return String(item.name || item.key || item.id || '')
-  }
-
-  function formatTagValue(item: Record<string, any>) {
-    return getFormattedTagValue(item)
-  }
-
-  function isTagValueEmpty(item: Record<string, any>) {
+  function formatTagTooltipValueOnly(item: DeviceTag) {
     const value = formatTagValue(item)
-    if (value === undefined || value === null) return true
-    if (typeof value === 'string' && value.trim() === '') return true
-    return false
-  }
-
-  function formatTagLine(item: Record<string, any>) {
-    const label = getTagLabel(item)
-    if (isTagValueEmpty(item)) return $t('IotDeviceDetail.detail.tagUnsetLine', { label })
-    const value = formatTagValue(item)
-    return $t('IotDeviceDetail.detail.tagValueLine', { label, value: value !== null && typeof value === 'object' ? JSON.stringify(value) : value })
-  }
-
-  function formatTagTooltipValueOnly(item: Record<string, any>) {
-    if (isTagValueEmpty(item)) return $t('IotDeviceDetail.detail.unset')
-    const value = formatTagValue(item)
+    if (!hasTagValue(value)) return $t('IotDeviceDetail.detail.unset')
     if (value !== null && typeof value === 'object') return JSON.stringify(value)
     return String(value)
   }
@@ -501,11 +368,9 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
       const el = tagsListRef.value
       if (!el) {
         tagsOverflow.value = false
-        tagsExpandedOffset.value = 0
         return
       }
-      tagsExpandedOffset.value = Math.max(el.scrollHeight - 26, 0)
-      tagsOverflow.value = tagsExpandedOffset.value > 0
+      tagsOverflow.value = el.scrollHeight > 26
       if (!tagsOverflow.value) tagsExpanded.value = false
     })
   }
@@ -515,18 +380,14 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
     void nextTick(updateTagsOverflow)
   }
 
-  function isEmptyTagValue(value: unknown) {
-    return value === undefined || value === null || (typeof value === 'string' && value.trim() === '')
-  }
-
-  async function saveTags(tags: Record<string, any>[]): Promise<boolean> {
+  async function saveTags(tags: DeviceTag[]): Promise<boolean> {
     if (!device.value?.id || savingTags.value || !canDeviceAction('update')) return false
     const savedDeviceId = device.value.id
     const savedProjectId = projectId.value
     savingTags.value = true
     try {
-      const tagsToSave = tags.filter((tag) => getTagKey(tag) && !isEmptyTagValue(tag.value))
-      const tagsToDelete = tags.filter((tag) => getTagKey(tag) && isEmptyTagValue(tag.value))
+      const tagsToSave = tags.filter((tag) => getTagKey(tag) && hasTagValue(tag.value))
+      const tagsToDelete = tags.filter((tag) => getTagKey(tag) && !hasTagValue(tag.value))
         .map(tag => findStoredTag(device.value?.thingModelTags || [], tag)).filter((tag): tag is DeviceTag => !!tag)
       if (tagsToSave.length) {
         await iotDeviceDetailRealApi.saveTags(savedDeviceId, tagsToSave)
@@ -572,51 +433,6 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
     return buildThingModelDefinitionFromTemplate(productTemplate.value)
   })
 
-  const showDataThingModelAction = computed(() => (
-    activeTab.value === 'data'
-    && (dataInnerTab.value === 'property' || dataInnerTab.value === 'event' || dataInnerTab.value === 'function')
-  ))
-
-  const overviewConnectionSnapshot = computed(() => {
-    const principalFields = accessDetailRef.value?.principalRows?.[0]?.fields ?? []
-    const connectionRows = accessDetailRef.value?.connectionRows ?? []
-    const identifier = principalFields.find((item) => item.label === $t('IotDeviceDetail.connection.field.identifier'))?.value || device.value?.identifier || '-'
-    const tokenField = principalFields.find((item) => item.label === 'Token' || item.label === $t('IotDeviceDetail.accessDetail.username'))
-    const connectionAddress = connectionRows.find((item) => item.label === $t('IotDeviceDetail.connection.field.address'))?.value || '-'
-    const protocol = connectionRows.find((item) => item.label === $t('IotHealthPage.detail.field.protocol'))?.value || device.value?.accessMode || '-'
-    const transport = connectionRows.find((item) => item.label === $t('IotDeviceDetail.accessDetail.transport'))?.value || '-'
-    const recentCommunication = connectionRows.find((item) => item.label === $t('IotDeviceDetail.connection.field.lastCommunication'))?.value || device.value?.lastSeen || '-'
-
-    return [
-      { label: $t('IotHealthPage.detail.field.id'), value: device.value?.identifier || device.value?.id || '-' },
-      { label: $t('IotDeviceDetail.connection.field.address'), value: connectionAddress },
-      { label: $t('IotHealthPage.detail.field.protocol'), value: protocol },
-      { label: $t('IotDeviceDetail.accessDetail.transport'), value: transport },
-      { label: $t('IotDeviceDetail.detail.authIdentifier'), value: identifier },
-      { label: $t('IotDeviceDetail.connection.field.lastCommunication'), value: recentCommunication },
-      ...(tokenField ? [{ label: tokenField.label, value: tokenField.value }] : []),
-    ]
-  })
-
-  const overviewAccessSummary = computed<OverviewAccessSummary>(() => ({
-    addressRows: accessDetailRef.value?.addressRows ?? [],
-    configGroups: (accessDetailRef.value?.configGroups ?? []).map((group) => ({
-      ...group,
-      properties: group.properties.map((item) => ({
-        ...item,
-        value: formatAccessConfigValue(item, accessDetailRef.value?.accessDetail?.configuration?.[item.property]),
-      })),
-    })),
-    principalRows: accessDetailRef.value?.principalRows ?? [],
-  }))
-
-  const categoryKey = computed<DeviceCategory | null>(() => productTemplate.value?.category ?? null)
-
-  const categoryIcon = computed<string>(() => {
-    if (categoryKey.value) return DEVICE_CATEGORY_META[categoryKey.value].icon
-    return getObjectTypeIcon('device')
-  })
-
   function isNumericPoint(point: IotTelemetryPoint): boolean {
     if (!point.unit) return false
     return !Number.isNaN(Number(point.value))
@@ -625,10 +441,6 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
   const deviceTodos = computed(() => {
     const todos = workbench.value?.todos ?? []
     return todos.filter((todo) => todo.deviceIds.includes(deviceId.value))
-  })
-
-  const relatedActionTodos = computed(() => {
-    return deviceTodos.value.filter((todo) => todo.actionKind === 'verify-alarm' || todo.actionKind === 'adjust-rule')
   })
 
   const activeRuleRows = computed(() => {
@@ -693,6 +505,8 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
         name: template?.name || point.name,
         identifier: point.key,
         value: serializeRealtimePropertyValue(point.value),
+        rawValue: realtimePropertyValues.value[point.key]?.value,
+        hasValue: Object.prototype.hasOwnProperty.call(realtimePropertyValues.value[point.key] || {}, 'value'),
         unit: formatPropertyUnit(template?.valueType ?? point.unit),
         dataType: numeric ? 'number' : valueType,
         valueType: template?.valueType,
@@ -706,6 +520,9 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
         description: template?.description ?? template?.desc ?? point.hint,
         tone: point.status,
         expands: template?.expands,
+        sourceSemanticTypes: Array.isArray(template?.sourceSemanticTypes)
+          ? template.sourceSemanticTypes.filter((item: unknown): item is string => typeof item === 'string')
+          : undefined,
         metricEnabled: ['number', 'string', 'boolean', 'enum'].includes(numeric ? 'number' : template?.kind === 'status' ? 'enum' : template?.kind ?? 'string'),
         focused: isKeyMetricProperty(template),
       }
@@ -745,9 +562,8 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
     return [...keys]
   })
 
-  const overviewRealtimePropertyKeys = computed(() => {
-    return collectOverviewPropertyKeys(device.value?.thingModelMetadata)
-  })
+  // 订阅和展示共用同一有序列表，保留每组重点属性和补位的普通属性。
+  const overviewRealtimePropertyKeys = computed(() => collectOverviewPropertyKeys(device.value?.thingModelMetadata))
 
   // 只有概览和属性页消费实时属性，接入、日志等页签不应建立属性订阅。
   const activeRealtimePropertyKeys = computed(() => (
@@ -761,22 +577,10 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
   const activeRealtimePropertyKeySignature = computed(() => activeRealtimePropertyKeys.value.join(','))
 
   const overviewRealtimeProperties = computed(() => {
-    const keys = new Set(overviewRealtimePropertyKeys.value.map((item) => item.toLowerCase()))
-    return realtimeProperties.value.filter((item) => keys.has(item.identifier.toLowerCase()))
-  })
-
-  const filteredRealtimeProperties = computed(() => {
-    const value = realtimeKeyword.value.trim().toLowerCase()
-    return realtimeProperties.value.filter((item) => {
-      const matchesAccess = realtimeAccessFilter.value === 'all' || item.accessMode === realtimeAccessFilter.value
-      const matchesKeyword = !value || [
-        item.name,
-        item.identifier,
-        item.groupName,
-        item.description,
-      ].join(' ').toLowerCase().includes(value)
-      return matchesAccess && matchesKeyword
-    })
+    const rows = new Map(realtimeProperties.value.map(item => [item.identifier, item]))
+    return overviewRealtimePropertyKeys.value
+      .map(key => rows.get(key))
+      .filter((item): item is RealtimePropertyRow => !!item)
   })
 
   const realtimeEvents = computed<RealtimeEventRow[]>(() => {
@@ -800,138 +604,6 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
         expands: event.expands,
       }
     }).filter(item => Boolean(item.id))
-  })
-
-  const realtimeServices = computed<RealtimeServiceRow[]>(() => {
-    if (!device.value) return []
-    const enabled = device.value.status !== 'offline' && device.value.status !== 'no-data' && device.value.status !== 'disabled'
-    return [
-      {
-        id: 'read-properties',
-        name: $t('IotDeviceDetail.trace.messageType.readProperty'),
-        identifier: 'readProperties',
-        callMode: 'sync',
-        inputCount: 1,
-        outputCount: device.value.telemetry.length,
-        status: enabled ? 'enabled' : 'disabled',
-      },
-      {
-        id: 'sync-config',
-        name: $t('IotDeviceDetail.simulator.syncConfig'),
-        identifier: 'syncConfig',
-        callMode: 'sync',
-        inputCount: device.value.rules.length,
-        outputCount: 1,
-        status: enabled && device.value.rules.length > 0 ? 'enabled' : 'disabled',
-      },
-      {
-        id: 'run-diagnosis',
-        name: $t('IotDeviceDetail.simulator.runDiagnosis'),
-        identifier: 'runDiagnosis',
-        callMode: 'async',
-        inputCount: 1,
-        outputCount: 4,
-        status: 'enabled',
-      },
-    ]
-  })
-
-  const simulatorPresets = computed<SimulatorPreset[]>(() => {
-    const propertyOptions = realtimeProperties.value.map((item) => ({ key: item.identifier, label: item.name }))
-    const eventOptions = realtimeEvents.value.length
-      ? realtimeEvents.value.map((item) => ({ key: item.id, label: item.name }))
-      : [{ key: 'status-report', label: $t('IotDeviceDetail.simulator.statusReport') }]
-    const serviceOptions = realtimeServices.value.map((item) => ({ key: item.identifier, label: item.name }))
-    const defaultProperty = propertyOptions[0]?.key ?? 'status'
-    const defaultEvent = eventOptions[0]?.key ?? 'status-report'
-    const defaultService = serviceOptions[0]?.key ?? 'readProperties'
-
-    return [
-      {
-        mode: 'property-report',
-        label: $t('IotDeviceDetail.connection.log.propertyReport'),
-        description: $t('IotDeviceDetail.simulator.propertyReportDescription'),
-        payload: buildSimulatorPayload('property-report', defaultProperty),
-        targetOptions: propertyOptions.length ? propertyOptions : [{ key: 'status', label: $t('IotDeviceGroups.field.status') }],
-        defaultTarget: defaultProperty,
-      },
-      {
-        mode: 'event-report',
-        label: $t('IotSceneLinkage.operator.reportEvent'),
-        description: $t('IotDeviceDetail.simulator.eventReportDescription'),
-        payload: buildSimulatorPayload('event-report', defaultEvent),
-        targetOptions: eventOptions,
-        defaultTarget: defaultEvent,
-      },
-      {
-        mode: 'service-call',
-        label: $t('IotDeviceDetail.simulator.serviceCall'),
-        description: $t('IotDeviceDetail.simulator.serviceCallDescription'),
-        payload: buildSimulatorPayload('service-call', defaultService),
-        targetOptions: serviceOptions.length ? serviceOptions : [{ key: 'readProperties', label: $t('IotDeviceDetail.trace.messageType.readProperty') }],
-        defaultTarget: defaultService,
-      },
-    ]
-  })
-
-  const simulatorSession = computed<SimulatorSession>(() => {
-    const current = device.value
-    const online = current?.status === 'online' || current?.status === 'alarm'
-    const traces = liveSimulatorTraces.value.length ? liveSimulatorTraces.value : buildSimulatorTraces()
-    return {
-      subjectId: current?.id ?? '',
-      subjectName: current?.name ?? $t('DeviceAlarm.source.device'),
-      connection: {
-        online,
-        connectionCount: online ? 1 : 0,
-        connectionAddress: current?.gatewayName ? `${current.gatewayName} / ${current.identifier}` : current?.identifier ?? '',
-        accessMode: current?.accessMode ?? '-',
-        protocol: current?.productName ?? '-',
-        connectedAt: online ? current?.lastSeen ?? '' : '',
-        lastCommunicatedAt: current?.lastSeen ?? '',
-        pendingMessages: current?.status === 'no-data' ? 2 : 0,
-      },
-      presets: simulatorPresets.value,
-      traces,
-      logs: buildSimulatorLogs(traces),
-      selectedTraceId: traces[0]?.traceId ?? '',
-    }
-  })
-
-  const simulatorActivePreset = computed(() => {
-    return simulatorSession.value.presets.find((item) => item.mode === simulatorActiveMode.value) ?? simulatorSession.value.presets[0]
-  })
-
-  const selectedSimulatorTrace = computed(() => {
-    return simulatorSession.value.traces.find((item) => item.traceId === simulatorSelectedTraceId.value) ?? simulatorSession.value.traces[0]
-  })
-
-  const simulatorTraceLogs = computed(() => {
-    return simulatorSession.value.logs.filter((item) => item.traceId === selectedSimulatorTrace.value?.traceId)
-  })
-
-  const simulatorGeneratedAlarms = computed(() => device.value?.alarms.length ?? 0)
-
-  const simulatorTargetLabel = computed(() => {
-    if (simulatorActiveMode.value === 'service-call') return $t('IotDeviceDetail.commandInvokeModal.emptyHint')
-    if (simulatorActiveMode.value === 'event-report') return $t('IotDeviceDetail.dataTable.selectEvent')
-    return $t('IotSceneLinkage.placeholder.property')
-  })
-
-  watch(
-    simulatorSession,
-    (session) => {
-      const preset = session.presets.find((item) => item.mode === simulatorActiveMode.value) ?? session.presets[0]
-      simulatorActiveMode.value = preset?.mode ?? 'property-report'
-      simulatorTarget.value = preset?.defaultTarget ?? ''
-      simulatorPayload.value = preset?.payload ?? ''
-      simulatorSelectedTraceId.value = session.selectedTraceId || session.traces[0]?.traceId || ''
-    },
-    { immediate: true },
-  )
-
-  const childDeviceRelations = computed(() => {
-    return device.value?.relations.filter((relation) => /子设备|从设备|child/i.test(`${relation.label} ${relation.value} ${relation.hint}`)) ?? []
   })
 
   const deviatingHealthPoints = computed(() =>
@@ -1009,9 +681,6 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
     }))
   })
 
-  const connectionCount = computed(() => getDeviceConnectionCount(device.value))
-  const recordsCount = computed(() => (device.value?.alarms.length ?? 0) + (device.value?.logs.length ?? 0))
-  const advancedCount = computed(() => deviceCommands.value.length + healthConnectionRules.value.length + healthDeviationProperties.value.length + (isGatewayDevice.value ? childDeviceCount.value : 0))
   // 无效数据与物模型阈值配置同属预处理能力，保持两处入口的可见条件一致。
   const canViewInvalidData = computed(() =>
     isNoCommunity && system.showThreshold,
@@ -1031,16 +700,6 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
     ...extensionTabs.value.filter(tab => tab.key !== 'metrics').map(tab => ({ key: tab.key, label: tab.label(), icon: tab.icon })),
   ])
 
-  function eventLevelFromSeverity(severity: string): RealtimeEventLevel {
-    if (severity === 'urgent' || severity === 'high') return 'critical'
-    if (severity === 'normal') return 'major'
-    return 'info'
-  }
-
-  function getDeviceConnectionCount(current: IotDevice | null): number {
-    return current && (current.status === 'online' || current.status === 'alarm') ? 1 : 0
-  }
-
   function formatHealthNormalRange(point: NonNullable<IotDeviceHealthDiagnosis['features']>['points'][number]) {
     const range = point.normalRange
     if (!range) return '-'
@@ -1050,156 +709,6 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
     if (min) return `>= ${min}${point.unit ? ` ${point.unit}` : ''}`
     if (max) return `<= ${max}${point.unit ? ` ${point.unit}` : ''}`
     return '-'
-  }
-
-  function buildSimulatorPayload(mode: SimulatorActionMode, target: string) {
-    const current = device.value
-    const point = current?.telemetry.find((item) => item.key === target) ?? current?.telemetry[0]
-    const payload = {
-      deviceId: current?.identifier ?? current?.id ?? '',
-      productName: current?.productName ?? '',
-      target,
-      timestamp: current?.lastSeen ?? $t('IotDeviceDetail.common.time.justNow'),
-      data: mode === 'service-call'
-        ? { service: target, params: { source: 'device-detail-simulator' } }
-        : mode === 'event-report'
-          ? { event: target, level: current?.risk === 'urgent' ? 'critical' : 'info', message: current?.summary ?? '' }
-          : { [point?.key ?? target]: point?.value ?? '' },
-    }
-    return JSON.stringify(payload, null, 2)
-  }
-
-  function makeTraceSteps(traceId: string, direction: SimulatorDirection, status: SimulatorStatus, summary: string): SimulatorTraceStep[] {
-    const now = device.value?.lastSeen ?? ''
-    const ingressTitle = direction === 'uplink' ? $t('IotStandardModel.common.deviceReport') : $t('IotDeviceDetail.simulator.platformCommand')
-    const egressTitle = direction === 'uplink' ? $t('IotDeviceDetail.simulator.platformStored') : $t('IotDeviceDetail.trace.operation.response')
-    return [
-      {
-        id: `${traceId}-step-1`,
-        title: ingressTitle,
-        content: direction === 'uplink' ? $t('IotDeviceDetail.simulator.ingressContent') : $t('IotDeviceDetail.simulator.downlinkContent'),
-        status: 'success',
-        node: device.value?.gatewayName ?? $t('IotDeviceDetail.simulator.accessChannel'),
-        happenedAt: now,
-      },
-      {
-        id: `${traceId}-step-2`,
-        title: $t('IotDeviceDetail.simulator.ruleProcessing'),
-        content: summary,
-        status,
-        node: $t('IotDeviceDetail.simulator.ruleEngine'),
-        happenedAt: now,
-      },
-      {
-        id: `${traceId}-step-3`,
-        title: egressTitle,
-        content: direction === 'uplink' ? $t('IotDeviceDetail.simulator.uplinkCompleted') : $t('IotDeviceDetail.simulator.downlinkCompleted'),
-        status: status === 'failed' ? 'waiting' : 'success',
-        node: $t('IotDeviceDetail.simulator.deviceRuntime'),
-        happenedAt: now,
-      },
-    ]
-  }
-
-  function buildSimulatorTraces(): SimulatorTrace[] {
-    const current = device.value
-    if (!current) return []
-    const baseRows: Array<{
-      id: string
-      title: string
-      direction: SimulatorDirection
-      status: SimulatorStatus
-      summary: string
-      target: string
-      request: Record<string, unknown>
-      response: Record<string, unknown>
-    }> = []
-
-    const firstPoint = current.telemetry[0]
-    if (firstPoint) {
-      baseRows.push({
-        id: `${current.id}-property-${firstPoint.key}`,
-        title: $t('IotDeviceDetail.simulator.propertyReported', { name: firstPoint.name }),
-        direction: 'uplink',
-        status: firstPoint.status === 'critical' ? 'failed' : firstPoint.status === 'warning' ? 'running' : 'success',
-        summary: `${firstPoint.value}${firstPoint.unit ?? ''} · ${firstPoint.hint}`,
-        target: firstPoint.key,
-        request: { [firstPoint.key]: firstPoint.value, unit: firstPoint.unit, at: firstPoint.updatedAt },
-        response: { accepted: firstPoint.status !== 'critical', status: firstPoint.status },
-      })
-    }
-
-    for (const alarm of current.alarms.slice(0, 2)) {
-      baseRows.push({
-        id: `${current.id}-alarm-${alarm.id}`,
-        title: alarm.title,
-        direction: 'uplink',
-        status: alarm.severity === 'urgent' || alarm.severity === 'high' ? 'running' : 'success',
-        summary: alarm.desc,
-        target: alarm.subType,
-        request: { event: alarm.subType, severity: alarm.severity, payload: alarm.payload },
-        response: { accepted: true, generatedAlarm: true, status: alarm.status },
-      })
-    }
-
-    const service = realtimeServices.value[0]
-    if (service) {
-      baseRows.push({
-        id: `${current.id}-service-${service.identifier}`,
-        title: service.name,
-        direction: 'downlink',
-        status: service.status === 'enabled' ? 'success' : 'waiting',
-        summary: service.status === 'enabled' ? $t('IotDeviceDetail.simulator.readSuccess') : $t('IotDeviceDetail.simulator.deviceUnreachable'),
-        target: service.identifier,
-        request: { service: service.identifier, params: { deviceId: current.identifier } },
-        response: { status: service.status === 'enabled' ? 'ack' : 'waiting', outputCount: service.outputCount },
-      })
-    }
-
-    return baseRows.slice(0, 6).map((row, index) => {
-      const traceId = `trace-${row.id}`
-      const steps = makeTraceSteps(traceId, row.direction, row.status, row.summary)
-      return {
-        id: row.id,
-        traceId,
-        title: row.title,
-        direction: row.direction,
-        status: row.status,
-        summary: row.summary,
-        stepCount: steps.length,
-        logCount: 3,
-        duration: index === 0 ? '42ms' : `${80 + index * 36}ms`,
-        requestPayload: JSON.stringify(row.request, null, 2),
-        responsePayload: JSON.stringify(row.response, null, 2),
-        steps,
-      }
-    })
-  }
-
-  function buildSimulatorLogs(traces: SimulatorTrace[]): SimulatorLog[] {
-    return traces.flatMap((trace) => trace.steps.map((step, index) => ({
-      id: `${step.id}-log`,
-      time: step.happenedAt,
-      level: step.status === 'failed' ? 'error' : step.status === 'waiting' ? 'warning' : index === 0 ? 'debug' : 'success',
-      message: step.content,
-      traceId: trace.traceId,
-      node: step.node,
-    })))
-  }
-
-  function selectSimulatorPreset(mode: SimulatorActionMode) {
-    simulatorActiveMode.value = mode
-    resetSimulatorPayload()
-  }
-
-  function resetSimulatorPayload() {
-    simulatorTarget.value = simulatorActivePreset.value?.defaultTarget ?? ''
-    simulatorPayload.value = simulatorActivePreset.value?.payload ?? ''
-  }
-
-  function openSimulatorTrace(traceId: string) {
-    simulatorSelectedTraceId.value = traceId
-    simulatorDrawerOpen.value = true
   }
 
   function openRelatedRules(todo: IotDeviceTodo) {
@@ -1212,25 +721,17 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
     todoHandlerOpen.value = true
   }
 
-  function formatAccessConfigValue(item: AccessConfigProperty, value: unknown): string {
-    if (item.type?.type === 'enum') {
-      const option = item.type.elements?.find((element) => `${element.value}` === `${value}`)
-      return option?.text || (value == null || value === '' ? '--' : String(value))
-    }
-    if (item.type?.type === 'boolean') {
-      if (`${value}` === `${item.type.trueValue}`) return item.type.trueText || $t('IotDeviceDetail.common.yes')
-      if (`${value}` === `${item.type.falseValue}`) return item.type.falseText || $t('IotDeviceDetail.common.no')
-    }
-    return value == null || value === '' ? '--' : String(value)
-  }
-
+  // === 4. 实时快照与订阅 ===
+  // 页签或可见属性变化重取快照，后发请求优先。推送另按订阅代次失效，避免同设备刷新误杀复用的回调。
   function clearRealtimeStatusSubscription() {
+    statusSubscriptionGeneration++
     realtimeStatusSubscription.value?.unsubscribe?.()
     realtimeStatusSubscription.value = undefined
     realtimeStatusSubscriptionKey.value = ''
   }
 
   function clearRealtimePropertySubscription() {
+    propertySubscriptionGeneration++
     realtimePropertySubscription.value?.unsubscribe?.()
     realtimePropertySubscription.value = undefined
     realtimePropertySubscriptionKey.value = ''
@@ -1244,14 +745,16 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
   function normalizeRealtimePropertyValue(value: DevicePropertyValue): (DevicePropertyValue & { timeString: string }) | undefined {
     const rawProperty = String(value.property || value.id || value.key || '')
     if (!rawProperty) return undefined
-    const property = realtimePropertyKeys.value.find((key) => key.toLowerCase() === rawProperty.toLowerCase()) || rawProperty
+    // 大小写不同的 ID 可以指向不同属性，历史上报仅在候选唯一时兼容大小写。
+    const exact = realtimePropertyKeys.value.includes(rawProperty)
+    const candidates = exact ? [] : realtimePropertyKeys.value.filter(key => key.toLowerCase() === rawProperty.toLowerCase())
+    const property = candidates.length === 1 ? candidates[0] : rawProperty
     const nextValue = value.formatValue ?? value.value ?? '--'
     const nextTime = value.timeString || formatApiTime(value.timestamp, $t('IotDeviceDetail.detail.noReport'))
     return {
       ...value,
       property,
       formatValue: nextValue,
-      value: nextValue,
       timeString: nextTime,
     }
   }
@@ -1302,6 +805,7 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
   }
 
   async function loadRealtimePropertySnapshot(properties = activeRealtimePropertyKeys.value, context = currentLoad()) {
+    if (!realtimeActive.value) return
     // 嵌入配置面板只消费宿主的设备定义，实时数据由数据面板独立管理。
     if (props.embedded && props.embedded.panel !== 'data') return
     const current = device.value
@@ -1349,6 +853,7 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
   }
 
   function startRealtimeSubscriptions(context = currentLoad()) {
+    if (!realtimeActive.value) return
     if (props.embedded && props.embedded.panel !== 'data') {
       clearRealtimeSubscriptions()
       return
@@ -1358,15 +863,16 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
     if (!isCurrentLoad(context) || current?.id !== context.deviceId) return
     const productId = current.productKey || ''
     // 同一设备刷新无需重建订阅；回调只检查设备身份，避免被刷新版本永久失效。
-    const isCurrentDevice = () => !disposed && device.value?.id === current.id
+    const isCurrentDevice = () => !disposed && realtimeActive.value && device.value?.id === current.id
       && deviceId.value === current.id && projectId.value === context.projectId
 
     const statusSubscriptionKey = current.id
     if (realtimeStatusSubscriptionKey.value !== statusSubscriptionKey) {
       clearRealtimeStatusSubscription()
       realtimeStatusSubscriptionKey.value = statusSubscriptionKey
+      const generation = statusSubscriptionGeneration
       realtimeStatusSubscription.value = subscribeDeviceStatus(current.id, (payload) => {
-        if (!isCurrentDevice()) return
+        if (generation !== statusSubscriptionGeneration || !isCurrentDevice()) return
         const status = mapStatePayloadToStatus(payload)
         if (status && device.value) {
           device.value = {
@@ -1390,12 +896,15 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
     realtimePropertySubscriptionKey.value = propertySubscriptionKey
 
     if (properties.length) {
+      const generation = propertySubscriptionGeneration
       realtimePropertySubscription.value = subscribeDeviceProperties(current.id, productId, properties, value => {
-        if (isCurrentDevice()) handleRealtimePropertyValue(value)
+        if (generation === propertySubscriptionGeneration && isCurrentDevice()) handleRealtimePropertyValue(value)
       })
     }
   }
 
+  // === 5. 主加载与旧 Metadata Store 兼容 ===
+  // 接受当前身份的设备后才同步旧 Store，嵌入定义与路由不匹配时禁止沿用上一台设备。
   async function loadDevice(context = beginLoad()) {
     if (!isCurrentLoad(context)) return
     if (!context.deviceId) {
@@ -1409,10 +918,10 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
     device.value = props.embedded
       ? (props.embedded.deviceDetail?.id === context.deviceId ? mapApiDevice(props.embedded.deviceDetail, context.projectId) : null)
       : (result?.ok ? result.data : null)
+    acceptedLoadIdentity = `${context.projectId}:${context.deviceId}`
     syncLegacyMetadataDevice(device.value)
     realtimePropertyValues.value = {}
     propertyPageRealtimeKeys.value = []
-    liveSimulatorTraces.value = []
     if (!detailContent.value) await loadRealtimePropertySnapshot(undefined, context)
     startRealtimeSubscriptions(context)
   }
@@ -1476,8 +985,11 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
     deviceCommands.value = result.ok ? result.data : []
   }
 
+  let workbenchVersion = 0
   async function loadWorkbench(context = currentLoad()) {
     if (!isCurrentLoad(context)) return
+    // 不同待办可交错完成，较早的工作台快照不能覆盖后一次刷新。
+    const version = ++workbenchVersion
     const result = await iotDeviceService.getWorkbench({
       projectId: context.projectId,
       keyword: '',
@@ -1488,7 +1000,7 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
       productName: 'all',
       owner: 'all',
     })
-    if (!isCurrentLoad(context)) return
+    if (!isCurrentLoad(context) || version !== workbenchVersion) return
     workbench.value = result.ok ? result.data : null
   }
 
@@ -1498,14 +1010,15 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
       childDeviceCount.value = 0
       return
     }
-    const resp: any = await iotDeviceDetailRealApi.queryChildDevices({
+    const resp = await iotDeviceDetailRealApi.queryChildDevices({
       pageIndex: 0,
       pageSize: 100,
       terms: [{ column: 'parentId', value: device.value.id, termType: 'eq' }],
     })
     if (!isCurrentLoad(context)) return
-    const rows = extractRows(resp?.result)
-    childDeviceCount.value = Number(resp?.result?.total ?? resp?.result?.page?.total ?? rows.length)
+    // 子设备接口兼容平铺总数、分页总数与无分页列表，显式 0 不回退到当前页行数。
+    const result = resp?.result as { total?: unknown; page?: { total?: unknown } } | undefined
+    childDeviceCount.value = Number(result?.total ?? result?.page?.total ?? extractRows(result).length)
   }
 
   async function runDiagnosis(context = currentLoad()) {
@@ -1515,30 +1028,62 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
     healthDiagnosis.value = result.ok ? result.data : null
   }
 
-  async function onCompleteTodo(todoId: string, action?: string) {
-    todoBusyId.value = todoId
-    await iotDeviceService.completeTodo(projectId.value, todoId, action)
-    todoBusyId.value = ''
-    await loadWorkbench()
-  }
+  // === 6. 待办与命令动作锁 ===
+  // 两种待办动作共用同一条目的锁，抽屉关闭后仍允许处理其他条目。命令面板只有一个执行结果槽。
+  const pendingTodos = new Map<string, number>()
+  let todoVersion = 0
+  let commandExecutionVersion = 0
 
-  async function onSnoozeTodo(todoId: string, action?: string) {
-    todoBusyId.value = todoId
-    await iotDeviceService.snoozeTodo(projectId.value, todoId, action)
+  function invalidateActions() {
+    pendingTodos.clear()
     todoBusyId.value = ''
-    await loadWorkbench()
-  }
-
-  async function onExecuteDeviceCommand(commandId: string, params: Record<string, any>) {
-    commandBusy.value = true
-    const result = await iotDeviceService.executeDeviceCommand({
-      projectId: projectId.value,
-      deviceId: deviceId.value,
-      commandId,
-      params,
-    })
+    commandExecutionVersion++
     commandBusy.value = false
-    if (result.ok) commandExecution.value = result.data
+  }
+
+  async function submitTodo(method: 'completeTodo' | 'snoozeTodo', todoId: string, action?: string) {
+    const context = currentLoad()
+    if (!isCurrentLoad(context) || !context.deviceId || pendingTodos.has(todoId)) return
+    const version = ++todoVersion
+    pendingTodos.set(todoId, version)
+    todoBusyId.value = todoId
+    try {
+      await iotDeviceService[method](context.projectId, todoId, action)
+      if (pendingTodos.get(todoId) === version && isCurrentLoad(context)) await loadWorkbench(context)
+    } finally {
+      if (pendingTodos.get(todoId) === version) {
+        pendingTodos.delete(todoId)
+        if (todoBusyId.value === todoId) todoBusyId.value = [...pendingTodos.keys()].pop() ?? ''
+      }
+    }
+  }
+
+  function onCompleteTodo(todoId: string, action?: string) {
+    return submitTodo('completeTodo', todoId, action)
+  }
+
+  function onSnoozeTodo(todoId: string, action?: string) {
+    return submitTodo('snoozeTodo', todoId, action)
+  }
+
+  async function onExecuteDeviceCommand(commandId: string, params: Record<string, unknown>) {
+    const context = currentLoad()
+    if (!isCurrentLoad(context) || !context.deviceId || commandBusy.value) return
+    const version = ++commandExecutionVersion
+    commandBusy.value = true
+    try {
+      const result = await iotDeviceService.executeDeviceCommand({
+        projectId: context.projectId,
+        deviceId: context.deviceId,
+        commandId,
+        params,
+      })
+      if (version === commandExecutionVersion && isCurrentLoad(context) && result.ok) {
+        commandExecution.value = result.data
+      }
+    } finally {
+      if (version === commandExecutionVersion) commandBusy.value = false
+    }
   }
 
   function setPropertyPageRealtimeKeys(keys: string[]) {
@@ -1582,8 +1127,24 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
     }
   })
 
+  // === 7. KeepAlive 与卸载释放 ===
+  // KeepAlive 停用会保留 effect scope，必须显式暂停实时资源，首次激活不重复首查。
+  onDeactivated(() => {
+    realtimeActive.value = false
+    snapshotVersion++
+    clearRealtimeSubscriptions()
+  })
+  onActivated(() => {
+    if (!realtimeActive.value) {
+      realtimeActive.value = true
+      if (acceptedLoadIdentity !== `${projectId.value}:${deviceId.value}`) void loadAll()
+      else startRealtimeSubscriptions()
+    }
+  })
+
   onScopeDispose(() => {
     disposed = true
+    invalidateActions()
     loadVersion += 1
     snapshotVersion += 1
     if (typeof window !== 'undefined') {
@@ -1607,9 +1168,10 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
     if (props.embedded) void loadDevice()
   })
 
-
   watch([projectId, deviceId], async ([nextProjectId, nextDeviceId], [previousProjectId, previousDeviceId]) => {
     if (nextProjectId === previousProjectId && nextDeviceId === previousDeviceId) return
+    commandExecution.value = null
+    if (!realtimeActive.value) return
     clearRealtimeSubscriptions()
     tagEditorOpen.value = false
     await loadAll()
@@ -1626,7 +1188,6 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
     { deep: true, immediate: true },
   )
 
-
   watch([activeRealtimePropertyKeySignature, () => props.embedded?.panel], async () => {
     if (disposed || initializing.value || !device.value?.id || detailContent.value) return
     const context = currentLoad()
@@ -1638,15 +1199,12 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
     ready: loadAll().finally(() => { if (!disposed) initializing.value = false }),
     $t,
     projectId,
-    deviceId,
-    healthPath,
     device,
     deviceUpdatePermission,
     detailContent,
     detailContentRef,
     onDetailContentChanged,
     workbench,
-    healthDiagnosis,
     deviceCommands,
     commandExecution,
     commandBusy,
@@ -1660,21 +1218,17 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
     tagsListRef,
     tagsExpanded,
     tagsOverflow,
-    tagsExpandedOffset,
     actionBusyId,
     actionKind,
     canOpenProductDetail,
-    accessDetailRef,
     activeTab,
     setActiveTab,
     primaryActiveTab,
     setPrimaryTab,
     processingSections,
-    setInnerTab,
     openEditDrawer,
     ...parentDeviceLink,
     openProductDetail,
-    ...parentDeviceLink,
     backToDeviceList,
     toggleDeviceEnabled,
     copyDeviceId,
@@ -1683,26 +1237,15 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
     deviceSnText,
     productNameText,
     deviceTypeText,
-    regionText,
-    regionFullText,
-    businessGroupText,
-    businessGroupFullText,
-    lastSeenText,
     isDeviceDisabled,
-    deleteActionDisabled,
     productTemplate,
     thingModelTags,
-    getTagKey,
-    formatTagLine,
     formatTagTooltipValueOnly,
     toggleTagsExpanded,
     saveTags,
     canRemoveTag,
     removeTag,
     thingModelDefinition,
-    overviewAccessSummary,
-    categoryKey,
-    categoryIcon,
     deviceTodos,
     activeRuleRows,
     ruleInfoTitle,
@@ -1710,7 +1253,6 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
     realtimeProperties,
     overviewRealtimeProperties,
     realtimeEvents,
-    simulatorSession,
     healthConnectionRules,
     healthDeviationProperties,
     tabOptions,
@@ -1724,7 +1266,6 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
     activeExtension,
     canDeviceAction,
     canInlineEditDeviceMetadata,
-    loadAll,
   }
 }
 

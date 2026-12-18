@@ -5,16 +5,19 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const directory = fileURLToPath(new URL('..', import.meta.url))
-const drawerSource = readFileSync(resolve(directory, 'views/device/list/components/IotAddDeviceDrawer.vue'), 'utf8')
+const drawerView = readFileSync(resolve(directory, 'views/device/list/components/IotAddDeviceDrawer.vue'), 'utf8')
+const drawerSource = drawerView + readFileSync(resolve(directory, 'views/device/list/components/useIotDeviceCreationDialog.ts'), 'utf8')
 const addDrawerHookSource = readFileSync(resolve(directory, 'views/device/list/hooks/useIotAddDeviceDrawer.ts'), 'utf8')
 const extensionSource = readFileSync(resolve(directory, 'deviceCreationExtension.ts'), 'utf8')
 const mediaSaveSource = readFileSync(resolve(directory, '../jetlinks-media-ui/views/Device/Save/index.vue'), 'utf8')
 const mediaProviderSource = readFileSync(resolve(directory, '../jetlinks-media-ui/deviceListProvider.ts'), 'utf8')
 const basicFieldsSource = readFileSync(resolve(directory, 'views/device/list/components/IotDeviceBasicFields.vue'), 'utf8')
-const productStepSource = readFileSync(resolve(directory, 'views/device/list/components/IotAddDeviceProductStep.vue'), 'utf8')
+const productStepView = readFileSync(resolve(directory, 'views/device/list/components/IotAddDeviceProductStep.vue'), 'utf8')
+const productStepSource = productStepView + readFileSync(resolve(directory, 'views/device/list/components/useIotAddDeviceProductStep.ts'), 'utf8')
 const searchBarSource = readFileSync(resolve(directory, 'views/device/list/components/IotDeviceAssetSearchBar.vue'), 'utf8')
 
 test('generic device drawer delegates specialized creation through a public extension contract', () => {
+  assert.match(drawerView, /useIotDeviceCreationDialog\(props, emit\)/)
   assert.match(extensionSource, /matches:\s*\(accessProvider\?: string\)/)
   assert.match(drawerSource, /getResource\(moduleId, 'deviceCreationExtensions'\)/)
   assert.match(drawerSource, /selectedProductKey, selectedProduct, selectedTemplateKey/)
@@ -23,10 +26,12 @@ test('generic device drawer delegates specialized creation through a public exte
 })
 
 test('guided product preselection enters basic device information while manual selection waits for next step', () => {
-  assert.match(drawerSource, /watch\(selectedProduct, async \(product\) => \{[\s\S]*pendingInitialGuideAdvance\.value[\s\S]*product\?\.id === props\.initialProductId[\s\S]*pendingInitialGuideAdvance\.value = false[\s\S]*enterConfigurationStep\(\)/)
-  assert.match(drawerSource, /watch\(\(\) => props\.open, \(open\) => \{[\s\S]*pendingInitialGuideAdvance\.value = Boolean\(open && !isEditMode\.value && props\.initialProductId\)/)
+  assert.match(drawerSource, /watch\(\s*selectedProduct,\s*async \(product\) => \{[\s\S]*pendingInitialGuideAdvance\.value[\s\S]*product !== null[\s\S]*product\.id === props\.initialProductId[\s\S]*pendingInitialGuideAdvance\.value = false[\s\S]*enterConfigurationStep\(\)/)
+  assert.match(drawerSource, /watch\(\s*\(\) => props\.open,\s*\(open\) => \{[\s\S]*pendingInitialGuideAdvance\.value = Boolean\(open && !isEditMode\.value && props\.initialProductId\)/)
   const productSelectionHandler = drawerSource.slice(drawerSource.indexOf('function handleProductSelect'), drawerSource.indexOf('function handleTemplateSelect'))
-  const templateSelectionHandler = drawerSource.slice(drawerSource.indexOf('function handleTemplateSelect'), drawerSource.indexOf('watch(selectedProduct'))
+  const selectedProductWatchIndex = drawerSource.search(/watch\(\s*selectedProduct\s*,/)
+  assert.ok(selectedProductWatchIndex > drawerSource.indexOf('function handleTemplateSelect'))
+  const templateSelectionHandler = drawerSource.slice(drawerSource.indexOf('function handleTemplateSelect'), selectedProductWatchIndex)
   assert.doesNotMatch(productSelectionHandler, /enterConfigurationStep\(\)/)
   assert.doesNotMatch(templateSelectionHandler, /enterConfigurationStep\(\)/)
   assert.match(drawerSource, /currentStep\.value === 0 && !selectedSource\.value/)
@@ -55,7 +60,9 @@ test('video deletion follows the unified disabled-only device rule', () => {
 test('device basics expose group by default and restore product search conditions after changing product', () => {
   assert.match(basicFieldsSource, /v-if="props\.showGroup !== false"/)
   assert.match(drawerSource, /:filter-terms="productFilterTerms"/)
-  assert.match(productStepSource, /watch\(\(\) => props\.filterTerms/)
+  assert.match(productStepView, /useIotAddDeviceProductStep\(props,\s*emit\)/)
+  assert.match(productStepView, /:filter-terms="filterTerms"[\s\S]*@update:filter-terms="handleFilterTermsUpdate"[\s\S]*@search="handleFilterSearch"/)
+  assert.match(productStepSource, /watch\(\s*\(\) => props\.filterTerms,\s*\(terms\) => \{[\s\S]*filterTerms\.value = \[\.\.\.terms\]/)
   assert.match(productStepSource, /type: 'select'[\s\S]*options: async \(\) => accessConfigTypeFilter/)
 })
 

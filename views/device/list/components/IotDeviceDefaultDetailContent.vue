@@ -1,18 +1,5 @@
 <template>
   <template v-if="device">
-    <div v-if="!embedded && activeTab !== 'access'" class="dd-hidden-access">
-      <IotDeviceAccessDetailTab
-        ref="accessDetailRef"
-        :device="device"
-        :product-template="productTemplate"
-        :properties="realtimeProperties"
-        :commands="deviceCommands"
-        :session-enabled="false"
-        :trace-enabled="false"
-        @config-saved="onDetailContentChanged"
-      />
-    </div>
-
     <section class="dd-tab-shell" :aria-label="$t('IotDeviceDetail.detail.contentAria')">
       <DeviceProcessingTabs v-if="!embedded" :sections="processingSections" :active-key="activeTab" @change="setActiveTab" />
       <div class="dd-tab-content">
@@ -27,7 +14,6 @@
 
         <IotDeviceAccessDetailTab
           v-else-if="activeTab === 'access'"
-          ref="accessDetailRef"
           :device="device"
           :product-template="productTemplate"
           :properties="realtimeProperties"
@@ -123,6 +109,8 @@ import LegacyMetadata from '@device-manager-ui/views/device/components/Metadata/
 import type { DocumentTarget } from '@device-manager-ui/api/deviceDocuments'
 import type { IotDeviceDetailViewState } from '../hooks/useIotDeviceDetailView'
 
+// 详情宿主通过 state 管理设备、主页签及保存后的刷新，嵌入模式沿用外层导航。
+// 只有选中接入页时才创建凭证与配置会话，切出即由 Vue 卸载整棵接入子树。
 const props = defineProps({ state: { type: Object as PropType<IotDeviceDetailViewState>, required: true }, embedded: Boolean })
 const {
   $t,
@@ -132,7 +120,6 @@ const {
   commandBusy,
   deviceUpdatePermission,
   todoBusyId,
-  accessDetailRef,
   activeTab,
   setActiveTab,
   processingSections,

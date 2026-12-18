@@ -1,7 +1,8 @@
+import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {createComponentLoader} from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
-const {validateMetadataFields,validateMetadataType}=createComponentLoader()(new URL('../../../jetlinks-web-core/src/components/Metadata/validation.ts',import.meta.url).pathname)
+const {validateMetadataFields,validateMetadataType}=createComponentLoader()(fileURLToPath(new URL('../../../jetlinks-web-core/src/components/Metadata/validation.ts',import.meta.url)))
 const t=key=>key
 const field=id=>({id,name:id,valueType:{type:'double',scale:0},expands:{custom:false}})
 
@@ -20,8 +21,8 @@ test('empty objects remain valid at the root, in declared fields and within arra
 
 test('both import formats and property-table imports accept empty objects while checking declared fields',()=>{
   const load=createComponentLoader({'@jetlinks-web-core/utils/comm':{onlyMessage(){}}})
-  const tableImport=load(new URL('../views/device/components/Metadata/Base/components/Import/util.ts',import.meta.url).pathname)
-  const modelImport=load(new URL('../views/device/components/Metadata/Import/valideta.ts',import.meta.url).pathname)
+  const tableImport=load(fileURLToPath(new URL('../views/device/components/Metadata/Base/components/Import/util.ts',import.meta.url)))
+  const modelImport=load(fileURLToPath(new URL('../views/device/components/Metadata/Import/valideta.ts',import.meta.url)))
   for(const object of [{type:'object'},{type:'object',properties:[]}]){
     assert.equal(tableImport.validateObject({valueType:object}),true)
     assert.equal(tableImport.validateArray({valueType:{type:'array',elementType:object}}),true)

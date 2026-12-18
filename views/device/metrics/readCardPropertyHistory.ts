@@ -6,7 +6,7 @@ export const readCardPropertyHistory: NonNullable<MetricContext['readCardInputHi
   if (mapping.kind !== 'property' || (mapping.thingType && mapping.thingType !== 'device') || mapping.valuePath?.length) return { values: [] }
   const limit = 200
   const response = await getPropertyData(mapping.thingId || target, mapping.id, {
-    pageIndex: 0, pageSize: limit, sorts: [{ name: 'timestamp', order: 'desc' }],
+    paging: true, pageIndex: 0, pageSize: limit, sorts: [{ name: 'timestamp', order: 'desc' }],
     terms: [{ column: 'timestamp', termType: 'btw', value: bounds }],
   })
   if (response.status >= 400 || !Array.isArray(response.result?.data)) throw new Error('Property history unavailable')
@@ -14,9 +14,13 @@ export const readCardPropertyHistory: NonNullable<MetricContext['readCardInputHi
   for (const row of response.result.data) {
     const time = Number(row.timestamp)
     if (!Number.isFinite(time) || time < bounds[0] || time > bounds[1] || values.has(time)) continue
-    const raw = (row.value && typeof row.value === 'object' ? row.value.value : row.value) ?? row.numberValue
-    const number = typeof raw === 'number' || (typeof raw === 'string' && raw.trim()) ? Number(raw) : NaN
-    values.set(time, { metricId: mapping.id, eventTime: time, timestamp: time, value: Number.isFinite(number) ? number : null })
+    // Property history can return a value column or a column named after the property ID.
+    const reading = [row.value, row.numberValue, Object.hasOwn(row, mapping.id) ? row[mapping.id] : undefined]
+      .map(candidate => {
+        const raw = candidate && typeof candidate === 'object' ? candidate.value : candidate
+        return typeof raw === 'number' || (typeof raw === 'string' && raw.trim()) ? Number(raw) : NaN
+      }).find(Number.isFinite)
+    values.set(time, { metricId: mapping.id, eventTime: time, timestamp: time, value: reading ?? null })
   }
   return { values: [...values.values()], limited: response.result.data.length >= limit }
 }

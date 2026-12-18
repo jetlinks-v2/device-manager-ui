@@ -1,12 +1,20 @@
 <script setup>
 import BooleanSelect from "../BooleanSelect/index.vue";
-import {
-  ArrayParams,
-  BooleanParams, DateParams, DoubleParams, EditTable,
-  EditTableFormItem, EnumParams,
-  FileParams, IntegerParams, ObjectParams,
-  StringParams, TypeSelect
-} from "../../index";
+import { defineAsyncComponent } from 'vue'
+import EditTable from '../../Table.vue'
+import EditTableFormItem from '../../TableFormItem.vue'
+import BooleanParams from '../Boolean/index.vue'
+import DateParams from '../Date/index.vue'
+import DoubleParams from '../Double/index.vue'
+import EnumParams from '../Enum/index.vue'
+import FileParams from '../File/index.vue'
+import IntegerParams from '../Integer/index.vue'
+import StringParams from '../String/index.vue'
+import TypeSelect from '../Type/index.vue'
+// 仅展开嵌套值时加载递归编辑器，入口不再回引聚合导出。
+const ArrayParams = defineAsyncComponent(() => import('../Array/index.vue'))
+const ObjectParams = defineAsyncComponent(() => import('./index.vue'))
+
 import {isEqual, cloneDeep} from "lodash-es";
 import { handlePureRecord } from '../../utils';
 import { useI18n } from 'vue-i18n';

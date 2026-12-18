@@ -4,7 +4,7 @@
       <aside class="device-alarm-workspace__rules">
         <header><strong>{{ $t('DeviceAlarm.workspace.rules') }}</strong><span>{{ $t('DeviceAlarm.workspace.total', { total: rows.length }) }}</span></header>
         <a-input v-model:value="keyword" allow-clear :placeholder="$t('DeviceAlarm.workspace.keywordSearch')" />
-        <a-button :type="!selectedId ? 'primary' : 'default'" :ghost="!selectedId" @click="selectedId = undefined">{{ $t('DeviceAlarm.workspace.allRecords') }}</a-button>
+        <a-button :type="!selectedId ? 'primary' : 'default'" @click="selectedId = undefined">{{ $t('DeviceAlarm.workspace.allRecords') }}</a-button>
         <a-alert v-if="error" type="error" show-icon :message="$t('DeviceAlarm.workspace.listError')">
           <template #action><a-button size="small" @click="load">{{ $t('DeviceAlarm.workspace.retry') }}</a-button></template>
         </a-alert>

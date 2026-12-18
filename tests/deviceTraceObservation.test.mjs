@@ -17,7 +17,7 @@ function harness() {
     const module = { exports: {} }
     const { code } = transformSync(readFileSync(file, 'utf8'), { loader: 'ts', format: 'cjs' })
     const localRequire = id => {
-      if (id === 'vue') return { ref: value => ({ value }) }
+      if (id === 'vue') return { ref: value => ({ value }), onScopeDispose: () => {} }
       if (id === 'rxjs/operators') return { map: mapper => mapper }
       if (id === '@jetlinks-web/utils') return { randomString: () => `observation-${++counter}` }
       if (id === '@jetlinks-web/core') return { wsClient: { getWebSocket: () => ({ pipe: mapper => ({
@@ -77,11 +77,14 @@ test('shows the action and response without changing the direction or treating a
 test('renders snapshot correlation, boundary, retry and SIP identifiers as separate fields', () => {
   const items = traceObservationItems({ operation: 'snapshot.read', boundary: 'snapshot-service',
     'snapshot.requestId': 'request-1', channelId: 'channel-1', 'http.retry': false,
-    'sip.callId': 'call-1', 'sip.cseq': 0 }, t)
+    'sip.callId': 'call-1', 'sip.cseq': 0, 'sip.method': 'INVITE', 'onvif.requestId': 'soap-1', 'onvif.action': 'GetStreamUri' }, t)
   assert.equal(items.find(item => item.key === 'boundary').value, '截图服务')
   assert.equal(items.find(item => item.key === 'http.retry').value, '否')
   assert.equal(items.find(item => item.key === 'snapshot.requestId').value, 'request-1')
   assert.equal(items.find(item => item.key === 'sip.cseq').value, '0')
+  assert.equal(items.find(item => item.key === 'sip.method').value, 'INVITE')
+  assert.equal(items.find(item => item.key === 'onvif.requestId').value, 'soap-1')
+  assert.equal(items.find(item => item.key === 'onvif.action').value, 'GetStreamUri')
 })
 
 for (const [file, hook] of [

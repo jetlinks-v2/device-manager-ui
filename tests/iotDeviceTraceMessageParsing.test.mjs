@@ -32,7 +32,7 @@ const context = {
   cancelAnimationFrame: () => {},
   require: id => {
     if (id.endsWith('/utils/deviceTraceObservation')) return observationModule.exports
-    if (id === 'vue') return { ref: value => ({ value }) }
+    if (id === 'vue') return { ref: value => ({ value }), onScopeDispose: () => {} }
     if (id === 'rxjs/operators') return { map: mapper => mapper }
     if (id === '@jetlinks-web/core') {
       return {

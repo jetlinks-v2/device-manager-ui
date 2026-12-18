@@ -8,7 +8,7 @@
         {{ $t(hasIndependentCodec ? 'deviceDetailOptimization.deviceCodec' : readOnly ? 'deviceDetailOptimization.inheritedCodec' : 'deviceDetailOptimization.editingCodec') }}
       </div>
       <a-tooltip :title="$t('IotDeviceDetail.scriptCodec.fullscreen')">
-        <a-button type="text" class="script-toolbar__expand" :aria-label="$t('IotDeviceDetail.scriptCodec.fullscreen')" @click="toggle"><ExpandOutlined /></a-button>
+        <a-button type="default" size="small" class="script-toolbar__expand shell-compact-action" :aria-label="$t('IotDeviceDetail.scriptCodec.fullscreen')" @click="toggle"><template #icon><ExpandOutlined /></template></a-button>
       </a-tooltip>
     </div>
 

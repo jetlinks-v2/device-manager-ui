@@ -1,6 +1,6 @@
 import { running } from "../../../../../../assets";
 
-export const imgMap = new Map<any, any>();
+export const imgMap = new Map<string, string>();
 imgMap.set('txt', running.txt);
 imgMap.set('doc', running.doc);
 imgMap.set('xls', running.xls);

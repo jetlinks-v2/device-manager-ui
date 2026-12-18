@@ -1,4 +1,9 @@
-import { computed, onMounted, reactive, ref } from 'vue'
+/**
+ * 本 Hook 管理工作台筛选、布局和 Mock 设备与待办数据。真实指标、告警概览由各自的 Hook 请求并写入。
+ * 挂载、指标筛选和区域切换触发并发刷新。新一轮请求或项目变化会使旧工作台结果失效。
+ * 缓存停用时保留工作台，无常驻订阅需要恢复。作用域停止或组件卸载时本 Hook 作废在途 Mock 请求。
+ */
+import { computed, onMounted, onScopeDispose, reactive, ref } from 'vue'
 import { useProjectRouter } from '@jetlinks-web-core/hooks'
 import i18n from '@jetlinks-web-core/locales'
 
@@ -156,6 +161,7 @@ export interface PageSettings {
 }
 
 export function useIotDeviceWorkbench() {
+// === 1. 项目上下文与当前实例的工作台状态 ===
 const statNumberFormatter = new Intl.NumberFormat('zh-CN')
 const $t = i18n.global.t
 
@@ -163,6 +169,13 @@ const { projectId, push } = useProjectRouter()
 const resolvedProjectId = computed(() => projectId.value || IOT_MOCK_PROJECT_ID)
 
 const workbench = ref<IotDeviceWorkbench | null>(null)
+let workbenchRequestId = 0
+let disposed = false
+onScopeDispose(() => {
+  disposed = true
+  workbenchRequestId++
+})
+
 const overviewMetrics = useIotDeviceOverviewMetrics()
 const deviceAlarmOverview = useIotDeviceAlarmOverview()
 const editMode = ref(false)
@@ -840,14 +853,25 @@ function goTodoAction(todo: IotDeviceTodo) {
   })
 }
 
+// === 2. 工作台与真实面板并发刷新，各分支独立写入 ===
 async function loadWorkbench() {
-  filters.projectId = resolvedProjectId.value
-  const [result] = await Promise.all([
-    iotDeviceService.getWorkbench(filters),
+  if (disposed) return
+  const currentRequest = ++workbenchRequestId
+  const filterSnapshot: IotDeviceFilters = { ...filters, projectId: resolvedProjectId.value }
+  // 快捷筛选可能复用并修改设备数组，Mock 回退查询也必须读到发起时的条件。
+  if (filters.deviceIds) filterSnapshot.deviceIds = [...filters.deviceIds]
+  filters.projectId = filterSnapshot.projectId
+
+  const workbenchTask = iotDeviceService.getWorkbench(filterSnapshot).then((result) => {
+    if (disposed || currentRequest !== workbenchRequestId || filterSnapshot.projectId !== resolvedProjectId.value) return
+    if (result.ok) workbench.value = result.data
+  })
+  // 仅等待所有任务结束，任一面板失败或迟到都不阻止其他面板展示已返回的数据。
+  await Promise.allSettled([
+    workbenchTask,
     overviewMetrics.load(resolveOverviewTrendRange(), dashboardFilters.onlineRateTrendRange),
     deviceAlarmOverview.load(),
   ])
-  if (result.ok) workbench.value = result.data
 }
 
 function goDeviceAlarmRecord(deviceId?: string) {

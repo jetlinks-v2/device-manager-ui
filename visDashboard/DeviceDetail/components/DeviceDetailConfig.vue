@@ -2,7 +2,7 @@
   <a-form layout="vertical">
     <a-form-item :label="t('deviceDetailDashboard.title')"><a-input :value="config.title" :placeholder="t(titleKeys[kind])" :maxlength="60" @update:value="update('title', $event)" /></a-form-item>
     <a-form-item :label="t('deviceDetailDashboard.deviceId')" :help="t('deviceDetailDashboard.deviceHelp')"><a-input :value="config.deviceId" @update:value="update('deviceId', $event)" /></a-form-item>
-    <a-form-item :label="t('deviceDetailDashboard.refresh')" :help="t('deviceDetailDashboard.refreshHelp')"><a-input-number :value="config.refreshSeconds" :min="0" :max="3600" :step="15" @update:value="update('refreshSeconds', $event)" /></a-form-item>
+    <a-form-item v-if="kind !== 'Metrics'" :label="t('deviceDetailDashboard.refresh')" :help="t('deviceDetailDashboard.refreshHelp')"><a-input-number :value="config.refreshSeconds" :min="0" :max="3600" :step="15" @update:value="update('refreshSeconds', $event)" /></a-form-item>
     <a-form-item v-if="kind === 'Properties'" :label="t('deviceDetailDashboard.pageSize')"><a-input-number :value="config.pageSize" :min="1" :max="12" :precision="0" @update:value="update('pageSize', $event)" /></a-form-item>
     <a-form-item v-if="kind === 'RecentAlarms'" :label="t('deviceDetailDashboard.limit')"><a-input-number :value="config.limit" :min="1" :max="20" :precision="0" @update:value="update('limit', $event)" /></a-form-item>
   </a-form>
