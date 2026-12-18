@@ -25,4 +25,8 @@ defineProps({ card: { type: Object as PropType<OverviewStatCard>, required: true
 .detail-stat[data-key="active"] .detail-stat__main { grid-column: 1 / -1; }
 .detail-stat[data-key="active"] .detail-stat__main strong { word-break: keep-all; }
 .detail-stat[data-key="active"] .detail-stat__spark { grid-row: 3; height: 1.25rem; }
+@container device-detail-widget (max-width: 260px) {
+  .detail-stat { grid-template-columns: minmax(0, 1fr); }
+  .detail-stat__spark, .detail-stat[data-key="active"] .detail-stat__spark { grid-column: 1; grid-row: 4; justify-self: end; width: 4.875rem; }
+}
 </style>

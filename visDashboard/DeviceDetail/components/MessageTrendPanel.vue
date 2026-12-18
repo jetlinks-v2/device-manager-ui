@@ -2,12 +2,12 @@
   <div class="detail-message">
     <div class="detail-message__summary">
       <div class="detail-message__totals">
-        <span>{{ t('IotDeviceDetail.overview.upstreamMessages') }} <strong>{{ formatCount(totals.up) }}</strong><DocumentHelp code="iot-user-device-list" help-key="overview.upstreamMessages" /></span>
-        <span>{{ t('IotDeviceDetail.overview.downstreamMessages') }} <strong>{{ formatCount(totals.down) }}</strong><DocumentHelp code="iot-user-device-list" help-key="overview.downstreamMessages" /></span>
+        <span>{{ t('IotDeviceDetail.overview.upstreamMessages') }} <strong>{{ displayCount(totals.up) }}</strong><DocumentHelp code="iot-user-device-list" help-key="overview.upstreamMessages" /></span>
+        <span>{{ t('IotDeviceDetail.overview.downstreamMessages') }} <strong>{{ displayCount(totals.down) }}</strong><DocumentHelp code="iot-user-device-list" help-key="overview.downstreamMessages" /></span>
       </div>
       <span class="detail-message__traffic">{{ t('IotDeviceDetail.overview.trafficLegend', { upstream: traffic.up, downstream: traffic.down }) }}</span>
     </div>
-    <JEcharts class="detail-message__chart" :option="option" />
+    <JEcharts v-if="showChart" class="detail-message__chart" :option="option" />
   </div>
 </template>
 <script setup lang="ts">
@@ -15,8 +15,9 @@ import DocumentHelp from '@jetlinks-web-core/components/DocumentHelp'
 import type { PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { formatCount } from '../../../views/device/list/components/device-detail/iotDeviceOverviewCharts'
-defineProps({ option: { type: Object, required: true }, totals: { type: Object as PropType<{ up: number; down: number }>, required: true }, traffic: { type: Object as PropType<{ up: string; down: string }>, required: true } })
+defineProps({ option: { type: Object, required: true }, totals: { type: Object as PropType<{ up?: number; down?: number }>, required: true }, traffic: { type: Object as PropType<{ up: string; down: string }>, required: true }, showChart: { type: Boolean, default: true } })
 const { t } = useI18n()
+const displayCount = (value: number | undefined) => value === undefined ? '--' : formatCount(value)
 </script>
 <style scoped>
 .detail-message { display: flex; flex-direction: column; height: 100%; min-height: 0; gap: var(--space-2); }

@@ -1,6 +1,7 @@
 import { computed, onScopeDispose, ref, type Ref } from 'vue'
 import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
 import { useMenuStore } from '@jetlinks-web-core/store'
+import { useMetricSupport } from '@device-manager-ui/hooks/useMetricSupport'
 import type { DeviceDetailSubject, DeviceDetailTabProvider } from '../../../../deviceDetailProvider'
 import { selectDeviceDetailTabs } from './deviceDetailTabs'
 
@@ -10,11 +11,14 @@ export function useDeviceDetailTabs(device: Ref<DeviceDetailSubject | null>) {
   const revision = ref(0)
   const unsubscribe = moduleRegistry.onChange(() => { revision.value += 1 })
   onScopeDispose(unsubscribe)
-  return computed(() => {
+  const providers = computed(() => {
     void revision.value
-    const providers = moduleRegistry.getAllModuleIds().flatMap(moduleId =>
+    return moduleRegistry.getAllModuleIds().flatMap(moduleId =>
       Object.values(moduleRegistry.getResource(moduleId, 'deviceDetailTabs')) as DeviceDetailTabProvider[],
     )
-    return selectDeviceDetailTabs(device.value, providers.filter(provider => !provider.menuCode || menu.hasMenu(provider.menuCode)))
   })
+  const metricSupported = useMetricSupport(() => Boolean(device.value) && providers.value.some(provider => provider.key === 'metrics'))
+  return computed(() => selectDeviceDetailTabs(device.value, providers.value.filter(provider =>
+    (provider.key !== 'metrics' || metricSupported.value) && (!provider.menuCode || menu.hasMenu(provider.menuCode)),
+  )))
 }

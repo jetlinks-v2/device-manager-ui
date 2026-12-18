@@ -1,7 +1,7 @@
 <template>
   <DefinePanel><DeviceConnectionPanel :device-id="deviceId" :label="label" :online-at="onlineAt" :offline-at="offlineAt" :last-report-at="lastReportAt" :sessions="sessions" :history="history" :state="state" :access="access" :interval="interval" :paused="paused" :requesting="requesting" :active="collecting" :collecting="collecting" @update:paused="paused = $event" @update:interval="interval = $event" @refresh="refresh" @close="close" /></DefinePanel>
   <a-popover :open="open && !narrow" :trigger="narrow ? [] : ['click']" placement="bottomLeft" @open-change="open = $event">
-    <button ref="trigger" type="button" class="device-detail-connection" :aria-label="`${t('IotDeviceDetail.connection.title')} · ${label}`" :title="connectionHint" :aria-expanded="open" aria-haspopup="dialog" @click="narrow && (open = !open)" @keydown.esc.stop.prevent="close">
+    <button ref="trigger" type="button" class="device-detail-connection" :aria-label="[t('IotDeviceDetail.connection.title'),label,duration].filter(Boolean).join(' · ')" :title="connectionHint" :aria-expanded="open" aria-haspopup="dialog" @click="narrow && (open = !open)" @keydown.esc.stop.prevent="close">
       <StatusTag appearance="text" :status="status === 'online' ? 'success' : 'disabled'" :text="label" />
       <span v-if="duration" class="device-detail-connection__duration" aria-hidden="true">{{ duration }}</span>
     </button>

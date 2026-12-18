@@ -1,5 +1,5 @@
 import { iotDeviceDetailRealApi, formatApiTime, subscribeDeviceProperties } from '../../../views/device/list/services/iotDeviceDetailReal.service'
-import { resolveEffectiveDeviceThingModel, isKeyMetricProperty } from '../../../utils/deviceThingModel'
+import { resolveEffectiveDeviceThingModel, selectOverviewProperties } from '../../../utils/deviceThingModel'
 import { recordOf, resultOf, textOf } from './summary'
 import type { RealtimePropertyRow } from '../shared'
 
@@ -13,18 +13,24 @@ function definitionUnit(valueType: Record<string, unknown>): string {
     || valueType.name || valueType.text || valueType.label || valueType.symbol || valueType.id || '')
 }
 
-/** 独立画布没有详情宿主时，只加载物模型中明确关注的属性，不回退到全部属性。 */
+function sourceSemanticTypes(property: Record<string, unknown>): string[] | undefined {
+  return Array.isArray(property.sourceSemanticTypes)
+    ? property.sourceSemanticTypes.filter((item): item is string => typeof item === 'string')
+    : undefined
+}
+
+/** 独立画布与详情宿主使用同一组内重点/代表项选择。 */
 export async function loadProperties(deviceId: string): Promise<PropertySnapshot> {
   const detail = recordOf(resultOf(await iotDeviceDetailRealApi.getDeviceDetail(deviceId)))
   const metadata = resolveEffectiveDeviceThingModel({ productMetadata: detail.productMetadata ?? detail.deriveMetadata,
     deviceMetadata: detail.metadata, independentMetadata: Boolean(detail.independentMetadata) })
   const productId = String(detail.productId || '')
-  const rows: RealtimePropertyRow[] = metadata.properties.filter(isKeyMetricProperty).map((item): RealtimePropertyRow => {
+  const rows: RealtimePropertyRow[] = selectOverviewProperties(metadata).map(({ property: item, primary }): RealtimePropertyRow => {
     const valueType = recordOf(item.valueType), expands = recordOf(item.expands), id = String(item.id || '')
     return { id, identifier: id, name: String(item.name || id), value: '--', unit: definitionUnit(valueType),
       dataType: String(valueType.type || 'string'), valueType, accessMode: 'none', writable: false,
       updatedAt: '--', groupId: String(expands.groupId || '__default__'), groupName: String(expands.groupName || ''),
-      description: String(item.description || ''), tone: 'stale', expands, focused: true }
+      description: String(item.description || ''), tone: 'stale', expands, sourceSemanticTypes: sourceSemanticTypes(item), focused: primary }
   }).filter(item => item.id)
   if (!rows.length) return { productId, rows }
   const result = resultOf(await iotDeviceDetailRealApi.queryDashboard([{ dashboard: 'device', object: productId || deviceId,
@@ -37,10 +43,16 @@ export async function loadProperties(deviceId: string): Promise<PropertySnapshot
   return { productId, rows }
 }
 export function mergeProperty(rows: RealtimePropertyRow[], value: Record<string, unknown>) {
-  const row = rows.find(item => item.id.toLowerCase() === String(value.property || value.id || '').toLowerCase())
+  const property = String(value.property || value.id || '')
+  const exact = rows.find(item => item.id === property)
+  const caseInsensitive = exact ? [] : rows.filter(item => item.id.toLowerCase() === property.toLowerCase())
+  const row = exact ?? (caseInsensitive.length === 1 ? caseInsensitive[0] : undefined)
   if (!row) return
+  row.hasValue = Object.prototype.hasOwnProperty.call(value, 'value')
+  row.rawValue = row.hasValue ? value.value : undefined
   const raw = value.formatValue ?? value.value
   row.value = raw === undefined || raw === null ? '--' : typeof raw === 'object' ? JSON.stringify(raw) : String(raw)
+  row.timestamp = typeof value.timestamp === 'number' && Number.isFinite(value.timestamp) ? value.timestamp : undefined
   row.updatedAt = value.timeString ? textOf(value.timeString) : formatApiTime(value.timestamp, '--')
   row.tone = 'normal'
 }

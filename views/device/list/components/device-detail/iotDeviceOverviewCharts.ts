@@ -13,8 +13,8 @@ export interface OverviewStatCard {
 }
 
 export interface OverviewTrendSeries {
-  up: number[]
-  down: number[]
+  up: Array<number | null>
+  down: Array<number | null>
 }
 
 /** 使用原生图例独立切换消息柱形，绘图区为右上方图例预留空间。 */
@@ -36,7 +36,7 @@ export function createMessageTrendOption(labels: string[], series: OverviewTrend
       trigger: 'axis',
       confine: true,
       axisPointer: { type: 'shadow' },
-      valueFormatter: (value: number) => $t('IotDeviceDetail.overview.chart.messageCount', { count: formatCount(Number(value || 0)) }),
+      valueFormatter: (value: number | null) => value === null ? '--' : $t('IotDeviceDetail.overview.chart.messageCount', { count: formatCount(value) }),
     },
     xAxis: {
       type: 'category',
@@ -67,7 +67,7 @@ export function createMessageTrendOption(labels: string[], series: OverviewTrend
   }
 }
 
-export function createStatCard(key: string, label: string, value: string, unit: string, sub: string, tone: string, values: number[], labels: string[] = []): OverviewStatCard {
+export function createStatCard(key: string, label: string, value: string, unit: string, sub: string, tone: string, values: Array<number | null>, labels: string[] = []): OverviewStatCard {
   return { key, label, value, unit, sub, tone, chartOption: createStatSparkOption(values, tone, key, labels) }
 }
 
@@ -89,11 +89,11 @@ export function formatDuration(value: number) {
   return $t('IotDeviceDetail.common.duration.daysHoursMinutes', { days, hours, minutes: minutes % 60 })
 }
 
-function createMessageBar(name: string, data: number[], color: string) {
+function createMessageBar(name: string, data: Array<number | null>, color: string) {
   return { name, type: 'bar', data, barMaxWidth: 18, barGap: '20%', itemStyle: { color, borderRadius: [3, 3, 0, 0] } }
 }
 
-function createStatSparkOption(values: number[], tone: string, key: string, labels: string[]) {
+function createStatSparkOption(values: Array<number | null>, tone: string, key: string, labels: string[]) {
   const color = statToneColor(tone)
   return {
     animation: false,
@@ -130,7 +130,7 @@ function formatSparkTooltip(params: unknown, key: string, color: string) {
   const item = Array.isArray(params) ? params[0] : params
   const data = item as { axisValueLabel?: string; axisValue?: string; value?: number }
   const time = data?.axisValueLabel || data?.axisValue || ''
-  const value = formatSparkValue(key, Number(data?.value || 0))
+  const value = data?.value === null || data?.value === undefined ? '--' : formatSparkValue(key, Number(data.value))
   return `
     <div style="display:grid;gap:4px;color:#667085;font-size:12px;line-height:1.25;">
       <span>${time}</span>

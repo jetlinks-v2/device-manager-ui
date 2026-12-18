@@ -3,6 +3,7 @@ import dataCapabilityProviders from './dataCapabilities'
 import { deviceMetricsSupported, deviceMetricsAggregate, deviceOverviewSummary } from './runtimeMetrics'
 import { defineAsyncComponent } from 'vue'
 import objectPresentations from './objectPresentations'
+import objectPages from './objectPages'
 import { deviceAssetRelationBindings } from './assetRelationBindings'
 import metricDimensions from './metricDimensions'
 import { iotMetricStarters } from './views/metric/Template/starters'
@@ -71,6 +72,7 @@ export default {
     'product': defineAsyncComponent(() => import('./views/device/list/components/ProductCatalogSourceHelp.vue')),
   },
   objectPresentations,
+  objectPages,
   metricDimensions,
   metricTemplateStarters: { iot: () => iotMetricStarters },
   dataCapabilityProviders,
@@ -138,6 +140,7 @@ export default {
     DeviceDetailActions: defineAsyncComponent(() => import('./views/device/list/components/device-detail/DeviceDetailActions.vue')),
     MetricObjectNavigator: defineAsyncComponent(() => import('./views/device/metrics/navigation/MetricObjectNavigator.vue')),
     ObjectMetrics: defineAsyncComponent(() => import('./views/device/metrics/ObjectMetrics.vue')),
+    DeviceOverviewMetrics: defineAsyncComponent(() => import('./components/DeviceOverview/DeviceOverviewMetrics.vue')),
     DeviceProcessingTabs: defineAsyncComponent(() => import('./views/device/components/DeviceProcessingTabs.vue')),
     IotDeviceDetailView: defineAsyncComponent(() => import('./views/device/list/components/IotDeviceDetailView.vue')),
     IotCardDetail: defineAsyncComponent(() => import('./views/device/Instance/components/IotCard/index.vue')),
