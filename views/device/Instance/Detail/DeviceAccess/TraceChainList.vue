@@ -2,6 +2,7 @@
   <div class="trace-chain-list">
     <div class="trace-chain-layout">
       <TraceToolPanel
+        v-if="!readOnly"
         class="trace-chain-layout__debug"
         @trace-match="onTraceMatch"
       />
@@ -145,6 +146,7 @@
     <TraceChainDetailDrawer
       v-model:open="detailOpen"
       :group="detailGroup"
+      :device-id="deviceId"
     />
   </div>
 </template>
@@ -185,6 +187,8 @@ const props = defineProps<{
   mode?: 'realtime' | 'history'
   historyLoading?: boolean
   historyHasMore?: boolean
+  /** 已有通信证据的只读嵌入不提供指令调试。 */
+  readOnly?: boolean
 }>()
 
 const emit = defineEmits<{

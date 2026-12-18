@@ -291,16 +291,16 @@ function hasSpanRelation(a: TraceGroup, b: TraceGroup): boolean {
   return false
 }
 
-function buildEventItem(payload: TraceEventItem): TraceEventItem {
-  const messageId = extractMessageId(payload.detail, payload)
-  const { detailText, fallbackMessage } = normalizeTraceDetail(payload.detail)
+export function normalizeDeviceTraceEvent(payload: TraceEventItem, detail: unknown = payload.detail): TraceEventItem {
+  const messageId = extractMessageId(detail, payload)
+  const { detailText, fallbackMessage } = normalizeTraceDetail(detail)
   const resolvedMessage = firstNonEmptyString([payload.message, payload.errorMessage, fallbackMessage])
   const resolvedLevel = resolveLogLevelFromTracePayload(payload)
   return {
     ...payload,
     key: payload.key || randomString(),
     detail: detailText,
-    observation: readTraceObservation(payload.detail, payload.observation),
+    observation: readTraceObservation(detail, payload.observation),
     ...(messageId ? { messageId } : {}),
     ...(resolvedMessage ? { message: resolvedMessage } : {}),
     ...(resolvedLevel ? { logLevel: resolvedLevel } : {}),
@@ -428,7 +428,7 @@ export function useDeviceTraceLog(deviceId: Ref<string | undefined>) {
     const modifiedGroups = new Set<TraceGroup>()
 
     for (const raw of batch) {
-      const ev = buildEventItem(raw)
+      const ev = normalizeDeviceTraceEvent(raw)
       const tid = String(ev.traceId ?? '_no_trace_')
       const mid = normalizeKeyText(
         firstNonEmptyString([ev.messageId, (ev as Record<string, unknown>).message_id]),

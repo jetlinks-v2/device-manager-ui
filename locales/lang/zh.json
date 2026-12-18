@@ -10512,5 +10512,21 @@
   "deviceOverviewVisual.downstream": "下行",
   "DeviceRelationship.RelationshipEditModal.selectRelation": "请选择{name}",
   "DeviceRelationship.TreeList.collapse": "收起",
-  "DeviceRelationship.TreeList.expand": "展开"
+  "DeviceRelationship.TreeList.expand": "展开",
+  "DeviceTraceObservation.sipMethod": "SIP 方法",
+  "DeviceTraceObservation.onvifRequestId": "SOAP 请求标识",
+  "DeviceTraceObservation.onvifAction": "SOAP 操作",
+  "IotDeviceDetail.accessDetail.tab.mediaPlayback": "拉流日志",
+  "DeviceCommunicationEvidence.history": "已保存的设备通信",
+  "DeviceCommunicationEvidence.retry": "重试",
+  "DeviceCommunicationEvidence.forbidden": "没有权限读取对应设备的通信数据。",
+  "DeviceCommunicationEvidence.unavailable": "当前环境未提供通信历史读取能力。",
+  "DeviceCommunicationEvidence.failed": "通信数据读取失败。",
+  "DeviceCommunicationEvidence.notSaved": "此记录未保存对应设备的通信报文。",
+  "DeviceCommunicationEvidence.empty": "未找到该设备对应请求的通信历史。",
+  "DeviceCommunicationEvidence.partial": "以下仅为已保存的设备通信片段。",
+  "DeviceCommunicationEvidence.disabled": "未找到匹配记录；当前设备未开启通信历史保存。",
+  "DeviceCommunicationEvidence.loading": "正在读取该设备对应请求的通信历史。",
+  "DeviceCommunicationEvidence.loadMore": "加载更多",
+  "DeviceCommunicationEvidence.retryMore": "重试加载更多"
 }

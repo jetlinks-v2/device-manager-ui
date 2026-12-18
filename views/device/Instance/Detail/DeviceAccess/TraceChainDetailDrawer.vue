@@ -201,6 +201,7 @@ const { t: $t } = useI18n()
 const instanceStore = useInstanceStore()
 
 const thingMetadata = computed(() => {
+  if (props.deviceId && instanceStore.current?.id !== props.deviceId) return {}
   try {
     return JSON.parse(instanceStore.current?.metadata || '{}') as {
       events?: { id: string; name: string }[]
@@ -218,6 +219,7 @@ function eventDisplayName(id: string): string {
 const props = defineProps<{
   open: boolean
   group: TraceGroup | null
+  deviceId?: string
 }>()
 
 const emit = defineEmits<{

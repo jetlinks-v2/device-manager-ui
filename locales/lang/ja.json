@@ -10495,5 +10495,21 @@
   "GatewayOutline.retry": "再試行",
   "DeviceRelationship.RelationshipEditModal.selectRelation": "{name}を選択してください",
   "DeviceRelationship.TreeList.collapse": "折りたたむ",
-  "DeviceRelationship.TreeList.expand": "展開"
+  "DeviceRelationship.TreeList.expand": "展開",
+  "DeviceTraceObservation.sipMethod": "SIP メソッド",
+  "DeviceTraceObservation.onvifRequestId": "SOAP 要求 ID",
+  "DeviceTraceObservation.onvifAction": "SOAP 操作",
+  "IotDeviceDetail.accessDetail.tab.mediaPlayback": "ストリームログ",
+  "DeviceCommunicationEvidence.history": "保存済みデバイス通信",
+  "DeviceCommunicationEvidence.retry": "再試行",
+  "DeviceCommunicationEvidence.forbidden": "このデバイスの通信データを読む権限がありません。",
+  "DeviceCommunicationEvidence.unavailable": "この環境では通信履歴を読み取れません。",
+  "DeviceCommunicationEvidence.failed": "通信データの読み取りに失敗しました。",
+  "DeviceCommunicationEvidence.notSaved": "この記録に該当デバイスの通信電文は保存されていません。",
+  "DeviceCommunicationEvidence.empty": "この要求に該当するデバイス通信履歴はありません。",
+  "DeviceCommunicationEvidence.partial": "保存済みのデバイス通信のみを表示します。",
+  "DeviceCommunicationEvidence.disabled": "該当履歴がなく、現在このデバイスの通信履歴保存は無効です。",
+  "DeviceCommunicationEvidence.loading": "この要求のデバイス通信履歴を読み込んでいます。",
+  "DeviceCommunicationEvidence.loadMore": "さらに読み込む",
+  "DeviceCommunicationEvidence.retryMore": "追加読み込みを再試行"
 }

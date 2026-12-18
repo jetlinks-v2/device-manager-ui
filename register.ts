@@ -125,6 +125,8 @@ export default {
     instancePage: query
   },
   components: {
+    DeviceCommunicationEvidence: defineAsyncComponent(() => import('./components/DeviceCommunicationEvidence/index.vue')),
+    DeviceCommunicationMessage: defineAsyncComponent(() => import('./components/DeviceCommunicationMessage.vue')),
     MetadataValueTypeEditor: defineAsyncComponent(() => import('./components/Metadata/ValueTypeEditor.vue')),
     MetadataObjectParams: defineAsyncComponent(() => import('./components/Metadata/components/Object/index.vue')),
     DeviceDetailName: defineAsyncComponent(() => import('./components/device-detail/DeviceDetailName.vue')),

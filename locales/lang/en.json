@@ -10512,5 +10512,21 @@
   "deviceOverviewVisual.downstream": "Downstream",
   "DeviceRelationship.RelationshipEditModal.selectRelation": "Please select {name}",
   "DeviceRelationship.TreeList.collapse": "Collapse",
-  "DeviceRelationship.TreeList.expand": "Expand"
+  "DeviceRelationship.TreeList.expand": "Expand",
+  "DeviceTraceObservation.sipMethod": "SIP method",
+  "DeviceTraceObservation.onvifRequestId": "SOAP request ID",
+  "DeviceTraceObservation.onvifAction": "SOAP action",
+  "IotDeviceDetail.accessDetail.tab.mediaPlayback": "Stream logs",
+  "DeviceCommunicationEvidence.history": "Saved device communication",
+  "DeviceCommunicationEvidence.retry": "Retry",
+  "DeviceCommunicationEvidence.forbidden": "You cannot read communication for this device.",
+  "DeviceCommunicationEvidence.unavailable": "Communication history is unavailable in this environment.",
+  "DeviceCommunicationEvidence.failed": "Could not read communication data.",
+  "DeviceCommunicationEvidence.notSaved": "This record has no saved communication for this device.",
+  "DeviceCommunicationEvidence.empty": "No device communication history matches this request.",
+  "DeviceCommunicationEvidence.partial": "Only saved device communication fragments are shown.",
+  "DeviceCommunicationEvidence.disabled": "No matching history; communication saving is currently disabled for this device.",
+  "DeviceCommunicationEvidence.loading": "Reading device communication history for this request.",
+  "DeviceCommunicationEvidence.loadMore": "Load more",
+  "DeviceCommunicationEvidence.retryMore": "Retry loading more"
 }
