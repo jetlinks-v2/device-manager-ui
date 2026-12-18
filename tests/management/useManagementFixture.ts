@@ -17,12 +17,21 @@ export function useManagementFixture() {
   const save=ref<{show:(value?:ProductDirectoryItem)=>Promise<void>}>(), categoryTree=ref(categories)
   const filters=useProductFilters(categoryTree,false)
   const rows=ref<UnifiedDevice[]>([]), selectedIds=ref<string[]>([]),status=ref('all'),saved=ref(0)
+  // 记录生产组件发出的操作及目标行，夹具不提交设备变更。
+  const deviceEvents: Array<[string, string]> = []
+  const deviceListeners = {
+    edit: (row: UnifiedDevice) => deviceEvents.push(['edit', row.id]),
+    toggle: (row: UnifiedDevice) => deviceEvents.push(['toggle', row.id]),
+    remove: (row: UnifiedDevice) => deviceEvents.push(['remove', row.id]),
+  }
   const state=useUnifiedDeviceRows({rows,prepare:async()=>{},context:()=>({type:'all',terms:[],baseTerms:[]}),classify:()=> 'device',onRows:()=>{},errorMessage:()=> '设备加载失败'})
   const model=computed<UnifiedDeviceResultsModel>(()=>({
     ...state, rows:rows.value,total:fixture.deviceCount,selectedIds:selectedIds.value,loading:state.loading.value,loadingMore:state.loadingMore.value,
     hasMore:state.hasMore.value,error:state.error.value,appendError:state.appendError.value,details:state.details.value,runtime:state.runtime.value,revision:state.revision.value,
     hasSearch:false,readingIndex:0,readingOffset:0,activeType:'all',showCategory:false,categoryLabels:{device:'设备'},showArea:false,showChannel:false,
-    monitorMetrics:{},stateAction:{allowed:fixture.allowed,disabled:false},scopeEditor:{allowed:false,disabled:false,loading:false,error:'',areas:[],groups:[],save:async()=>{}},
+    monitorMetrics:{},stateAction:{allowed:fixture.allowed,disabled:!!selectedIds.value.length},
+    rowActions:{disabled:!!selectedIds.value.length,canEdit:()=>fixture.allowed,canToggle:()=>fixture.allowed,canDeletePermission:()=>fixture.allowed,canDelete:device=>device.connectionStatus==='disabled'},
+    scopeEditor:{allowed:false,disabled:false,loading:false,error:'',areas:[],groups:[],save:async()=>{}},
   }))
   usePermissionContext({hasPermission:()=>fixture.allowed})
   const actions=(product:ProductDirectoryItem):ProductListAction[]=>[{key:'update',text:'编辑',icon:'EditOutlined',permission:'device/Product:update',onClick:()=>edit(product)}]
@@ -38,6 +47,6 @@ export function useManagementFixture() {
   }
   function reloadDevices(){selectedIds.value=[];void state.reload()}
   watch(view,value=>{if(value==='device')reloadDevices()})
-  onMounted(()=>{Object.assign(window,{management:{fixture,view,width,revision,filters,rows,state,selectedIds,saved,locale,productsMounted}})})
-  return {fixture,view,width,revision,mode,save,productsMounted,categoryTree,...filters,status,model,actions,create,edit,success,statusChanged,saved,selectedIds,reloadDevices,state,locale}
+  onMounted(()=>{Object.assign(window,{management:{fixture,view,width,revision,filters,rows,state,deviceEvents,selectedIds,saved,locale,productsMounted}})})
+  return {fixture,view,width,revision,mode,save,productsMounted,categoryTree,...filters,status,model,deviceListeners,actions,create,edit,success,statusChanged,saved,selectedIds,reloadDevices,state,locale}
 }
