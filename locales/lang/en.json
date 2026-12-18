@@ -10509,5 +10509,8 @@
   "deviceOverviewVisual.downstreamTraffic": "Downstream traffic",
   "deviceOverviewVisual.totalTraffic": "Total traffic",
   "deviceOverviewVisual.upstream": "Upstream",
-  "deviceOverviewVisual.downstream": "Downstream"
+  "deviceOverviewVisual.downstream": "Downstream",
+  "DeviceRelationship.RelationshipEditModal.selectRelation": "Please select {name}",
+  "DeviceRelationship.TreeList.collapse": "Collapse",
+  "DeviceRelationship.TreeList.expand": "Expand"
 }

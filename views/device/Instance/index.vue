@@ -31,13 +31,7 @@
             :request="queryDetails"
             :defaultParams="{
                 sorts: [{ name: 'createTime', order: 'desc' }, { name: 'name', order: 'desc'}],
-                context: {
-                    includeTags: false,
-                    includeBind: false,
-                    includeRelations: false,
-                    includeFirmwareInfos: false,
-                    includeParent: false,
-                },
+                context: deviceListQueryContext,
             }"
             :rowSelection="
                 isCheck
@@ -236,6 +230,7 @@
 import { createReusableTemplate } from '@vueuse/core'
 
 import {
+    deviceListQueryContext,
     queryDetails,
     _delete,
     _deploy,

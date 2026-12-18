@@ -4,10 +4,11 @@ import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 import { transformSync } from 'esbuild'
 
-const source=readFileSync(new URL('../views/device/Product/index.vue',import.meta.url),'utf8').split('<script setup lang="ts">')[1].split('</script>')[0]
+const source=readFileSync(new URL('../views/device/Product/hooks/useProductFilters.ts',import.meta.url),'utf8')
 const ast=ts.createSourceFile('product.ts',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TS)
 const names=['collectCategoryScopeIds','normalizeProductSearchTerm']
-const declarations=ast.statements.filter(node=>ts.isVariableStatement(node)&&node.declarationList.declarations.some(d=>ts.isIdentifier(d.name)&&names.includes(d.name.text)))
+const hook=ast.statements.find(node=>ts.isFunctionDeclaration(node)&&node.name.text==='useProductFilters')
+const declarations=hook.body.statements.filter(node=>ts.isVariableStatement(node)&&node.declarationList.declarations.some(d=>ts.isIdentifier(d.name)&&names.includes(d.name.text)))
 const code=transformSync(declarations.map(n=>n.getText(ast)).join('\n'),{loader:'ts'}).code
 const tree=[{id:'industry',children:[{id:'gateway',children:[]},{id:'sensor',children:[]}]}]
 const normalize=new Function('categoryTree','productUnclassifiedScopeId',code+';return normalizeProductSearchTerm')({value:tree},'__product-unclassified__')

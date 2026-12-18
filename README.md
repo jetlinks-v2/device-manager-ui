@@ -1,5 +1,11 @@
 # Device Manager UI
 
+## 设备列表查询
+
+设备列表与首页助手的设备搜索共用 `api/instance.ts` 的 `deviceListQueryContext`。两者使用原有详情分页接口和资产范围，只取列表需要的设备和产品信息。标签、绑定、关系、固件与父级信息由需要它们的详情调用按原权限读取。
+
+两个设备搜索入口在 `agentCapabilities/deviceSearchResult.ts` 共用记录列声明，保留原始枚举和对象引用，状态及设备类型另提供显示值。导航、交接和时间口径说明供对应功能使用，不作为表格列。
+
 ## 快速创建
 
 `views/resource/QuickCreate/components/AccessCard/index.vue` 的接入卡片背景图位于本模块的 `assets/resource/`，由 Vite 通过 `@device-manager-ui` 模块别名解析并打包。网络接入和插件接入共用同一张背景图。
@@ -87,6 +93,10 @@ Agent 子设备接入且协议支持 `collectorReportMapping` 时，「设备详
 
 通信参考模板为当前通信状态显式开启后端区间记录，卡片和详情复用统一的持续区间时间轴。计算未及时更新时按两分钟有效期保留未知区间，不把离散采样间隔推断为连续状态；未记录区间的旧结果不补造历史。
 
+## 物模型列宽
+
+物模型表格在窄屏下按各列最小宽度分配空间，序号列保持固定。列宽算法由核心库的 `src/components/Metadata/utils.ts` 提供。2.21 的定义编辑器继续使用共享 SectionEditor，函数签名和事件字段通过原有的换行与省略样式防止内容重叠。
+
 物联告警菜单的数据权限由 `baseMenu.json` 声明，`iot` 和 `app` 两个入口的 `assetTypes` 均需包含 `user`，以支持通知对象的用户资产授权。更新定义后需同步已保存的菜单，并在角色或应用授权中配置用户资产范围；设备的“自己创建的”权限不会自动限制用户列表。验收时使用受限账号核对 `/user/detail/_query` 返回的通知对象范围，JSON 配置检查不能替代部署后的权限验证。
 
 ## 设备与接入组件的数据权限
@@ -143,6 +153,8 @@ Agent 子设备接入且协议支持 `collectorReportMapping` 时，「设备详
 `views/device/list/components/IotDeviceScopeSidebar.vue` 使用 core 的 `AutoTree` 自动适配侧栏高度并启用虚拟滚动，保留原有树属性、插槽和选择事件。该入口依赖 [core PR #224](https://github.com/jetlinks-v2/jetlinks-web-core/pull/224)；异步页面首次挂载的滚轮绑定还依赖运行时工作区的 `patches/ant-design-vue@4.2.6.patch`，发布时需同步交付。
 
 设备接入网关列表由 `views/link/AccessConfig/index.vue` 渲染。协议和连接信息列使用列表接口返回的协议名称、通道名称和地址。没有连接信息时，按网关的通道类型和 `NetworkTypeMapping` 判断，数采和固定地址等无需网络组件的接入方式显示「无需配置」，需要网络组件的接入方式显示「暂无连接信息」。网关类型和默认说明优先使用当前语言的接入方式目录，目录缺少数采网关时使用模块的中、英、日文文案。说明优先展示网关自身的文案，长文本沿用 `j-ellipsis`。
+
+卡片视图（`views/link/AccessConfig/index.vue`）内容区改为 `min-height: 120px` + `gap: 8px` 并为标题补充 `flex-shrink: 0` 与 `width: 100%`，移除标题与半栏通道名上的 `calc(100% - 100px)` 压缩写法；地址行改为独立 Flex 容器配合单行省略与 Tooltip（协议名同步单行省略、单列时自动占满 24 栅格），修复标题被压缩截断、通道名仅剩首字母与地址多行撑爆卡片的问题。不修改运营端 `ui/`、后端接口及权限逻辑。验证：`node --test tests/gatewayCardLayout.test.mjs tests/gateway/provider-support.test.mjs`（13/13）、`node tests/gateway/save-contract.cjs`（139 用例）与 `node tests/gateway/outline-contract.cjs`（33 场景）全部通过；`vue-tsc` 对改动片段无新增诊断（仅保留该文件 4 条既有未改动行诊断）；`vite build --outDir /tmp/jetlinks-gateway-card-layout-build -- --module-name device-manager-ui` 构建通过（46.64s）；`git diff --check` 通过。真实页面视觉效果待刷新核对（commit / PR: pending）。
 
 SaaS 网关新增/编辑弹窗在确认保存前，复用当前运行时的网关查询接口核对同一 `provider + bizKey`，不区分网关状态；编辑只排除当前网关 ID。实现入口为 `api/link/accessConfig.ts` 中弹窗共用的保存方法。空标识和私有化跳过检查；不改变后端接口或权限，也不作为并发写入的唯一性保证。 在模块目录运行 `node tests/gateway/save-contract.cjs`，7 个标识校验用例通过，原 132 个保存用例与基线一致；测试使用模拟接口，未连接真实 SaaS 环境。工作区无独立 lint 脚本；全量 `vue-tsc` 仍有工作区类型诊断，改动入口无诊断。模块构建需补齐工作区声明的 `@huggingface/transformers` 依赖后再验证。
 

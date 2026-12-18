@@ -13,6 +13,7 @@ import { canManageMetadataGroup, isInheritedMetadataGroup, renameMetadataGroup, 
 const require = createRequire(import.meta.url)
 const root = new URL('../', import.meta.url)
 const productFile = 'views/device/Product/index.vue'
+const productHook = 'views/device/Product/hooks/useProductPage.ts'
 const metadataFile = 'views/device/components/Metadata/index.vue'
 const baseFile = 'views/device/components/Metadata/Base/Base.vue'
 const read = file => readFileSync(new URL(file, root), 'utf8')
@@ -74,7 +75,7 @@ async function render(file, context, components = {}, slots) {
 
 function productState(isProject) {
   const scope = { isProject, computed: vue.computed, authStore: { hasPermission: () => true } }
-  const getActions = binding(productFile, 'getActions', { isProject, parentGetActions: undefined, $t: t })
+  const getActions = binding(productHook, 'getActions', { isProject, parentGetActions: undefined, $t: t })
   const state = { isProject, getActions, showEmptyCreate: true, hasSearch: false, batchActions: [],
     columns: [], columnLayout: { tableWidth: 1340 }, queryProductList: async () => ({}), tableParams: {}, categoryTree: [], categoryLoading: false, totalProductCount: 1,
     unclassifiedProductCount: 1, selectedCategoryId: undefined, filterFields: [], commonFilterFields: [], filterTerms: [],
@@ -82,7 +83,7 @@ function productState(isProject) {
     exportVisible: false, exporting: false, canViewDevices: true, getI18nText: item => item.name,
   }
   for (const name of ['canAddCategory', 'canUpdateCategory', 'canDeleteCategory', 'canImportBasic', 'canImportResourcePackage']) {
-    state[name] = binding(productFile, name, scope).value
+    state[name] = binding(productHook, name, scope).value
   }
   return state
 }
@@ -136,6 +137,30 @@ test('project product list hides creation and transfer while keeping editing, li
   assert.match(html, /Temperature/)
 })
 
+test('product state pills distinguish zero from unavailable counts and repeated activation clears the filter', async () => {
+  const stateFilter = vue.ref()
+  const selectState = binding(productHook, 'selectState', { stateFilter })
+  const stateOptions = binding(productHook, 'stateOptions', {})
+  selectState(0)
+  assert.equal(stateFilter.value, 0)
+  const html = await render(productFile, {
+    ...productState(true), stateOptions, stateFilter, selectState, number: String,
+    stateCounts: { all: 8, 0: 0 }, stateCountsLoading: false,
+  }, {
+    ResponsiveToolbar: { setup: (_, { slots }) => () => vue.h('div', slots.leading()) },
+    DefineEmptyCreate: { render: () => null },
+  })
+  assert.match(html, /class="product-page__state-count is-zero"[^>]*>0<\/span>/)
+  assert.match(html, /class="product-page__state-count"[^>]*>8<\/span>/)
+  assert.equal((html.match(/product-page__state-count/g) || []).length, 2)
+  assert.match(html, /class="selected"[^>]*aria-pressed="true"/)
+  selectState(0)
+  assert.equal(stateFilter.value, undefined)
+  selectState(1)
+  selectState('all')
+  assert.equal(stateFilter.value, undefined)
+})
+
 test('private product list retains its editing, transfer, lifecycle and category permissions', () => {
   const state = productState(false)
   assert.deepEqual(state.getActions(row).map(action => action.key), ['update', 'export', 'action', 'delete'])
@@ -146,7 +171,7 @@ test('private product list retains its editing, transfer, lifecycle and category
 
 test('product entry policy distinguishes admin, project and private deployment', () => {
   for (const [projectRuntime, privateDeployment, expected] of [[false, false, false], [true, false, true], [true, true, false]]) {
-    for (const file of [productFile, 'views/device/Product/Save/index.vue']) {
+    for (const file of [productHook, 'views/device/Product/Save/index.vue']) {
       const isProject = binding(file, 'isProject', { isProjectRuntime: () => projectRuntime, isPrivateDeployment: () => privateDeployment })
       assert.equal(isProject, expected, file)
     }
@@ -157,7 +182,7 @@ test('restored product editing still respects existing permissions', () => {
   for (const isProject of [true, false]) {
     const scope = { isProject, computed: vue.computed, authStore: { hasPermission: () => false } }
     for (const name of ['canAddCategory', 'canUpdateCategory', 'canDeleteCategory', 'canImportBasic', 'canImportResourcePackage']) {
-      assert.equal(binding(productFile, name, scope).value, false)
+      assert.equal(binding(productHook, name, scope).value, false)
     }
     const updatePermission = binding(metadataFile, 'updatePermission', { props: { type: 'product' }, permission: vue.ref('device/Product'), ...scope })
     assert.equal(updatePermission.value, false)

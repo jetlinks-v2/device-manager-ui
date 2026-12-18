@@ -214,6 +214,8 @@ export const useColumns = (dataSource: Ref<MetadataItem[]>, type?: MetadataType,
     },
   ];
 
+  const isZh = i18n.global.locale.value === 'zh'
+
   const PropertyColumns: DataTableColumnProps[] = BaseColumns.concat([
     {
       title: i18n.global.t('Base.columns.448718-20'),
@@ -245,6 +247,8 @@ export const useColumns = (dataSource: Ref<MetadataItem[]>, type?: MetadataType,
       //   }
       // },
       width: 260,
+      // 窄屏下可压缩的下限，让出空间给标识/名称输入框
+      minWidth: 180,
     },
     {
       title: i18n.global.t('Base.columns.448718-22'),
@@ -285,7 +289,8 @@ export const useColumns = (dataSource: Ref<MetadataItem[]>, type?: MetadataType,
       //     })
       //   }
       // },
-      width: 220
+      width: 220,
+      minWidth: 150,
     },
     // {
     //   title: '属性分组',
@@ -295,7 +300,8 @@ export const useColumns = (dataSource: Ref<MetadataItem[]>, type?: MetadataType,
     {
       title: i18n.global.t('Base.columns.448718-25'),
       dataIndex: 'other',
-      width: i18n.global.locale.value === 'zh' ? 110 : 170,
+      width: isZh ? 110 : 170,
+      minWidth: 110,
     },
   ]);
 
@@ -303,7 +309,8 @@ export const useColumns = (dataSource: Ref<MetadataItem[]>, type?: MetadataType,
     {
       title: i18n.global.t('Base.columns.448718-26'),
       dataIndex: 'async',
-      width: 120,
+      width: 110,
+      minWidth: 90,
       // sort: {
       //   sortKey: ['async'],
       //   dataSource: () => {
@@ -322,12 +329,15 @@ export const useColumns = (dataSource: Ref<MetadataItem[]>, type?: MetadataType,
     {
       title: i18n.global.t('Base.columns.448718-27'),
       dataIndex: 'inputs',
-      width: 120,
+      // 英文/日文配置按钮需保留足够列宽，避免压入右侧输出参数列
+      width: isZh ? 120 : 144,
+      minWidth: isZh ? 110 : 144,
     },
     {
       title: i18n.global.t('Base.columns.448718-28'),
       dataIndex: 'output',
       width: 200,
+      minWidth: 150,
       form: {
         rules: [{
           asyncValidator: async (rule: any, value: any) => {
@@ -358,12 +368,14 @@ export const useColumns = (dataSource: Ref<MetadataItem[]>, type?: MetadataType,
     {
       title: i18n.global.t('Base.columns.448718-25'),
       dataIndex: 'other',
-      width: i18n.global.locale === 'zh' ? 120 : 170,
+      width: isZh ? 120 : 160,
+      minWidth: isZh ? 110 : 124,
     },
     {
       title: i18n.global.t('Base.columns.448718-29'),
       dataIndex: 'description',
       width: 220,
+      minWidth: 110,
       form: {
         rules: [
           { max: 20, message: i18n.global.t('Base.columns.448718-30') },
@@ -376,6 +388,7 @@ export const useColumns = (dataSource: Ref<MetadataItem[]>, type?: MetadataType,
       title: i18n.global.t('Base.columns.448718-31'),
       dataIndex: 'expands',
       width: 150,
+      minWidth: 110,
       // sort: {
       //   sortKey: ['expands', 'level'],
       //   dataSource: () => {
@@ -394,7 +407,8 @@ export const useColumns = (dataSource: Ref<MetadataItem[]>, type?: MetadataType,
     {
       title: i18n.global.t('Base.columns.448718-28'),
       dataIndex: 'valueType',
-      width: i18n.global.locale === 'zh' ? 110 : 170,
+      width: isZh ? 120 : 144,
+      minWidth: isZh ? 110 : 144,
       form: {
         required: true,
         rules: [{
@@ -417,12 +431,14 @@ export const useColumns = (dataSource: Ref<MetadataItem[]>, type?: MetadataType,
     {
       title: i18n.global.t('Base.columns.448718-25'),
       dataIndex: 'other',
-      width: i18n.global.locale === 'zh' ? 120 : 170,
+      width: isZh ? 120 : 160,
+      minWidth: isZh ? 110 : 124,
     },
     {
       title: i18n.global.t('Base.columns.448718-29'),
       dataIndex: 'description',
       width: 220,
+      minWidth: 120,
       form: {
         rules: [
           { max: 20, message: i18n.global.t('Base.columns.448718-30') },
@@ -435,6 +451,7 @@ export const useColumns = (dataSource: Ref<MetadataItem[]>, type?: MetadataType,
       title: i18n.global.t('Base.columns.448718-20'),
       dataIndex: 'valueType',
       width: 240,
+      minWidth: 180,
       form: {
         required: true,
         rules: [{
@@ -486,12 +503,14 @@ export const useColumns = (dataSource: Ref<MetadataItem[]>, type?: MetadataType,
     {
       title: i18n.global.t('Base.columns.448718-25'),
       dataIndex: 'other',
-      width: i18n.global.locale === 'zh' ? 110 : 170,
+      width: isZh ? 110 : 160,
+      minWidth: isZh ? 110 : 124,
     },
     {
       title: i18n.global.t('Base.columns.448718-29'),
       dataIndex: 'description',
       width: 250,
+      minWidth: 140,
       form: {
         rules: [
           { max: 20, message: i18n.global.t('Base.columns.448718-30') },

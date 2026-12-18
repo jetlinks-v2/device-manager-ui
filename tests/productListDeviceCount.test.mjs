@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
-const productListPath = new URL('../views/device/Product/index.vue', import.meta.url)
+const productListPath = new URL('../views/device/Product/hooks/useProductPage.ts', import.meta.url)
 const productListSource = await readFile(productListPath, 'utf8')
 const directorySource = await readFile(new URL('../views/device/Product/hooks/useProductDirectory.ts',import.meta.url),'utf8')
 const cardSource = await readFile(new URL('../views/device/Product/components/ProductDirectoryCard.vue',import.meta.url),'utf8')

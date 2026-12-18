@@ -10509,5 +10509,8 @@
   "deviceOverviewVisual.downstreamTraffic": "下行流量",
   "deviceOverviewVisual.totalTraffic": "总流量",
   "deviceOverviewVisual.upstream": "上行",
-  "deviceOverviewVisual.downstream": "下行"
+  "deviceOverviewVisual.downstream": "下行",
+  "DeviceRelationship.RelationshipEditModal.selectRelation": "请选择{name}",
+  "DeviceRelationship.TreeList.collapse": "收起",
+  "DeviceRelationship.TreeList.expand": "展开"
 }
