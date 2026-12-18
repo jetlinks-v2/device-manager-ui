@@ -99,7 +99,7 @@ test('metric alarms reuse the ordinary create, editor, notification, and record 
   assert.doesNotMatch(page + recordCard, /:preview|demoState|v-if="!preview"/)
   assert.match(recordCard, /<template #bottom-tool>/)
   assert.match(page, /useDeviceAlarmHistory\(\)/)
-  assert.match(page, /useDeviceAlarmRecords\(ruleId, \$t\)/)
+  assert.match(page, /useDeviceAlarmRecords\(activeRule, \$t, undefined, showScope\)/)
   assert.equal((target.match(/<SelectOption /g) || []).length, 2)
 })
 
