@@ -18,7 +18,9 @@ const messages: Record<string, Text> = { name, description, notes }
 const label = (key: string, value: Text) => { messages[key] = value; return value.zh }
 const suffix = (a: Text, b: Text) => text(`${a.zh}${b.zh}`, `${a.en} ${b.en}`, `${a.ja}${b.ja}`)
 const sum = (terms: object[]) => terms.reduce((a, b) => binary('add', a, b))
+// maxAge rejects > 3 min, while maxNoData rejects >= its bound. Align both on milliseconds.
 const observedAge = 'PT3M'
+const observationGap = 'PT3M0.001S'
 const onlineRecoverySeconds = 3 * 60
 const percent = '%'
 
@@ -33,15 +35,20 @@ const readings = [
 ] as const
 const [cpu, memory, capacity, busy, queue, drops] = readings
 const dimensions = [
-  { id: 'cpuAbnormal', sources: [cpu], weight: 'wc', share: 20, name: text('CPU 持续高占用', 'Sustained high CPU usage', 'CPU 高使用率の継続') },
-  { id: 'memoryAbnormal', sources: [memory], weight: 'wm', share: 20, name: text('内存持续高占用', 'Sustained high memory usage', 'メモリー高使用率の継続') },
-  { id: 'diskCapacityAbnormal', sources: [capacity], weight: 'wv', share: 16, name: text('磁盘空间不足', 'Low disk space', 'ディスク空き容量不足') },
-  { id: 'diskIoAbnormal', sources: [busy, queue], weight: 'wi', share: 16, name: text('磁盘 I/O 持续压力', 'Sustained disk I/O pressure', 'ディスク I/O 負荷の継続') },
-  { id: 'networkAbnormal', sources: [drops], weight: 'wn', share: 8, name: text('网络持续丢包', 'Sustained receive discards', 'ネットワーク受信破棄の継続') },
+  { id: 'cpuAbnormal', sources: [cpu], weight: 'wc', share: 20, scoreLabel: text('CPU', 'CPU', 'CPU'),
+    name: text('CPU 持续高占用', 'Sustained high CPU usage', 'CPU 高使用率の継続') },
+  { id: 'memoryAbnormal', sources: [memory], weight: 'wm', share: 20, scoreLabel: text('内存', 'Memory', 'メモリー'),
+    name: text('内存持续高占用', 'Sustained high memory usage', 'メモリー高使用率の継続') },
+  { id: 'diskCapacityAbnormal', sources: [capacity], weight: 'wv', share: 16, scoreLabel: text('磁盘容量', 'Disk capacity', 'ディスク容量'),
+    name: text('磁盘空间不足', 'Low disk space', 'ディスク空き容量不足') },
+  { id: 'diskIoAbnormal', sources: [busy, queue], weight: 'wi', share: 16, scoreLabel: text('磁盘 I/O', 'Disk I/O', 'ディスク I/O'),
+    name: text('磁盘 I/O 持续压力', 'Sustained disk I/O pressure', 'ディスク I/O 負荷の継続') },
+  { id: 'networkAbnormal', sources: [drops], weight: 'wn', share: 8, scoreLabel: text('网络', 'Network', 'ネットワーク'),
+    name: text('网络持续丢包', 'Sustained receive discards', 'ネットワーク受信破棄の継続') },
 ] as const
 const scoreName = text('健康度评分', 'Health score', '健全性スコア')
 const template: MetricTemplate = {
-  id: `iot-${id}`, version: '11', name: name.zh, thingType: 'device', enabled: true,
+  id: `iot-${id}`, version: '12', name: name.zh, thingType: 'device', enabled: true,
   inputDefinitions: readings.map(item => ({ id: item.key,
     name: label(`input.${item.key}.name`, item.name), presence: 'optional', valueType: { type: 'double' } })),
   parameterDefinitions: [], parameters: {}, definitions: [], outputs: [],
@@ -53,9 +60,9 @@ const template: MetricTemplate = {
     ] },
   },
 }
-function parameter(key: string, names: Text, value: number, min: number, max: number, unit: string, type = 'int') {
+function parameter(key: string, names: Text, value: number, min: number, max: number, unit: string, description: Text, type = 'int') {
   template.parameterDefinitions.push({ id: key, name: label(`parameter.${key}.name`, names),
-    valueType: { type, min, max, unit }, expands: { defaultValue: value, editable: true } })
+    description: label(`parameter.${key}.description`, description), valueType: { type, min, max, unit }, expands: { defaultValue: value, editable: true } })
 }
 function rule(key: string, names: Text, fields: Record<string, unknown>) {
   template.definitions.push({ id: key, name: label(`rule.${key}.name`, names), type: 'composite', window: schedule, ...fields })
@@ -72,18 +79,29 @@ function enumType(key: string, items: Text[], tones: readonly HealthStatusTone[]
 }
 
 const thresholdName = text('异常阈值', 'abnormal threshold', '異常しきい値')
+const weightDescription = text('该维度的相对扣分权重。系统按总权重归一到 100 分，无需手动凑到 100。',
+  'Relative weight of this dimension. The score is normalized to 100; the weights do not need to add up to 100.', 'この項目の相対的な減点の重みです。合計を 100 にする必要はなく、スコアは 100 点に正規化されます。')
 for (const item of readings) {
   const fraction = item.key === 'drops'
+  const explanation = item.key === 'capacity' ? text('最新有效的磁盘容量使用率达到该值时，判定为空间不足。',
+    'Low disk space is detected when the latest valid utilization reaches this value.', '最新の有効なディスク使用率がこの値に達すると、空き容量不足と判定します。')
+    : item.key === 'busy' || item.key === 'queue' ? text('同次观测的 I/O 繁忙率和队列长度均达到各自阈值，并满足异常确认时长后，判定为 I/O 持续压力。',
+      'Sustained I/O pressure is confirmed when both readings reach their respective thresholds for the required confirmation period.', '同じ観測の I/O 稼働率とキュー長がそれぞれのしきい値に達し、確認時間を満たすと I/O 負荷の継続と判定します。')
+      : text('读数达到该值并满足异常确认时长后，判定为持续异常。',
+        'A sustained anomaly is confirmed once the reading reaches this value for the required confirmation period.', '観測値がこの値に達し、確認時間を満たすと継続異常と判定します。')
   parameter(item.threshold, suffix(item.name, thresholdName), item.limit, fraction ? 0.01 : 1,
-    item.key === 'queue' ? 10_000 : 100, item.unit, fraction ? 'double' : 'int')
+    item.key === 'queue' ? 10_000 : 100, item.unit, explanation, fraction ? 'double' : 'int')
 }
-parameter('st', text('上报容忍时长', 'Reporting grace period', '報告の猶予時間'), 300, 180, 3600, 's')
-parameter('mt', text('最长无上报时长', 'Maximum reporting silence', '未報告の最長時間'), 600, 240, 7200, 's')
-parameter('pd', text('部分扣分比例', 'Partial deduction rate', '部分減点率'), 50, 1, 99, '%')
-parameter('wl', text('平台连接扣分权重', 'Platform connection deduction weight', 'プラットフォーム接続の減点の重み'), 20, 1, 100, '')
+parameter('st', text('上报容忍时长', 'Reporting grace period', '報告の猶予時間'), 300, 180, 3600, 's',
+  text('未上报或持续离线超过此时长后，扣除对应维度的部分分数。', 'Exceeding this duration without a report or while offline deducts part of the corresponding score.', '未報告またはオフラインがこの時間を超えると、該当項目を一部減点します。'))
+parameter('mt', text('最长无上报时长', 'Maximum reporting silence', '未報告の最長時間'), 600, 240, 7200, 's',
+  text('未上报或持续离线超过此时长后，扣满对应维度。必须大于上报容忍时长。', 'Exceeding this duration without a report or while offline deducts all points in the corresponding dimension. Must exceed the reporting grace period.', '未報告またはオフラインがこの時間を超えると、該当項目を全点減点します。報告の猶予時間より長くしてください。'))
+parameter('pd', text('部分扣分比例', 'Partial deduction rate', '部分減点率'), 50, 1, 99, '%',
+  text('需要部分扣分时，按此比例扣除该维度分数。', 'Proportion of the dimension’s points deducted when a partial deduction applies.', '一部減点する場合に、該当項目の配点から差し引く割合です。'))
+parameter('wl', text('平台连接扣分权重', 'Platform connection deduction weight', 'プラットフォーム接続の減点の重み'), 20, 1, 100, '', weightDescription)
 const weightName = text('扣分权重', 'deduction weight', '減点の重み')
 for (const dimension of dimensions) {
-  parameter(dimension.weight, suffix(dimension.name, weightName), dimension.share, 1, 100, '')
+  parameter(dimension.weight, suffix(dimension.name, weightName), dimension.share, 1, 100, '', weightDescription)
   const observed = dimension.sources.map(item => input(item.key, 'required', observedAge))
   const admissible = and(...dimension.sources.flatMap(item => [ge(ref(item.key), number(0)),
     ...(item.key === 'queue' ? [] : [le(ref(item.key), number(100))])]))
@@ -100,7 +118,7 @@ for (const dimension of dimensions) {
     })
     rule(dimension.id, dimension.name, { type: 'feature',
       ...(paired ? { inputs: [input(paired, 'required', observedAge)] } : { inputs: observed, applicabilityTree: tree(admissible) }),
-      temporalCondition: { dwell: 'PT5M', recovery: 'PT2M', maxNoData: 'PT2M',
+      temporalCondition: { dwell: 'PT5M', recovery: 'PT2M', maxNoData: observationGap,
         enterTree: tree(paired ? eq(ref(paired), boolean(true)) : above),
         exitTree: tree(paired ? eq(ref(paired), boolean(false)) : below) },
     })
@@ -223,7 +241,7 @@ export function gatewayOperationalHealth(communication: MetricTemplate, duration
   const i18n = target.options!.i18nMessages as Record<string, Text>
   const put = (key: string, value: Text) => { i18n[key] = value; return value.zh }
   const lastMinute = 30
-  target.options!.presentation = { settings: { primaryOutput: 'healthScore', summaryOutputs: ['connectionHealth', 'connectionDuration', 'monitoringState'] } }
+  target.options!.presentation = { settings: { primaryOutput: 'healthScore', summaryOutputs: ['connectionHealth', 'monitoringState'] } }
   const connectionNotes = text('连接来源选择本边缘节点的平台连接状态。子设备属性的周期上报请使用「属性周期上报质量」模板。',
     'Bind the platform connection state of this edge node. Use the Periodic property reporting quality template for periodic reports from child-device properties.',
     'このエッジノードのプラットフォーム接続状態を指定します。子デバイスのプロパティの定期報告には「プロパティの定期報告品質」を使用します。')
@@ -241,8 +259,9 @@ export function gatewayOperationalHealth(communication: MetricTemplate, duration
   const addOutput = (key: string, names: Text, valueType: string, unit?: string, publish = false) => {
     target.outputs.push({ metricId: key, label: put(`output.${key}.label`, names), valueType, unit, persist: true, publish })
   }
-  const addParam = (key: string, names: Text, defaultValue: number, min: number, max: number, unit?: string) => {
-    target.parameterDefinitions.push({ id: key, name: put(`parameter.${key}.name`, names), valueType: { type: 'int', min, max, unit }, expands: { defaultValue, editable: true } })
+  const addParam = (key: string, names: Text, explanation: Text, defaultValue: number, min: number, max: number) => {
+    target.parameterDefinitions.push({ id: key, name: put(`parameter.${key}.name`, names), description: put(`parameter.${key}.description`, explanation),
+      valueType: { type: 'int', min, max }, expands: { defaultValue, editable: true } })
   }
   const conn = text('当前连接', 'Current connection', '現在の接続')
   const stats = text('近一小时连接观测', 'Connection observations in the last hour', '直近 1 時間の接続観測')
@@ -268,13 +287,16 @@ export function gatewayOperationalHealth(communication: MetricTemplate, duration
   const recoveryTime = number(onlineRecoverySeconds)
   const inRecovery = and(ne(connectionSeconds, absent), lt(connectionSeconds, recoveryTime))
   const onlineWithDisruptions = number(2)
-  addParam('cd', text('近 1 小时掉线次数异常阈值', 'Disconnect threshold per hour', '1 時間の切断回数しきい値'), 3, 1, 60)
+  addParam('cd', text('近 1 小时掉线次数异常阈值', 'Disconnect threshold per hour', '1 時間の切断回数しきい値'),
+    text('确认连续在线满 3 分钟后，近 1 小时已确认的掉线次数达到该值，连接项扣部分分。',
+      'After 3 confirmed minutes online, the connection dimension receives a partial deduction if confirmed disconnects in the last hour reach this value.',
+      '連続オンラインを 3 分確認した後、直近 1 時間の確認済み切断回数がこの値に達すると接続項目を一部減点します。'), 3, 1, 60)
   addRule('connectionHealth', connectionHealth, { inputs: [input('connection', 'optional'), input('connectionStatistics', 'optional')],
     expressionTree: tree(when(eq(connectionState, number(0)), number(0),
-      when(eq(connectionState, number(1)), when(inRecovery, number(5),
+      when(eq(connectionState, number(1)), when(eq(connectionSeconds, absent), number(4), when(inRecovery, number(5),
         when(and(hasCurrentStatistics, ne(dropsInHour, absent), ge(dropsInHour, param('cd'))), onlineWithDisruptions,
           when(or(and(hasCurrentStatistics, ne(coverage, absent), ge(coverage, number(0.9))),
-            and(ne(connectionSeconds, absent), ge(connectionSeconds, number(3600)))), number(1), number(4)))), number(3)))),
+            and(ne(connectionSeconds, absent), ge(connectionSeconds, number(3600)))), number(1), number(4))))), number(3)))),
     resultType: enumType('connectionHealth', [offline, text('稳定在线', 'Stably online', '安定してオンライン'),
       text('在线但有波动', 'Online with disruptions', 'オンライン（接続変動あり）'), unknown,
       text('在线 · 观察中', 'Online · Observing', 'オンライン（観測中）'),
@@ -348,7 +370,10 @@ export function gatewayOperationalHealth(communication: MetricTemplate, duration
     simulation.samples.push({ thingType: 'device', thingId: gateway, metricId: '$online', sampleId: `connection-${minute}`,
       value, eventTime: time, ingestTime: time, processTime: time, quality: { valid: true, attributes: { stateSince } } })
   }
-  addGatewayResultFacts(target, simulation, readings, observedAge, schedule, put)
+  addGatewayResultFacts(target, simulation, readings, observedAge, schedule, put, [
+    ...dimensions.map(({ id, weight, scoreLabel }) => ({ id: `${id}Deduction`, weight, name: scoreLabel })),
+    { id: connectionDeduction, weight: 'wl', name: text('平台连接', 'Platform connection', 'プラットフォーム接続') },
+  ], onlineRecoverySeconds)
   target.options!.inputHints = Object.fromEntries(target.inputDefinitions.map(item => [item.id, {
     sources: [item.id === 'connectionState' ? 'builtin' : 'property'],
     recommendedPropertyId: mappings[item.id].id,
