@@ -317,7 +317,7 @@ export function toNotifyMethods(types: unknown[], providers?: unknown[], details
   const fixed = fixedNotificationMethods(available, details, notifiers)
   const fixedIds = new Set(available.flatMap(provider => normalizeRecords(provider.channels))
     .filter(channel => isFixedNotificationChannel(channel, notifiers)).map(channel => stringify(channel.id)))
-  // 固定地址只保留具名实例，避免 WebHook 同时被当作人员类型选择并要求接收人。
+  // 固定地址只保留具名实例，避免固定渠道同时被当作人员类型选择并要求接收人。
   const ordinary = types.filter(isRecord).flatMap(type => {
     const id = stringify(type.id)
     if (!id) return []
@@ -642,6 +642,7 @@ function notifyMethodKey(providerId: string): DeviceAlarmNotifyMethod['key'] {
   if (id.includes('email')) return 'email'
   if (id.includes('sms')) return 'sms'
   if (id.includes('voice') || id.includes('phone')) return 'phone'
+  if (id.includes('telegram')) return 'telegram'
   if (id.includes('webhook')) return 'webhook'
   if (id.includes('dingtalk')) return 'dingtalk'
   if (id.includes('weixin') || id.includes('wechat')) return 'wechat'
@@ -657,6 +658,7 @@ function notifyMethodIcon(key: DeviceAlarmNotifyMethod['key']) {
     dingtalk: 'DingdingOutlined',
     phone: 'PhoneOutlined',
     webhook: 'ApiOutlined',
+    telegram: 'SendOutlined',
   }
   return iconMap[key]
 }

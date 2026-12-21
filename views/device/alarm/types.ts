@@ -24,7 +24,7 @@ export interface DeviceAlarmLimit {
 export interface DeviceAlarmNotifyMethod {
   id: string
   providerId: string
-  key: 'inbox' | 'sms' | 'email' | 'wechat' | 'dingtalk' | 'phone' | 'webhook'
+  key: 'inbox' | 'sms' | 'email' | 'wechat' | 'dingtalk' | 'phone' | 'webhook' | 'telegram'
   label: string
   desc: string
   icon: string

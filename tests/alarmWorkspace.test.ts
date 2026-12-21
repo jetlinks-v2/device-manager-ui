@@ -189,6 +189,34 @@ test('WebHook selection needs no users and retains fixed delivery through save a
   }
 })
 
+test('Telegram lists bound bots separately and restores their fixed targets without users', () => {
+  const bot = (id: string, notifierId = id) => ({ id, name: `Telegram·${id}`, channelProvider: 'notifier-telegram',
+    channelConfiguration: { notifierId, templateId: `${id}-template` } })
+  const methods = toNotifyMethods([{ id: 'notifier-telegram', name: 'Telegram' }], [
+    { provider: 'alarm-device', channels: [bot('a'), bot('b'), { ...bot('off'), state: 'disabled' },
+      { ...bot('empty'), channelConfiguration: {} }] },
+    { provider: 'alarm-device-relieve', channels: [bot('recover-b', 'b'), bot('recover-a', 'a')] },
+  ])
+  assert.deepEqual(methods.map(method => method.label), ['Telegram·a', 'Telegram·b'])
+  const notification = selectAlarmNotificationTypes({ ...createEmptyNotification(), enabled: true }, ['a', 'b'], methods)
+  assert.deepEqual(notification.fixedReceiverChannels, ['a', 'b'].map(id => ({
+    channelId: id, templateId: `${id}-template`, relieveChannelId: `recover-${id}`, relieveTemplateId: `recover-${id}-template`,
+  })))
+  assert.equal(hasNotificationRecipients(notification), true)
+  const model = { ...editorProps().model, property: 'temperature', trigger: 'gt' as const, value: 50, notification }
+  const payload = buildPreprocessPayload(model)
+  const saved = toDeviceAlarmRow({ id: 'alarm', templateId: 'product', thingId: '@all', property: 'temperature',
+    provider: payload.provider, configuration: payload.configuration }, 'product', 'Product')
+  assert.deepEqual(saved?.notification.fixedReceiverChannels, notification.fixedReceiverChannels)
+  assert.deepEqual(saved?.notification.userIds, [])
+  assert.deepEqual(saved?.notification.channelProviders, [])
+  const { state, unmount } = mount(() => useAlarmNotificationBlocks(reactive({ model, methods, compact: false,
+    disabled: false, loading: false, failed: false, reveal: false })))
+  try {
+    assert.deepEqual(state.items.value.map(block => block.fixed), [true, true])
+  } finally { unmount() }
+})
+
 test('WebHooks and robots share fixed recipients while mixed personnel channels still require users', () => {
   const channel = (id: string, type: string, notifierId: string, channelKey = id) => ({ id, name: id, channelKey,
     channelProvider: type, channelConfiguration: { notifierId, templateId: `${id}-template` } })
