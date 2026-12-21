@@ -1,0 +1,209 @@
+<template>
+  <a-modal centered :open="true" :width="700" :title="t(form.id ? 'DeviceAlarm.action.edit' : 'DeviceAlarm.scope.create')"
+    :mask-closable="false" :closable="!busy" :keyboard="!busy" @cancel="close">
+    <a-form layout="vertical" :disabled="busy" class="scope-editor">
+      <div class="pair">
+        <a-form-item required :label="t('DeviceAlarm.form.name')">
+          <a-input v-model:value="form.name" :maxlength="64" />
+        </a-form-item>
+        <a-form-item required :label="t('DeviceAlarm.editor.level')">
+          <a-select v-model:value="form.level" :options="levels" />
+        </a-form-item>
+      </div>
+      <a-form-item required :label="text('range')">
+        <div class="pair">
+          <a-select v-model:value="type" :options="types" />
+          <IotAlarmTargetSelect :key="type" :placeholder="text('add')" :request="loadOptions" @change="addRoot" />
+        </div>
+        <div class="tags" v-if="form.roots.length">
+          <a-tag v-for="(root, i) in form.roots" :key="key(root)" :closable="!busy" @close.prevent="form.roots.splice(i, 1)">
+            {{ text(root.objectType) }} · {{ label(root) }}
+          </a-tag>
+        </div>
+      </a-form-item>
+      <a-form-item required :label="t('DeviceAlarm.form.property')">
+        <a-select v-model:value="form.property" show-search option-filter-prop="label"
+          :loading="loading" :options="options" :placeholder="text('common')" :disabled="loading || !options.length" />
+        <a-alert v-if="!loading && form.roots.length && !options.length" show-icon type="warning"
+          :message="error ? t('DeviceAlarm.workspace.listError') : text('none')">
+          <template #action><a-button size="small" @click="loadProperties">{{ t('DeviceAlarm.workspace.retry') }}</a-button></template>
+        </a-alert>
+      </a-form-item>
+      <div class="pair">
+        <a-form-item v-for="field in fields" :key="field" required :label="text(field)">
+          <a-input-group compact>
+            <a-select class="operator" :value="form[field].operator" :options="comparisons"
+              @update:value="op => setOperator(field, op)" />
+            <a-input-number class="limit" v-model:value="form[field].value" :addon-after="unit || undefined" />
+          </a-input-group>
+        </a-form-item>
+      </div>
+      <a-alert v-if="overlap" type="error" show-icon :message="text('overlap')" />
+      <a-form-item :label="text('target')">
+        <a-radio-group v-model:value="form.targetMode">
+          <a-radio v-for="mode in modes" :key="mode" :value="mode">{{ text(mode) }}</a-radio>
+        </a-radio-group>
+        <div v-if="form.targetMode === 'fixed'" class="pair extra">
+          <a-select v-model:value="form.targetType" :options="targets" @change="form.targetId = undefined" />
+          <IotAlarmTargetSelect :key="form.targetType" v-model="form.targetId" :selected-option="targetOption"
+            :request="q => scopeOptions(form.targetType, q)" :placeholder="text('pickTarget')" @change="rememberTarget" />
+        </div>
+        <div v-if="form.targetMode !== 'self'" class="hint">{{ text('allClear') }}</div>
+      </a-form-item>
+      <details v-if="single" :open="!!form.sourceId">
+        <summary>{{ text('external') }}</summary>
+        <IotAlarmTargetSelect v-model="form.sourceId" :request="q => scopeOptions('device', q)" :selected-option="sourceOption"
+          :placeholder="text('own')" @change="rememberSource" />
+      </details>
+      <a-alert v-if="valid" type="info" show-icon :message="summary" />
+      <div class="trial">
+        <a-input-number v-model:value="sample" :addon-after="unit || undefined" :placeholder="text('sample')" />
+        <a-button :loading="testing" :disabled="!valid || busy" @click="test">{{ text(sample == null ? 'check' : 'simulate') }}</a-button>
+        <span v-if="result" role="status">{{ text(result) }}</span>
+      </div>
+    </a-form>
+    <template #footer>
+      <a-button :disabled="busy" @click="close">{{ t('DeviceAlarm.action.cancel') }}</a-button>
+      <a-button type="primary" :loading="saving" :disabled="!valid || busy" @click="save">
+        {{ form.id ? t('DeviceAlarm.action.save') : text('saveDisabled') }}
+      </a-button>
+    </template>
+  </a-modal>
+</template>
+
+<script setup lang="ts">
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import IotAlarmTargetSelect, { type IotAlarmTargetSelectOption as Option, type IotAlarmTargetSelectQuery as Query } from './IotAlarmTargetSelect.vue'
+import { rootTypes, operators, complements, thresholdOverlap, scopeOptions, commonProperties, saveRule, simulate, validate,
+  type Form, type Operator, type Property, type Root, type RootType, type Rule } from '../scopeAlarm'
+
+const props = defineProps<{ initial: Form; levels: { label: string; value: number }[] }>()
+const emit = defineEmits<{ close: []; saved: [row: Rule] }>()
+const { t } = useI18n()
+const text = (id: string) => t('DeviceAlarm.scope.' + id)
+const form = reactive(props.initial)
+const type = ref<RootType>('product')
+const fields = ['trigger', 'recovery'] as const
+const modes = ['self', 'fixed', 'resolved'] as const
+const types = computed(() => rootTypes.map(value => ({ value, label: text(value) })))
+const targets = computed(() => types.value.filter(item => ['space','device'].includes(item.value)))
+const comparisons = computed(() => Object.entries(operators).map(([value, symbol]) => ({
+  value, label: symbol + ' ' + t('DeviceAlarm.condition.label.' + (value === 'ge' ? 'gte' : value === 'le' ? 'lte' : value)),
+})))
+const names = reactive(new Map<string, string>())
+const key = (root: Root) => JSON.stringify([root.objectType, root.objectId])
+const label = (root: Root) => names.get(key(root)) || root.objectId
+const selected = (objectType: RootType, objectId?: string) => objectId ? { value: objectId, label: label({ objectType, objectId }) } : undefined
+const targetOption = computed(() => selected(form.targetType, form.targetId))
+const sourceOption = computed(() => selected('device', form.sourceId))
+const loadOptions = (q: Query) => scopeOptions(type.value, q)
+const rememberTarget = (id?: string, option?: Option) => remember(form.targetType, id, option)
+const rememberSource = (id?: string, option?: Option) => remember('device', id, option)
+function remember(objectType: RootType, objectId?: string, option?: Option) {
+  if (objectId && option) names.set(key({ objectType, objectId }), option.label)
+}
+function addRoot(id?: string, option?: Option) {
+  if (!id || busy.value) return
+  const root = { objectType: type.value, objectId: id }
+  remember(type.value, id, option)
+  if (!form.roots.some(item => key(item) === key(root))) form.roots.push(root)
+}
+
+async function resolveNames() {
+  for (const kind of rootTypes) {
+    const ids = form.roots.filter(root => root.objectType === kind).map(root => root.objectId)
+    if (form.sourceId && kind === 'device') ids.push(form.sourceId)
+    if (form.targetId && kind === form.targetType) ids.push(form.targetId)
+    for (let i = 0; i < ids.length && !disposed; i += 32) {
+      const page = await scopeOptions(kind, { keyword: '', pageIndex: 0, pageSize: 32 }, ids.slice(i, i + 32))
+      page.data.forEach(option => remember(kind, option.value, option))
+    }
+  }
+}
+const single = computed(() => form.roots.length === 1 && form.roots[0].objectType === 'device')
+const properties = ref<Property[]>([])
+const loading = ref(false)
+const error = ref(false)
+const property = computed(() => properties.value.find(p => p.id === form.property))
+const unit = computed(() => property.value?.unit)
+const options = computed(() => properties.value.map(p => ({ value: p.id,
+  label: [p.name, p.id, p.unit].filter(Boolean).join(' · ') })))
+let generation = 0
+let disposed = false
+async function loadProperties() {
+  const current = ++generation
+  properties.value = []
+  loading.value = false
+  error.value = false
+  if (!form.roots.length) { form.property = undefined; return }
+  loading.value = true
+  try {
+    const roots = form.sourceId ? [{ objectType: 'device' as const, objectId: form.sourceId }] : form.roots
+    const response = await commonProperties(roots)
+    if (current !== generation) return
+    properties.value = response
+    if (!property.value) form.property = undefined
+  } catch { if (current === generation) error.value = true }
+  finally { if (current === generation) loading.value = false }
+}
+watch(() => [form.roots.map(key), form.sourceId], () => {
+  if (!single.value && form.sourceId) { form.sourceId = undefined; return }
+  void loadProperties()
+}, { immediate: true })
+onBeforeUnmount(() => { disposed = true; generation++ })
+if (form.id) void resolveNames().catch(() => { /* 无名称时保留已授权配置中的对象标识 */ })
+
+function setOperator(field: typeof fields[number], op: unknown) {
+  if (typeof op !== 'string' || !Object.keys(operators).includes(op)) return
+  const operator = op as Operator
+  if (field === 'trigger' && form.recovery.operator === complements[form.trigger.operator]) form.recovery.operator = complements[operator]
+  form[field].operator = operator
+}
+const overlap = computed(() => thresholdOverlap(form.trigger, form.recovery))
+const valid = computed(() => !!(form.name.trim() && form.level != null && form.roots.length && property.value &&
+  Number.isFinite(form.trigger.value) && Number.isFinite(form.recovery.value) && !overlap.value &&
+  (form.targetMode !== 'fixed' || form.targetId)))
+const summary = computed(() => t('DeviceAlarm.scope.summary', {
+  name: property.value?.name || form.property, trigger: operators[form.trigger.operator] + ' ' + form.trigger.value + (unit.value || ''),
+  recovery: operators[form.recovery.operator] + ' ' + form.recovery.value + (unit.value || ''),
+}))
+const sample = ref<number>()
+const result = ref('')
+const testing = ref(false)
+const saving = ref(false)
+const busy = computed(() => testing.value || saving.value)
+watch([form, sample], () => { result.value = '' }, { deep: true })
+function close() { if (!busy.value) emit('close') }
+async function test() {
+  if (!valid.value || busy.value) return
+  testing.value = true
+  result.value = ''
+  try {
+    if (sample.value == null) { await validate(form); result.value = 'valid' }
+    else result.value = await simulate(form, sample.value)
+  } catch { result.value = 'failed' }
+  finally { testing.value = false }
+}
+async function save() {
+  if (!valid.value || busy.value) return
+  saving.value = true
+  try { emit('saved', await saveRule(form)) }
+  catch { result.value = 'failed' }
+  finally { saving.value = false }
+}
+</script>
+
+<style scoped>
+.scope-editor { display: grid; gap: var(--space-4); }
+.scope-editor :deep(.ant-form-item) { margin-bottom: 0; min-width: 0; }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-3); }
+.tags, .trial { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.tags :deep(.ant-tag) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.operator { width: 45%; }
+.limit { width: 55%; }
+.hint, details > summary { color: var(--jet-theme-text-secondary); font-size: var(--fs-14); margin-top: var(--space-2); }
+details > summary { cursor: pointer; margin: 0 0 var(--space-2); }
+.extra { margin-top: var(--space-2); }
+@media (max-width: 600px) { .pair { grid-template-columns: minmax(0, 1fr); } }
+</style>

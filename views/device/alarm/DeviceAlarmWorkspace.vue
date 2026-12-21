@@ -5,65 +5,73 @@
         <EqualHeightColumns left-width="20rem" right-width="1fr">
           <template #left>
             <section class="alarm-rule-list">
-              <header class="alarm-rule-heading">
-                <div class="alarm-rule-heading__content">
-                  <strong>{{ $t('DeviceAlarm.workspace.rules') }}</strong>
-                  <span :title="$t('DeviceAlarm.workspace.total', { total: total + metricTotal })">{{ $t('DeviceAlarm.workspace.total', { total: total + metricTotal }) }}</span>
-                </div>
-              </header>
-              <div class="alarm-rule-search">
-                <a-input :value="keyword" allow-clear :placeholder="$t('DeviceAlarm.workspace.keywordSearch')"
-                         :aria-label="$t('DeviceAlarm.workspace.keywordSearch')"
-                         @update:value="updateKeyword" @press-enter="handleSearch">
-                  <template #prefix><AIcon type="icon-gaojingzhongxin-zhinengsousuo-sousuo" /></template>
-                </a-input>
-              </div>
-              <button class="alarm-all-records" :class="{ 'is-selected': !selected }" type="button"
-                      :aria-pressed="!selected" @click="showAllRecords">
-                <span class="alarm-all-records__icon">
-                  <AIcon type="AlertOutlined" aria-hidden="true" />
-                </span>
-                <span class="alarm-all-records__content">
-                  <span class="alarm-all-records__title">
-                    <strong>{{ $t('DeviceAlarm.workspace.allRecords') }}</strong>
-                  </span>
-                </span>
-              </button>
-              <a-alert v-if="statusError" type="warning" show-icon :message="$t('DeviceAlarm.workspace.statusError')"><template #action><a-button type="link" size="small" @click="loadCounts">{{ $t('DeviceAlarm.workspace.retry') }}</a-button></template></a-alert>
-              <a-alert v-if="listError" type="error" :message="$t('DeviceAlarm.workspace.listError')"><template #action><a-button @click="load()">{{ $t('DeviceAlarm.workspace.retry') }}</a-button></template></a-alert>
-              <div class="alarm-scroll" @scroll.passive="onRuleScroll">
-                <a-spin :spinning="loading">
-                  <DeviceAlarmRuleCard v-for="{ rule, row } in metricRows" :key="row.key" :row="row"
-                                       :selected="selected?.id === row.id" :levels="levelOptions" :active-count="activeCounts?.[rule.id]"
-                                       :summary-text="metricRuleSummary(rule, row, $t)" :rule-state="metricRuleState(rule)"
-                                       :can-edit="canUpdate && rule.reference === 'ready' && metricWritable" :can-remove="canDelete && metricWritable" :busy="busy"
-                                       :state-action="metricWritable && canUpdate && (rule.enabled || rule.reference === 'ready') ? (rule.enabled ? 'disable' : 'enable') : undefined"
-                                       @select="select" @edit="editMetric(rule)" @remove="confirmRemove(row, rule)" @toggle="toggleMetric(rule)" />
-                  <DeviceAlarmRuleCard v-for="row in rows" :key="row.key" :row="row" :selected="selected?.id === row.id"
-                                       :can-edit="canUpdate" :can-remove="canDelete" :levels="levelOptions" :active-count="row.id ? activeCounts?.[row.id] : undefined" :busy="busy"
-                                       @select="select" @edit="item => run(() => openEdit(item))" @remove="confirmRemove" />
-                  <CloudEmpty v-if="!rows.length && !metricRows.length && !loading && !listError" :description="$t('DeviceAlarm.empty')" />
-                  <div v-if="rows.length || metricRows.length" class="alarm-rule-more">
-                    <a-spin v-if="loadingMore" size="small" />
-                    <template v-else-if="loadMoreError">
-                      <span>{{ $t('DeviceAlarm.workspace.loadMoreError') }}</span>
-                      <a-button type="link" size="small" @click="loadMore">{{ $t('DeviceAlarm.workspace.retry') }}</a-button>
-                    </template>
-                    <span v-else-if="!hasMore">{{ $t('DeviceAlarm.workspace.loadedAll') }}</span>
+              <a-radio-group v-if="canManageScope" v-model:value="scopeTab" button-style="solid">
+                <a-radio-button :value="false">{{ $t('DeviceAlarm.workspace.rules') }}</a-radio-button>
+                <a-radio-button :value="true">{{ $t('DeviceAlarm.scope.title') }}</a-radio-button>
+              </a-radio-group>
+              <ScopeAlarmRules v-if="showScope" :levels="levelOptions" :selected="scopeId" @select="id => scopeId = id" />
+              <template v-else>
+                <header class="alarm-rule-heading">
+                  <div class="alarm-rule-heading__content">
+                    <strong>{{ $t('DeviceAlarm.workspace.rules') }}</strong>
+                    <span :title="$t('DeviceAlarm.workspace.total', { total: total + metricTotal })">{{ $t('DeviceAlarm.workspace.total', { total: total + metricTotal }) }}</span>
                   </div>
-                </a-spin>
-              </div>
-              <footer class="alarm-rule-footer">
-                <!-- 操作互斥由 create 内的 run 保证，避免编辑时联动禁用样式导致闪烁。 -->
-                <a-button v-if="canAdd" block class="alarm-rule-create" :loading="creating" @click="create">
-                  <template #icon><AIcon type="PlusOutlined" /></template>
-                  {{ $t('DeviceAlarm.action.create') }}
-                </a-button>
-              </footer>
+                </header>
+                <div class="alarm-rule-search">
+                  <a-input :value="keyword" allow-clear :placeholder="$t('DeviceAlarm.workspace.keywordSearch')"
+                           :aria-label="$t('DeviceAlarm.workspace.keywordSearch')"
+                           @update:value="updateKeyword" @press-enter="handleSearch">
+                    <template #prefix><AIcon type="icon-gaojingzhongxin-zhinengsousuo-sousuo" /></template>
+                  </a-input>
+                </div>
+                <button class="alarm-all-records" :class="{ 'is-selected': !selected }" type="button"
+                        :aria-pressed="!selected" @click="showAllRecords">
+                  <span class="alarm-all-records__icon">
+                    <AIcon type="AlertOutlined" aria-hidden="true" />
+                  </span>
+                  <span class="alarm-all-records__content">
+                    <span class="alarm-all-records__title">
+                      <strong>{{ $t('DeviceAlarm.workspace.allRecords') }}</strong>
+                    </span>
+                  </span>
+                </button>
+                <a-alert v-if="statusError" type="warning" show-icon :message="$t('DeviceAlarm.workspace.statusError')"><template #action><a-button type="link" size="small" @click="loadCounts">{{ $t('DeviceAlarm.workspace.retry') }}</a-button></template></a-alert>
+                <a-alert v-if="listError" type="error" :message="$t('DeviceAlarm.workspace.listError')"><template #action><a-button @click="load()">{{ $t('DeviceAlarm.workspace.retry') }}</a-button></template></a-alert>
+                <div class="alarm-scroll" @scroll.passive="onRuleScroll">
+                  <a-spin :spinning="loading">
+                    <DeviceAlarmRuleCard v-for="{ rule, row } in metricRows" :key="row.key" :row="row"
+                                         :selected="selected?.id === row.id" :levels="levelOptions" :active-count="activeCounts?.[rule.id]"
+                                         :summary-text="metricRuleSummary(rule, row, $t)" :rule-state="metricRuleState(rule)"
+                                         :can-edit="canUpdate && rule.reference === 'ready' && metricWritable" :can-remove="canDelete && metricWritable" :busy="busy"
+                                         :state-action="metricWritable && canUpdate && (rule.enabled || rule.reference === 'ready') ? (rule.enabled ? 'disable' : 'enable') : undefined"
+                                         @select="select" @edit="editMetric(rule)" @remove="confirmRemove(row, rule)" @toggle="toggleMetric(rule)" />
+                    <DeviceAlarmRuleCard v-for="row in rows" :key="row.key" :row="row" :selected="selected?.id === row.id"
+                                         :can-edit="canUpdate" :can-remove="canDelete" :levels="levelOptions" :active-count="row.id ? activeCounts?.[row.id] : undefined" :busy="busy"
+                                         @select="select" @edit="item => run(() => openEdit(item))" @remove="confirmRemove" />
+                    <CloudEmpty v-if="!rows.length && !metricRows.length && !loading && !listError" :description="$t('DeviceAlarm.empty')" />
+                    <div v-if="rows.length || metricRows.length" class="alarm-rule-more">
+                      <a-spin v-if="loadingMore" size="small" />
+                      <template v-else-if="loadMoreError">
+                        <span>{{ $t('DeviceAlarm.workspace.loadMoreError') }}</span>
+                        <a-button type="link" size="small" @click="loadMore">{{ $t('DeviceAlarm.workspace.retry') }}</a-button>
+                      </template>
+                      <span v-else-if="!hasMore">{{ $t('DeviceAlarm.workspace.loadedAll') }}</span>
+                    </div>
+                  </a-spin>
+                </div>
+                <footer class="alarm-rule-footer">
+                  <!-- 操作互斥由 create 内的 run 保证，避免编辑时联动禁用样式导致闪烁。 -->
+                  <a-button v-if="canAdd" block class="alarm-rule-create" :loading="creating" @click="create">
+                    <template #icon><AIcon type="PlusOutlined" /></template>
+                    {{ $t('DeviceAlarm.action.create') }}
+                  </a-button>
+                </footer>
+              </template>
             </section>
           </template>
           <template #right>
-            <section class="alarm-record-list">
+            <CloudEmpty v-if="showScope && !scopeId" :description="$t('DeviceAlarm.scope.select')" />
+            <section v-else class="alarm-record-list">
               <div class="alarm-record-filter">
                 <ConditionFilter :fields="recordFields" :modelValue="recordTerms" :placeholder="$t('DeviceAlarm.workspace.recordSearch')"
                                  @update:modelValue="updateRecordTerms" @change="searchRecords" />
@@ -116,7 +124,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, reactive, watch } from 'vue'
+import { computed, defineAsyncComponent, reactive, ref, watch } from 'vue'
 import { useNow } from '@vueuse/core'
 import { message, Modal } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
@@ -138,6 +146,7 @@ import { alarmDeviceId } from './workspaceUtils'
 import { buildIotDeviceDetailPath, resolveIotProjectId } from '../list/hooks/useIotDeviceRouting'
 import type { DeviceAlarmRow } from './types'
 import type { DeviceAlarmEvent } from './workspaceTypes'
+const ScopeAlarmRules = defineAsyncComponent(() => import('./components/ScopeAlarmRules.vue'))
 const MetricAlarmTargetForm = defineAsyncComponent(() => import('./components/metric/MetricAlarmTargetForm.vue'))
 const { t: $t } = useI18n()
 const route = useRoute()
@@ -148,7 +157,7 @@ const { page, selected, ruleId, activeCounts, statusError, listError, loading, b
   reloadLoaded, metricAvailable, metricWritable, metricRules, metricTotal, toggleMetricRule, removeMetricRule } = useDeviceAlarmWorkspace($t)
 const { rows, total, keyword, levelOptions, propertyOptions,
   selectedProductOption, selectedDeviceOption, notifyMethods, notifyLoading, notifyFailed, loadNotifyResources, editorOpen, saving, productReloadKey,
-  canAdd, canUpdate, canDelete, canHandle, canSave, editingRow, form, updateKeyword, handleSearch, openEdit: editProperty, requestProducts, requestDevices,
+  canAdd, canUpdate, canDelete, canHandle, canSave, canManageScope, editingRow, form, updateKeyword, handleSearch, openEdit: editProperty, requestProducts, requestDevices,
   onProductChange, onDeviceChange, onPropertyChange, save, validateNotification } = page
 const metric = reactive(useMetricAlarmEditor({
   canAdd: () => canAdd.value && metricWritable.value, canUpdate: () => canUpdate.value && metricWritable.value,
@@ -166,8 +175,12 @@ const metricTargetDetails = computed(() => metric.active ? ({
   triggerDescription: $t('DeviceAlarm.metric.triggerDescription'),
 }) : undefined)
 watch(editorOpen, open => { if (!open) metric.closeEditor() })
+const scopeTab = ref(false)
+const scopeId = ref<string>()
+const showScope = computed(() => scopeTab.value && canManageScope.value)
+const activeRule = computed(() => showScope.value ? scopeId.value : ruleId.value)
 const { tableRef: recordTableRef, table: recordTable, error: recordsError, fields: recordFields, terms: recordTerms,
-  search: searchRecords, reload: loadRecords } = useDeviceAlarmRecords(ruleId, $t)
+  search: searchRecords, reload: loadRecords } = useDeviceAlarmRecords(activeRule, $t, undefined, showScope)
 const history = reactive(useDeviceAlarmHistory())
 const handling = reactive(useDeviceAlarmHandling($t, async record => {
   message.success($t('DeviceAlarm.workspace.handledSuccess', { name: record.alarmName || '—' }))
@@ -184,6 +197,7 @@ watch([
   if (!active) return
   const nextRecordId = typeof recordId === 'string' ? recordId : ''
   if (nextRecordId === routeRecordId) return
+  if (nextRecordId) scopeTab.value = false
   const previousRecordId = routeRecordId
   routeRecordId = nextRecordId
   if (nextRecordId) {
