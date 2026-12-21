@@ -33,7 +33,7 @@
   </DefineStatuses>
   <DefineActions>
         <RegistryComponent page-code="unified-device-list" code="toolbar-actions" :active-type="activeType" @saved="refresh" is="a-space" :size="8" class="unified-device-list__actions">
-          <EmptyCreateButtonAction1 v-if="activeType === 'all' || isIotEntry" /><EmptyCreateButtonAction2 v-if="activeProvider?.create" />
+          <EmptyCreateButtonAction1 v-if="activeType === 'all' || isIotEntry" /><EmptyCreateButtonAction2 v-if="activeProvider?.create" :key="`create-${activeProvider.id}`" />
           <a-dropdown>
 						      <a-button>
 						        {{ t('UnifiedDeviceList.moreActions') }}

@@ -15,6 +15,8 @@
 
 两个设备搜索入口在 `agentCapabilities/deviceSearchResult.ts` 共用记录列声明，保留原始枚举和对象引用，状态及设备类型另提供显示值。导航、交接和时间口径说明供对应功能使用，不作为表格列。
 
+统一设备工具栏在直接创建按钮插槽节点提供 `create-${activeProvider.id}` 定位键，供扩展按创建入口排序；视频页按“视频接入 → 扫描接入 → 更多”展示，批量导入沿用“更多 → 批量导入设备”。
+
 ## 快速创建
 
 `views/resource/QuickCreate/components/AccessCard/index.vue` 的接入卡片背景图位于本模块的 `assets/resource/`，由 Vite 通过 `@device-manager-ui` 模块别名解析并打包。网络接入和插件接入共用同一张背景图。
