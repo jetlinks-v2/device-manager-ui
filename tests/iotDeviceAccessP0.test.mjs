@@ -6,6 +6,7 @@ import * as vue from 'vue'
 import { fileURLToPath } from 'node:url'
 import { compileScript, compileStyleAsync, parse } from 'vue/compiler-sfc'
 import { createComponentRenderer, flush, walk } from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
+import { detailHostDependencies } from './helpers/detailComponents.mjs'
 import { runtimeModules } from './helpers/runtimeModules.mjs'
 
 const base = 'views/device/list/'
@@ -125,17 +126,19 @@ function mount(t, env, activeTab = 'overview') {
   }
   components['./IotDeviceAccessGuidePane.vue'] = compile(detail + 'IotDeviceAccessGuidePane.vue')
   components['./device-detail/IotDeviceAccessDetailTab.vue'] = compile(detail + 'IotDeviceAccessDetailTab.vue')
-  const content = compile('components/IotDeviceDefaultDetailContent.vue')
   const state = Object.assign(props, {
-    $t: translate, activeTab, activeGroupSections: [], realtimeProperties: [], deviceCommands: [],
+    $t: translate, activeTab, activeGroupSections: [], activeRuleRows: [], thingModelTags: [], realtimeProperties: [], deviceCommands: [],
     onDetailContentChanged: id => saved.push(id),
   })
+  Object.assign(deps, detailHostDependencies(() => state))
+  const content = compile('components/IotDeviceDetailView.vue')
   const { renderer, root } = createComponentRenderer()
   const visible = vue.ref(true)
   const app = renderer.createApp({
-    render: () => vue.h(vue.KeepAlive, null, { default: () => visible.value ? vue.h(content, { state }) : null }),
+    render: () => vue.h(vue.KeepAlive, null, { default: () => visible.value
+      ? vue.h(vue.Suspense, null, { default: () => vue.h(content) }) : null }),
   })
-  for (const name of ['FullPage', 'a-tab-pane', 'a-spin', 'CloudEmpty', 'a-alert', 'a-list', 'a-list-item',
+  for (const name of ['PageChrome', 'FullPage', 'a-tab-pane', 'a-spin', 'CloudEmpty', 'a-alert', 'a-list', 'a-list-item',
     'a-list-item-meta', 'a-button', 'AIcon', 'a-badge', 'a-modal', 'a-form', 'a-form-item', 'a-select',
     'a-switch', 'a-input-password', 'a-input']) app.component(name, shell)
   app.mount(root)
@@ -323,6 +326,7 @@ test('真实接入页切在线设备不被旧会话阻塞，离线切在线只�
   const env = environment(t, { getDeviceSessions: requests.request })
   env.props.device = device('A', 'online')
   const { state } = mount(t, env, 'access')
+  await flush() // 异步详情宿主完成首次挂载后，立即切换尚未返回会话的设备。
   state.device = device('B', 'online')
   await flush()
   state.device = device('C')

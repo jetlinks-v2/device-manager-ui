@@ -123,18 +123,9 @@ test('unified detail agent prepares immediately and only releases on empty id or
   assert.match(source, /onBeforeUnmount\(\(\) => \{[\s\S]*release\(\)/)
 })
 
-test('the unified detail host owns the agent and default content does not', async () => {
-  const view = await readRelative('../views/device/list/components/IotDeviceDetailView.vue')
-  const content = await readRelative('../views/device/list/components/IotDeviceDefaultDetailContent.vue')
+// 唯一宿主、等待前注册及 embedded 禁用由 deviceDetailHost 的真实挂载验证，这里保留路由声明契约。
+test('unified and legacy routes register the device detail agent', async () => {
   const routes = await readRelative('../index.ts')
-
-  assert.match(view, /useDeviceDetailAgent\(/)
-  assert.match(view, /enabled:[\s\S]*!props\.embedded/)
-  assert.ok(
-    view.indexOf('useDeviceDetailAgent') < view.indexOf('await state.ready'),
-    'host must prepare before the async device load gate',
-  )
-  assert.doesNotMatch(content, /useDeviceDetailAgent/)
   assert.match(routes, /const deviceListExtraRoutes = \[[\s\S]*?pageAgentClientId: 'deviceDetailChat'/)
   assert.match(routes, /'iot-user-device-list'[\s\S]*?\.\.\.deviceListExtraRoutes/)
   assert.match(routes, /'iot-user\/device\/list': deviceListExtraRoutes/)
@@ -158,7 +149,6 @@ test('same pending client empty prepare does not bump queryVersion', async () =>
 
 test('gateway detail extra route and page host own the agent for the page lifetime', async () => {
   const source = await readRelative('../views/device/list/agent/useDeviceDetailAgent.ts')
-  const view = await readRelative('../views/device/list/components/IotDeviceDetailView.vue')
   const host = await readRelative('../views/device/list/agent/DeviceDetailAgentHost.vue')
   const register = await readRelative('../register.ts')
   const gatewayRoutes = await readRelative('../../edge-master-ui/index.ts')
@@ -182,7 +172,6 @@ test('gateway detail extra route and page host own the agent for the page lifeti
   assert.doesNotMatch(gatewayPage, /views\/device\/list\/agent/)
   assert.doesNotMatch(gatewayPage, /useDeviceDetailAgent/)
   assert.doesNotMatch(gatewayRoutes, /views\/device\/list\/agent/)
-  assert.match(view, /enabled: \(\) => !props\.embedded/)
 })
 
 test('Instance detail keeps its own agent lifecycle and does not use the unified hook', async () => {

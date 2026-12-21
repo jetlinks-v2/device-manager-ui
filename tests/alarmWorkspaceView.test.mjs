@@ -185,7 +185,8 @@ test('unified detail forwards the device permission, model and identity and remo
   const state = reactive({ $t: key => key, activeTab: 'property-rules', deviceUpdatePermission: false,
     device: { id: 'd1', productId: 42, productKey: 'p1', name: 'Device', thingModelMetadata: { properties: [{ id: 'temp' }] } },
     thingModelDefinition: { properties: [] }, healthConnectionRules: [], healthDeviationProperties: [] })
-  f.mount('list/components/IotDeviceDefaultDetailContent.vue', { state, embedded: true })
+  f.mountDetail(state)
+  await flush()
   const panel = () => f.all('PropertyRulesPanel')[0].props
   assert.deepEqual(panel().scope, { productId: '42', deviceId: 'd1', name: 'Device', canUpdate: false })
   assert.equal(panel().presentation, 'detail')

@@ -1,6 +1,9 @@
-import { ref } from 'vue'
+import { ref, onScopeDispose, onDeactivated, getCurrentInstance } from 'vue'
 
-/** 从原组件搬迁 SplitLayout，保持原有业务规则与执行逻辑。 */
+/**
+ * 分栏宽度只由本地拖拽写入，不发网络请求。正常松手才持久化，重复按下、停用和卸载只撤销本次监听，
+ * 恢复拖拽前的文档光标和选区设置，避免中途离开后整个页面不能选中文本。
+ */
 export function useSplitLayout() {
   /** 主区域：左侧编辑 / 右侧调试 宽度占比（%），可拖动分割条调整 */
   const mmMainResizeRef = ref<HTMLElement | null>(null)
@@ -29,7 +32,13 @@ export function useSplitLayout() {
     }
   }
 
+  let releaseDrag: (() => void) | undefined
+  if (getCurrentInstance()) onDeactivated(() => releaseDrag?.())
+  onScopeDispose(() => releaseDrag?.())
+
   function onMmMainSplitterMouseDown() {
+    releaseDrag?.()
+    const { cursor, userSelect } = document.body.style
     const onMove = (ev: MouseEvent) => {
       const el = mmMainResizeRef.value
       if (!el) return
@@ -39,10 +48,14 @@ export function useSplitLayout() {
     }
     const onUp = () => {
       persistMmSplit()
+      releaseDrag?.()
+    }
+    releaseDrag = () => {
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mouseup', onUp)
-      document.body.style.cursor = ''
-      document.body.style.userSelect = ''
+      document.body.style.cursor = cursor
+      document.body.style.userSelect = userSelect
+      releaseDrag = undefined
     }
     document.body.style.cursor = 'col-resize'
     document.body.style.userSelect = 'none'

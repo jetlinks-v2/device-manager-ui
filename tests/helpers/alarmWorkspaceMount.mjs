@@ -5,6 +5,7 @@ import { transformSync } from 'esbuild'
 import { compileScript, parse } from 'vue/compiler-sfc'
 import * as vue from 'vue'
 import { createComponentRenderer, textContent, walk } from '../../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
+import { detailHostDependencies } from './detailComponents.mjs'
 import { runtimeModules } from './runtimeModules.mjs'
 
 const root = fileURLToPath(new URL('../../views/device/', import.meta.url))
@@ -103,20 +104,26 @@ export function alarmFixture(test, { keepAlive = false, metricCapability = false
     cache.set(filename, mod.exports.default)
     return mod.exports.default
   }
-  function mount(path, props = {}, providers = []) {
+  function mountDetail(state) {
+    Object.assign(deps, detailHostDependencies(() => state))
+    mount('list/components/IotDeviceDetailView.vue', {
+      embedded: { deviceId: state.device.id, panel: state.activeTab, updatePermission: state.deviceUpdatePermission },
+    }, [], true)
+  }
+  function mount(path, props = {}, providers = [], asyncSetup = false) {
     const component = compile(resolve(root, path))
     const instance = ref()
     const active = ref(true)
     const render = () => h(component, { ...props, ref: instance })
     app = renderer.createApp({ render: keepAlive
       ? () => h(vue.KeepAlive, null, { default: () => active.value ? render() : null })
-      : render })
+      : asyncSetup ? () => h(vue.Suspense, null, { default: render }) : render })
     app.mixin({ mounted() { mounted.push(this.$options.__name ?? this.$options.name) } })
     for (const [key, value] of providers) app.provide(key, value)
     app.config.globalProperties.$t = t
     for (const name of ['a-drawer', 'a-pagination', 'a-popconfirm', 'a-card', 'a-badge', 'a-popover', 'a-alert', 'a-tag', 'a-button', 'a-tooltip', 'a-checkbox', 'a-select', 'a-radio-group',
       'a-radio-button', 'a-spin', 'a-input', 'a-input-number', 'a-modal', 'a-form', 'a-form-item', 'a-empty', 'a-dropdown',
-      'a-menu', 'a-menu-item', 'j-ellipsis', 'j-card-select', 'j-page-container', 'AIcon', 'FullPage', 'ContentPanel',
+      'a-menu', 'a-menu-item', 'j-ellipsis', 'j-card-select', 'j-page-container', 'AIcon', 'FullPage', 'PageChrome', 'ContentPanel',
       'EqualHeightColumns', 'CloudEmpty', 'RegistryComponent', 'JProTable']) app.component(name, shell(name))
     app.mount(tree)
     return { app, instance, active }
@@ -124,6 +131,6 @@ export function alarmFixture(test, { keepAlive = false, metricCapability = false
   const all = type => walk(tree, node => node.type === type)
   const byClass = name => walk(tree, node => node.props.class?.split(' ').includes(name))
   const button = key => all('a-button').find(node => textContent(node).trim() === key)
-  return { mount, tree, all, byClass, button, mounted, requests, navigation, configured, focused, canHandle, canConfigure,
+  return { mount, mountDetail, tree, all, byClass, button, mounted, requests, navigation, configured, focused, canHandle, canConfigure,
     response, product, record, route, load: file => load(resolve(root, file)) }
 }
