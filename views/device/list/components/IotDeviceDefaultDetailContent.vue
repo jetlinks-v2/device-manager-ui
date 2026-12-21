@@ -49,22 +49,17 @@
           @visible-keys-change="setPropertyPageRealtimeKeys"
         />
 
-        <IotDeviceAlarmConfigTab
+        <PropertyRulesPanel
           v-else-if="activeTab === 'property-rules'"
-          :device="device"
+          :scope="ruleScope"
           :properties="device.thingModelMetadata?.properties ?? []"
-          :can-update="deviceUpdatePermission"
+          presentation="detail"
         />
 
-        <IotDeviceAlarmTab
+        <IotDeviceAlarmWorkspace
           v-else-if="activeTab === 'alarm'"
+          :key="device.id"
           :device="device"
-          :properties="thingModelDefinition.properties"
-          :todos="deviceTodos"
-          :busy-id="todoBusyId"
-          :has-related-rules="Boolean(healthConnectionRules.length || healthDeviationProperties.length)"
-          @open-todo="openTodoHandler"
-          @open-rules="openRelatedRules"
         />
 
         <DocumentWorkspace v-else-if="activeTab === 'documents'" :key="device.id" :target="documentTarget" />
@@ -93,15 +88,17 @@
 </template>
 
 <script setup lang="ts">
+// 统一详情按当前页签挂载业务内容。宿主会话提供设备、权限与扩展区域，规则面板持有草稿，
+// 记录工作区独立管理查询和处理。仅独立路由注册扩展表单离开守卫，嵌入模式交由宿主协调。
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import ObjectExtensionFields from '@jetlinks-web-core/entity-form/ObjectExtensionFields.vue'
 import { computed, defineAsyncComponent, ref, toRefs, type PropType } from 'vue'
 import IotDeviceAccessDetailTab from './device-detail/IotDeviceAccessDetailTab.vue'
 import IotDeviceCommandCenterTab from './device-detail/IotDeviceCommandCenterTab.vue'
 import IotDeviceDataTableTab from './device-detail/IotDeviceDataTableTab.vue'
-import IotDeviceAlarmConfigTab from './device-detail/IotDeviceAlarmConfigTab.vue'
+import PropertyRulesPanel from '../../components/PropertyRules/PropertyRulesPanel.vue'
 import DeviceProcessingTabs from '../../components/DeviceProcessingTabs.vue'
-import IotDeviceAlarmTab from './device-detail/IotDeviceAlarmTab.vue'
+import IotDeviceAlarmWorkspace from './device-detail/IotDeviceAlarmWorkspace.vue'
 import IotDeviceInvalidDataTab from './device-detail/IotDeviceInvalidDataTab.vue'
 import IotDeviceLogsSearchTableTab from './device-detail/IotDeviceLogsSearchTableTab.vue'
 import IotDeviceOverviewTab from './device-detail/IotDeviceOverviewTab.vue'
@@ -119,26 +116,26 @@ const {
   commandExecution,
   commandBusy,
   deviceUpdatePermission,
-  todoBusyId,
   activeTab,
   setActiveTab,
   processingSections,
   productTemplate,
-  thingModelDefinition,
-  deviceTodos,
   realtimeProperties,
   overviewRealtimeProperties,
   realtimeEvents,
-  healthConnectionRules,
-  healthDeviationProperties,
-  openRelatedRules,
-  openTodoHandler,
   mergeRealtimePropertyValue,
   onExecuteDeviceCommand,
   setPropertyPageRealtimeKeys,
   activeExtension,
   onDetailContentChanged,
 } = toRefs(props.state)
+// 嵌入网关沿用宿主授权。规则只认真实 productId，记录工作区以设备 ID 重建分页和处理会话。
+const ruleScope = computed(() => ({
+  productId: String(device.value?.productId ?? ''),
+  deviceId: device.value?.id,
+  name: device.value?.name,
+  canUpdate: deviceUpdatePermission.value,
+}))
 const extensions = ref<InstanceType<typeof ObjectExtensionFields>>()
 if (!props.embedded) {
   onBeforeRouteLeave(() => extensions.value?.beforeLeave() ?? true)

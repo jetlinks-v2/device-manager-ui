@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as vue from 'vue'
+import { createComponentRenderer, flush } from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
 import { runtimeModules } from './helpers/runtimeModules.mjs'
 
 const compiler = runtimeModules({ '@jetlinks-web/utils': { randomString: () => 'term-key' } })
@@ -35,20 +36,39 @@ const fixtures = [
   },
 ]
 
-function setup(t, fixture) {
+function setup(t, fixture, queryDefaultAlarmLevels = async () => []) {
   const modules = runtimeModules({
-    vue: { ...vue, onMounted() {} },
+    vue,
     '@jetlinks-web-core/components/ConditionFilter': { buildQueryFilter },
     '@device-manager-ui/api/rule-engine/log': { queryByDevice: async () => ({ success: true, result: [] }) },
     '@device-manager-ui/store/product': { useProductStore: () => ({ current: { id: 'product-1' } }) },
-    '@device-manager-ui/views/device/alarm/api': { queryDefaultAlarmLevels: async () => [] },
+    '@device-manager-ui/views/device/alarm/service': { queryDefaultAlarmLevels },
     '../../services/iotDeviceDetailReal.service': { iotDeviceDetailRealApi: { queryAlarmByDevice: async () => ({ success: true, result: [] }) } },
   })
-  const scope = vue.effectScope()
-  const state = scope.run(() => fixture.create(modules.load(fixture.path)))
-  t.after(() => scope.stop())
-  return state
+  // 级别请求归页签生命周期。真实挂载和卸载，覆盖请求晚于页签关闭返回的情况。
+  const { renderer, root } = createComponentRenderer()
+  let state
+  const app = renderer.createApp({ setup() {
+    state = fixture.create(modules.load(fixture.path))
+    return () => null
+  } })
+  app.mount(root)
+  const unmount = () => { if (root.children.length) app.unmount() }
+  t.after(unmount)
+  return { state, unmount }
 }
+
+test('closing the device tab invalidates late alarm level labels', async t => {
+  const pending = Promise.withResolvers()
+  let calls = 0
+  const { state, unmount } = setup(t, fixtures.find(item => item.name === 'device'), () => { calls++; return pending.promise })
+  assert.equal(calls, 1)
+  const previous = state.levelLabel(1)
+  unmount()
+  pending.resolve([{ value: 1, label: 'Obsolete' }])
+  await flush()
+  assert.equal(state.levelLabel(1), previous)
+})
 
 test('alarm name fuzzy conditions are converted to wildcard syntax exactly once', () => {
   const fields = [{ dataIndex: 'alarmName', search: { type: 'string', defaultTermType: 'like' } }]
@@ -59,7 +79,7 @@ test('alarm name fuzzy conditions are converted to wildcard syntax exactly once'
 
 for (const fixture of fixtures) {
   test(`${fixture.name} alarm records retain raw drafts and compile only submitted request conditions`, t => {
-    const state = setup(t, fixture)
+    const { state } = setup(t, fixture)
     const raw = [{ column: 'alarmName', termType: 'like', value: 'a' }]
     state.filterTerms.value = raw
     assert.deepEqual(state.tableParams.value.terms, [fixture.scope])

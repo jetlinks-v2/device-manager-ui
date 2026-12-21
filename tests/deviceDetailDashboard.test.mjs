@@ -39,7 +39,7 @@ async function bundle() {
         () => ({ path: path.join(core, 'components/DashBoardCanvas/object-context.ts') }))
       api.onResolve({ filter: /^vue-router$/ }, () => ({ path: 'route', namespace: 'boundary' }))
       api.onResolve({ filter: /iotDeviceDetailReal\.service$/ }, () => ({ path: 'api', namespace: 'boundary' }))
-      api.onResolve({ filter: /views\/device\/alarm\/api$/ }, () => ({ path: 'levels', namespace: 'boundary' }))
+      api.onResolve({ filter: /views\/device\/alarm\/service$/ }, () => ({ path: 'levels', namespace: 'boundary' }))
       api.onResolve({ filter: /^@jetlinks-web-core\/(store\/user|utils\/project-runtime|utils\/request-context)$/ }, args => ({ path: args.path, namespace: 'boundary' }))
       api.onLoad({ filter: /.*/, namespace: 'boundary' }, args => ({ contents: args.path === 'route' ? 'export const useRoute=()=>context.route' : args.path === 'api'
         ? `export const iotDeviceDetailRealApi=context.api;export const formatApiTime=value=>value===undefined?'--':String(value);export const subscribeDeviceProperties=(...args)=>context.subscribe(...args)`

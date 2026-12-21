@@ -19,7 +19,7 @@ const rank = id => Array.from({ length: 6 }, (_, index) => ({ id: String(id) + '
 
 function alarmModules(service) {
   return {
-    '../views/device/alarm/api': {
+    '../views/device/alarm/service': {
       queryDefaultAlarmLevels: async () => [],
       queryDeviceAlarmPage: async () => ({ data: [{ level: 2 }] }),
     },

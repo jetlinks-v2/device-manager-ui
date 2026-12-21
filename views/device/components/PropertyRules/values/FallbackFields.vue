@@ -27,6 +27,8 @@
   </PropertyRuleLine>
 </template>
 <script setup lang="ts">
+// 兜底值归父级草稿，单位只标注数值类型，关闭固定值时一并清空原值。
+import { propertyUnitSymbols } from '../../../alarm/hooks/usePropertyUnits'
 import { computed } from 'vue'
 import { I18nT, useI18n } from 'vue-i18n'
 import type { ThingModelProperty } from '../../../alarm/types'
@@ -38,7 +40,7 @@ import RuleMenuOption from '../RuleMenuOption.vue'
 const props = defineProps<{ draft: RuleDraft; property: ThingModelProperty }>()
 const { t: $t } = useI18n()
 const type = computed(() => props.property.valueType?.type ?? props.property.type ?? props.property.dataType)
-const unit = computed(() => isNumberProperty(props.property) ? formatPropertyUnit(props.property.valueType) : '')
+const unit = computed(() => isNumberProperty(props.property) ? formatPropertyUnit(props.property.valueType, propertyUnitSymbols.value) : '')
 const conditions = computed(() => [
   $t('PropertyRules.fallback.null'),
   props.draft.fallbackEmpty && type.value === 'string' ? $t('PropertyRules.fallback.emptyShort') : '',

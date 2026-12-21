@@ -28,10 +28,10 @@
                 {{ t('DeviceAlarm.action.edit') }}
               </a-button>
               <a-button v-if="rule.enabled || rule.reference === 'ready'" type="link" size="small" :disabled="busy"
-                        @click="mutate(() => changeMetricAlarmState(rule.id, !rule.enabled))">
+                        @click="mutate(rule, 'toggle')">
                 {{ t(rule.enabled ? 'DeviceAlarm.metric.disable' : 'DeviceAlarm.metric.enable') }}
               </a-button>
-              <a-popconfirm :title="t('DeviceAlarm.confirm.delete', { name: rule.name })" @confirm="mutate(() => deleteMetricAlarm(rule.id))">
+              <a-popconfirm :title="t('DeviceAlarm.confirm.delete', { name: rule.name })" @confirm="mutate(rule, 'delete')">
                 <a-button type="link" size="small" danger :disabled="busy">{{ t('DeviceAlarm.action.delete') }}</a-button>
               </a-popconfirm>
             </div>
@@ -53,27 +53,23 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+// 外层通过 open 传入指标配置，抽屉与编辑器分持列表和草稿，保存成功后在当前资产下重载。
+import { computed, reactive } from 'vue'
 import { message } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
 import StatusTag from '@jetlinks-web-core/components/StatusTag/index.vue'
-import type { MetricConfig } from '@rule-engine-manager-ui/metric'
 import DeviceAlarmEditorModal from '../DeviceAlarmEditorModal.vue'
 import MetricAlarmTargetForm from './MetricAlarmTargetForm.vue'
-import { useMetricAlarmEditor, type MetricAlarmConfigTarget } from '../../hooks/useMetricAlarmEditor'
+import { useMetricAlarmEditor } from '../../hooks/useMetricAlarmEditor'
 import { useDeviceAlarmPage } from '../../hooks/useDeviceAlarmPage'
-import { changeMetricAlarmState, deleteMetricAlarm, queryMetricAlarmCapabilities, queryMetricAlarmRules } from '../../metricAlarmApi'
-import { createMetricAlarmForm, matchesMetricAlarmScope, metricAlarmProperty, metricAlarmRow, metricRuleSummary, type MetricAlarmRule } from '../../metricAlarm'
+import { useMetricAlarmSettings } from '../../hooks/useMetricAlarmRuleList'
+import { createMetricAlarmForm, metricAlarmProperty, metricAlarmRow, metricRuleSummary, type MetricAlarmRule } from '../../metricAlarm'
 
 const props = defineProps<{ ownerId: string; ownerLabel?: string }>()
 const { t } = useI18n()
 const { levelOptions, loadAlarmLevels, notifyMethods, notifyLoading, notifyFailed, loadNotifyResources, validateNotification } = useDeviceAlarmPage(t)
-const scope = ref<MetricAlarmConfigTarget & { state: MetricConfig['state'] }>()
-const rows = ref<MetricAlarmRule[]>([])
-const loading = ref(false), failed = ref(false), busy = ref(false), writable = ref(false)
-const pageSize = 12, pageIndex = ref(0), total = ref(0)
-let generation = 0
-const canAdd = computed(() => writable.value && scope.value?.state === 'enabled')
+const { scope, rows, loading, failed, busy, writable, pageSize, pageIndex, total, canAdd, open, close, load, mutate } =
+  useMetricAlarmSettings(props, () => metric.closeEditor())
 const metric = reactive(useMetricAlarmEditor({ canAdd: () => canAdd.value, canUpdate: () => writable.value,
   levels: () => levelOptions.value, validateNotification }))
 const propertyOptions = computed(() => metric.output ? [metricAlarmProperty(metric.output)] : [])
@@ -86,43 +82,6 @@ const targetDetails = computed(() => ({
   triggerDescription: t('DeviceAlarm.metric.triggerDescription'),
 }))
 
-function close() {
-  generation++
-  scope.value = undefined
-  metric.closeEditor()
-  busy.value = false
-}
-function open(config: MetricConfig) {
-  const ownerType = config.ownerType
-  if (!config.id || (ownerType !== 'device' && ownerType !== 'product') || !matchesMetricAlarmScope(config, ownerType, props.ownerId)) return
-  close()
-  scope.value = { id: config.id, name: config.name, ownerType, ownerId: props.ownerId, ownerLabel: props.ownerLabel, state: config.state }
-  writable.value = false
-  rows.value = []
-  total.value = 0
-  void load(0)
-}
-async function load(index: number) {
-  const target = scope.value
-  if (!target) return
-  const current = ++generation
-  loading.value = true
-  failed.value = false
-  writable.value = false
-  try {
-    const capabilities = await queryMetricAlarmCapabilities()
-    if (generation !== current) return
-    if (!capabilities.available) throw new Error('Metric alarms unavailable')
-    const result = await queryMetricAlarmRules(index, pageSize, '', target.id)
-    if (generation !== current) return
-    writable.value = capabilities.writable
-    if (index > 0 && !result.data.length) return await load(index - 1)
-    rows.value = result.data
-    pageIndex.value = index
-    total.value = result.total
-  } catch { if (generation === current) failed.value = true }
-  finally { if (generation === current) loading.value = false }
-}
 function ruleState(rule: MetricAlarmRule) {
   return t(`DeviceAlarm.metric.${rule.reference === 'unavailable' ? 'unavailable' : !rule.enabled ? 'disabled' : rule.reference === 'inactive' ? 'inactive' : 'enabled'}`)
 }
@@ -130,16 +89,6 @@ function edit(rule?: MetricAlarmRule) {
   if (!scope.value || busy.value) return
   void metric.openForConfig(createMetricAlarmForm(), scope.value, rule)
   void Promise.all([loadAlarmLevels(), loadNotifyResources()])
-}
-async function mutate(action: () => Promise<unknown>) {
-  if (!writable.value || busy.value) return
-  const target = scope.value
-  busy.value = true
-  try {
-    await action()
-    if (scope.value === target) await load(pageIndex.value)
-  } catch { message.error(t('DeviceAlarm.metric.actionFailed')) }
-  finally { if (scope.value === target) busy.value = false }
 }
 async function saveRule() {
   const target = scope.value
@@ -151,8 +100,6 @@ async function saveRule() {
     }
   } catch { message.error(t('DeviceAlarm.metric.actionFailed')) }
 }
-watch(() => props.ownerId, close, { flush: 'sync' })
-onBeforeUnmount(close)
 defineExpose({ open })
 </script>
 

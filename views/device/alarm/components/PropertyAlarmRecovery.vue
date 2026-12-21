@@ -18,6 +18,8 @@
   </span>
 </template>
 <script setup lang="ts">
+// 自动恢复预览与手工条件共用属性字典，预览不会改写父级告警阈值。
+import { propertyUnitSymbols } from '../hooks/usePropertyUnits'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { DeviceAlarmFormModel, ThingModelProperty } from '../types'
@@ -32,7 +34,7 @@ const options = computed(() => [{ value: 'off', icon: 'StopOutlined' }, { value:
   .map(item => ({ ...item, label: $t(`DeviceAlarm.condition.recovery.${item.value}`) })))
 // 跟随模式只展示推导结果，不提供会误改主触发条件的输入框。
 const inferredText = computed(() => [formatTriggerText(invertCondition(props.model), props.property, $t),
-  isNumberProperty(props.property) ? formatPropertyUnit(props.property.valueType) : undefined].filter(Boolean).join(' '))
+  isNumberProperty(props.property) ? formatPropertyUnit(props.property.valueType, propertyUnitSymbols.value) : undefined].filter(Boolean).join(' '))
 function changeMode(value: string) {
   if (props.disabled || value === mode.value) return
   props.model.autoRelieve = value !== 'off'

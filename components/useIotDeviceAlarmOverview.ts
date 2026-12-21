@@ -6,7 +6,7 @@
 import { computed, onScopeDispose, ref } from 'vue'
 import i18n from '@jetlinks-web-core/locales'
 
-import { queryDefaultAlarmLevels, queryDeviceAlarmPage } from '../views/device/alarm/api'
+import { queryDefaultAlarmLevels, queryDeviceAlarmPage } from '../views/device/alarm/service'
 import { toDeviceAlarmPageRow } from '../views/device/alarm/utils'
 import type { AlarmLevelOption, DeviceAlarmRow } from '../views/device/alarm/types'
 import type { DashboardTone, IotAlarmRankRow, RealtimeMessage } from './useIotDeviceWorkbench'
@@ -92,7 +92,7 @@ export function useIotDeviceAlarmOverview() {
   })
 
   const pagedTopTargets = computed(() => pageRows(topTargets.value, rankPageIndex.value, ALARM_RANK_PAGE_SIZE))
-  const latestRecords = computed<RealtimeMessage[]>(() => latestRecordRows.value.map((row) => toRealtimeMessage(row, levelOptions.value)).filter(Boolean))
+  const latestRecords = computed<RealtimeMessage[]>(() => latestRecordRows.value.map((row) => toRealtimeMessage(row, levelOptions.value)).filter(message => message !== undefined))
   const pagedLatestRecords = computed(() => latestRecords.value)
   const rankPageTotal = computed(() => Math.max(1, Math.ceil(topTargets.value.length / ALARM_RANK_PAGE_SIZE)))
   const latestPageTotal = computed(() => Math.max(1, Math.ceil(latestRecordTotal.value / ALARM_LATEST_PAGE_SIZE)))
@@ -127,7 +127,7 @@ export function useIotDeviceAlarmOverview() {
       if (disposed || currentOverview !== overviewRequestId) return
       if (levels.length) levelOptions.value = levels
       configRows.value = page.data
-        .map(toDeviceAlarmPageRow)
+        .map(row => toDeviceAlarmPageRow(row))
         .filter((item): item is DeviceAlarmRow => Boolean(item))
       activeDeviceAlarmStats.value = activeStats
       // 等待整批结果时用户可能已经切换范围或翻页，页码也必须随所属资源一起校验。

@@ -5,6 +5,8 @@
   </a-popover>
 </template>
 <script setup lang="ts">
+// 只读元数据提示与规则卡共用单位字典，保留零精度与自定义显示名。
+import { propertyUnitSymbols } from '../../alarm/hooks/usePropertyUnits'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ThingModelProperty } from '../../alarm/types'
@@ -16,11 +18,11 @@ const { t: $t } = useI18n()
 const type = computed(() => String(props.property.valueType?.type ?? props.property.type ?? props.property.dataType ?? ''))
 const typeLabel = computed(() => findTypeItem(type.value)?.label ?? (type.value || $t('PropertyRules.metadata.unknown')))
 const shortLabel = computed(() => getMetadataTypeLabel(type.value,$t))
-const unit = computed(() => formatPropertyUnit(props.property.valueType))
+const unit = computed(() => formatPropertyUnit(props.property.valueType, propertyUnitSymbols.value))
 const icon = computed(() => getMetadataTypeIcon(type.value))
 const details = computed(() => {
   const value = props.property.valueType ?? {}
-  if (['int', 'long', 'double', 'float'].includes(type.value)) return [formatPropertyUnit(value),
+  if (['int', 'long', 'double', 'float'].includes(type.value)) return [formatPropertyUnit(value, propertyUnitSymbols.value),
     value.scale === undefined ? undefined : $t('PropertyRules.metadata.precision', { value: value.scale })].filter(Boolean)
   if (type.value === 'string') return value.maxLength === undefined ? [] : [$t('PropertyRules.metadata.length', { value: value.maxLength })]
   if (type.value === 'enum') return value.elements ? [$t('PropertyRules.metadata.elements', { count: value.elements.length })] : []

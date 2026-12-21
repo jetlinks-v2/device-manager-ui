@@ -1,6 +1,6 @@
 import { request } from '@jetlinks-web/core'
-import type { RuleScope } from '../service'
-import type { RuleStatisticsSnapshot } from './model'
+import type { RuleScope } from '../views/device/components/PropertyRules/service'
+import type { RuleStatisticsSnapshot } from '../views/device/components/PropertyRules/statistics/model'
 
 export class StatisticsQueryError extends Error {
   constructor(public readonly kind: 'unavailable' | 'forbidden' | 'failed') { super(kind) }
@@ -9,7 +9,7 @@ export class StatisticsQueryError extends Error {
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object'
 const counters = ['input', 'output', 'cleaned', 'sampled', 'bypassed', 'errors'] as const
 
-/** Do not turn missing/malformed snapshots into zero traffic or a healthy rule. */
+/** 统计缺失或响应不完整时不得展示为零流量或健康状态。 */
 function isSnapshot(value: unknown): value is RuleStatisticsSnapshot {
   return object(value) && ['ruleId', 'property', 'nodeId'].every(key => typeof value[key] === 'string' && !!value[key])
     && (!value.loaded || typeof value.generation === 'string' && !!value.generation)
@@ -26,7 +26,7 @@ function queryError(error: unknown) {
   return new StatisticsQueryError(status === 404 || status === 405 || unsupported ? 'unavailable' : status === 403 || status === 401 ? 'forbidden' : 'failed')
 }
 
-/** The controller accepts property IDs (not rule IDs), with a hard maximum of 100. */
+/** 当前资产下按属性 ID 查询，每批最多 100 个，保留节点校验和无权限、未部署、查询失败的区分。 */
 export async function queryRuleStatistics(scope: RuleScope, source: 'product' | 'device', properties: string[], nodeId?: string): Promise<RuleStatisticsSnapshot[]> {
   if (!properties.length || properties.length > 100) throw new StatisticsQueryError('failed')
   if (source === 'device' && !scope.deviceId) throw new StatisticsQueryError('failed')

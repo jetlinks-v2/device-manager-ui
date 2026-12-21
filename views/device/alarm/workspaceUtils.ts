@@ -2,11 +2,12 @@ import type { DeviceAlarmRow } from './types'
 import type { DeviceAlarmEvent } from './workspaceTypes'
 import { enumValue, formatTriggerText } from './utils'
 
+// 规则卡以入口语言渲染纯条件，空名称回退属性 ID，阈值零和布尔 false 保留协议原义。
 export function ruleSummary(row: DeviceAlarmRow, t: (key: string, params?: Record<string, unknown>) => string) {
   return t('DeviceAlarm.workspace.ruleSummary', {
     product: row.productName || (row.source === 'product' ? row.targetName : row.productId) || '—',
     device: row.source === 'product' ? t('DeviceAlarm.deviceRange.all') : row.targetName || row.deviceId || '—',
-    condition: formatTriggerText({ ...row, propertyName: row.propertyName || row.property }),
+    condition: formatTriggerText({ ...row, propertyName: row.propertyName || row.property }, undefined, t),
   })
 }
 

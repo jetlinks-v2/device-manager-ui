@@ -1,3 +1,4 @@
+import { propertyUnitSymbols } from '../../alarm/hooks/usePropertyUnits'
 import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { trialPropertyRules } from '../../../../api/propertyPreprocessorTrial'
@@ -11,7 +12,10 @@ import { validateDraft, type RuleDraft } from './codec'
 import { createRuleExampleInputs, validateRuleExampleInputs, type FallbackExampleState, type RuleExamplePoint } from './diagram'
 import { summarizeDraftRows } from './summary'
 
-/** Local trial inputs live only while the diagram is mounted; edits never mutate the rule draft. */
+/**
+ * 试算会话只写本地样例和结果，输入或规则变化后防抖执行，字典变化只重算文案。
+ * 编辑时立即废弃旧结果，卸载由会话清除定时器并作废未完成请求，样例不写入父级草稿。
+ */
 export function useRuleExample(props: { draft: RuleDraft; property: ThingModelProperty; scope: RuleScope }) {
   const { t } = useI18n()
   const inputs = ref(createRuleExampleInputs(props.draft, props.property))
@@ -58,7 +62,7 @@ export function useRuleExample(props: { draft: RuleDraft; property: ThingModelPr
     if(!error.value && !needsSamples.value){loading.value=true;timer=setTimeout(()=>void run(),350)}
   },{deep:true,immediate:true,flush:'sync'})
   onBeforeUnmount(()=>{revision++;clearTimeout(timer)})
-  const rows = computed(() => summarizeDraftRows(props.draft, props.property, t))
+  const rows = computed(() => summarizeDraftRows(props.draft, props.property, t, propertyUnitSymbols.value))
   function reset() { Object.keys(samples).forEach(key=>delete samples[key]); inputs.value = createRuleExampleInputs(props.draft, props.property); fallback.value = initialFallback() }
   function setInputState(index: number, mode: 'null' | 'missing' | 'real') {
     inputs.value[index].missing = mode === 'missing'

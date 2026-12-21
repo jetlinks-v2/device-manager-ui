@@ -1,5 +1,5 @@
 import type { DeviceAlarmRecord, DevicePageResponse } from './deviceDetailRecords'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import dayjs from 'dayjs'
 import {
@@ -7,7 +7,7 @@ import {
   type ConditionFilterField,
   type ConditionFilterTerm,
 } from '@jetlinks-web-core/components/ConditionFilter'
-import { queryDefaultAlarmLevels } from '@device-manager-ui/views/device/alarm/api'
+import { queryDefaultAlarmLevels } from '@device-manager-ui/views/device/alarm/service'
 import type { AlarmLevelOption } from '@device-manager-ui/views/device/alarm/types'
 import { iotDeviceDetailRealApi } from '../../services/iotDeviceDetailReal.service'
 import { extractRows, formatApiTime } from '../../../../../utils/managementRecords'
@@ -17,7 +17,10 @@ export type IotDeviceAlarmsTabProps = {
   device: IotDevice
 }
 
-/** 管理设备AlarmsTab的响应式展示状态与交互。 */
+/**
+ * 历史设备页签拥有筛选、记录弹窗和级别，挂载时读取级别，切设备重置查询。
+ * 分页请求和旧页隔离归表格，页签无常驻订阅，卸载后丢弃未完成的级别响应。
+ */
 export function useIotDeviceAlarmsTab(props: Readonly<IotDeviceAlarmsTabProps>) {
   const { t: $t } = useI18n()
   const tableRef = ref()
@@ -141,8 +144,11 @@ export function useIotDeviceAlarmsTab(props: Readonly<IotDeviceAlarmsTabProps>) 
     },
   ])
   const tableParams = computed(() => ({ terms: buildRecordTerms() }))
+  let disposed = false
+  onBeforeUnmount(() => { disposed = true })
   onMounted(async () => {
-    levelOptions.value = await queryDefaultAlarmLevels().catch(() => [])
+    const levels = await queryDefaultAlarmLevels().catch(() => [])
+    if (!disposed) levelOptions.value = levels
   })
   watch(() => props.device.id, resetSearch)
   async function queryRecords(params: Record<string, unknown>) {

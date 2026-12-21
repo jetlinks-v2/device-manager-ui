@@ -3,7 +3,7 @@ import { createAlarmRecipientCache } from '../views/device/alarm/hooks/alarmReci
 import { useAlarmNotificationBlocks } from '../views/device/alarm/hooks/useAlarmNotificationBlocks'
 import { useAlarmDimensionOptions } from '../views/device/alarm/hooks/useAlarmDimensionOptions'
 import { useAlarmNotificationGroups } from '../views/device/alarm/hooks/useAlarmNotificationGroups'
-import { alarmRecipientKinds, queryAlarmRecipientDimensions } from '../views/device/alarm/notificationTargets'
+import { alarmRecipientKinds } from '../views/device/alarm/notificationTargets'
 import { notificationRecipientGroups, notificationIsConfigured, notificationUserIds, removeNotificationRecipient } from '../views/device/alarm/notificationRecipients'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
@@ -34,7 +34,7 @@ import type { DeviceAlarmFormModel, DeviceAlarmNotifyMethod } from '../views/dev
 import { useDeviceAlarmRuleSearch } from '../views/device/alarm/hooks/useDeviceAlarmRuleSearch'
 import i18n from '@jetlinks-web-core/locales'
 import { localizeDeviceLibraryPreprocessors } from '../views/device/alarm/deviceLibraryI18n'
-import { queryDeviceAlarmNotifyMethods, toNotifyMethods } from '../views/device/alarm/api'
+import { queryAlarmRecipientDimensions, queryDeviceAlarmNotifyMethods, toNotifyMethods } from '../views/device/alarm/service'
 import { aggregateTemplateState, hasTemplateBinding, verifiedTemplateState } from '../views/device/alarm/notificationTemplateStatus'
 import { useAlarmNotification } from '../views/device/alarm/hooks/useAlarmNotification'
 import { rulePermissionState } from './propertyRuleScope.test-shim'
@@ -1162,7 +1162,7 @@ test('compact channel blocks preserve the explicit notification switch and isola
     { providerId: 'wechat', userIds: ['zhang'], dimensions: [{ type: 'org', id: 'dept' }, { type: 'role', id: 'tag' }] },
     { providerId: 'ding', userIds: ['li'], dimensions: [] },
   ] }
-  const props = reactive({ model, compact: true, disabled: false, loading: false, failed: false, reveal: false, methods: [
+  const props = reactive({ model, layout: 'inline' as const, disabled: false, loading: false, failed: false, reveal: false, methods: [
     { id: 'wechat', providerId: 'wechat', key: 'wechat', recipientKinds: ['org', 'role'] },
     { id: 'ding', providerId: 'ding', key: 'dingtalk', recipientKinds: ['org'] },
   ] as DeviceAlarmNotifyMethod[] })
@@ -1203,7 +1203,7 @@ test('compact channel blocks preserve the explicit notification switch and isola
 test('compact blocks honor initial summary navigation and close the picker when editing is disabled', async () => {
   const model = editorProps().model
   model.notification = { ...createEmptyNotification(), enabled: true, channelProviders: ['ding'], userIds: ['zhang'] }
-  const props = reactive({ model, compact: true, reveal: true, disabled: false,
+  const props = reactive({ model, layout: 'inline' as const, reveal: true, disabled: false,
     methods: [{ id: 'ding', providerId: 'ding', key: 'dingtalk', recipientKinds: ['org'] }] as DeviceAlarmNotifyMethod[] })
   const { state, unmount } = mount(() => useAlarmNotificationBlocks(props))
   try {
@@ -1685,4 +1685,36 @@ test('revoking edit or delete during rule loading prevents the pending write', a
       { url: '/message/preprocessor/product/product-a/property/temperature', method: 'DELETE' },
     ])
   } finally { unmount(); rulePermissionState.allowAll = true; rulePermissionState.granted = [] }
+})
+
+test('creating a rule locks before checking duplicates, rejects stale drafts and unlocks after failure', async () => {
+  const { state, unmount } = mount(() => useDeviceAlarmPage(key => key))
+  const requests: string[] = []
+  const valid: DeviceAlarmFormModel = { ...state.form.value, name: 'High', targetId: 'p1', productId: 'p1',
+    property: 'temperature', trigger: 'gt', value: 20 }
+  let release!: () => void
+  const pending = new Promise<void>(resolve => { release = resolve })
+  try {
+    state.form.value = { ...valid }
+    setAlarmRequestHandler(async (url, body) => {
+      requests.push(String(body.method || url))
+      if (url.includes('/property/_list') && !body.terms) await pending
+      return { result: [] }
+    })
+    const first = state.save(), second = state.save()
+    const locked = state.saving.value
+    release()
+    await Promise.all([first, second])
+    assert.equal(locked, true)
+    assert.equal(requests.filter(method => method === 'PUT').length, 1)
+    assert.equal(requests.filter(url => url.endsWith('/property/_list')).length, 2)
+    requests.length = 0
+    const stale = state.save()
+    state.form.value = { ...valid, productId: 'p2', targetId: 'p2' }
+    await stale
+    assert.ok(!requests.includes('PUT'))
+    setAlarmRequestHandler(async () => { throw new Error('offline') })
+    await assert.rejects(state.save(), /offline/)
+    assert.equal(state.saving.value, false)
+  } finally { release(); unmount() }
 })

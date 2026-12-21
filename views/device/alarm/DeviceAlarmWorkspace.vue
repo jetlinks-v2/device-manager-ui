@@ -41,7 +41,7 @@
                                        @select="select" @edit="editMetric(rule)" @remove="confirmRemove(row, rule)" @toggle="toggleMetric(rule)" />
                   <DeviceAlarmRuleCard v-for="row in rows" :key="row.key" :row="row" :selected="selected?.id === row.id"
                                        :can-edit="canUpdate" :can-remove="canDelete" :levels="levelOptions" :active-count="row.id ? activeCounts?.[row.id] : undefined" :busy="busy"
-                                       @select="select" @edit="item => run(() => openEdit(item))" @remove="confirmRemove" />
+                                       @select="select" @edit="openEdit" @remove="confirmRemove" />
                   <CloudEmpty v-if="!rows.length && !metricRows.length && !loading && !listError" :description="$t('DeviceAlarm.empty')" />
                   <div v-if="rows.length || metricRows.length" class="alarm-rule-more">
                     <a-spin v-if="loadingMore" size="small" />
@@ -75,7 +75,8 @@
               <JProTable ref="recordTableRef" :key="recordTable.key" class="alarm-record-table" mode="CARD" row-key="id"
                          :request="recordTable.request" :grid-columns="[1, 2, 3, 3]" :alert-show="false" :body-style="{ padding: 0 }">
                 <template #card="record">
-                  <DeviceAlarmRecordCard :row="record" :levels="levelOptions" :now="now.getTime()" :can-handle="canHandle"
+                  <!-- 可选 Boolean 未传时 Vue 会置为 false。仅全局记录允许下钻，设备详情保持原位。 -->
+                  <DeviceAlarmRecordCard device-link :row="record" :levels="levelOptions" :now="now.getTime()" :can-handle="canHandle"
                                          @handle="handling.show" @history="history.show" @device-alarm="openDeviceAlarm" />
                 </template>
               </JProTable>
@@ -116,6 +117,8 @@
 </template>
 
 <script setup lang="ts">
+// 全局告警入口协调规则列表、记录筛选与共享编辑弹窗。工作区 Hook 持有并发锁，
+// 属性与指标编辑器各自保留草稿，记录卡仅上报用户选择，由入口解析项目和设备路由。
 import { computed, defineAsyncComponent, reactive, watch } from 'vue'
 import { useNow } from '@vueuse/core'
 import { message, Modal } from 'ant-design-vue'
@@ -127,6 +130,7 @@ import DeviceAlarmRuleCard from './components/DeviceAlarmRuleCard.vue'
 import DeviceAlarmRecordCard from './components/DeviceAlarmRecordCard.vue'
 import DeviceAlarmHandleModal from './components/DeviceAlarmHandleModal.vue'
 import DeviceAlarmHistory from './components/DeviceAlarmHistory.vue'
+import { useDeviceAlarmPage } from './hooks/useDeviceAlarmPage'
 import { useDeviceAlarmWorkspace } from './hooks/useDeviceAlarmWorkspace'
 import { useDeviceAlarmRecords } from './hooks/useDeviceAlarmRecords'
 import { useDeviceAlarmHistory } from './hooks/useDeviceAlarmHistory'
@@ -143,9 +147,10 @@ const { t: $t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const alarmRouteName = route.name
-const { page, selected, ruleId, activeCounts, statusError, listError, loading, busy, creating,
+const page = useDeviceAlarmPage($t)
+const { selected, ruleId, activeCounts, statusError, listError, loading, busy, creating,
   loadingMore, loadMoreError, hasMore, load, loadCounts, loadMore, select, showAllRecords, remove, run, create,
-  reloadLoaded, metricAvailable, metricWritable, metricRules, metricTotal, toggleMetricRule, removeMetricRule } = useDeviceAlarmWorkspace($t)
+  reloadLoaded, metricAvailable, metricWritable, metricRules, metricTotal, toggleMetricRule, removeMetricRule } = useDeviceAlarmWorkspace(page)
 const { rows, total, keyword, levelOptions, propertyOptions,
   selectedProductOption, selectedDeviceOption, notifyMethods, notifyLoading, notifyFailed, loadNotifyResources, editorOpen, saving, productReloadKey,
   canAdd, canUpdate, canDelete, canHandle, canSave, editingRow, form, updateKeyword, handleSearch, openEdit: editProperty, requestProducts, requestDevices,
@@ -196,8 +201,9 @@ watch([
 }, { immediate: true })
 
 function openEdit(row: DeviceAlarmRow) {
+  if (busy.value) return
   metric.closeEditor()
-  return editProperty(row)
+  return run(editProperty, row)
 }
 function editMetric(rule: MetricAlarmRule) {
   if (!canUpdate.value || !metricWritable.value || rule.reference !== 'ready') return
@@ -221,7 +227,9 @@ function changeAlarmSource(value: unknown) {
   }
 }
 function saveRule() {
-  if (!metric.active) { void run(save); return }
+  if (busy.value) return
+  // 属性保存自带同步互斥锁，工作区共用该状态。请求层已提示失败，保留原草稿供重试。
+  if (!metric.active) { void save().catch(() => {}); return }
   void run(async () => {
     const id = await metric.save()
     if (!id) return

@@ -182,7 +182,7 @@
 
 - **批次 2A · 告警、属性规则与单位资源（最高收益）**
   - 修复分层倒挂：告警 HTTP 契约归模块 API 层，规则加载/继承/保存/恢复/通知资源组装归领域 Service，编解码与条件转换归纯 Utils；将单位字典加载缓存与纯格式化解耦（纯函数显式接收字典，Hook 管响应式刷新）；保留 `alarmRecipientCache` 请求合并与作用域清理。
-  - 组件反碎片化：挂载测试确认后移除不可达的 `DeviceAlarmSelectionSummary` 分支；评估将 `DeviceAlarmNotificationBlocks` 回并 `DeviceAlarmNotificationConfig`（保留关闭释放、草稿与焦点恢复）；消除 [IotDeviceAlarmConfigTab.vue](../../views/device/list/components/device-detail/IotDeviceAlarmConfigTab.vue)（12L）与 [IotDeviceAlarmTab.vue](../../views/device/list/components/device-detail/IotDeviceAlarmTab.vue)（8L）纯壳包装；保留 `PropertyRulesPanel` 与 `DeviceAlarmNotificationConfig` 跨页复用。
+  - 组件反碎片化：挂载测试确认后移除不可达的 `DeviceAlarmSelectionSummary` 分支；评估将 `DeviceAlarmNotificationBlocks` 回并 `DeviceAlarmNotificationConfig`（保留关闭释放、草稿与焦点恢复）；消除 `IotDeviceAlarmConfigTab.vue`（12L）与 `IotDeviceAlarmTab.vue`（8L）纯壳包装，由 [统一详情内容](../../views/device/list/components/IotDeviceDefaultDetailContent.vue) 直接组合；保留 `PropertyRulesPanel` 与 `DeviceAlarmNotificationConfig` 跨页复用。
 - **批次 2B · 统一详情、接入解析与 Modbus 映射/调试**
   - Modbus 选择性反碎片化：`MappingPoints` 回并 `ModbusMapping`、`CodecFields` 回并 `MappingPointCard`、`DecodedPayload` 回并 `DecodePanel`；内部直引真实 [ModbusMapping.vue](../../views/device/Instance/Detail/Parsing/ModbusMapping.vue)（兼容路径按外部消费者决定去留）；保留有真实复用的 `MappingCell`（2 处）、`MappedPayload`、`ByteCell`（2 处）。
   - **收口副作用违规**：消除 `MappingCell` 与 `CodecFields` 直接修改传入 `record` 字段的写法，统一向编辑 Hook 提交明确修改意图。
@@ -226,12 +226,59 @@
 > - 扫描器与基线：`before.json`（SHA-256 `a74e2a00...`）→ `after.json`，覆盖 `1,235` 源码 / `474` 组件，显式 `any` 由 `1,176 → 1,154`（-22），`--check-diff` `regressions: 0`、`resolved: 0`，如实暴露 5 条待 Wave 2A/后续治理的存量分层错误（2 条 `api-upward-import` + 3 条 `utils-upward-import`），原 `architecture-baseline.json` 与 `architecture-report.json` 保持原 SHA-256 未覆写。
 > - 行为与全量验收：Wave 1 扫描器/P0/迁移测试 `124/124` 全过（其中 `dd-hidden-access` 真实挂载请求由 `20 → 10`，非接入页与切回概览均 `5 → 0`）；同口径全量回归 `246` 文件 `2,194` 项中 `2,175` 通过、`19` 失败（新增失败 `0`）；全量 `vue-tsc`（`NODE_OPTIONS="--max-old-space-size=8192"`）设备 `967 → 964`（-3）、core `329 → 329`（新增诊断 `0`）；`core` 公共组件 `check:components` / `typecheck:components`（938 文件 0 诊断）/ `test:components`（255/255）全过；浏览器回归（`management` 9 组、`eventHistoryDetail` 3 组、`metadataPopover` 7 项、`runtimePaginationSurfaces` 4 项）全过；`BUILD_WORKSPACE` 设备模块生产构建通过（`34.53s`）；三仓 `git diff --check` 通过。
 > - Wave 2 衔接待决项：5 条存量分层错误（`alarm/api.ts`、`alarm/utils.ts`、`Metadata/Base/utils.ts`）进入 Wave 2A；同期工作区已存在外部并行引入的六组详情导航与概览属性预览改动（已完整保留且兼容，Wave 2B 合并详情内容时需基于最新 `IotDeviceDefaultDetailContent.vue` / `useIotDeviceDetailView.ts` 推进）；3 项既有测试（`functionSignature.test.mjs`、`pluginSave.test.mjs`、`propertyConditionValues.test.mjs`）存在非 ASCII 目录路径编码问题，后续可统一改用 `fileURLToPath`。
-- [ ] **Wave 2A** 告警、属性规则、通知与单位资源分层修复与反碎片化合并。
+- [x] **Wave 2A** 告警、属性规则、通知与单位资源分层修复与反碎片化合并。
 - [ ] **Wave 2B** 统一详情、接入解析、Modbus 映射/调试反碎片化合并与副作用收口。
 - [ ] **Wave 2C** Agent、元数据引用与属性聚合拆解无意义文件依赖。
 - [ ] **Wave 2D** 导入导出、产品选择、Inkling 与历史详情弹窗链路压平，通过 Wave 2 验收。
 - [ ] **Wave 3A–3D** 统一详情、传统详情、工作台、两套 TraceLog 及长尾审查池职责理顺与注释补齐。
 - [ ] **Wave 3 终验** 全量回归、全量 TS 对比、core 门禁、浏览器验收、三种生产构建与文档/样板交付。
+
+### Wave 2A 完成记录（2026-12-21）
+
+**起点与保护**
+
+- 本批证据目录为 `VALIDATION_OUTPUT=/Volumes/SSD/work/jetlinks/.validation/phase3-wave2a-20261221`。`BASELINE_WORKSPACE=$VALIDATION_OUTPUT/BASELINE_WORKSPACE` 从包含未提交文件的宿主工作区冻结，依赖解析见 `baseline-resolution.json`。`AFTER_WORKSPACE` 用于同口径回归，`BUILD_WORKSPACE` 仅在副本内执行设备模块构建。以下证据文件均相对于本批目录。
+- 三仓均在 `2.21`。宿主 `dbc2431f` 保留 14 项子模块状态，设备模块 `6bc3449d` 改前干净，core `4e2ae3cb` 保留 8 个未跟踪文件。清单见 `git-status/`。未改 core、扫描器、Wave 1 证据及原始两份架构 JSON，校验见 `hashes-before.txt`、`original-docs/`。本批未提交、推送或创建 PR。
+
+**分层与兼容**
+
+- [设备告警 API](../../api/deviceAlarm.ts)、[指标告警 API](../../api/metricAlarm.ts) 和 [属性统计 API](../../api/propertyRuleStatistics.ts) 管 HTTP 契约。[告警 Service](../../views/device/alarm/service.ts) 组装可见通知资源和设备库还原，[属性规则 Service](../../views/device/components/PropertyRules/service.ts) 管查重、有效快照、局部写入和恢复。设备空链仍覆盖产品，确认恢复才删除设备覆盖。条件、编解码和单位格式化保持纯函数，单位加载合并请求，刷新用请求身份隔离旧结果。
+- `consumers-before.txt` 和 `before.json` 核实 `Metadata/Base/utils.ts` 的两个内部消费者只取 `sourceType`，SaaS 只取 `getMetadataItemByType`、`limitsMap`。四个存储策略调用方均已直引 `hooks/useStorageType`，移除无注册、无调用方的废弃 `useStoreType` 转出。保留历史 `updata` 键和现有跨模块入口。
+- 合并前挂载确认行内只显示人数，表单使用 core 的 `SelectionSummary`。删除未挂载的旧摘要和专用测量 Hook，旧宽度算法保留纯函数契约测试。渠道和接收类型两段单消费者布局并入 [通知配置](../../views/device/alarm/components/DeviceAlarmNotificationConfig.vue)，人员选择器仍拥有独立分页、重试与焦点。轮换作用域时 `alarmRecipientCache` 以代次和 Promise 身份防止旧回调写入或清除新请求。两个详情 Tab 无外部或动态消费，保留 `PropertyRulesPanel` 和通知配置跨页复用。
+
+**逐操作跳数**
+
+沿用 `routes-before.md` 的 C/F/R 口径。C 从实际路由计业务组件，F 从操作处理函数计到目标写入或 API，R 从入口计跨文件的边。弹窗不重置深度，事件在绑定宿主定位，纯插槽排版另列。完整路径和旁支审查见 `routes-after.md`。
+
+| 用户操作 | 改前 C/F/R | 改后 C/F/R | 保留的边界 |
+| --- | --- | --- | --- |
+| 设备详情进入属性规则 | 5/3/7 | 4/3/6 | 宿主授权、真实产品 ID、设备覆盖 |
+| 设备详情进入告警记录并读取规则 | 5/3/7 | 4/3/6 | 保留设备 key，切设备重建会话 |
+| 卡片保存 / 确认恢复继承 | 6/2/8 | 5/2/7 | 编辑器保管草稿，Service 区分 PUT 和 DELETE |
+| 全局卡片编辑到草稿 | 3/4/3 | 3/2/3 | 复用工作区互斥，去掉两次回调包裹 |
+| 全局编辑保存 | 3/4/5 | 3/4/4 | 读链与写入同一 Service，写前复核授权 |
+| 行内切换渠道 | 8/2/8 | 6/2/6 | 属性表单与通知编辑器各有复用者 |
+| 行内人员远程搜索 | 10/2/11 | 7/2/9 | 每渠道独立搜索，关闭作废候选页 |
+| 行内已选 ID 回填 | 10/3/12 | 7/3/10 | 共享请求合并与授权失效 |
+| 全局表单切换渠道 | 5/2/5 | 4/2/4 | 空渠道与行内开关含义不同 |
+| 全局表单人员搜索 | 7/2/8 | 5/2/7 | 同一选择器，表单复用公共姓名摘要 |
+| 全局表单已选 ID 回填 | 7/3/9 | 5/3/8 | 多处回显共用授权范围内的缓存 |
+
+- 超目标项已逐条复核。行内渠道和选人仍为 C6、C7，两层纯排版 `PropertyRuleStage`、`PropertyRuleLine` 另计。卡片初始化含动作回溯 R8，行内部门和角色 R9，分组摘要回填行内 R11、全局 R8。保留按可见卡片创建的编辑器、按需目录、独立选择器和跨页共享的摘要。全局编辑的通知与物模型读取分支 F5，包含互斥、草稿初始化和资源装配。设备库恢复从独立按钮 Hook 计 F2/R2，回填前重查可见行的分支 F5，无主路由消费。
+- `list/Detail/index.vue` 整体静态路径 118 条，超过五层的路径 91→86，最大静态深度 11→11，扣除纯转出后 11→10。该入口包含后续批次场景。
+
+**实测验收与测试迁移**
+
+| 验收 | 结果与证据 |
+| --- | --- |
+| 架构 | `audit-management.mjs` 的 SHA-256 前缀 `a42c69d2`。同版扫描冻结副本得到 `before.json`（`17da28f4`），`--check` 由 5 条错误变为通过，API 逆向 2→0、Utils 逆向 3→0。`--baseline …/before.json --json …/after.json --check-diff` 新增 0、解决 5。源码 1,271→1,268、组件 489→484、显式 `any` 1,157→1,147、审查候选 634→626，外部消费 115 不变。见 `audit-before.txt`、`audit-check.txt`、`audit-diff.txt` |
+| 行为 | `node modules/device-manager-ui/scripts/test-alarm-workspace.mjs` 270/270。入口、菜单、筛选、详情和概览等定向测试 63/63，设备分析属性规则 18/18。各组有重叠，不累加。见 `alarm-after.log`、`targeted-after.log`、`agent-final.log` |
+| 类型 | `NODE_OPTIONS="--max-old-space-size=8192"`，`vue-tsc 3.1.5 --noEmit --pretty false`。全量设备 956→955、core 271→271，新增均 0。定向生产文件 52→48，直接诊断 1→0，依赖诊断 328→328。一条 TS2367 仅字符串联合展示顺序变化，源码、行列相同。四个触及的 TS 测试文件仍有 17 条原诊断。见 `tsc-diff-summary.json`、`tsc-diff-raw.json`、`tsc-*.txt`，全量仍非零退出 |
+| 模块回归 | `test-management-regression.mjs` 覆盖 267 个文件。含中文路径的改前副本 2,274 项通过 2,253、失败 21，宿主改后 2,293 项通过 2,274、失败 19。纯英文路径 2,283 项失败 18→2,302 项失败 16。按用例名和出现次数比较，两组新增失败均为 0。三项路径相关差异在改前改后均存在。失败明细见 `test-diff-summary.json` 和 `tests-{before,before-hostpath,after,after-ascii}.log` |
+| 浏览器与构建 | 隔离 Chrome 的通知交互 4/4、历史详情 3 组、物模型弹层 7 项、宿主分页 4 项通过。管理页脚本改前改后都在第 60 行等待产品卡片超时，实测视口 852px 呈现表格。仅在证据目录临时改用 562px 视口，两边均复现一项 KeepAlive 虚拟列表高度差异（11,136px 与预期 5,568px）。原脚本未修改。见 `browser/`。使用模拟传输，未验证登录宿主与真实后端投递。独立设备生产构建通过（12.82s，保留 Vite 警告），见 `build-device.log`。设备模块 `git diff --check` 通过 |
+
+- **测试迁移**　先在 `mounted-pre-merge.log` 保留新旧并行的 15 项通过证据，再将 `alarmWorkspaceView`、`alarmButtonMenuPermissions`、`deviceAlarmLayout` 的标签和调用源码匹配改为真实 SFC 挂载、事件、授权和请求参数断言。保留 CSS 与发布禁用项检查。`alarmRecordFilterTerms` 用真实挂载验证卸载，概览和看板替身改为 Service 入口。`mounted-before.log` 记录了未传 Boolean 导致全局卡片无法下钻，现仅全局显式开通该入口，设备内保持关闭。`new-save-before.log`、`units-before.log`、`view-lifecycle-red.log` 记录查重互斥、字典竞态、切库和人员浮层释放的改前失败。新增 KeepAlive、失败重试、权限切换及模拟启用指标源的共享草稿回归，生产指标开关不变。
+- **Wave 2B 衔接**　重新冻结届时的三仓工作区。合并详情内容时保留现有六组导航、概览属性预览、嵌入与独立模式、扩展表单路由离开守卫和 `edge-master-ui` 注册契约。配置页用 `device.productId` 与宿主 `canUpdate`，记录页按 `device.id` 重建，不能恢复旧壳或隐藏挂载接入内容。管理夹具的产品断点和高度差异单独跟踪。本批未改接入解析、Modbus 或详情整包状态。
 
 ---
 

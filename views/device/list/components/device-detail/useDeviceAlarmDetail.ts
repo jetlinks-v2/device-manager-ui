@@ -1,12 +1,16 @@
+import { propertyUnitSymbols } from '../../../alarm/hooks/usePropertyUnits'
 import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
-import { queryDefaultAlarmLevels } from '../../../alarm/api'
+import { queryDefaultAlarmLevels } from '../../../alarm/service'
 import { normalizeAlarmSource, toDeviceAlarmRow } from '../../../alarm/utils'
 import { queryActiveRuleCounts } from '../../../alarm/workspaceApi'
-import type { AlarmLevelOption, DeviceAlarmRow, ThingPropertyPreprocess } from '../../../alarm/types'
+import type { AlarmLevelOption, DeviceAlarmRow } from '../../../alarm/types'
 import { loadRules } from '../../../components/PropertyRules/service'
 import type { IotDevice } from '../../types'
 
-/** 按属性合并产品与设备配置；空设备覆盖同样阻断继承，不从全局分页中筛选规则。 */
+/**
+ * 详情工作区写入本设备可见规则、级别与计数，首次、切换设备或刷新时读取完整生效快照。
+ * 规则和计数独立计代，切对象或 scope 销毁后两类回调均失效。页签离开由宿主销毁会话。
+ */
 export function useDeviceAlarmDetail(device: Readonly<Ref<IotDevice>>) {
   const rows = ref<DeviceAlarmRow[]>([]), levels = ref<AlarmLevelOption[]>([])
   const keyword = ref(''), selectedId = ref<string>(), loading = ref(false), error = ref(false)
@@ -36,12 +40,10 @@ export function useDeviceAlarmDetail(device: Readonly<Ref<IotDevice>>) {
       ])
       if (current !== revision) return
       levels.value = options
-      const overridden = new Set(rules.device.map(row => row.property))
-      const effective = [...rules.product.filter(row => !overridden.has(row.property)), ...rules.device]
-      rows.value = effective.map((raw: ThingPropertyPreprocess) => {
+      rows.value = [...rules.effective.values()].map(({ raw }) => {
         const source = normalizeAlarmSource(raw)
         const property = target.thingModelMetadata?.properties?.find(item => item.id === raw.property)
-        return toDeviceAlarmRow(raw, source, source === 'product' ? target.productName : target.name, property)
+        return toDeviceAlarmRow(raw, source, source === 'product' ? target.productName : target.name, property, propertyUnitSymbols.value)
       }).filter((row): row is DeviceAlarmRow => Boolean(row))
       if (!rows.value.some(row => row.id === selectedId.value)) selectedId.value = undefined
       void refreshCounts()

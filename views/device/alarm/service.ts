@@ -1,19 +1,21 @@
+// 仅编排当前授权下的告警查询、通知资源与设备库还原。规则继承和局部写入由 PropertyRules/service 统一处理。
 import { notificationIsConfigured } from './notificationRecipients'
-import { request } from '@jetlinks-web/core'
+import { deviceAlarmApi } from '../../../api/deviceAlarm'
 import i18n from '@jetlinks-web-core/locales'
 import { restoreDeviceLibraryAlarms_api } from '@device-manager-ui/api/device-library'
 import { detail as getDeviceDetail } from '@device-manager-ui/api/instance'
-import {
-  withIotDeviceListDefaultTerms,
-} from '@device-manager-ui/api/deviceListDefaultTerms'
+import { withIotDeviceListDefaultTerms } from '@device-manager-ui/api/deviceListDefaultTerms'
+import { isAlarmProperty } from './conditions'
+import { queryConfiguredPropertyIds } from '../components/PropertyRules/service'
 import { replaceAlarm } from '../components/PropertyRules/codec'
 import { localizeDeviceLibraryPreprocessors, resolveI18nText } from './deviceLibraryI18n'
-import { normalizeNotification, toDeviceAlarmPageRow, toDeviceAlarmRow } from './utils'
+import { normalizeNotification, parseMetadata, propertyIdOf, toDeviceAlarmPageRow } from './utils'
 import { fixedNotificationMethods, isFixedNotificationChannel } from './notificationFixedChannels'
 import { hasTemplateBinding, verifiedTemplateState, type TemplateState } from './notificationTemplateStatus'
-import { alarmRecipientKinds } from './notificationTargets'
+import { alarmRecipientKinds, recipientDirectoryOptions } from './notificationTargets'
 import type {
   AlarmLevelOption,
+  DeviceAlarmDimensionKind,
   DeviceAlarmNotifyMethod,
   DeviceAlarmNotifyUser,
   DeviceAlarmPageResult,
@@ -22,6 +24,7 @@ import type {
   DeviceAlarmTargetPage,
   DeviceAlarmLibraryTemplate,
   DeviceAlarmRow,
+  ThingModelProperty,
   ThingPropertyPreprocess,
 } from './types'
 
@@ -53,91 +56,7 @@ const unwrapArray = <T>(response: unknown): T[] => {
   return []
 }
 
-/** Failed or malformed configuration responses are unknown, never an authoritative empty rule list. */
-function unwrapPreprocessList(response: unknown): ThingPropertyPreprocess[] {
-  const result = unwrapResult(response as ApiResponse<unknown>)
-  if (!Array.isArray(result)
-    || isRecord(response) && (response.success === false || Number(response.status) >= 400)
-    || result.some(row => !isRecord(row) || typeof row.property !== 'string' || !row.property)) {
-    throw new Error(i18n.global.t('PropertyRules.loadFailed'))
-  }
-  return result
-}
-
-export const deviceAlarmApi = {
-  queryDefaultAlarmLevels: () =>
-    request.get('/alarm/config/default/level'),
-  getProductDetail: (productId: string) =>
-    request.get(`/device-product/${encodeURIComponent(productId)}`),
-  queryProducts: (data: Record<string, any>) =>
-    request.post('/device/product/_query', data),
-  queryDevices: (data: Record<string, any>) =>
-    request.post('/device-instance/_query', data),
-  queryDeviceAlarmPage: (data: Record<string, any>) =>
-    request.post('/message/preprocessor/device-alarm/_query', data),
-  queryProductAlarmList: async (productId: string, data: Record<string, any>) =>
-    unwrapPreprocessList(
-      await request.post(`/message/preprocessor/product/${encodeURIComponent(productId)}/property/_list`, data),
-    ),
-  queryDeviceAlarmList: async (productId: string, deviceId: string, data: Record<string, any>) =>
-    unwrapPreprocessList(
-      await request.post(`/message/preprocessor/product/${encodeURIComponent(productId)}/${encodeURIComponent(deviceId)}/property/_list`, data),
-    ),
-  saveProductAlarm: (productId: string, propertyId: string, data: Record<string, any>) =>
-    request.put(`/message/preprocessor/product/${encodeURIComponent(productId)}/property/${encodeURIComponent(propertyId)}`, data),
-  saveDeviceAlarm: (productId: string, deviceId: string, propertyId: string, data: Record<string, any>) =>
-    request.put(`/message/preprocessor/device/${encodeURIComponent(productId)}/${encodeURIComponent(deviceId)}/property/${encodeURIComponent(propertyId)}`, data),
-  deleteProductAlarm: (productId: string, propertyId: string, data?: Record<string, any>) =>
-    request.remove(`/message/preprocessor/product/${encodeURIComponent(productId)}/property/${encodeURIComponent(propertyId)}`, data),
-  deleteDeviceAlarm: (productId: string, deviceId: string, propertyId: string, data?: Record<string, any>) =>
-    request.remove(`/message/preprocessor/device/${encodeURIComponent(productId)}/${encodeURIComponent(deviceId)}/property/${encodeURIComponent(propertyId)}`, data),
-  queryNotifyChannels: () =>
-    request.get('/notify/channel/all'),
-  queryNotifyTypes: () =>
-    request.get('/notify/channel/providers'),
-  queryNotifier: (id: string) => request.get(`/notifier/config/${encodeURIComponent(id)}`),
-  queryNotifyTemplates: (providerId: string) =>
-    request.get(`/notify/channel/${encodeURIComponent(providerId)}/_query-with-templates`),
-  queryNotifyUsers: (data: {
-    pageIndex?: number
-    pageSize?: number
-    paging?: boolean
-    userIds?: string[]
-    keyword?: string
-  }) => {
-    const { userIds, keyword, ...params } = data
-    return request.post('/user/detail/_query', {
-      ...params,
-      terms: userIds?.length
-        ? [{ column: 'id', termType: 'in', value: userIds }]
-        : keyword?.trim() ? [{ terms: [
-          { column: 'name', termType: 'like', value: `%${keyword.trim()}%` },
-          { column: 'username', termType: 'like', value: `%${keyword.trim()}%`, type: 'or' },
-        ] }] : undefined,
-      sorts: [{ name: 'name', order: 'asc' }, { name: 'id', order: 'asc' }],
-    })
-  },
-  queryInstalledDeviceLibrary: (capabilityId: string) =>
-    request.post(`/marketplace/capabilities/device-template/${encodeURIComponent(capabilityId)}/installed`, []),
-  queryDeviceLibraryResources: () =>
-    request.post('/marketplace/resource/detail/_query', {
-      paging: false,
-      sorts: [
-        { name: 'sortIndex', order: 'asc' },
-        { name: 'createTime', order: 'desc' },
-      ],
-      terms: [
-        { column: 'type', termType: 'eq', value: 'device-template' },
-      ],
-    }, { projectContext: false }),
-  queryCapabilityPackage: (capabilityId: string, version: string) =>
-    request.get(
-      `/marketplace/capabilities/${encodeURIComponent(capabilityId)}/versions/${encodeURIComponent(version)}/package`,
-      {},
-      { projectContext: false },
-    ),
-}
-
+// === 1. 告警级别、可见目标与属性分页 ===
 export async function queryDefaultAlarmLevels(): Promise<AlarmLevelOption[]> {
   const entity = unwrapResult<any>(await deviceAlarmApi.queryDefaultAlarmLevels())
   const rows = Array.isArray(entity?.levels) ? entity.levels : []
@@ -150,22 +69,25 @@ export async function queryDefaultAlarmLevels(): Promise<AlarmLevelOption[]> {
     .filter((item: AlarmLevelOption | undefined): item is AlarmLevelOption => Boolean(item))
 }
 
-export async function queryProductMetadata(productId?: string): Promise<unknown> {
-  const id = String(productId ?? '').trim()
-  if (!id) return undefined
-  const detail = unwrapResult<any>(await deviceAlarmApi.getProductDetail(id))
-  return detail?.metadata ?? detail?.deriveMetadata ?? detail?.thingModel
-}
-
-/** 设备详情已处理产品继承和独立物模型，不能用列表字段或产品回退代替。 */
-export async function queryDeviceMetadata(deviceId: string): Promise<unknown> {
-  const detail = unwrapResult<{ metadata?: unknown }>(await getDeviceDetail(deviceId))
-  return detail?.metadata
-}
-
-export async function queryAlarmTargets(source: DeviceAlarmSource, keyword = ''): Promise<DeviceAlarmTargetOption[]> {
-  const page = await queryAlarmTargetPage(source, { keyword, pageSize: 50 })
-  return page.data
+/**
+ * 设备详情含独立物模型和产品继承结果，不能回退到不完整的列表字段。
+ * 先确认物模型所属目标仍有效，再为新增操作读取本级已配置属性，避免为过期目标追加请求。
+ */
+export async function queryAlarmProperties(target: DeviceAlarmTargetOption, excludeConfigured: boolean, current: () => boolean): Promise<ThingModelProperty[]> {
+  let metadata = target.metadata
+  if (target.source === 'device') {
+    const detail = unwrapResult<{ metadata?: unknown }>(await getDeviceDetail(String(target.deviceId || target.value)))
+    metadata = detail?.metadata
+  } else if (!parseMetadata(metadata).properties.length && target.productId?.trim()) {
+    const detail = unwrapResult<{ metadata?: unknown; deriveMetadata?: unknown; thingModel?: unknown }>(
+      await deviceAlarmApi.getProductDetail(target.productId.trim()))
+    metadata = detail?.metadata ?? detail?.deriveMetadata ?? detail?.thingModel
+  }
+  if (!current()) return []
+  const configured = excludeConfigured ? await queryConfiguredPropertyIds(target) : undefined
+  return parseMetadata(metadata).properties.filter(isAlarmProperty).map(property => ({
+    ...property, alarmConfigured: configured?.has(propertyIdOf(property)) ?? false,
+  }))
 }
 
 export async function queryAlarmTargetPage(
@@ -260,11 +182,17 @@ export async function queryDeviceAlarmPage(data: Record<string, any>): Promise<D
   }
 }
 
+// === 2. 通知渠道与接收人 ===
+// 仅在用户有权访问的已启用配置中识别渠道。模板不可见时保留可选项，标记状态未知。
+export async function queryAlarmRecipientDimensions(kind: DeviceAlarmDimensionKind) {
+  const response = await (kind === 'org' ? deviceAlarmApi.queryOrganizations() : deviceAlarmApi.queryRoles())
+  return recipientDirectoryOptions(kind, response)
+}
+
 export async function queryDeviceAlarmNotifyMethods(): Promise<DeviceAlarmNotifyMethod[]> {
   const [types, providers]: [unknown[], unknown[]] = await Promise.all([
     deviceAlarmApi.queryNotifyTypes().then(unwrapNotifyList), deviceAlarmApi.queryNotifyChannels().then(unwrapNotifyList),
   ])
-  // Keep picker eligibility unchanged. Template query permissions/failures only make the displayed status unknown.
   const methodIds = new Set(types.filter(isRecord).map(type => stringify(type.id)))
   const candidates = providers.filter(isRecord).filter(provider =>
     ['alarm-device', 'alarm-device-relieve'].includes(stringify(provider.provider)) && isEnabledState(provider.state)
@@ -386,6 +314,7 @@ function normalizeRecords(input: unknown): Record<string, any>[] {
   return []
 }
 
+// === 3. 设备库模板与通知快照恢复 ===
 export async function queryInstalledDeviceAlarmLibraries(): Promise<DeviceAlarmLibraryTemplate[]> {
   return unwrapArray<Record<string, any>>(await deviceAlarmApi.queryDeviceLibraryResources())
     .map(normalizeDeviceAlarmLibraryResource)
@@ -406,9 +335,15 @@ export async function queryDeviceAlarmLibraryDetail(library: DeviceAlarmLibraryT
   })
 }
 
-export async function restoreDeviceLibraryAlarms(library: DeviceAlarmLibraryTemplate,
-                                                 configs: ThingPropertyPreprocess[],
-                                                 clearDeviceConfig = false) {
+/**
+ * 先读取当前项目可见的产品通知，再还原模板，最后只对还原结果中同产品同属性的行写回通知。
+ * 快照读取失败沿用空集降级。模板失败不发起回填，回填失败向上传递，已落库的模板不回滚或自动重放。
+ */
+export async function restoreDeviceLibraryAlarms(
+  library: DeviceAlarmLibraryTemplate,
+  configs: ThingPropertyPreprocess[],
+  clearDeviceConfig = false,
+) {
   const properties = configs
     .map((item) => stringify(item.property))
     .filter(Boolean)
@@ -442,7 +377,7 @@ async function queryProductAlarmNotificationSnapshots(properties: string[]) {
     ],
   }).catch(() => ({ data: [], total: 0 }))
   return page.data
-    .map(toDeviceAlarmPageRow)
+    .map(row => toDeviceAlarmPageRow(row))
     .filter((row): row is DeviceAlarmRow => Boolean(row))
     .filter((row) => row.source === 'product' && row.notificationConfigured)
     .map((row) => ({
@@ -462,7 +397,7 @@ async function queryRestoredProductAlarmRows(productId: string, properties: stri
     ],
   }).catch(() => ({ data: [], total: 0 }))
   return page.data
-    .map(toDeviceAlarmPageRow)
+    .map(row => toDeviceAlarmPageRow(row))
     .filter((row): row is DeviceAlarmRow => Boolean(row))
     .filter((row) => row.source === 'product' && (row.productId || row.targetId) === productId)
 }
@@ -486,6 +421,7 @@ async function restoreProductAlarmNotifications(productId: string, snapshots: Pr
   }))
 }
 
+// === 4. 兼容平铺和嵌套的历史响应 ===
 function normalizeDeviceAlarmPageRecord(input: unknown): ThingPropertyPreprocess | undefined {
   if (!isRecord(input)) return undefined
   if (!isRecord(input.alarm)) return input as ThingPropertyPreprocess
@@ -499,7 +435,7 @@ function normalizeDeviceAlarmPageRecord(input: unknown): ThingPropertyPreprocess
     targetName: stringify(input.targetName),
     propertyName: stringify(input.propertyName),
     notifyConfig: isRecord(input.notifyConfig) ? input.notifyConfig : undefined,
-    notificationConfigured: isNotificationConfigured(input.notifyConfig),
+    notificationConfigured: notificationIsConfigured(input.notifyConfig),
     notificationEnabled: isNotificationEnabled(input.notifyConfig),
   } as ThingPropertyPreprocess
 }
@@ -628,12 +564,8 @@ function resolvePreprocessorResource(templateResource: Record<string, any> | und
     }) ?? resources.find((resource) => stringify(resource.type) === 'thing-property-preprocessor')
 }
 
-function isNotificationConfigured(config: unknown) {
-  return notificationIsConfigured(config)
-}
-
 function isNotificationEnabled(config: unknown) {
-  if (!isRecord(config) || !isNotificationConfigured(config)) return false
+  if (!isRecord(config) || !notificationIsConfigured(config)) return false
   return config.enabled === undefined ? true : Boolean(config.enabled)
 }
 

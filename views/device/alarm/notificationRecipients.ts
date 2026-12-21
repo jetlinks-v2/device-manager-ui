@@ -1,3 +1,4 @@
+// 仅转换渠道、成员与维度引用。显式空分组仍覆盖历史全局名单，不能自动补回已移除的接收人。
 import type { DeviceAlarmNotificationConfig, DeviceAlarmChannelRecipients, DeviceAlarmNotifyMethod, DeviceAlarmRecipientSelection } from './types'
 
 const strings = (value: unknown): string[] => Array.isArray(value)
@@ -73,4 +74,15 @@ export function removeNotificationRecipient(notification: DeviceAlarmNotificatio
       userIds: group.userIds.filter(id => id !== selection.userId),
       dimensions: group.dimensions?.filter(item => item.type !== selection.dimension?.type || item.id !== selection.dimension?.id),
     } : group))
+}
+
+/** 姓名摘要的宽度契约（像素）。全部可见时不预留计数，首个超长姓名允许省略，空列表为零。 */
+export function alarmSelectionVisibleCount(widths: number[], available: number, counters: number[], gap: number) {
+  let used = widths.reduce((total, width) => total + width, 0)
+  if (used <= available + 0.5) return widths.length
+  for (let count = widths.length - 1; count > 0; count--) {
+    used -= widths[count]
+    if (used + gap + counters[widths.length - count - 1] <= available + 0.5) return count
+  }
+  return Math.min(1, widths.length)
 }
