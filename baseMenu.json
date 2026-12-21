@@ -158,10 +158,6 @@
               "assetTypes": [
                 "product",
                 "deviceCategory",
-                "deviceGateway",
-                "network",
-                "protocol",
-                "certificate",
                 "device"
               ],
               "showPage": [
@@ -624,7 +620,6 @@
                 "alarmConfig",
                 "device",
                 "deviceCategory",
-                "deviceGateway",
                 "deviceGroup",
                 "product",
                 "space"
@@ -1342,14 +1337,10 @@
           }
         ],
         "accessSupport": {
-          "text": "支持",
-          "value": "support"
+          "text": "不支持",
+          "value": "unsupported"
         },
-        "supportDataAccess": true,
-        "assetType": "network",
-        "assetTypes": [
-          "network"
-        ]
+        "supportDataAccess": false
       },
       {
         "code": "link/RuntimeMonitor",
@@ -1552,15 +1543,10 @@
               }
             ],
             "accessSupport": {
-              "text": "支持",
-              "value": "support"
+              "text": "不支持",
+              "value": "unsupported"
             },
-            "supportDataAccess": true,
-            "assetType": "network",
-            "assetTypes": [
-              "network",
-              "certificate"
-            ]
+            "supportDataAccess": false
           },
           {
             "code": "link/AccessConfig",
@@ -1779,19 +1765,10 @@
               }
             ],
             "accessSupport": {
-              "text": "支持",
-              "value": "support"
+              "text": "不支持",
+              "value": "unsupported"
             },
-            "supportDataAccess": true,
-            "assetType": "deviceGateway",
-            "assetTypes": [
-              "deviceGateway",
-              "network",
-              "protocol",
-              "certificate",
-              "opc_ua_client",
-              "gbCascade"
-            ]
+            "supportDataAccess": false
           },
           {
             "code": "link/Protocol",
@@ -1920,14 +1897,10 @@
               }
             ],
             "accessSupport": {
-              "text": "支持",
-              "value": "support"
+              "text": "不支持",
+              "value": "unsupported"
             },
-            "supportDataAccess": true,
-            "assetType": "protocol",
-            "assetTypes": [
-              "protocol"
-            ]
+            "supportDataAccess": false
           },
           {
             "code": "link/Certificate",
@@ -2032,14 +2005,10 @@
               }
             ],
             "accessSupport": {
-              "text": "支持",
-              "value": "support"
+              "text": "不支持",
+              "value": "unsupported"
             },
-            "supportDataAccess": true,
-            "assetType": "certificate",
-            "assetTypes": [
-              "certificate"
-            ]
+            "supportDataAccess": false
           }
         ]
       },
