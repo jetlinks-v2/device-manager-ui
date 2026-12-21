@@ -39,8 +39,8 @@ const DEFAULT_INLINE_LIMIT = 200
 const MAX_INLINE_LIMIT = 1000
 const MAX_ORDERED_PATH_INLINE_RECORDS = 10_000
 const TARGET_ORDERED_PATH_BUCKETS = 1000
-// Leave headroom below the client-tool runtime's 96 KiB result guard for evidence and artifact metadata.
-const MAX_ORDERED_PATH_INLINE_BYTES = 84 * 1024
+// 以序列化后的 UTF-8 字节计，给 96 KiB 回复上限中的证据、字段和文件描述留出空间。
+const MAX_AGGREGATE_INLINE_BYTES = 84 * 1024
 
 const asArray = <T = unknown>(value: unknown): T[] => Array.isArray(value) ? value as T[] : []
 
@@ -483,11 +483,11 @@ export const isDevicePropertyAggregateOrderedPath = (
     && (aggregation === 'first' || aggregation === 'last')
 }
 
-const jsonByteLength = (value: unknown) => {
+export const fitsDevicePropertyAggregateInlineBytes = (rows: readonly DevicePropertyAggregateRecord[]) => {
   try {
-    return new TextEncoder().encode(JSON.stringify(value)).byteLength
+    return new TextEncoder().encode(JSON.stringify(rows)).byteLength <= MAX_AGGREGATE_INLINE_BYTES
   } catch {
-    return Number.POSITIVE_INFINITY
+    return false
   }
 }
 
@@ -503,7 +503,7 @@ export const shouldInlineDevicePropertyAggregate = (
 ) => data.length <= inlineLimit || (
   data.length <= MAX_ORDERED_PATH_INLINE_RECORDS
   && isDevicePropertyAggregateOrderedPath(fields)
-  && jsonByteLength(data) <= MAX_ORDERED_PATH_INLINE_BYTES
+  && fitsDevicePropertyAggregateInlineBytes(data)
 )
 
 const devicePropertyAggregateSchemaType = (field: DevicePropertyAggregateField) => {

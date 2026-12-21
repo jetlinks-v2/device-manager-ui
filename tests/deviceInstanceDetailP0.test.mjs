@@ -65,9 +65,6 @@ function environment(t) {
     './asyncComponent': { tabs: { Running: {}, Metadata: {} } },
     './edgeDiagnosisTool': { isEdgeDiagnosisAccessProvider: () => false },
     './agentDiagnosisManual': { buildEdgeDiagnosisClientToolsDescription: () => '' },
-    './useDeviceMetadataReferences': {
-      useDeviceMetadataReferences: () => ({ referenceProviders: vue.ref([]), composerAddActions: vue.ref([]) }),
-    },
     './clientTools': {
       createDeviceDetailClientToolRuntime() {
         const runtime = {
@@ -288,4 +285,31 @@ test('快切时旧请求不结束新页面加载，切回原设备也拒绝上�
   assert.deepEqual(e.active(), ['B'])
   view.unmount()
   assert.deepEqual(e.active(), [])
+})
+
+test('传统详情在同一设备只刷新物模型时同步引用，切设备和停用时旧候选不串写', async t => {
+  const e = environment(t)
+  const view = e.mount()
+  e.requests[0].reply()
+  await flush()
+  const candidates = () => e.aiStore.parameters.referenceProviders[0].candidates.map(item => item.value)
+  assert.deepEqual(candidates(), [])
+  e.store.current.metadata = JSON.stringify({ properties: [{ id: 'fresh' }] })
+  await flush()
+  assert.deepEqual(candidates(), ['properties:fresh'])
+  assert.equal(e.aiStore.parameters.composerAddActions[0].visible, true)
+  await view.show(false)
+  e.store.current.metadata = { functions: [{ id: 'later' }] }
+  await flush()
+  assert.deepEqual(candidates(), ['properties:fresh'])
+  await view.show(true)
+  assert.deepEqual(candidates(), ['functions:later'])
+  e.route.params.id = 'B'
+  await flush()
+  assert.equal(e.aiStore.parameters.deviceId, 'B')
+  assert.deepEqual(candidates(), [])
+  assert.equal(e.aiStore.parameters.composerAddActions[0].visible, false)
+  e.requests[1].reply()
+  await flush()
+  assert.deepEqual(candidates(), [])
 })

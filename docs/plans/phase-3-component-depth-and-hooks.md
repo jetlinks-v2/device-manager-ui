@@ -189,7 +189,7 @@
   - 重组 `IotDeviceDetailView` / `IotDeviceDefaultDetailContent`（消除整包 91 字段 `state` 透传，注意保护 `embedded` 与独立模式共用逻辑、路由离开守卫，以及 `edge-master-ui` 通过 [register.ts](../../register.ts) 消费 `IotDeviceDetailView` 与 `IotDeviceAccessDetailTab` 的公开契约）。
 - **批次 2C · Agent、元数据引用与属性聚合**
   - 将 [useDeviceMetadataReferences.ts](../../views/device/Instance/Detail/useDeviceMetadataReferences.ts) 从 2,167 行 [clientTools.ts](../../views/device/Instance/Detail/clientTools.ts) 解耦，抽出纯元数据工具；
-  - 内部直接引用领域 Service，绕过 8 行 [Instance/Detail/propertyAggregateTool.ts](../../views/device/Instance/Detail/propertyAggregateTool.ts) 兼容转出；保留确有消费者的聚合入口与 Agent 权限/分页/结果完整性契约。
+  - 内部直接引用 [agentTools/propertyAggregateTool.ts](../../views/device/agentTools/propertyAggregateTool.ts) 的领域实现，移除传统详情的 8 行兼容转出；保留确有消费者的聚合入口与 Agent 权限/分页/结果完整性契约。
 - **批次 2D · 导入导出、产品选择、Inkling 与历史详情弹窗**
   - 将 [Import/product.vue](../../views/device/Instance/Import/product.vue)（60L）适配逻辑收编进已有 Picker Hook，导入/导出共用会话直接使用 `IotAddDeviceProductStep`，保留 [ProductCategoryTree.vue](../../views/device/Product/components/ProductCategoryTree.vue)（2 处运行时复用）与 [IotTreeNodeRow.vue](../../components/IotTreeNodeRow.vue)（3 处复用）；
   - 压平 `IotDevicePropertyDetailModal` → `IotDevicePropertyHistoryDetailModal` 弹窗套弹窗，保留共享只读值渲染与切设备/改时间范围关闭旧详情；
@@ -228,7 +228,7 @@
 > - Wave 2 衔接待决项：5 条存量分层错误（`alarm/api.ts`、`alarm/utils.ts`、`Metadata/Base/utils.ts`）进入 Wave 2A；同期工作区已存在外部并行引入的六组详情导航与概览属性预览改动（已完整保留且兼容，Wave 2B 合并详情内容时需基于最新 `IotDeviceDefaultDetailContent.vue` / `useIotDeviceDetailView.ts` 推进）；3 项既有测试（`functionSignature.test.mjs`、`pluginSave.test.mjs`、`propertyConditionValues.test.mjs`）存在非 ASCII 目录路径编码问题，后续可统一改用 `fileURLToPath`。
 - [x] **Wave 2A** 告警、属性规则、通知与单位资源分层修复与反碎片化合并。
 - [x] **Wave 2B** 统一详情、接入解析、Modbus 映射/调试反碎片化合并与副作用收口。
-- [ ] **Wave 2C** Agent、元数据引用与属性聚合拆解无意义文件依赖。
+- [x] **Wave 2C** Agent、元数据引用与属性聚合拆解无意义文件依赖。
 - [ ] **Wave 2D** 导入导出、产品选择、Inkling 与历史详情弹窗链路压平，通过 Wave 2 验收。
 - [ ] **Wave 3A–3D** 统一详情、传统详情、工作台、两套 TraceLog 及长尾审查池职责理顺与注释补齐。
 - [ ] **Wave 3 终验** 全量回归、全量 TS 对比、core 门禁、浏览器验收、三种生产构建与文档/样板交付。
@@ -339,6 +339,63 @@ C 计真实业务组件，F 计事件或异步回调到目标的调用边，R �
 
 - **先测后改**　`mounted-pre-merge-green.log` 保留合并前 98 项通过证据。`red-before.log` 锁定只读行写入、旧锁、草稿串设备、过期配置及拖拽泄漏。随后 `suspend-red.log`、`encode-red.log`、`duplicate-red.log` 分别复现重载解锁、停用后读写回流和重复 GET。新增 [详情挂载](../../tests/deviceDetailHost.test.mjs) 及 [映射工作区](../../tests/modbusWorkspace.test.mjs)。原头部、设备 ID 映射、助手归属的源码正则转为组件事件与 Hook 行为断言，接入和告警改挂真实异步详情宿主，映射规则通过编辑意图验证。保留独立路由注册、权限、失败及样式契约。
 - **Wave 2C 衔接**　基于届时最新工作区重新冻结，先核对网关助手 `tabs` 的存量测试和实际注册契约。仅推进 Agent、元数据引用和属性聚合，保留权限、分页、结果完整性、嵌入模式和独立详情各自的助手归属。产品断点、列表高度、历史路径编码和全量类型债务分开追踪。本批未改 Agent 生产实现、元数据工具或聚合入口。
+
+### Wave 2C 完成记录（2026-12-21）
+
+**工作区和基线**
+
+- 本批以 `VALIDATION_OUTPUT=/Volumes/SSD/work/jetlinks/.validation/phase3-wave2c-20261221-194940-I4JhZL` 保存证据。以下文件及副本目录均相对于该目录。`BASELINE_WORKSPACE` 和 `原型/saas-runtime-ui` 分别冻结英文、中文路径的完整改前源码，含已有未提交文件。`AFTER_WORKSPACE` 用于英文改后对照，中文改后直接在宿主验收。生产构建只用 `BUILD_BEFORE_WORKSPACE` 和 `BUILD_WORKSPACE`。绝对路径、版本、实际命令及退出码见 `env.txt`、`resolve-*.log`、`commands.txt` 和同名 `.exit`。
+- 宿主、设备、core、网关、AI 前端均在 `2.21`，依次为 `dbc2431f`、`597f3a16`、`154c4001`、`aaadce80`、`e741c5c4`。设备仓开始干净，领先远端 3 个提交。保留宿主 21 项子模块状态、core 8 个未跟踪文件及外部 CLI 的 12 项既有状态。网关、core、AI 前端和 CLI 只读。32 仓分支、HEAD、最近提交、未提交状态及变更文件摘要见 `status-{before,after}.json`、`workspace-verification.json`。未暂存、提交、推送或创建 PR。
+- 两份冻结清单均为 21,631 个文件，比较时剔除 Git 指针、依赖和根构建目录。改后清单为 21,633 个文件。副本各自解析 Vue 3.5.25、esbuild 0.27.7、Vite 8.4.4、TypeScript 5.8.3、vue-tsc 3.1.5、workspace 包和可用源码别名，未回指宿主。Node 22.23.3，pnpm 12.11.2。生产代码和测试与验收及构建输入逐文件一致，计划记录在验收后追加。
+- 扫描器前后均为 schema 1，`audit-management.mjs` SHA-256 为 `a42c69d270fb4ddf4b529257909416e95bb59ea7472665ce8036ec01994d045f`。本轮 `before.json` 为 `83ed6334cd951ac7bc63fdfd32e0ecad5a67ae6e16cd67c336f157a3771d9154`，`after.json` 为 `67e16d9ae7beed9a5235c71582a2edfb70cb2242e8486227e0a13c0c971c0f63`。原始基线和报告 SHA-256 分别仍为 `b024d0ff85dab265a65427115de70199b0b32f23cccbaf327ea6045b1cc89212`、`b4f3c29c80d8a57f3461637d7b46cd78343f030971b01f53e3fc2391539d4bd9`。各扫描脚本清单见 `hashes-before.txt` 和 `hashes-final.log`。
+
+**实施与消费边界**
+
+- [纯元数据工具](../../views/device/agentTools/deviceMetadata.ts) 由 [引用 Hook](../../views/device/Instance/Detail/useDeviceMetadataReferences.ts)、[传统详情运行时](../../views/device/Instance/Detail/clientTools.ts) 和 [Domain 工具](../../views/device/Domain/agentDeviceDomainTools.ts) 直接消费。共享解析、四区筛选、计数、按区采样、类型与访问方式展示、先匹配后限制的搜索和 Markdown 表格转义。非对象占位不进入候选，JSON 保留原序、零值、空值和扩展字段。Domain 保留设备与产品菜单、显式主体、派生模型、分隔符及旧事件回退。传统运行时按实例绑定翻译函数，移除共享 `currentT`，保留会话 `upload` 和历史 `writeText`。模型内联每区默认 40、最多 120，指定路径才从原快照写出完整选区。未授权、拒写、无效回执和缺少文件服务均有独立验证。
+- 引用 Hook 从运行时导入 5 项改为直读纯工具。按 esbuild 去类型后递归解析本地静态导入和转出，含入口的文件 157→2，API 18→0，core 124→0。第三方包和未解析资源分列，改前有一个图标资源别名，改后仅外部 Vue，纯工具零导入。此数不等于整页打包体积。[传统详情会话](../../views/device/Instance/Detail/useDeviceInstanceDetail.ts) 仍创建真实 Agent，模型替换、语言变化和恢复时按所有者刷新参数快照。保留先取 120 条再去重、输入框筛选与插入。见 `closure-{before,after}.log` 和 [真实引用及输入框测试](../../tests/deviceMetadataReferences.test.mjs)。
+- 宿主、其他模块、外部 CLI、注册表、别名、动态路径、类型、测试及文档核查结果见 `consumers-{before,after}.log`、`remaining-final.log`。传统详情的 8 行聚合转出仅被同目录运行时引用，已删除并修正第 5 节链接。5 项旧纯函数及常量导出也无剩余消费。传统与 Domain 直引 [共享聚合工厂](../../views/device/agentTools/propertyAggregateTool.ts)，保留 `createDevicePropertyAggregateTool`、输出声明和时间范围类型。统一详情与通用分析保留 [多指标领域服务](../../agentCapabilities/deviceAnalysis/deviceProperty.service.ts)，前者绑定页面设备，后者仅传业务参数，避免将项目执行上下文误作模型解析器。
+- 四个入口共用[历史分页和回执检查](../../agentCapabilities/deviceAnalysis/devicePropertyAggregate.support.ts)。各自保留授权、时间解析、时区、点数限制、别名、单位、坐标及接口条件。轨迹从第 0 页按时间升序读，每页最多 1,000 条，多个复杂属性共享 10,000 条原始记录预算。空白总数按未知处理，缺页或未知总数撞限保留部分状态，异常及明确拒绝不得伪装为空页。传统与 Domain 先校验动态字段再生成记录流，避免流描述符被当作数据行而丢失绑定。非空桶无有效绑定时标记为部分结果。验证了 500 条流式记录完整消费、3,800 行超预算自动交付完整 JSON，以及拒写和缺回执降为部分结果。仅工厂已配置的路径解析器可指定聚合流路径，未给页面新增输入。
+- [统一助手会话](../../views/device/list/agent/useDeviceDetailAgent.ts) 在异步等待前准备，按项目、设备、页签和本实例占位或链接处理器判断归属。停用暂停发布，恢复复核主体，切换、清空、卸载和迟到应答不影响接管者。页面模型优先，同一作用域缺失模型合并在途请求，失败可重试，换设备、换会话隔离。嵌入视图不重复注册，网关由页面级 [DeviceDetailAgentHost](../../views/device/list/agent/DeviceDetailAgentHost.vue) 持有。传统详情保留独立会话，未拆工作流配置工厂。
+- [工具行为测试](../../tests/deviceMetadataAgent.test.mjs) 用现有 Agent 加载器执行真实生产工厂、编译器和交付逻辑。[生命周期测试](../../tests/deviceDetailAgentLifecycle.test.mjs) 的模型源码截取与 VM 片段已迁到真实工具，保留单一模型入口、文件输出声明、URI、完整内容及失败语义。补充真实 Vue、Pinia、KeepAlive、网关同树挂载、设备交接和旧回调隔离。改前复现及分步失败见 `vue-pre-refresh.log`、`lifecycle-owner-red.log`、`agent-stream-red.log`、`general-red2.log`、`fields-red.log`、`binding-red.log`、`paging-red.log`。四组工具 ID 和顺序保持 39、6、28、13 项。相关声明仅补齐 Domain 的 `timeRange` 说明及其 schema 投影，见 `contracts-diff-summary.json`。
+
+**操作跳数**
+
+C 从真实业务组件入口计层数，纯工具记 —。F 从指定业务回调计至写入、返回或 API，R 从页面或工具适配器计另需打开的文件，纯转出只计 R。`routes-before.md` 为开工记录，`routes-after.md` 对改前和改后统一补计错误回调、API 转出和注册表，列出逐文件、逐函数依据和完整长路径审查。
+
+| 操作 | 改前 C/F/R | 改后 C/F/R |
+| --- | --- | --- |
+| 传统详情注册、释放 | 1/2/2、1/1/2 | 1/2/2、1/1/2 |
+| 初始化引用、切换或刷新模型 | 1/1/3 | 1/1/3，补齐只换模型时的发布 |
+| 生成四区候选、输入框插入 | 1/3/3、1/1/0 | 1/3/3、1/1/0 |
+| 模型 JSON、Markdown、指定路径写入 | —/2/0、—/2/0、—/2/0 | —/2/1、—/3/1、—/2/0 |
+| 传统及 Domain 搜索类型展示 | —/3/0 | —/2/1 |
+| 传统标量、Domain 标量到 API | —/1/3、—/1/2 | —/1/2、—/1/2 |
+| 传统与 Domain 轨迹读取 | —/2/4、—/2/3 | —/3/4、—/3/4 |
+| 传统聚合生成记录流 | —/1/4 | —/1/3 |
+| 统一详情标量、轨迹，含领域错误处理 | —/5/6、—/7/7 | —/5/6、—/7/7 |
+| 通用分析标量、轨迹 | —/4/3，解析器处中止 | —/5/5、—/7/6 |
+| 统一详情读页面模型、缺失补查 | —/2/4、—/4/6 | —/2/4、—/4/6 |
+| 独立详情注册、释放 | 2/3/3、2/2/3 | 2/3/3、2/2/3 |
+| 网关嵌入禁用、页面注册、页面释放 | 3/2/4、2/3/4、2/2/4 | 3/2/4、2/3/4、2/2/4 |
+
+- 较长支线已逐项复核。嵌套类型展示 F5 后按数据递归。包含工具编译调度时，传统标量 F3→4、轨迹 F4→6。统一与通用的领域错误捕获、分页和缺模型加载保留，完整补查最长 F8。跨模块发布到输入框 R10，含纯计算 R12，分别归详情、Store 与 AI 会话。完整聚合声明、校验和交付 R8，统一详情组装至轨迹查询 R9。保留跨仓注册、主体授权、生命周期、分页和证据校验，移除无消费转出。未把这些路径计成短链或据此提前完成整个 Wave 2。
+
+**验收与保留问题**
+
+| 验收 | 改前 | 改后 | 增量和证据 |
+| --- | --- | --- | --- |
+| 扫描 | 1,262 文件、478 组件、135 单消费者短组件、628 审查、1,146 个显式 any | 1,262、478、135、627、1,118 | 确定性错误、API/Utils 逆向、同步循环、回归及新增候选均 0。原有两个大型 Hook 候选仍在。`architecture-diff-summary.json` |
+| Agent、引用、架构用例 | Agent 204/204 | Agent 224/224，引用 6/6，架构 15/15 | 新增工具 20/20，13 组单跑均通过。`targeted-results.json` |
+| 五文件定向、生命周期单跑 | 48/49、7/8 | 53/54、11/12 | 两者均仅存同一网关失败，退出 1。`directed-*.log`、`agent-*.log` |
+| vue-tsc 设备、core、触及范围含依赖 | 945、266、538，直接 10 | 935、266、528，直接 0 | 堆参数 8,192 MiB，实际上限 8,240 MiB。均退出 2。归一化根路径和行列后比对文件、错误码、原因及次数，新增 0。`tsc-diff-summary.json` |
+| 完整回归，中文路径 | 2,290/2,309，失败 19 | 2,341/2,360，失败 19 | 新增 0，退出 1。`tests-before-zh/`、`tests-after/` |
+| 完整回归，英文路径 | 2,302/2,318，失败 16 | 2,353/2,369，失败 16 | 新增 0，退出 1。`tests-before/`、`tests-after-ascii/` |
+| 独立设备模块构建 | 11,550 个模块，退出 0 | 11,550 个模块，退出 0 | 两次均有模块插件加载、动态导入和分块提示，见 `build-before.log`、`build-device.log` |
+
+- 完整回归发现 269→271 个文件，无移除或跳过。增量 51 项含 Agent 聚合入口和按文件入口的重复执行。按文件、用例、错误首行和次数比对，未消除或新增失败。中文路径的编码差异涉及 `functionSignature`、`pluginSave` 和 `propertyConditionValues`，其余存量及完整报错见 `test-diff-summary.json` 和逐命令日志。传统运行时加载时出现的两条旧日志输出声明提示，改前改后均定位到 `deviceLogToolContract.ts` 第 45、62 行，见 `stack-{before,after}.log`，未触及日志工具。
+- **网关独立存量缺陷**　页面默认 `runtime`，实测动态范围含 `thing-model`、`messages` 等。网关仅传设备 ID 及详情，助手回退统一详情 `overview`、`logs` 等，拒绝实际页签且可能接受无效链接。[公开约定](../设备助手工具契约.md) 要求嵌入方传自身范围。`gateway-history.log` 和 `device-history.log` 分别记录网关 `8367e66`、设备 `2b74c510` 的历史。独立挂载 `gateway-{before,after}.log` 均复现，原 tabs 断言保留。按用户确认，网关只读，此项独立跟踪，允许其余验收通过后完成 2C。后续跨仓由网关传实际可用的动态 `tabs` 和 `defaultTab`，验证授权变化、链接和工具导航后再迁移该断言。
+- 交互覆盖真实 Vue 生产组件、Hook、输入框和工具运行时，使用本地渲染器与受控网络、会话文件等外部边界。未验证真实登录路由、浏览器布局或生产后端，未执行设备写入、控制或告警处置。未处理上批管理浏览器夹具、历史类型债务或其他模块存量错误。
+- **Wave 2D 衔接**　下批基于届时实际工作区重新冻结，保留中英文路径对照和网关独立缺陷。仅在下一批进入导入导出、产品选择、Inkling 和历史详情弹窗。传统详情工作流与整个助手会话的分离仍归 Wave 3B。
 
 ---
 

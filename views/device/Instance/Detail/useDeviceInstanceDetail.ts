@@ -40,7 +40,7 @@ const DEVICE_INSTANCE_DETAIL_ROUTE_NAME = 'device/Instance/Detail'
 
 /**
  * 传统详情页和嵌入视图各自维护加载、错误与页签选项，只有当前请求可把设备详情写入共享 Store。
- * 挂载、切设备或缓存失配时加载整页；停用时作废在途请求并退订，命中缓存时只恢复实时状态。
+ * 挂载、切设备或缓存失配时加载整页；停用时作废在途请求并退订，命中缓存时恢复实时状态和当前助手引用。
  * 作用域销毁时释放本地工具，按最后写入的对象区分新旧实例，避免清除已交接的详情和对话。
  */
 export function useDeviceInstanceDetail(options: Readonly<DeviceInstanceDetailOptions>, onChanged?: (deviceId: string) => void) {
@@ -949,7 +949,7 @@ export function useDeviceInstanceDetail(options: Readonly<DeviceInstanceDetailOp
   ])
 
   const processingSections = computed(() => getDeviceProcessingSections('AlarmConfig',
-    builtinOrderedOptions.value.some(tab => tab.key === 'AlarmConfig'), extensionTabs.value.some(tab => tab.key === 'metrics')))
+    builtinOrderedOptions.value.some((tab: { key: string }) => tab.key === 'AlarmConfig'), extensionTabs.value.some(tab => tab.key === 'metrics')))
   const pageContainerTabList = computed(() => detailPageLoading.value ? skeletonTabList : orderedOptions.value.flatMap(item => {
     if (deviceProcessingEntryKey(item.key, processingSections.value) !== deviceProcessingEntry.key) return [item]
     return item.key === processingSections.value[0]?.key ? [{ key: deviceProcessingEntry.key, tab: $t(deviceProcessingEntry.labelKey) }] : []
@@ -1344,6 +1344,8 @@ export function useDeviceInstanceDetail(options: Readonly<DeviceInstanceDetailOp
       void getDetailFn()
     } else {
       getStatus(id)
+      // 停用期间不向共享助手写入；恢复时只更新仍归本实例的会话，不重复查询。
+      refreshDeviceDetailAgentParameters()
     }
   })
 
@@ -1378,6 +1380,8 @@ export function useDeviceInstanceDetail(options: Readonly<DeviceInstanceDetailOp
       instanceStore.current?.name,
       instanceStore.current?.state?.value,
       instanceStore.current?.accessProvider,
+      // AI Store 保存的是参数快照；同设备只替换模型或切换语言时，也必须更新候选和入口可见性。
+      deviceMetadataReferences.referenceProviders.value,
       getDeviceAgentVisibleTabs().map((item) => `${item.key}:${item.label}`).join('|')
     ],
     () => {

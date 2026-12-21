@@ -484,7 +484,21 @@ interface IotDevicePropertyHistoryPage {
   total?: number
 }
 
+// 多个 GeoPoint 共享原始记录预算，和聚合后的桶数、输出样本上限分别计量。
+export const GEO_POINT_HISTORY_RECORD_LIMIT = 10_000
+const GEO_POINT_HISTORY_PAGE_SIZE = 1000
+
+// 四种助手只检查 HTTP 返回的外层回执，不能把属性行里的 success、false、0 当作拒绝。
+// 部分后端会正常返回一个失败对象，保留状态码供领域错误处理区分无权限和服务异常。
+export const assertPropertyQuerySuccess = (response: unknown) => {
+  if (!isRecord(response) || response.success !== false) return
+  const error = new Error(String(response.message || response.result || 'request failed'))
+  throw Object.assign(error, { status: response.status })
+}
+
 const finiteRecordCount = (value: unknown) => {
+  // 空白、空值和布尔值不代表已知总数。误转成 0 会跳过后续页，并错误声称结果完整。
+  if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return undefined
   const count = Number(value)
   return Number.isFinite(count) && count >= 0 ? Math.floor(count) : undefined
 }
@@ -520,18 +534,23 @@ const normalizeIotDevicePropertyHistoryPage = (
   }
 }
 
-/** Collects ascending history pages under a caller-owned hard record budget. */
+/**
+ * 调用方负责设备授权和升序时间条件。页码从 0 开始，单页最多 1,000 条，按分配的原始记录预算读取。
+ * 短页或空页遇到已知总数缺口、未知总数撞限都只能交付部分结果。拒绝或请求失败立即终止。
+ */
 export const collectBoundedIotDevicePropertyHistory = async (
   queryPage: (pageIndex: number, pageSize: number) => Promise<unknown>,
   maxRecords: number,
-  pageSize = 1000,
+  pageSize = GEO_POINT_HISTORY_PAGE_SIZE,
 ) => {
   const records: unknown[] = []
   let total: number | undefined
   let pageIndex = 0
   while (records.length < maxRecords) {
-    const currentPageSize = Math.min(pageSize, maxRecords - records.length)
-    const page = normalizeIotDevicePropertyHistoryPage(await queryPage(pageIndex, currentPageSize))
+    const currentPageSize = Math.min(pageSize, GEO_POINT_HISTORY_PAGE_SIZE, maxRecords - records.length)
+    const response = await queryPage(pageIndex, currentPageSize)
+    assertPropertyQuerySuccess(response)
+    const page = normalizeIotDevicePropertyHistoryPage(response)
     total = page.total ?? total
     records.push(...page.records.slice(0, currentPageSize))
     if (!page.records.length

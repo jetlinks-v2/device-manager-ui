@@ -36,7 +36,11 @@ export function detailComponents(t, overrides = {}, real = []) {
     const script = compileScript(descriptor, {
       id: filename, inlineTemplate: true, fs: { fileExists: existsSync, readFile },
     })
-    const { code } = transformSync(script.content, { loader: 'ts', format: 'cjs', supported: { 'dynamic-import': false } })
+    const { code } = transformSync(script.content, {
+      loader: 'ts', format: 'cjs', supported: { 'dynamic-import': false },
+      // Node 的 CommonJS 夹具没有 Vite 注入的环境，按生产语义关闭开发期目录诊断。
+      define: { 'import.meta.env.DEV': 'false' },
+    })
     const mod = { exports: {} }
     new Function('require', 'module', 'exports', code)(id => {
       if (Object.hasOwn(dependencies, id)) return dependencies[id]
@@ -50,11 +54,13 @@ export function detailComponents(t, overrides = {}, real = []) {
     cache.set(filename, mod.exports.default)
     return mod.exports.default
   }
+  // 公共注册表按名称返回组件，允许外层页面在同一棵 Vue 树内挂载真实宿主。
+  const component = path => compile(resolve(root, path))
   const instance = ref()
   const mounted = []
   function mount(path, props = {}, visible) {
-    const component = compile(resolve(root, path))
-    const content = () => h(component, { ...props, ref: instance })
+    const entry = component(path)
+    const content = () => h(entry, { ...props, ref: instance })
     const app = renderer.createApp({ render: () => h(Suspense, null, {
       default: () => visible
         ? h(vue.KeepAlive, null, { default: () => visible.value ? content() : null })
@@ -71,7 +77,7 @@ export function detailComponents(t, overrides = {}, real = []) {
   }
   const all = type => walk(tree, n => n.type === type)
   const byClass = name => walk(tree, n => n.props.class?.split(' ').includes(name))
-  return { mount, all, byClass, mounted, instance, load, tree, text: () => textContent(tree) }
+  return { mount, all, byClass, mounted, instance, load, component, tree, text: () => textContent(tree) }
 }
 
 export function detailHostDependencies(useIotDeviceDetailView, useDeviceDetailAgent = () => {}) {
