@@ -42,6 +42,7 @@ test('explicit grants keep their individual operations across menu aliases', () 
 })
 
 test('状态标签和行操作共享启停授权与禁用态', () => {
+  assert.match(source, /useUnifiedDeviceActions\(rows, selectedIds, clearBatchSelection, providerOf, refresh, activeProvider, canDeviceBatchAction,\s*\{\s*deviceMenuCode, batchMode, rememberList: list\.rememberList,?\s*\}\)/)
   assert.match(source, /stateAction: \{ allowed: canToggle\.value, disabled: rowActions\.value\.disabled \}/)
   assert.match(source, /v-if="model.stateAction.allowed"/)
   assert.match(source, /@toggle="toggle"/)
@@ -143,12 +144,14 @@ test('启停兼容设备菜单别名与旧物联入口，媒体菜单不能授�
   const f = await actionFixture(['video/resources:update', 'video/resources:delete', 'video/resources:action'])
   t.after(f.stop)
   const actions = f.state.rowActions.value
+  assert.equal(f.state.canToggle.value, false)
   assert.equal(actions.canEdit(video), false)
   assert.equal(actions.canDeletePermission(video), false)
   assert.equal(actions.canToggle(video), false)
   for (const menu of ['iot-user-device-list', 'device/Instance']) {
     for (const action of ['action', 'enable']) {
       f.grants.value = [`${menu}:${action}`]
+      assert.equal(f.state.canToggle.value, true)
       for (const row of [device, gateway, video]) assert.equal(actions.canToggle(row), true)
     }
   }
