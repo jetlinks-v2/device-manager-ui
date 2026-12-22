@@ -9,7 +9,7 @@ const cp = require('node:child_process');
 const assert = require('node:assert/strict');
 const { createRequire } = require('node:module');
 const root = path.resolve(__dirname, '../..');
-const workspaceRequire = createRequire(path.resolve(root, '../../package.json'));
+const workspaceRequire = createRequire(path.join(root, 'package.json'));
 const Vue = workspaceRequire('vue');
 const { Form } = workspaceRequire('ant-design-vue');
 const { parse, compileScript } = workspaceRequire('vue/compiler-sfc');
@@ -46,6 +46,7 @@ function mountFixture(kind, providerId, editing, options = {}, original = false)
   const configuration = providerId === 'composite-device-gateway' ? { gateways: [child] }
     : providerId === 'gb28181-2016' ? { domain: '3402000000', sipId: '34020000002000000001', shareCluster: !options.independent, hostPort: { host: '0.0.0.0', port: 5060, publicHost: '127.0.0.1', publicPort: 5061 }, cluster: [] }
       : { apiAddress: 'https://example.test/api', apiKey: 'api-key', appKey: 'app-key', appSecret: 'secret', validateToken: 'token', aesKey: 'aes', enabled: false, retries: 0, modes: [] };
+  if (providerId === 'gb28181-2016') Object.assign(configuration, options.configuration);
   const initial = editing ? { id: 'gateway-existing', name: '已有网关', description: '已有说明', bizKey: 'existing-key', provider: providerId, channel, channelId: kind === 'Plugin' ? 'plugin-1' : network.id, protocol: protocol.id, configuration, i18nMessages: { name: { en: 'Existing gateway' } }, extension: { zero: 0, enabled: false, empty: [] } } : {};
   const response = options.failure ? { status: 400, success: false, result: null } : { status: 200, success: true, result: { id: 'saved-gateway' } };
   async function request(method, url, data) {
