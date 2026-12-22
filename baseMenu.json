@@ -2755,7 +2755,7 @@
   {
     "code": "app-alarm-center",
     "name": "告警中心",
-    "owner": "app",
+    "owner": "iot",
     "i18nMessages": {
       "name": {
         "zh_CN": "告警中心",
@@ -2782,7 +2782,7 @@
             "ja_JP": "IoTアラーム"
           }
         },
-        "owner": "app",
+        "owner": "iot",
         "id": "alarm-center-device-alarm",
         "url": "/alarm-center/device",
         "icon": "icon-yuandian",
