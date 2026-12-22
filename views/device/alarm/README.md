@@ -1,5 +1,11 @@
 # 物联告警规则与记录工作区
 
+## Wave 2A 维护入口
+
+- 设备告警、指标告警和属性统计的 HTTP 契约分别在 `api/deviceAlarm.ts`、`api/metricAlarm.ts` 和 `api/propertyRuleStatistics.ts`。工作区查询、通知资源与设备库还原在 `alarm/service.ts`，属性覆盖、局部保存和恢复继承在 `PropertyRules/service.ts`。
+- `alarm/utils.ts`、`conditions.ts` 与 `PropertyRules/codec.ts` 只做转换。单位字典由 `propertyUnits.service.ts` 合并请求，`hooks/usePropertyUnits.ts` 发布只读快照。格式化与摘要显式接收字典。
+- 行内通知与弹窗共用 `DeviceAlarmNotificationConfig.vue`。渠道行和接收类型直接在此渲染，`DeviceAlarmRecipients.vue` 保留每个渠道独立的远程搜索和焦点。行内显示人数，表单姓名由 core 的 `SelectionSummary` 呈现。下文保留历次验证当时的路径。
+
 ## 操作失败提示
 
 S 级局部修复：`hooks/useDeviceAlarmWorkspace.ts` 的操作包装只负责捕获失败并恢复操作状态，接口错误由全局请求层在右上角统一通知，不再额外显示居中的“操作失败，请重试”。保存失败时保留弹窗和输入，允许重试；不调整接口、权限或告警规则范围。

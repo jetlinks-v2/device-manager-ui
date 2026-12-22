@@ -32,15 +32,7 @@ test('both alarm entries retain query access and expose a view grant and four in
   }
 })
 
-test('alarm workspace and device detail pass the same explicit handle grant to shared cards', () => {
-  for (const path of ['views/device/alarm/DeviceAlarmWorkspace.vue', 'views/device/list/components/device-detail/IotDeviceAlarmWorkspace.vue']) {
-    const source = readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
-    assert.match(source, /:can-handle="canHandle"/)
-    assert.match(source, /<DeviceAlarmHandleModal v-if="canHandle"/)
-  }
-})
-
-
+// 两个真实入口的卡片、处理弹窗与响应式授权联动由 alarmWorkspaceView 的挂载测试核验。
 // 使用运行时初始化页面的真实过滤函数，确认按钮不会在生成初始化请求时丢失。
 const initPage = readFileSync(new URL('../../../jetlinks-web-core/src/views/init-home/Menu/index.vue', import.meta.url), 'utf8')
 const { descriptor } = parse(initPage)

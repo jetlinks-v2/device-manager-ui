@@ -1,3 +1,4 @@
+// SaaS 物模型表格沿此路径读取默认值和权限键。存储策略由各编辑器直接使用 hooks/useStorageType。
 import i18n from '@jetlinks-web-core/locales'
 
 /** 来源标识保持兼容，文案在读取时使用当前语言。 */
@@ -13,5 +14,3 @@ export const limitsMap = new Map<string, string>([
   ['properties-add', 'propertyNotInsertable'], ['properties-updata', 'propertyNotModifiable'],
 ])
 export { getMetadataItemByType } from '../../../../../components/Metadata/defaults'
-/** @deprecated 新消费方从 hooks/useStorageType 导入，旧路径保留兼容。 */
-export { useStoreType } from './hooks/useStorageType'

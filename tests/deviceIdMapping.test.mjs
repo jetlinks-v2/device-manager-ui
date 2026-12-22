@@ -198,7 +198,7 @@ test('current device header places the mapping icon beside ID and keeps it out o
   assert.match(html, /data-mapping-device="new"/)
   assert.ok(html.indexOf('data-copy-id') < html.indexOf('data-mapping-device'))
   assert.match(html, /data-icon-only="true"/)
-  assert.match(read(headerFile), /@saved="onDetailContentChanged"/)
+  // 保存后重读当前设备由 deviceDetailHost 在生产宿主上触发 saved 事件验证。
 })
 
 test('changed mapping components compile using their real imported prop types', () => {

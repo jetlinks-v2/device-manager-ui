@@ -46,7 +46,7 @@ async function bundle() {
       api.onResolve({ filter: /useOverviewConfiguration$/ }, () => ({ path: 'navigation', namespace: 'fixture' }))
       api.onResolve({ filter: /^vue-router$/ }, () => ({ path: 'route', namespace: 'fixture' }))
       api.onResolve({ filter: /iotDeviceDetailReal\.service$/ }, () => ({ path: 'api', namespace: 'fixture' }))
-      api.onResolve({ filter: /views\/device\/alarm\/api$/ }, () => ({ path: 'levels', namespace: 'fixture' }))
+      api.onResolve({ filter: /views\/device\/alarm\/service$/ }, () => ({ path: 'levels', namespace: 'fixture' }))
       api.onResolve({ filter: /^vue-i18n$/ }, () => ({ path: 'i18n', namespace: 'fixture' }))
       api.onResolve({ filter: /^vue$/ }, () => ({ path: 'vue', external: true }))
       api.onResolve({ filter: /^@jetlinks-web-core\/(store\/user|utils\/project-runtime|utils\/request-context)$/ }, args => ({ path: args.path, namespace: 'fixture' }))

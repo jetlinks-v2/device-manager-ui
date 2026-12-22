@@ -1,10 +1,11 @@
-import { computed, reactive, ref, watch, type Ref } from 'vue'
+import { computed, onScopeDispose, reactive, ref, watch, type Ref } from 'vue'
 import i18n from '@jetlinks-web-core/locales'
 import { onlyMessage } from '@jetlinks-web/utils'
 import { formatApiTime, iotDeviceDetailRealApi } from '../../services/iotDeviceDetailReal.service'
 import type { RealtimeEventRow } from './iotDeviceDetail.types'
 import { formatPropertyValueWithUnit } from './iotDevicePropertyDisplay'
-import { formatPropertyUnit, usePropertyUnits } from '../../../alarm/hooks/usePropertyUnits'
+import { formatPropertyUnit } from '../../../alarm/utils'
+import { usePropertyUnits } from '../../../alarm/hooks/usePropertyUnits'
 import {
   eventHistoryValueText, formatEventHistoryValue, getEventFieldValue, getEventHistoryValues,
   type EventHistoryDetail, type EventHistoryField, type EventHistoryRecord,
@@ -20,14 +21,18 @@ type UseIotDeviceEventHistoryInput = {
 
 const $t = i18n.global.t
 
-/** 查询事件历史并维护详情快照，列表刷新不修改已经打开的上报记录。 */
+/**
+ * 本页签维护事件列表和独立的详情快照。设备、事件、时间范围或页码变化时重新查询。
+ * 新请求和作用域销毁均使旧结果失效，离开时由 Vue 释放观察，字典刷新只影响单位展示。
+ */
 export function useIotDeviceEventHistory(input: UseIotDeviceEventHistoryInput) {
-  usePropertyUnits()
+  const { symbols } = usePropertyUnits()
   const eventId = ref('')
   const eventLoading = ref(false)
   const eventRows = ref<EventHistoryRecord[]>([])
   const eventDetail = ref<EventHistoryDetail | null>(null)
   let latestRequest = 0
+  onScopeDispose(() => { latestRequest++ })
   const eventPagination = reactive({
     current: 1,
     pageSize: 10,
@@ -162,7 +167,7 @@ export function useIotDeviceEventHistory(input: UseIotDeviceEventHistoryInput) {
       no: $t('IotDeviceDetail.common.no'),
     }, value => formatApiTime(value, '--'))
     return value !== undefined && value !== null && value !== '' && ['int', 'long', 'float', 'double'].includes(String(field.valueType?.type))
-      ? formatPropertyValueWithUnit(display, formatPropertyUnit(field.valueType))
+      ? formatPropertyValueWithUnit(display, formatPropertyUnit(field.valueType, symbols.value))
       : display
   }
 

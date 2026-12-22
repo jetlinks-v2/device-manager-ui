@@ -16,6 +16,8 @@
   </span>
 </template>
 <script setup lang="ts">
+// 父级持有条件草稿，单位只跟随物模型与字典显示，切运算符按条件协议清理不兼容的值。
+import { propertyUnitSymbols } from '../hooks/usePropertyUnits'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { DeviceAlarmCondition, DeviceAlarmTrigger, ThingModelProperty } from '../types'
@@ -31,7 +33,7 @@ const type = computed(() => props.property.valueType?.type ?? props.property.typ
 const valuePopupClass = computed(() => props.layout === 'form' && (type.value === 'enum' || type.value === 'boolean')
   ? 'alarm-condition-value-menu' : undefined)
 const numeric = computed(() => isNumberProperty(props.property))
-const unit = computed(() => formatPropertyUnit(props.property.valueType))
+const unit = computed(() => formatPropertyUnit(props.property.valueType, propertyUnitSymbols.value))
 const operators = computed(() => conditionOperators(props.property).map(value => ({ value,
   icon: ({ inside: 'CompressOutlined', outside: 'ExpandOutlined', in: 'CheckSquareOutlined', nin: 'StopOutlined' } as Partial<Record<DeviceAlarmTrigger, string>>)[value],
   label: props.layout === 'form' || props.layout === 'detail' ? $t(`DeviceAlarm.condition.label.${value}`)

@@ -3,6 +3,9 @@
     <div v-if="initializing" class="parsing-loading">
       <a-spin size="large" :tip="$t('IotDeviceDetail.parsing.loading')" />
     </div>
+    <a-alert v-else-if="failed" type="error" :message="$t('Product.codec.loadFailed')" show-icon>
+      <template #action><a-button @click="reload">{{ $t('PropertyRules.retry') }}</a-button></template>
+    </a-alert>
     <template v-else>
       <div class="parsing-type-bar">
         <div class="parsing-type-bar__left">
@@ -46,12 +49,13 @@
           :device="device"
           :product-id="productId"
           :codec="codecState"
-          @updated="loadDeviceCodec"
+          @updated="loadDeviceCodec()"
         />
         <FullPage v-else class="parsing-modbus" :padding="0">
           <ModbusMapping
             ref="modbusMappingRef"
             :thing-id="device.id"
+            :initial-device-codec="initialDeviceCodec"
             :product-id="productId"
           />
         </FullPage>
@@ -61,15 +65,19 @@
 </template>
 
 <script setup lang="ts">
+// 设备接入按支持的解析器挂载唯一编辑器。保存与重载由会话协调，接入页切出前通过公开 ref 确认草稿。
 import { FullPage } from '@jetlinks-web-core/layout'
-import { SaveOutlined } from '@ant-design/icons-vue'
-import { ReloadOutlined } from '@ant-design/icons-vue'
-import ModbusMapping from '@device-manager-ui/views/device/list/components/common/ModbusMapping.vue'
+import { SaveOutlined, ReloadOutlined } from '@ant-design/icons-vue'
+import ModbusMapping from '@device-manager-ui/views/device/Instance/Detail/Parsing/ModbusMapping.vue'
 import IotDeviceScriptTransparentCodec from './IotDeviceScriptTransparentCodec.vue'
 import { useIotDeviceParsingTab, IotDeviceParsingTabProps } from './useIotDeviceParsingTab'
 const props = defineProps(IotDeviceParsingTabProps)
 
-const { confirmLeave, $t, modbusMappingRef, scriptCodecRef, reloading, initializing, ruleType, codecState, saving, codecMenuItems, currentTypeDesc, loadDeviceCodec, reload, save, onRuleTypeMenuClick } = useIotDeviceParsingTab(props)
+const {
+  confirmLeave, $t, modbusMappingRef, scriptCodecRef, reloading, initializing, failed, ruleType,
+  codecState, initialDeviceCodec, saving, codecMenuItems, currentTypeDesc,
+  loadDeviceCodec, reload, save, onRuleTypeMenuClick,
+} = useIotDeviceParsingTab(props)
 defineExpose({ confirmLeave })
 </script>
 

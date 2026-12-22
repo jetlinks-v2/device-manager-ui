@@ -11,7 +11,7 @@ export function createDetail(t, {
   id = vue.ref('A'), props = {}, custom = false, properties = [], device = {}, query = {},
   system = vue.reactive({ showThreshold: true }), extensions = [], allowed = () => true,
   store = vue.reactive({ current: {}, setCurrent(value) { this.current = value } }),
-  service = {}, api = {}, observeRef,
+  service = {}, api = {}, observeRef, menu = {}, auth = {}, clipboard = {}, parent = {},
 } = {}) {
   const calls = [], statusCallbacks = [], propertyCallbacks = [], subscriptions = new Set()
   const route = vue.reactive({ matched: [{ name: 'iot-user-device-list/Detail' }], params: { id }, query, project: 'P' })
@@ -48,12 +48,12 @@ export function createDetail(t, {
       return source
     } } : lifecycle,
     'vue-router': { useRoute: () => route, useRouter: () => ({ replace(next) { route.query = next.query } }) },
-    '@jetlinks-web-core/store': { useMenuStore: () => ({}), useAuthStore: () => ({}), useSystemStore: () => system },
+    '@jetlinks-web-core/store': { useMenuStore: () => menu, useAuthStore: () => auth, useSystemStore: () => system },
     '@jetlinks-web-core/utils/utils': { isNoCommunity: false },
     '@jetlinks-web/utils': { EventEmitter: { subscribe() {}, unSubscribe() {} }, onlyMessage() {} },
-    'vue-clipboard3': () => ({}),
+    'vue-clipboard3': () => clipboard,
     '@device-manager-ui/api/device': {},
-    './useIotDeviceParentLink': { useIotDeviceParentLink: () => ({}) },
+    './useIotDeviceParentLink': { useIotDeviceParentLink: () => parent },
     './useDeviceLibrary': { useDeviceLibrary: () => ({ devices: vue.ref([]) }) },
     './useIotDataAccessRefresh': { useIotDataAccessRefresh(_project, callback) { refresh = callback } },
     './useIotDeviceRouting': { resolveIotProjectId: current => current.project },

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createRenderer, defineComponent, nextTick, reactive } from 'vue'
 import { canReadStatistics, inputRate, statisticsStatus, type RuleStatisticsSnapshot, type StatisticsTarget } from '../views/device/components/PropertyRules/statistics/model'
-import { queryRuleStatistics } from '../views/device/components/PropertyRules/statistics/api'
+import { queryRuleStatistics } from '../api/propertyRuleStatistics'
 import { useRuleStatistics } from '../views/device/components/PropertyRules/statistics/useRuleStatistics'
 import { setAlarmRequestHandler } from './alarmRequest.test-shim'
 

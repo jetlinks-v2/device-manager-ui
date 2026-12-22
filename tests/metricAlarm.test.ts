@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { buildMetricAlarmPayload, createMetricAlarmForm, matchesMetricAlarmScope, metricAlarmForm, readMetricAlarmConfigSummary, type MetricAlarmRule } from '../views/device/alarm/metricAlarm'
-import { changeMetricAlarmState, deleteMetricAlarm, queryMetricAlarmCapabilities, queryMetricAlarmRules, saveMetricAlarm } from '../views/device/alarm/metricAlarmApi'
+import { changeMetricAlarmState, deleteMetricAlarm, queryMetricAlarmCapabilities, queryMetricAlarmRules, saveMetricAlarm } from '../api/metricAlarm'
 import { setAlarmRequestHandler } from './alarmRequest.test-shim'
 
 const output = { id: 'score', name: 'Health score', valueType: { type: 'double', unit: 'pt' } }

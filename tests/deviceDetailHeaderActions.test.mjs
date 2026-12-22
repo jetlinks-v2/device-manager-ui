@@ -4,36 +4,7 @@ import test from 'node:test'
 import * as vue from 'vue'
 import { createComponentLoader, flush } from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
 
-const header = await readFile(new URL('../views/device/list/components/device-detail/IotDeviceDetailHeader.vue', import.meta.url), 'utf8')
-const state = await readFile(new URL('../views/device/list/hooks/useIotDeviceDetailView.ts', import.meta.url), 'utf8')
-
-test('device fields and descriptions have local editing entries without a summary edit button', () => {
-  assert.match(header, /<DetailMetaItem kind="description"/)
-  assert.match(header, /<DeviceDetailDescription/)
-  assert.doesNotMatch(header, /meta-editable|@edit-meta=/)
-})
-
-test('device detail header copies the device ID and opens the linked product detail', () => {
-  assert.match(header, /@copy="copyDeviceId"/)
-  assert.match(header, /@click="openProductDetail"/)
-  assert.match(state, /await toClipboard\(device\.value\.id\)/)
-  assert.match(state, /deviceMenu\.jumpPage\('device\/Product\/Detail', \{ params: \{ id: productId \} \}\)/)
-})
-
-
-test('ordinary device summary fields opt into merged tooltips and keep the complete values', () => {
-  for (const [kind, value] of [
-    ['product', 'productNameText'], ['category', 'parentDeviceName'],
-  ]) {
-    assert.match(header, new RegExp(`<DetailMetaItem[^>]+kind="${kind}"[^>]* merged-tooltip[^>]+:tooltip="${value}"`))
-  }
-  assert.doesNotMatch(header, /kind="id" merged-tooltip/)
-  assert.match(header, /@click="openParentDevice"/)
-  assert.match(header, /:disabled="!canOpenProductDetail"/)
-  assert.doesNotMatch(header, /kind="report"/)
-  assert.match(header, /:last-report-at="device.lastReportAt"/)
-})
-
+// 摘要字段、编辑入口、复制和跳转由 deviceDetailHost 挂载真实头部及详情 Hook 验证。
 test('parent lookup discards a late previous binding and follows the parent provider route', async t => {
   const pending = new Map(), navigated = []
   const load = createComponentLoader({

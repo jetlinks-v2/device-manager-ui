@@ -16,7 +16,7 @@ const monitorTests = [
   'realtimeResources.test.mjs', 'trendControls.test.mjs',
 ]
 const agentTests = new Set([
-  'agentTools.test.ts', 'generalAgentProviderPrompts.test.ts', 'propertyAggregateSupport.test.ts',
+  'agentTools.test.ts', 'deviceMetadataAgent.test.mjs', 'generalAgentProviderPrompts.test.ts', 'propertyAggregateSupport.test.ts',
   'deviceDetailLogSource.test.mjs', 'deviceConnectionAgent.test.mjs', 'propertyRuleAgent.test.mjs',
 ])
 const summaryKeys = ['tests', 'suites', 'pass', 'fail', 'cancelled', 'skipped', 'todo']
