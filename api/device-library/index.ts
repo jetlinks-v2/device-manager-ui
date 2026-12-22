@@ -38,9 +38,6 @@ type ProductDetailResponse = {
   accessName?: string
   accessProvider?: string
 }
-type DeviceGatewayDetailResponse = DeviceLibraryGatewayDetail & {
-  state?: MaybeEnum
-}
 type InstalledCapabilityResponse = {
   capabilityId?: string
   resourceId?: string
@@ -969,27 +966,21 @@ const waitDeviceLibraryInstall = (
 
 
 export const queryDeviceLibraryTemplateGateway_api = async (
+  productId: string,
   template: Pick<DeviceTemplateProductInput, 'accessProvider' | 'gatewayBizKey'>,
 ): Promise<DeviceLibraryGatewayDetail | null> => {
-  const context = getProjectRuntimeContext(true)
-  const accessProvider = firstString(template.accessProvider)
-  const gatewayBizKey = firstString(template.gatewayBizKey)
-  if (!accessProvider || !gatewayBizKey) return null
+  const provider = firstString(template.accessProvider)
+  const bizKey = firstString(template.gatewayBizKey)
+  if (!productId || !provider || !bizKey) return null
 
-  const response = await request.post(
-    '/gateway/device/_query/no-paging?paging=false',
-    buildNoPagingBody([
-      { column: 'provider', termType: 'eq', value: accessProvider },
-      { column: 'state', termType: 'eq', value: 'enabled' },
-      { column: 'bizKey', termType: 'eq', value: gatewayBizKey },
-    ]),
+  const context = getProjectRuntimeContext(true)
+  const response = await request.get(
+    `/device/product/${encodeURIComponent(productId)}/access/library-binding`,
+    { provider, bizKey },
     { ...withProjectRuntimeRequest(context), hiddenError: true },
   )
-  const matched = unwrapArray<DeviceGatewayDetailResponse>(response).filter((gateway) =>
-    firstString(gateway.provider) === accessProvider && firstString(gateway.bizKey) === gatewayBizKey,
-  )
-
-  return matched.length === 1 ? matched[0] : null
+  const binding = unwrapResult<DeviceLibraryGatewayDetail>(response)
+  return binding?.id ? binding : null
 }
 
 export const queryDeviceLibraryTags_api = async (): Promise<IotDeviceLibraryTagGroup[]> => {

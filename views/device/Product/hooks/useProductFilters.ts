@@ -8,7 +8,7 @@ import {
   type ConditionFilterField,
   type ConditionFilterTerm,
 } from '@jetlinks-web-core/components/ConditionFilter'
-import { getProviders, queryOrgThree, queryGatewayList } from '../../../../api/product'
+import { queryProductAccessProviders, queryOrgThree, queryGatewayList } from '../../../../api/product'
 import { getI18nText } from '../../../../utils/i18n'
 import { accessType } from '../../data'
 import type { ProductCategoryTreeNode } from './useProductCategoryTree'
@@ -97,7 +97,7 @@ export function useProductFilters(categoryTree: Ref<ProductCategoryTreeNode[]>, 
         search: {
           type: 'select',
           options: async () => {
-            const { result } = await getProviders()
+            const { result } = await queryProductAccessProviders()
             return accessConfigTypeFilter(result || []).filter(item => accessType.includes(item.value))
           },
         },

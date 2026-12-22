@@ -1,8 +1,7 @@
 import { onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useInstanceStore } from '@device-manager-ui/store/instance'
-import { getConfigMetadata, _deploy, configurationReset } from '@device-manager-ui/api/instance'
-import { getCompositeProviderDetail, list, getProviders } from '@device-manager-ui/api/link/accessConfig'
+import { getConfigMetadata, _deploy, configurationReset, queryDeviceAccessDetail, queryDeviceAccessProviders } from '@device-manager-ui/api/instance'
 import { onlyMessage } from '@jetlinks-web/utils'
 import type { DeviceConfigurationGroup, DeviceConfigurationGateway, DeviceConfigurationAccess } from './deviceConfiguration'
 
@@ -25,15 +24,12 @@ export function useDeviceConfiguration(saved: () => void) {
       if (metadata.status !== 200) throw new Error('metadata')
       config.value = metadata.result || []
       if (accessId) {
-        const response = await list({ terms: [{ column: 'id', value: accessId }] })
+        const response = await queryDeviceAccessDetail(id)
         if (disposed || current !== version) return
         if (response.status !== 200) throw new Error('access')
-        access.value = response.result?.data?.[0] || {}
+        access.value = response.result || {}
         if (access.value.provider === 'composite-device-gateway') {
-          const gateways = await getCompositeProviderDetail(access.value.configuration?.gateways || [])
-          if (disposed || current !== version) return
-          if (gateways.status !== 200) throw new Error('gateways')
-          gatewaysDetail.value = gateways.result || []
+          gatewaysDetail.value = response.result?.gateways || []
           activeKey.value = gatewaysDetail.value[0]?.id ? [gatewaysDetail.value[0].id] : []
         }
       }
@@ -63,7 +59,7 @@ export function useDeviceConfiguration(saved: () => void) {
     catch { if (!disposed && current === version) onlyMessage($t('Product.directory.loadFailed'), 'error'); return }
     if (!disposed && current === version) { await load(); saved() }
   }
-  void getProviders().then((response: { status: number; result?: { id: string; description?: string }[] }) => {
+  void queryDeviceAccessProviders().then((response: { status: number; result?: { id: string; description?: string }[] }) => {
     if (!disposed && response.status === 200) providers.value = response.result || []
   }).catch(() => {})
   watch(() => [instanceStore.current?.id, instanceStore.current?.accessId], () => { void load() }, { immediate: true })

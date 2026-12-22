@@ -1,16 +1,12 @@
 import dayjs from 'dayjs'
-import {
-  detail as queryProductDetail,
-  getConfigView,
-  getProviders,
-  queryList as queryAccessList
-} from '../../../../api/product'
-import { getCompositeProviderDetail } from '../../../../api/link/accessConfig'
+import { getConfigView } from '../../../../api/product'
 import {
   existsDevicePrincipalSupport,
   getConfigMetadata,
   getDevicePrincipal,
-  getDeviceSessions
+  getDeviceSessions,
+  queryDeviceAccessDetail,
+  queryDeviceAccessProviders
 } from '../../../../api/instance'
 import type {
   AiClientToolCall,
@@ -247,44 +243,36 @@ const normalizeRoutes = (routes: unknown) => asArray<Record<string, any>>(routes
 }))
 
 const loadAccessInfo = async (
+  deviceId: string,
   device: DeviceDetailRecord,
   principals: Record<string, any>[],
   includeProtocolDocument: boolean,
   t: TranslateFn
 ) => {
-  let accessId = device?.accessId
-  if (!accessId && device?.productId) {
-    const productResp: any = await queryProductDetail(device.productId)
-    accessId = productResp?.result?.accessId
-  }
-  if (!accessId) {
-    return { empty: true, reason: t('DeviceDetail.agentTools.accessSummary.reason.noAccess') }
-  }
-
   const [accessResp, providersResp] = await Promise.all([
-    queryAccessList({ terms: [{ column: 'id', value: accessId }] }),
-    safeToolPart(() => getProviders())
+    queryDeviceAccessDetail(deviceId),
+    safeToolPart(() => queryDeviceAccessProviders())
   ])
-  const access = accessResp?.result?.data?.[0]
-  if (!access) {
-    return { empty: true, accessId, reason: t('DeviceDetail.agentTools.accessSummary.reason.notFound') }
+  if (accessResp?.status !== 200) {
+    throw Object.assign(new Error('Failed to load device access summary'), { status: accessResp?.status })
+  }
+  const detail = accessResp.result
+  if (!detail) {
+    const accessId = device?.accessId
+    return { empty: true, accessId, reason: t(accessId
+      ? 'DeviceDetail.agentTools.accessSummary.reason.notFound'
+      : 'DeviceDetail.agentTools.accessSummary.reason.noAccess') }
   }
 
+  // Use the device-scoped summary, including children of its stored composite gateway.
+  const access: Record<string, any> = { ...detail, protocol: detail.protocolId }
   const providers = providersResp.ok ? asArray<Record<string, any>>(providersResp.data?.result) : []
   const provider = providers.find((item) => item.id === access.provider)
   const errors: Record<string, any> = {}
   if (!providersResp.ok) {
     errors.providers = providersResp.error
   }
-  let compositeGateways: Record<string, any>[] = []
-  if (access.provider === 'composite-device-gateway') {
-    const compositeResult = await safeToolPart(() => getCompositeProviderDetail(access.configuration?.gateways || []))
-    if (compositeResult.ok) {
-      compositeGateways = asArray<Record<string, any>>(compositeResult.data?.result)
-    } else {
-      errors.compositeGateways = compositeResult.error
-    }
-  }
+  const compositeGateways = asArray<Record<string, any>>(access.gateways)
 
   let protocolView: Record<string, any> = {}
   let protocolDocumentMarkdown = ''
@@ -292,7 +280,9 @@ const loadAccessInfo = async (
     const protocol = device.messageProtocol || access.protocol
     const transport = device.transportProtocol || access.transport
     if (protocol && transport) {
-      const protocolResult = await safeToolPart(() => getConfigView(protocol, transport))
+      const protocolResult = access.transportDetail && protocol === access.protocol && transport === access.transport
+        ? { ok: true as const, data: { result: access.transportDetail } }
+        : await safeToolPart(() => getConfigView(protocol, transport))
       if (protocolResult.ok) {
         protocolView = protocolResult.data?.result || {}
         if (includeProtocolDocument && protocolView.document) {
@@ -331,7 +321,7 @@ const loadAccessInfo = async (
       providerName: provider?.name || provider?.description,
       protocol: access.protocol,
       transport: access.transport,
-      state: access.state,
+      enabled: access.enabled,
       addresses: normalizeAddresses(access),
       compositeGateways: compositeGateways.map((gateway) => ({
         id: gateway.id,
@@ -401,7 +391,7 @@ export const createDeviceAccessClientTools = (
         safeToolPart(() => loadDeviceConfigGroups(context.device))
       ])
       const principals = principalsResult.ok ? principalsResult.data : []
-      const accessResult = await safeToolPart(() => loadAccessInfo(context.device, principals, includeProtocolDocument, deps.t))
+      const accessResult = await safeToolPart(() => loadAccessInfo(deviceId, context.device, principals, includeProtocolDocument, deps.t))
       const accessData = accessResult.ok ? accessResult.data as Record<string, any> : undefined
       const protocolDocument = accessData?.protocolDocumentMarkdown || ''
       const visibleAccessData = accessData

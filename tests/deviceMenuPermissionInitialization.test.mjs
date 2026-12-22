@@ -79,3 +79,16 @@ test('plugin and access grouping menus do not declare asset scopes', () => {
     assert.ok(!menu.assetType && !menu.assetTypes?.length, code)
   }
 })
+
+
+test('product detail view uses only the product query action, not access maintenance grants', () => {
+  const view = menusByCode.get('device/Product').buttons.find(button => button.id === 'view')
+  assert.deepEqual(view.permissions, [{ permission: 'device-product', actions: ['query'] }])
+})
+
+test('product deploy and delete buttons need only their own product actions', () => {
+  const buttons = menusByCode.get('device/Product').buttons
+  for (const [id, actions] of [['action', ['query', 'save']], ['delete', ['delete']]]) {
+    assert.deepEqual(buttons.find(button => button.id === id).permissions, [{ permission: 'device-product', actions }])
+  }
+})

@@ -228,19 +228,7 @@
                   },
                   "permissions": [
                     {
-                      "permission": "protocol-supports",
-                      "actions": [
-                        "query"
-                      ]
-                    },
-                    {
                       "permission": "device-product",
-                      "actions": [
-                        "query"
-                      ]
-                    },
-                    {
-                      "permission": "device-gateway",
                       "actions": [
                         "query"
                       ]
@@ -313,18 +301,6 @@
                       "actions": [
                         "query",
                         "save"
-                      ]
-                    },
-                    {
-                      "permission": "device-gateway",
-                      "actions": [
-                        "query"
-                      ]
-                    },
-                    {
-                      "permission": "protocol-supports",
-                      "actions": [
-                        "query"
                       ]
                     }
                   ]
@@ -412,36 +388,31 @@
                     {
                       "permission": "protocol-supports",
                       "actions": [
-                        "query",
-                        "save"
+                        "query"
                       ]
                     },
                     {
                       "permission": "plugin-driver",
                       "actions": [
-                        "query",
-                        "save"
+                        "query"
                       ]
                     },
                     {
                       "permission": "certificate",
                       "actions": [
-                        "query",
-                        "save"
+                        "query"
                       ]
                     },
                     {
                       "permission": "device-gateway",
                       "actions": [
-                        "query",
-                        "save"
+                        "query"
                       ]
                     },
                     {
                       "permission": "network-config",
                       "actions": [
-                        "query",
-                        "save"
+                        "query"
                       ]
                     },
                     {
@@ -474,18 +445,6 @@
                       "permission": "device-product",
                       "actions": [
                         "delete"
-                      ]
-                    },
-                    {
-                      "permission": "device-gateway",
-                      "actions": [
-                        "query"
-                      ]
-                    },
-                    {
-                      "permission": "protocol-supports",
-                      "actions": [
-                        "query"
                       ]
                     }
                   ]
