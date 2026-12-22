@@ -463,6 +463,60 @@ C 从真实业务组件入口计层数，纯工具记 —。F 从指定业务回
 - **原 68 条超深静态路径最终处置**：Wave 2A 首次压至 ≤5 层 **9** 条、Wave 2B **30** 条、Wave 2C **0** 条、Wave 2D **4** 条（`L01–L04` 导入/导出分类树链），合计 **43** 条达标；剩余 **25** 个原始编号（`L21`/`L22` 在 2B 合流，去重后 **24** 条，叠加工况概览既有 6 条得旧七剩余 30 条）及 `list/Detail/index.vue` 剩余 62 条（属性规则 32、子设备新增 10、协议解析 10、概览 8、事件详情 1、Inkling 映射 1）均已逐类记录跨入口复用、独立编辑器/会话与权限边界留存依据；重点高频操作无未解释的 ≥8 跳跨文件链路。
 - **Wave 3A 衔接事项**：Wave 2（2A–2D）至此完整收口；后续进入 Wave 3A（`useIotDeviceDetailView` 平级领域模块拆解）前，基于最新工作区重新冻结基线，继续保留网关 `tabs`（`edge-master-ui` 只读）及 core `ObjectMemberViewProps.context` 等范围外既有限制，以及独立的 3 项中文路径编码历史失败与管理页浏览器夹具既有问题。
 
+### Wave 3A 完成记录（2026-12-22）
+
+**起点、冻结副本与保护**
+
+- 证据目录：`VALIDATION_OUTPUT=/Volumes/SSD/work/jetlinks/.validation/phase3-wave3a-20261222-133952-k2eNV8`（以下相对文件名均位于该目录）。改前基于最新完整工作区冻结纯英文副本 `BASELINE_WORKSPACE` 与中文路径等价副本 `原型/saas-runtime-ui`；改后冻结 `AFTER_WORKSPACE` 与独立构建副本 `BUILD_WORKSPACE`。依赖解析校验 `resolve-before.json` / `resolve-after.json` 均为 `bad: 0`（`vue`、`esbuild`、`vite`、`typescript`、`vue-tsc`、`@jetlinks-web/core` 全部落在副本内，未回指宿主）。
+- 四仓均位于 `2.21`：宿主 `dbc2431`（保留 21 项既有子模块指针状态）、设备仓 `71f5535f`（改前干净，本批修改以未提交状态交付）、core `d238fa44`（保留 8 个既有未跟踪 `.cjs`/`.cjs.map` 文件，只读未改）、网关 `aaadce8`（干净，只读未改）。15 项保护文件（原始 `architecture-baseline.json`、`architecture-report.json`、`audit-management.mjs`、`scripts/architecture/*` 及 core 8 个未跟踪产物）前后 SHA-256 逐字节一致（`hashes-diff.exit = 0`）。未执行 `git commit`、`push`、PR、`reset`、`clean`、`stash`，未在真实工作区运行 `vite build`。
+- 扫描基线：`before.json`（SHA-256 `63f0e845...`）→ 终验 `after.json`（SHA-256 `51dc50fb...`）。工具链：Node `v22.23.3`、pnpm `12.11.2`、TypeScript / vue-tsc `5.8.3`（`NODE_OPTIONS="--max-old-space-size=8192"`，实际堆上限 `8,240 MiB`）、Vite `8.4.4`。
+
+**平级领域拆解与职责边界**
+
+将原 `1,272` 行（单函数 `1,156` 行、`69` 显式字段 + `parentDeviceLink`、`7` 处显式 `any`、5 类异步资源混杂）的 [useIotDeviceDetailView.ts](../../views/device/list/hooks/useIotDeviceDetailView.ts) 按真实状态所有权、请求代次与资源生命周期拆解为 **6 个平级领域 Hook + 1 个纯 Utils + 1 个无 UI 批量标签 Service**；主协调 Hook 缩减至 `159` 行（主函数 `128` 行），严格**单层扇出**，零子模块互调、零反向依赖、零同步循环、全部触及文件显式 `any` 为 `0`：
+
+| 模块 | 文件行数 / 函数行数 | 状态所有权与边界 |
+| --- | ---: | --- |
+| [useIotDeviceDetailView.ts](../../views/device/list/hooks/useIotDeviceDetailView.ts) | 159 / 128 | 主协调 Hook：单层扇出组合 6 个新平级模块与 6 个既有平级 Hook，协调 KeepAlive 停用/恢复、身份/成员切换、父设备活跃门控与 `ready`；保留原有 68 项双向兼容契约（收窄零消费的 `thingModelDefinition`、`deviceTodos`、`healthConnectionRules`、`healthDeviationProperties`）并增量暴露独立页 `initializing` / `loadError` / `retryLoad` |
+| [useIotDeviceDetailSession.ts](../../views/device/list/hooks/useIotDeviceDetailSession.ts) | 263 / 150 | 领域 1 · 身份与主加载：独占 `projectId`/`deviceId`/`device` 主字段/`initializing`/`loadError`/`workbench`/`healthDiagnosis`/`deviceCommands`/`childDeviceCount`/`detailContentRef`；分离 `loadVersion` 与 `deviceLoadVersion`，支持局部回读接管唤醒、停用中止后续阶段、失败不缓存验收与跨项目嵌入旧定义拒收 |
+| [useIotDeviceDetailRealtime.ts](../../views/device/list/hooks/useIotDeviceDetailRealtime.ts) | 247 / 150 | 领域 2 · 实时快照与订阅：独占 `realtimeActive`、属性快照值、属性页可见键与状态/属性双通道 WebSocket 订阅及独立代次；快照按有效时间戳优先合并（同时间保留推送、缺时间用在途序号保护），快照失败或非数组响应均安全降级并恢复双通道，换产品清空旧值，首次 `ready` 末补偿选择变更 |
+| [useIotDeviceDetailNavigation.ts](../../views/device/list/hooks/useIotDeviceDetailNavigation.ts) | 82 / 66 | 领域 3 · Tab 导航与扩展：派生 6 组主导航、一级入口、`dataInnerTab`、扩展页签与历史深链，嵌入态严格禁止改写宿主路由 |
+| [useIotDeviceDetailActions.ts](../../views/device/list/hooks/useIotDeviceDetailActions.ts) | 190 / 148 | 领域 4 · 启停删除/命令/待办/规则动作：独占头部互斥锁（与读取版本分离，同设备刷新不吞启停/删除写结果，写后核验失败冻结旧状态操作，旧成员迟到写静默重核）、单槽命令锁、逐条待办锁与抽屉目标，停用态禁止后台提示与误跳 |
+| [useIotDeviceDetailTags.ts](../../views/device/list/hooks/useIotDeviceDetailTags.ts) | 120 / 96 | 领域 5 · 标签保存锁与溢出测量：独占 `savingTags`/`tagEditorOpen`/`tagsListRef`/`tagsExpanded`/`tagsOverflow` 与 `tagSaveVersion`；DOM `resize` 于作用域释放；落库成功但回读失败仅标记补读不误导重复提交；配合 [DeviceDetailTags.vue](../../views/device/list/components/device-detail/tags/DeviceDetailTags.vue) / [useTagEditor.ts](../../views/device/list/components/device-detail/tags/useTagEditor.ts) 在 KeepAlive 停用时关闭行内 Teleport 浮层与草稿 |
+| [useIotDeviceLegacyMetadataBridge.ts](../../views/device/list/hooks/useIotDeviceLegacyMetadataBridge.ts) | 68 / 47 | 领域 6 · 旧 Metadata Store 兼容与事件桥接：持有 Pinia 写入代理凭据、`MetadataChanged` 订阅与停用期嵌入通知合并；联动 [store/instance.ts](../../store/instance.ts)（按 Pinia 实例 WeakMap 代次防迟到 `refresh` 覆盖，并保留单参数兼容重载）、[useMetadataNavigation.ts](../../views/device/components/Metadata/useMetadataNavigation.ts) 与 [useModelEditor.ts](../../views/device/components/Metadata/Base/hooks/useModelEditor.ts) 注入宿主期望设备 ID 双重校验 |
+| [iotDeviceDetailPresentation.ts](../../views/device/list/hooks/iotDeviceDetailPresentation.ts) | 278 / — | 纯 Utils：摘要、单位、访问模式、属性/事件行、状态载荷、同设备同产品实时保新合并、旧 Store 映射与子设备总数；仅依赖 `utils/deviceThingModel.ts`，脱离 Vue/Locale/浏览器可独立加载 |
+| [iotDeviceDetailTags.service.ts](../../views/device/list/services/iotDeviceDetailTags.service.ts) | 30 / — | 领域 Service：无 UI 批量标签写入 + `Promise.allSettled` 删除编排与写后删前活跃/身份复核，零 Vue/DOM/Store 依赖 |
+
+- 同步更新 [IotDeviceDetailView.vue](../../views/device/list/components/IotDeviceDetailView.vue)（为 `LegacyMetadata` 传入 `:device-id="device.id"`、标签区按 `${projectId}:${device.id}` 建键、独立页加载/恢复失败保留 `<PageBack>` 返回与错误重试）、[业务模块架构规范.md](../业务模块架构规范.md) 与 [标准业务开发样板.md](../标准业务开发样板.md)。保护 `IotDeviceDetailHeader.vue`、`register.ts` 与 `edge-master-ui` 嵌入消费零破坏；存量既有共享 Hook（`useIotDeviceParentLink` / `useDeviceDetailPermissions` 内调 `useDeviceListProvider`、`useDeviceDetailTabs` 内调 `useMetricSupport`）维持独立消费契约未改动。
+
+**高频操作 C / F / R 对照**（详表见 `cfr-before.md` / `cfr-after.md`，主 Hook 单层扇出各域 +1 文件跳，全部操作 R ≤ 6）
+
+| 高频操作 | 改前 C/F/R | 改后 C/F/R | 关键加固 |
+| --- | --- | --- | --- |
+| 1. 详情首屏加载与切设备/切项目重载 | 2/3/3 | 2/3/4 | 局部回读接管唤醒、停用中止后续阶段、独立页失败返回与重试 |
+| 2. 实时快照、属性键更新与 KeepAlive 停用恢复 | 2/3/3 | 2/3/4 | 快照失败降级保双通道、时间戳优先防覆盖、首载选择补偿、同设备回读保新 |
+| 3. 6 组 Tab 与扩展/嵌入面板切换 | 2/2/3 | 2/2/4 | 嵌入态严禁改写宿主路由 |
+| 4. 启停、删除、命令执行与待办/规则动作 | 头 4/2/4；命令 3/2/3；待办 3/3/3 | 头 4/2/5；命令 3/2/4；待办 3/3/4 | 头部动作独立代次与防重入、写后核验失败冻结删除、停用禁提示/误跳 |
+| 5. 标签编辑、保存、删除与溢出展开 | 4/3/5 | 4/3/6 | `tagSaveVersion`、`allSettled` 锁保护、Service 编排、停用关浮层与中止删步 |
+| 6. 旧 `instanceStore.current` 写入、所有权校验与释放 | 2/2/3 | 2/2/4 | Store 实例 WeakMap 代次 + 编辑器目标 ID 双校验、停用合并嵌入通知 |
+
+**独立复核闭环与全量实测验收**
+
+- **三轮独立只读复核闭环**：首轮复核检出 `3 P0 + 10 P1 + 3 P2`（`independent-review.md`）并完成 26 项红测→闭环补修；二轮复验进一步检出 `R0（P0：B 迟到 instanceStore.refresh 覆盖已激活 A 致保存错写到 B）+ R1–R7（7 项 P1）`（`independent-recheck.md`）并完成 25 项红测→二轮补修；最终独立只读复核（`independent-final-review.md`）裁决 **通过验收（0 P0 / 0 P1 残留）**。新增 [deviceDetailPeerModules.test.mjs](../../tests/deviceDetailPeerModules.test.mjs)（`86` 项真实 Vue + KeepAlive + Pinia 回归用例），原有 `iotDeviceDetailP0.test.mjs` 断言零弱化。
+
+| 验收项 | 改前 | 改后 | 实测结论与证据 |
+| --- | --- | --- | --- |
+| 定向行为测试 | — | 核心 17 文件 `247/247`、元数据 6 文件 `36/36` | 全过；单跑 `deviceDetailAgentLifecycle` 为 `18/19`（唯一失败仍为既有只读网关 `tabs` 单项），见 `final-targeted.log`、`final-metadata-targeted.log`、`final-agent-lifecycle.log` |
+| 架构门禁（`audit-management.mjs`） | 源码 1,259 / 组件 475 / any 1,114 / 审查 632 / 错误 0 | 源码 1,267 / 组件 475 / any 1,106 / 审查 626 / 错误 0 | `--check` 与 `--check-diff` 均退出 `0`（`regressions: 0`、API/Utils 逆向 `0`、同步循环 `0`）；显式 `any` 净降 `-8`、审查候选净降 `-6`（清旧 8 项，仅留 Realtime/Tags 2 条作用域内自释放的 `mixed-async-resources`），见 `final-audit-{check,diff}.log` |
+| 全量 `vue-tsc`（`8,240 MiB`） | 设备 `922` / core `263` / 触及 17 文件直接 `0` | 设备 `922` / core `263` / 触及 17 文件直接 `0` | 同口径归一对比设备与 core 新增诊断均为 `0`，见 `tsc-diff-summary.json` |
+| 模块完整回归（中文路径） | 274 文件，`2,583` 项（`2,564` 通过 / `19` 失败） | 275 文件，`2,669` 项（`2,650` 通过 / `19` 失败） | 净增 `+86` 通过，按文件/用例/错误首行/次数逐项比对新增失败 `0`，见 `tests-diff-summary.json` |
+| 模块完整回归（英文路径） | 274 文件，`2,592` 项（`2,576` 通过 / `16` 失败） | 275 文件，`2,678` 项（`2,662` 通过 / `16` 失败） | 净增 `+86` 通过，新增失败 `0`，见 `tests-diff-summary.json` |
+| 浏览器交互验证 | — | 全部通过（零异常） | `eventHistoryDetail.browser.mjs`、`metadataPopover.browser.mjs`（7/7）、`runtimePaginationSurfaces.test.mjs`（4/4）与本地真实 SFC 详情夹具 `browser-detail/verify.mjs`（`8/8`，模拟 HTTP/WS/权限/子 Tab 面板，非真实后端与实体设备）均通过 |
+| 独立副本生产构建 | — | 通过（`11.41s`） | 仅在 `BUILD_WORKSPACE/jetlinks-web-core` 构建设备模块（`11,335` 模块、`1,169` 产物文件输出至 `module-dist`），真实工作区零新增产物，见 `build-device.log` |
+| 四仓保护与哈希核对 | — | 全部通过 | 四仓 `git diff --check` 退出 `0`，15 项保护文件 SHA-256 零差异，见 `git-diff-check.log`、`hashes-diff.txt` |
+
+- **Wave 3B 衔接事项**：Wave 3A 至此完整收口，保持 `Wave 3A–3D` 整体复选框未勾选。下一批进入 Wave 3B（传统详情 `useDeviceInstanceDetail` 工作流配置工厂与助手会话分离）前，基于届时工作区重新冻结基线；继续保留范围外既有限制（只读网关 `tabs` 单项、core `ObjectMemberViewProps.context` 既有报错、3 项中文路径历史失败及管理页浏览器夹具既有问题）。
+
 ---
 
 ## 7. 验收分层矩阵与可复现命令附录

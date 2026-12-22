@@ -1,8 +1,13 @@
 <template>
   <template v-if="!embedded">
-    <PageChrome v-if="device">
+    <PageChrome v-if="device || !initializing">
       <PageBack :label="$t('IotDeviceDetail.common.backToDeviceList')" @back="backToDeviceList" />
     </PageChrome>
+    <p v-if="initializing && !device" role="status" aria-busy="true">{{ $t('IotDeviceDetail.common.loading') }}</p>
+    <template v-else-if="!initializing && (!device || loadError)">
+      <a-alert type="error" show-icon :message="loadError || $t('UnifiedDeviceList.loadFailed')" />
+      <a-button class="dd-load-retry" @click="retryLoad?.()">{{ $t('UnifiedDeviceList.retry') }}</a-button>
+    </template>
     <IotTodoHandlerDrawer
       v-model:open="todoHandlerOpen"
       :todo="handlingTodo"
@@ -58,7 +63,7 @@
         <div class="iot-device-detail__summary-card">
           <IotDeviceDetailHeader :summary="summary">
             <template v-if="thingModelTags.length" #tags="{ inline }">
-              <DeviceDetailTags :key="device.id" :state="tagEditor" :trigger="!inline" />
+              <DeviceDetailTags :key="`${projectId}:${device.id}`" :state="tagEditor" :trigger="!inline" />
             </template>
           </IotDeviceDetailHeader>
         </div>
@@ -113,6 +118,7 @@
               v-else-if="activeTab === 'thing-model'"
               :key="`${device.id}:${device.independentMetadata ? 'independent' : 'inherited'}`"
               type="device"
+              :device-id="device.id"
               :update-permission="deviceUpdatePermission"
             />
 
@@ -214,7 +220,7 @@ const props = defineProps({
 const emit = defineEmits<{ 'metadata-changed': [] }>()
 const session = useIotDeviceDetailView(props, () => emit('metadata-changed'))
 const {
-  $t, projectId, device, deviceUpdatePermission, detailContent, detailContentRef, onDetailContentChanged,
+  $t, projectId, device, loadError, initializing, retryLoad, deviceUpdatePermission, detailContent, detailContentRef, onDetailContentChanged,
   backToDeviceList, primaryActiveTab, setPrimaryTab, tabOptions, activeTab, setActiveTab, processingSections,
   deviceCommands, commandExecution, commandBusy, productTemplate, realtimeProperties, overviewRealtimeProperties,
   realtimeEvents, mergeRealtimePropertyValue, onExecuteDeviceCommand, setPropertyPageRealtimeKeys, activeExtension,

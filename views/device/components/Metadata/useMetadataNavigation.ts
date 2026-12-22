@@ -10,6 +10,7 @@ import { useI18n } from 'vue-i18n'
 
 export interface Props {
     type: 'product' | 'device';
+    deviceId?: string;
     independentMetadata?: boolean;
     /** 受控导航由宿主更新路由，通过既有路由守卫确认后再切换。 */
     activeKey?: string;
@@ -52,6 +53,7 @@ const tabActiveKey = computed(() => props.activeKey ?? localTabKey.value);
 const metadataRef = ref<HTMLElement>()
 
 provide('_metadataType', props.type);
+provide('_metadataExpectedDeviceId', computed(() => props.deviceId));
 
 const showReset = computed(() => {
     if (props.type === 'device' && instanceStore.current.productMetadata) {
@@ -69,21 +71,20 @@ const showReset = computed(() => {
 const resetting = ref(false)
 const resetMetadata = async () => {
     if (resetting.value || !updatePermission.value) return
+    const owner = instanceStore.current, id = owner.id
+    if (!id || (props.type === 'device' && props.deviceId && props.deviceId !== id)) return
     resetting.value = true
     try {
-    // 嵌入其他资产详情时路由参数不同，操作对象以当前设备实例为准。
-    const id = instanceStore.current.id;
-    const response = deleteMetadata(id as string);
-    response.then((resp: { status: number }) => {
-        if (resp.status === 200) {
-            message.info($t('Metadata.index.838029-10'));
-            instanceStore.refresh(id as string).then(() => {
-                metadataStore.set('importMetadata', true);
-                EventEmitter.emit('MetadataChanged', { type: 'device', id });
-            });
+        const resp = await deleteMetadata(id)
+        if (resp.status !== 200) return
+        message.info($t('Metadata.index.838029-10'))
+        // 重置已落库。若共享实例已交接，只通知原设备重核，不触发新编辑器导入。
+        try {
+            const refreshed = await instanceStore.refresh(id, owner)
+            if (refreshed !== false && instanceStore.current.id === id) metadataStore.set('importMetadata', true)
+        } finally {
+            EventEmitter.emit('MetadataChanged', { type: 'device', id })
         }
-    });
-    await response
     } finally { resetting.value = false }
 };
 const confirmResetMetadata = () => Modal.confirm({
