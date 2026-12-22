@@ -26,7 +26,8 @@ export interface PackageResource {
   [key: string]: unknown
 }
 export interface PackageCategory { id: string; name?: string; children?: PackageCategory[]; [key: string]: unknown }
-export interface ResourceSelection extends PackageResource { source: 'LOCAL' | 'PACKAGE' }
+/** 只记录本地资源引用；包内资源直接由服务端解析 ZIP。 */
+export interface ResourceSelection { source: 'LOCAL'; id?: string }
 export interface LocalResourceOption { label: string; value: string; type?: string; version?: string; description?: string; resource?: PackageResource }
 export interface ResourcePackageProduct extends Omit<Partial<ProductItem>, 'deviceType' | 'configuration'> {
   deviceType?: string

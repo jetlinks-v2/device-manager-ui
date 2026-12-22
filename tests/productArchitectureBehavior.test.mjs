@@ -6,16 +6,20 @@ import { runtimeModules } from './helpers/runtimeModules.mjs'
 const tick = () => new Promise(resolve => setImmediate(resolve))
 function deferred() { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no }); return { promise, resolve, reject } }
 function saveHarness(t, api = {}, isAdd = 1) {
-  const writes = [], events = [], messages = []
+  const writes = [], events = [], messages = [], categoryRequests = []
+  const { queryCategories = async () => ({ status: 200, result: [] }), ...productApi } = api
   const modules = runtimeModules({
     '../../../../assets': { device: { deviceProduct: 'default-photo' } },
+    '@jetlinks-web/core': { request: { post: async (url, data) => {
+      categoryRequests.push({ url, data })
+      return queryCategories(data)
+    } } },
     '../../../../api/product': {
-      category: async () => ({ status: 200, result: [] }),
       detail: async id => ({ status: 200, result: { id, name: id } }),
       queryDetailList: async () => ({ status: 200, result: { data: [] } }),
       addProduct: async data => { writes.push(data); return { success: true, result: { id: 'new', ...data } } },
       editProduct: async data => { writes.push(data); return { success: true } },
-      ...api,
+      ...productApi,
     },
     '@jetlinks-web/utils': { onlyMessage: (...args) => messages.push(args) },
     '../../../../utils/dashboardProject': { ensureVisualizationDashboardProject: async () => {} },
@@ -27,8 +31,20 @@ function saveHarness(t, api = {}, isAdd = 1) {
   const state = scope.run(() => modules.load('views/device/Product/Save/useProductSave.ts').useProductSave({ isAdd }, () => events.push('success')))
   state.formRef.value = { validate: async () => {} }
   t.after(() => scope.stop())
-  return { state, scope, writes, events, messages }
+  return { state, scope, writes, events, messages, categoryRequests }
 }
+
+test('creating a product loads the category tree with a POST query body', async t => {
+  const h = saveHarness(t, { queryCategories: async () => ({ status: 200, result: [
+    { id: 'category-1', name: 'Category' },
+  ] }) })
+  await h.state.show()
+  assert.deepEqual(h.categoryRequests, [{ url: '/device/category/_tree', data: {
+    paging: false, sorts: [{ name: 'sortIndex', order: 'asc' }],
+  } }])
+  assert.equal(h.state.loadError.value, false)
+  assert.equal(h.state.treeList.value[0].key, 'category-1')
+})
 
 test('product save locks the asynchronous validator and submits an independent draft', async t => {
   const gate = deferred(), h = saveHarness(t)
@@ -302,7 +318,7 @@ test('failed edit-detail reads block partial submission until a successful retry
 
 test('a failed category reload clears the previous tree and retry preserves the current draft', async t => {
   let fail = false
-  const h = saveHarness(t, { category: async () => { if (fail) throw new Error('offline'); return { status: 200, result: [{ id: 'category', name: 'Category' }] } } })
+  const h = saveHarness(t, { queryCategories: async () => { if (fail) throw new Error('offline'); return { status: 200, result: [{ id: 'category', name: 'Category' }] } } })
   await h.state.show()
   assert.equal(h.state.treeList.value.length, 1)
   h.state.close()

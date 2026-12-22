@@ -1,6 +1,6 @@
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useInstanceStore } from '../../../../../store/instance'
-import { detail as queryPluginAccessDetail } from '../../../../../api/link/accessConfig'
+import { queryDeviceAccessDetail } from '../../../../../api/instance'
 import { getPluginData } from '../../../../../api/link/plugin'
 
 export interface DeviceIdMappingTarget {
@@ -42,7 +42,7 @@ export function useDeviceIdMapping(props: DeviceIdMappingProps, saved: (deviceId
     loading.value = true
     try {
       const [access, mapping] = await Promise.all([
-        queryPluginAccessDetail(current.accessId),
+        queryDeviceAccessDetail(current.id),
         getPluginData('device', current.accessId, current.id),
       ])
       if (!isCurrent()) return false

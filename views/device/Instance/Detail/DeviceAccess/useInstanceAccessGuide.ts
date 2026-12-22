@@ -1,7 +1,6 @@
 import { computed, onActivated, onDeactivated, ref, shallowRef, watch } from 'vue'
 import { createAccessDocumentRenderer } from './createAccessDocumentRenderer'
-import { getProviders } from '../../../../../api/product'
-import { existsDevicePrincipalSupport, getDevicePrincipal, queryDeviceAccessDetail } from '../../../../../api/instance'
+import { existsDevicePrincipalSupport, getDevicePrincipal, queryDeviceAccessDetail, queryDeviceAccessProviders } from '../../../../../api/instance'
 import { useInstanceStore } from '../../../../../store/instance'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import { useI18n } from 'vue-i18n'
@@ -84,7 +83,7 @@ export function useInstanceAccessGuide() {
         const [support, accessResponse, providers] = await Promise.all([
           optional(async () => requireSuccess<boolean>(await existsDevicePrincipalSupport())),
           queryDeviceAccessDetail(device.id) as Promise<GuideResponse<AccessGuideDetail>>,
-          optional(async () => requireSuccess<AccessProvider[]>(await getProviders()) || []),
+          optional(async () => requireSuccess<AccessProvider[]>(await queryDeviceAccessProviders()) || []),
         ])
         signal.throwIfAborted()
         const detail = requireSuccess(accessResponse)
