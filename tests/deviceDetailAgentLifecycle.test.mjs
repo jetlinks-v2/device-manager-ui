@@ -58,8 +58,8 @@ test('closing the child mapping save dialog rejects route navigation without dis
 // 生命周期测试挂载公开宿主和真实 Hook。记录 Store 与运行时边界，工具执行、导航校验由 Agent 加载器另测。
 function mountAssistant(t, props, options = {}) {
   const prepares = [], releases = [], queries = [], services = [], navigations = [], runtimes = []
-  const route = vue.reactive({ params: { gatewayId: 'route-only' }, query: { keep: 1 } })
-  const store = {
+  const route = options.route ?? vue.reactive({ params: { gatewayId: 'route-only', projectId: 'P' }, query: { keep: 1 } })
+  const store = options.ai?.store ?? {
     parameters: {}, pendingClientId: '', activeClientId: '',
     prepareAgentConversation(client, parameters) {
       this.parameters = parameters
@@ -83,8 +83,8 @@ function mountAssistant(t, props, options = {}) {
       navigations.push(value)
       route.query = value.query
     } }) },
-    '@jetlinks-web-core/store/ai': { useAIStore: () => store },
-    '../hooks/useIotDeviceRouting': { resolveIotProjectId: () => 'P' },
+    '@jetlinks-web-core/store/ai': options.ai ?? { useAIStore: () => store },
+    '@jetlinks-web-core/utils/project-runtime': { getProjectIdFromLocation: () => 'P' },
     '../services/adapters/iotDeviceApiAdapter': { mapApiDevice: device => device },
     '../services/iotDevice.service': {},
     './deviceDetailAgent.service': { createDeviceDetailAgentService(device, config) {
@@ -97,7 +97,7 @@ function mountAssistant(t, props, options = {}) {
     '@jetlinks-web-core/layout/components/AiChat/clientTools': {
       createAiClientToolRuntime(tabs) {
         const runtime = {
-          clientTools: tabs, disposed: false, stopped: false,
+          clientTools: tabs, disposed: false, stopped: false, handleClientToolCall() {},
           subscribeClientTools(callback) { this.changed = callback; return () => { this.stopped = true } },
           dispose() { this.disposed = true },
         }
@@ -131,12 +131,21 @@ function mountAssistant(t, props, options = {}) {
     './useRuntimeScope': { useRuntimeScope: () => ({ active: vue.ref(false), key: vue.ref('limited') }) },
   })
   const f = detailComponents(t, dependencies)
-  if (options.hook) {
+  let unmount
+  if (options.hook || options.ai) {
     const { renderer, root } = createComponentRenderer()
     const { useDeviceDetailAgent } = f.load('views/device/list/agent/useDeviceDetailAgent.ts')
-    const app = renderer.createApp({ setup() { useDeviceDetailAgent(options.hook); return () => vue.h('div') } })
+    const entry = options.hook
+      ? { setup() { useDeviceDetailAgent(options.hook); return () => vue.h('div') } }
+      : f.component(host)
+    const content = () => vue.h(entry, { ...props })
+    const app = renderer.createApp({ render: () => options.visible
+      ? vue.h(vue.KeepAlive, null, { default: () => options.visible.value ? content() : null })
+      : content() })
+    if (options.ai) app.use(options.ai.pinia)
     app.mount(root)
-    t.after(() => app.unmount())
+    unmount = () => { if (root.children.length) app.unmount() }
+    t.after(unmount)
   } else {
     f.mount(options.gateway ? '../edge-master-ui/views/workbench/gateway/GatewayDetailPage.vue' : host, props, options.visible)
   }
@@ -146,7 +155,7 @@ function mountAssistant(t, props, options = {}) {
     assert.equal(prevented, result)
     return result
   }
-  return { prepares, releases, queries, services, navigations, runtimes, store, link, route, all: f.all }
+  return { prepares, releases, queries, services, navigations, runtimes, store, link, route, unmount, all: f.all }
 }
 
 test('公开助手默认使用统一详情页签，显式页签、默认项及链接跟随宿主更新', async t => {
@@ -274,7 +283,7 @@ test('unified and legacy routes register the device detail agent', async () => {
   assert.match(routes, /'device\/Instance'[\s\S]*?pageAgentClientId: 'deviceDetailChat'/)
 })
 
-test('同客户端的空 prepare 保留在途查询，切主体后旧应答不能覆盖新会话', async t => {
+function createSharedAI(t) {
   // Pinia 文件在宿主由自动导入提供 ref，测试复用相同的 Vue 实例。
   const ref = Object.getOwnPropertyDescriptor(globalThis, 'ref')
   globalThis.ref = vue.ref
@@ -293,7 +302,18 @@ test('同客户端的空 prepare 保留在途查询，切主体后旧应答不�
       },
     },
   })
-  const store = modules.load('../../jetlinks-web-core/src/store/ai.ts').useAIStore(createPinia())
+  const pinia = createPinia()
+  const { useAIStore } = modules.load('../../jetlinks-web-core/src/store/ai.ts')
+  const store = useAIStore(pinia)
+  const complete = async index => {
+    calls[index].resolve({ success: true, result: [{ id: 'agent' }] })
+    await flush()
+  }
+  return { pinia, useAIStore, store, calls, complete }
+}
+
+test('同客户端的空 prepare 保留在途查询，切主体后旧应答不能覆盖新会话', async t => {
+  const { store, calls } = createSharedAI(t)
   const id = 'deviceDetailChat'
   store.prepareAgentConversation(id, { deviceId: 'A' })
   const pending = store.queryAgent(id, { deviceId: 'A' })
@@ -310,6 +330,154 @@ test('同客户端的空 prepare 保留在途查询，切主体后旧应答不�
   await stale
   assert.equal(store.parameters.deviceId, 'C')
   store.$dispose()
+})
+
+for (const [scenario, newId, waiting] of [
+  ['同 ID', 'A', false], ['不同 ID', 'B', false], ['旧页仍在等待详情', 'B', true],
+]) {
+  test(`双宿主并存（${scenario}）时，旧页迟到应答、刷新与卸载均不影响新页`, async t => {
+    const ai = createSharedAI(t)
+    const { store, calls } = ai
+    const props = vue.reactive({ deviceId: 'A', deviceDetail: waiting ? undefined : { id: 'A', name: 'old' } })
+    const old = mountAssistant(t, props, { ai })
+    await flush()
+    assert.equal(calls.length, waiting ? 0 : 1)
+    const current = mountAssistant(t, { deviceId: newId, deviceDetail: { id: newId, name: 'new' } }, { ai })
+    await flush()
+    const count = waiting ? 1 : 2
+    assert.equal(calls.length, count)
+    await ai.complete(count - 1)
+    const parameters = store.parameters
+    const assertCurrent = () => {
+      assert.equal(calls.length, count)
+      assert.equal(store.parameters, parameters)
+      assert.equal(store.parameters.deviceId, newId)
+      assert.equal(store.parameters.deviceName, 'new')
+      assert.equal(store.parameters.clientToolHandler, current.runtimes[0].handleClientToolCall)
+      assert.equal(store.showAiButton, true)
+      assert.equal(store.bubbleConfig.icon, 'HddOutlined')
+      assert.equal(store.activeClientId, 'deviceDetailChat')
+    }
+    if (!waiting) await ai.complete(0)
+    assertCurrent()
+    props.deviceDetail = { id: 'A', name: 'stale refresh' }
+    await flush()
+    assertCurrent()
+    old.unmount()
+    assertCurrent()
+  })
+}
+
+test('同 ID 切项目时等待匹配详情，服务与工具不能读取另一项目的对象', async t => {
+  const ai = createSharedAI(t)
+  const device = vue.ref({ id: 'A', projectId: 'P', name: 'P 设备' })
+  const f = mountAssistant(t, {}, { ai, hook: { deviceId: 'A', device } })
+  await flush()
+  await ai.complete(0)
+  f.route.params.projectId = 'Q'
+  await flush()
+  assert.equal(f.services[0].disposed, true)
+  assert.equal(f.services.length, 1)
+  assert.equal(ai.calls.length, 1)
+  assert.equal(ai.store.parameters.clientToolHandler, undefined)
+  device.value = { id: 'A', projectId: 'Q', name: 'Q 设备' }
+  await flush()
+  assert.equal(ai.calls.length, 2)
+  await ai.complete(1)
+  assert.equal(ai.store.parameters.projectId, 'Q')
+  assert.equal(ai.store.parameters.deviceName, 'Q 设备')
+  assert.equal(ai.store.parameters.clientToolHandler, f.runtimes[1].handleClientToolCall)
+  assert.equal(f.services[1].device, device.value)
+  assert.equal(f.services[0].getDevice().projectId, 'P')
+  device.value = { id: 'A', projectId: 'P', name: '旧项目迟到' }
+  await flush()
+  assert.equal(f.services[1].getDevice().projectId, 'Q')
+  assert.equal(ai.calls.length, 2)
+})
+
+test('项目变化后旧页保留，迟到的同 ID 详情不能接管已就绪的新项目宿主', async t => {
+  const ai = createSharedAI(t)
+  const device = vue.ref({ id: 'A', projectId: 'P' })
+  const old = mountAssistant(t, {}, { ai, hook: { deviceId: 'A', device } })
+  await flush()
+  await ai.complete(0)
+  old.route.params.projectId = 'Q'
+  await flush()
+  mountAssistant(t, {}, {
+    ai, route: old.route,
+    hook: { deviceId: 'A', device: { id: 'A', projectId: 'Q', name: 'new' } },
+  })
+  await flush()
+  assert.equal(ai.calls.length, 2)
+  await ai.complete(1)
+  const parameters = ai.store.parameters
+  device.value = { id: 'A', projectId: 'Q', name: 'late' }
+  await flush()
+  old.unmount()
+  assert.equal(ai.calls.length, 2)
+  assert.equal(ai.store.parameters, parameters)
+  assert.equal(parameters.deviceName, 'new')
+  assert.equal(ai.store.showAiButton, true)
+})
+
+test('KeepAlive 停用取消在途查询，迟到结果不显示气泡，恢复重查后就绪会话仅暂停发布', async t => {
+  const ai = createSharedAI(t)
+  const { store, calls } = ai
+  const visible = vue.ref(true)
+  const f = mountAssistant(t, { deviceId: 'A', deviceDetail: { id: 'A' } }, { ai, visible })
+  await flush()
+  assert.equal(calls.length, 1)
+  assert.equal(store.pendingClientId, 'deviceDetailChat')
+  visible.value = false
+  await flush()
+  assert.equal(store.pendingClientId, '')
+  assert.ok(f.runtimes[0].stopped && f.runtimes[0].disposed && f.services[0].disposed)
+  await ai.complete(0)
+  assert.equal(store.showAiButton, false)
+  assert.equal(store.activeClientId, '')
+  assert.equal(store.parameters.deviceId, undefined)
+  assert.equal(store.parameters.clientToolHandler, undefined)
+  visible.value = true
+  await flush()
+  assert.equal(calls.length, 2)
+  await ai.complete(1)
+  assert.equal(store.showAiButton, true)
+  assert.equal(store.parameters.deviceId, 'A')
+  assert.equal(store.parameters.clientToolHandler, f.runtimes[1].handleClientToolCall)
+  visible.value = false
+  await flush()
+  const parameters = store.parameters
+  f.runtimes[1].clientTools = ['updated']
+  f.runtimes[1].changed()
+  assert.equal(store.parameters, parameters)
+  visible.value = true
+  await flush()
+  assert.deepEqual(store.parameters.clientTools, ['updated'])
+  assert.equal(calls.length, 2)
+  assert.equal(f.services[1].disposed, false)
+})
+
+test('KeepAlive 旧页停用不能取消同客户端新宿主的在途查询', async t => {
+  const ai = createSharedAI(t)
+  const visible = vue.ref(true)
+  const old = mountAssistant(t, { deviceId: 'A', deviceDetail: { id: 'A' } }, { ai, visible })
+  await flush()
+  mountAssistant(t, { deviceId: 'A', deviceDetail: { id: 'A', name: 'new' } }, { ai })
+  await flush()
+  visible.value = false
+  await flush()
+  assert.equal(ai.store.pendingClientId, 'deviceDetailChat')
+  await ai.complete(1)
+  await ai.complete(0)
+  assert.equal(ai.store.parameters.deviceName, 'new')
+  assert.equal(ai.store.showAiButton, true)
+  // 真正恢复时即使导航身份未变化，也应允许缓存页重新接管。
+  visible.value = true
+  await flush()
+  assert.equal(ai.calls.length, 3)
+  await ai.complete(2)
+  assert.equal(ai.store.parameters.clientToolHandler, old.runtimes[1].handleClientToolCall)
+  assert.equal(ai.store.showAiButton, true)
 })
 
 test('网关在 runtime 挂载页面助手，切页保持会话，切设备只交接本页资源，离页释放', async t => {

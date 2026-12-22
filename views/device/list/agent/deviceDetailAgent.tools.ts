@@ -42,6 +42,7 @@ import {
   IOT_DEVICE_PROPERTY_AGGREGATE_TIME_FIELD,
   resolveIotDevicePropertyAggregateFields,
   resolveIotDevicePropertyAggregateOutputLabel,
+  withIotDevicePropertyAggregateBinding,
 } from '../../../../agentCapabilities/deviceAnalysis/devicePropertyAggregate.support'
 import {
   type DeviceDetailAgentTabSurface,
@@ -376,7 +377,7 @@ const propertyAggregateTool = (
   service: DeviceDetailAgentService,
 ): AiClientToolDefinition<DeviceDetailToolContext> => {
   const contract = timeScope()
-  return defineClientTool<Record<string, any>, DeviceDetailToolContext, any>({
+  const tool = defineClientTool<Record<string, any>, DeviceDetailToolContext, any>({
     id: 'device_property_aggregate',
     description: {
       text: t('tools.device_property_aggregate.description'),
@@ -435,6 +436,7 @@ const propertyAggregateTool = (
       await service.propertyAggregate(args) as any,
     ),
   })
+  return withIotDevicePropertyAggregateBinding(tool)
 }
 
 const pageInputs = () => [

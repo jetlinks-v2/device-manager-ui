@@ -122,6 +122,21 @@ test('真实 Vue 挂载随语言、设备和物模型替换重算四类 @ 引用
   assert.equal(f.provider.candidates[0].label, 'refreshed')
 })
 
+test('引用保留仅名称候选，数值 0 优先于旧 key，搜索只交付有效标识', async t => {
+  const f = mountReferences(t)
+  const metadata = { properties: [
+    { name: '温度' }, { id: 0, key: 'old', name: '零' }, { id: ' ', key: ' temp2 ' }, { key: 0 },
+  ] }
+  f.device.value = { metadata }
+  await flush()
+  assert.deepEqual(f.provider.candidates.map(({ value, label }) => [value, label]), [
+    ['properties:温度', '温度'], ['properties:0', '零(0)'], ['properties:temp2', 'temp2'],
+  ])
+  const u = runtimeModules().load(utils)
+  const hits = u.fuzzySearchMetadata(metadata, '', ['properties'], 2, key => key)
+  assert.deepEqual(hits.map(item => item.id), ['0', 'temp2'])
+})
+
 test('空标签先过滤，按分区原序截取 120 再去重，保留首项且不补第 121 项', async t => {
   const f = mountReferences(t)
   f.device.value = { metadata: {

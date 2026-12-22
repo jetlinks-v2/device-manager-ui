@@ -40,6 +40,10 @@ export const normalizeMetadataTypes = (types: readonly unknown[]) => {
 const rawItems = (value: unknown): unknown[] => Array.isArray(value) ? value : []
 export const metadataFields = (value: unknown) => rawItems(value).filter(isRecord)
 
+// 旧模型用 key 和 dataType。只规范化展示与搜索用的值，空白 id 才回退，数值 0 是有效标识。
+export const metadataItemId = (item: MetadataItem) => String(item.id ?? '').trim() || String(item.key ?? '').trim()
+export const metadataValueType = (item: MetadataItem) => item.valueType || item.dataType
+
 export const metadataSectionItems = (metadata: MetadataItem, section: string): MetadataItem[] => (
   isSection(section) ? metadataFields(metadata[section]) : METADATA_SECTIONS.flatMap(type =>
     metadataFields(metadata[type]).map(item => ({ ...item, __type: type })))
@@ -65,7 +69,7 @@ export const dataTypeText = (valueType: unknown): string => {
   if (type === 'array') return `array<${dataTypeText(valueType.elementType)}>`
   if (type === 'object' && Array.isArray(valueType.properties)) {
     const props = metadataFields(valueType.properties).slice(0, 6)
-      .map(item => `${item.id}:${dataTypeText(item.valueType)}`).join(', ')
+      .map(fieldText).join(', ')
     return props ? `object{${props}}` : 'object'
   }
   const elements = metadataFields(valueType.elements).slice(0, 8)
@@ -80,6 +84,11 @@ export const propertyAccessText = (item: MetadataItem) => {
   return Array.isArray(raw) ? raw.join('/') : raw ? String(raw) : ''
 }
 
+const searchValueType = (type: MetadataSection, item: MetadataItem) => dataTypeText(
+  metadataValueType(item) || item.output
+  || (type === 'events' && Array.isArray(item.properties) ? { properties: item.properties } : undefined),
+)
+
 export const fuzzySearchMetadata = (
   metadata: MetadataItem,
   keyword: string,
@@ -88,30 +97,30 @@ export const fuzzySearchMetadata = (
   typeName: (section: MetadataSection) => string,
 ) => {
   const lower = keyword.toLowerCase()
-  // 搜索在完整分区上进行，不能提前套用模型内联或 @ 候选的条数限制。
-  return types.flatMap(type => metadataFields(metadata[type]).map(item => ({ type, item })))
-    .filter(({ item }) => !lower || [
-      item.id, item.key, item.name, item.description, item.type,
-      dataTypeText(item.valueType || item.dataType || item.output),
-    ].filter(Boolean).join(' ').toLowerCase().includes(lower))
+  // 名称可用于 @ 展示，但端口需要真实标识。先排除无法投影的项，避免占用命中配额和摘要计数。
+  return types.flatMap(type => metadataFields(metadata[type]).map(item => ({ type, item, id: metadataItemId(item) })))
+    .filter(({ id }) => !!id)
+    .filter(({ type, item }) => !lower || [
+      item.id, item.key, item.name, item.description, item.type, searchValueType(type, item),
+    ].filter(value => value != null && value !== '').join(' ').toLowerCase().includes(lower))
     .slice(0, limit)
-    .map(({ type, item }) => ({
+    .map(({ type, item, id }) => ({
       type,
       typeName: typeName(type),
-      id: item.id || item.key,
+      id,
       name: item.name,
       description: item.description,
-      valueType: dataTypeText(item.valueType || item.dataType || item.output),
+      valueType: searchValueType(type, item),
       access: type === 'properties' ? propertyAccessText(item) : undefined,
       inputs: type === 'functions' ? metadataFields(item.inputs).map(input => ({
-        id: input.id, name: input.name, valueType: dataTypeText(input.valueType),
+        id: metadataItemId(input), name: input.name, valueType: dataTypeText(metadataValueType(input)),
       })) : undefined,
     }))
 }
 
 const escapeCell = (value: unknown) => String(value ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>')
-const fieldList = (fields: unknown) => metadataFields(fields)
-  .map(field => `${field.id}:${dataTypeText(field.valueType)}`).join(', ') || '--'
+const fieldText = (field: MetadataItem): string => `${metadataItemId(field) || '--'}:${dataTypeText(metadataValueType(field))}`
+const fieldList = (fields: unknown) => metadataFields(fields).map(fieldText).join(', ') || '--'
 
 interface MetadataTableCopy {
   heading: (section: MetadataSection, count: number) => string
@@ -135,16 +144,17 @@ export const metadataMarkdownTables = (
     }
     lines.push(copy.header(key), key === 'tags' ? '| --- | --- | --- | --- |' : '| --- | --- | --- | --- | --- |')
     for (const item of items.slice(0, limit)) {
+      const id = metadataItemId(item)
       let cells: unknown[]
       if (key === 'properties') {
-        cells = [item.id, item.name, dataTypeText(item.valueType), propertyAccessText(item), item.description]
+        cells = [id, item.name, dataTypeText(metadataValueType(item)), propertyAccessText(item), item.description]
       } else if (key === 'functions') {
-        cells = [item.id, item.name, fieldList(item.inputs), dataTypeText(item.output), item.description]
+        cells = [id, item.name, fieldList(item.inputs), dataTypeText(item.output), item.description]
       } else if (key === 'events') {
         const fallback = copy.eventFallback?.(item)
-        cells = [item.id, item.name, item.type || fallback?.type || '--', fieldList(item.properties || fallback?.properties), item.description]
+        cells = [id, item.name, item.type || fallback?.type || '--', fieldList(item.properties || fallback?.properties), item.description]
       } else {
-        cells = [item.id || item.key, item.name, dataTypeText(item.valueType || item.dataType), item.description]
+        cells = [id, item.name, dataTypeText(metadataValueType(item)), item.description]
       }
       lines.push(`| ${cells.map(escapeCell).join(' | ')} |`)
     }

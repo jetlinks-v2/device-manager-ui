@@ -900,6 +900,7 @@ const createResultWriter = (t: TranslateFn) => async (
   options: {
     content?: string
     summary?: Record<string, any>
+    requireFileLocation?: boolean
   } = {}
 ) => {
   const writeToPath = normalizeWriteToPath(args.writeToPath)
@@ -918,8 +919,19 @@ const createResultWriter = (t: TranslateFn) => async (
     throw new Error(t('DeviceDetail.agentTools.common.errors.sessionFileApiUnavailable'))
   }
   if (!isAcceptedFileWrite(file)) throw new Error(t('DeviceDetail.agentTools.common.errors.sessionFileWriteFailed'))
+  if (options.requireFileLocation) {
+    // 模型文件端口必须有回执定位依据。旧协议可省略 ok，但请求路径本身不能证明写入成功。
+    const path = typeof file?.path === 'string' ? file.path.trim() : ''
+    const uri = typeof file?.uri === 'string' ? file.uri.trim() : ''
+    if (!file || typeof file !== 'object' || Array.isArray(file)
+      || ('success' in file && file.success === false) || (!path && !uri)) {
+      throw new Error(t('DeviceDetail.agentTools.common.errors.sessionFileWriteFailed'))
+    }
+    file = { ...file, path: path || writeToPath, uri }
+  }
   const filePath = String(file.path || writeToPath || '').trim()
-  const fileUri = String(file.uri || (typeof sessionFiles.toUri === 'function' ? sessionFiles.toUri(filePath) : '') || `fs://${filePath}`).trim()
+  let fileUri = String(file.uri || (typeof sessionFiles.toUri === 'function' ? sessionFiles.toUri(filePath) : '') || `fs://${filePath}`).trim()
+  if (options.requireFileLocation && !fileUri) fileUri = `fs://${filePath}`
   const fileName = filePath.split('/').filter(Boolean).pop() || filePath || 'result'
   const structuredDataHint = isJsonSessionFilePath(filePath)
     ? {
@@ -1134,7 +1146,7 @@ export const createDeviceDetailClientToolRuntime = (
           const content = format === 'markdown'
             ? buildMetadataMarkdown(context.device, metadata, section, undefined, t)
             : stringifyToolResult(pickMetadataSections(metadata, section))
-          const written = await writeToolResultToSessionFile(args, call, result, { content })
+          const written = await writeToolResultToSessionFile(args, call, result, { content, requireFileLocation: true })
           file = { ...written.file, uri: written.uri, path: written.inputPath }
         }
         return devicePropertyAnalysisResult({ ...result, ...(file ? { file } : {}) }, {
@@ -1180,7 +1192,7 @@ export const createDeviceDetailClientToolRuntime = (
         const metadata = getMetadata(context)
         const types = normalizeMetadataTypes(Array.isArray(args.types) ? args.types : [])
         const limit = clampNumber(args.limit, 1, 100, 20)
-        const keyword = String(args.keyword || '')
+        const keyword = String(args.keyword ?? '')
         const matches = fuzzySearchMetadata(metadata, keyword, types, limit,
           key => t(`DeviceDetail.agentTools.metadata.types.${key}`))
         return devicePropertyAnalysisResult({

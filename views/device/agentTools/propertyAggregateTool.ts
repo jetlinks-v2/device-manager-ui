@@ -10,10 +10,17 @@ import {
   type CompiledClientTool,
 } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi'
 import { resolveAiClientToolBindingPath } from '@jetlinks-web-core/layout/components/AiChat/clientToolBindingPath'
+import { deliverAiClientToolResult } from '@jetlinks-web-core/layout/components/AiChat/clientToolResultDelivery'
 import { isCanonicalAiClientToolOutputField } from '@jetlinks-web-core/layout/components/AiChat/clientToolResult'
-import { createDomainAgentInputError, createDomainAgentTimeScopeContract } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools'
 import {
-  assertPropertyQuerySuccess,
+  createDomainAgentInputError,
+  createDomainAgentTimeScopeContract,
+  DOMAIN_AGENT_TIME_PRESETS,
+  resolveDomainAgentEnum,
+  resolveDomainAgentTimeRange,
+} from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools'
+import { IOT_DEVICE_PROPERTY_AGGREGATES } from '@device-manager-ui/agentCapabilities/deviceAnalysis/constants'
+import {
   collectBoundedIotDevicePropertyHistory,
   exceedsIotDevicePropertyAggregatePointBudget,
   GEO_POINT_HISTORY_RECORD_LIMIT,
@@ -33,9 +40,11 @@ import {
   createDevicePropertyAggregateColumns,
   createDevicePropertyAggregateFields,
   createDevicePropertyAggregateRecordSchema,
+  devicePropertyAggregateFileBudget,
   devicePropertyAggregateTimeFormat,
   findDevicePropertyMetadata,
   fitsDevicePropertyAggregateInlineBytes,
+  isDevicePropertyAggregateBoundary,
   isDevicePropertyAggregateGeoPointValueColumn,
   mergeDevicePropertyAggregateRows,
   normalizeDevicePropertyAggregate,
@@ -50,6 +59,7 @@ import {
   type DevicePropertyAggregateRecord,
 } from './propertyAggregateSupport'
 import { withDevicePropertyAggregateTimeZone } from './propertyAggregateTimeZone'
+import { metadataValueType } from './deviceMetadata'
 import { createDeviceSubjectRequiredError } from './deviceSubjectContract'
 
 export {
@@ -144,8 +154,27 @@ export const createDevicePropertyAggregateTool = <TContext>(
       if (!deviceId) throw createDeviceSubjectRequiredError('deviceId', copy.deviceIdMissing)
       const propertyIds = normalizeDevicePropertyIds(args)
       if (!propertyIds.length) throw new Error(copy.propertyIdMissing)
-      const requested = normalizeDevicePropertyAggregate(args.agg ?? args.aggregate ?? args.method)
-      const range = normalizeDevicePropertyAggregateTimeRange(dependencies.resolveTimeRange(args))
+      // 只有省略方法才按类型推断。非法方法不能回落到 GeoPoint 默认 LAST 并触发历史读取。
+      const method = [args.agg, args.aggregate, args.method].find(value => value !== undefined)
+      const requested = method === undefined ? undefined : resolveDomainAgentEnum(
+        normalizeDevicePropertyAggregate(method), IOT_DEVICE_PROPERTY_AGGREGATES, { name: 'agg' },
+      )
+      if (Array.isArray(subject.metadata.properties)) {
+        const propertyId = propertyIds.find(id => !findDevicePropertyMetadata(subject.metadata, id))
+        if (propertyId) throw createDomainAgentInputError(
+          'PROPERTY_NOT_FOUND', 'IotGeneralAgent.errors.propertyNotFound', { propertyId },
+        )
+      }
+      // Core 在轮次开始时冻结预设，传入 custom 和双边界。正式分支拒绝缺失、倒置和冲突，
+      // 只有旧宿主的非声明表达式和无判别词输入才沿用补齐边界的兼容行为。
+      const preset = typeof args.timeRange === 'string' ? args.timeRange.trim() : undefined
+      if (preset === 'custom' && [args.startTime, args.endTime].some(value =>
+        value != null && value !== '' && !isDevicePropertyAggregateBoundary(value))) {
+        throw createDomainAgentInputError('TIME_RANGE_INVALID_VALUE', 'components.AiChat.domainAgent.errors.timeRangeInvalidValue')
+      }
+      const range = DOMAIN_AGENT_TIME_PRESETS.some(value => value === preset)
+        ? resolveDomainAgentTimeRange(args)
+        : normalizeDevicePropertyAggregateTimeRange(dependencies.resolveTimeRange(args))
       const requestedInterval = normalizeDevicePropertyAggregateInterval(args.interval, range)
       if (!parseIotDevicePropertyAggregateInterval(requestedInterval)) throw createDomainAgentInputError(
         'AGGREGATE_INTERVAL_INVALID', 'IotGeneralAgent.propertyAggregate.invalidInterval', { interval: requestedInterval },
@@ -179,7 +208,6 @@ export const createDevicePropertyAggregateTool = <TContext>(
             },
           })
         : []
-      assertPropertyQuerySuccess(scalarResponse)
       const scalarResult = scalarColumns.length
         ? normalizeDevicePropertyAggregateData(
             scalarResponse,
@@ -194,8 +222,7 @@ export const createDevicePropertyAggregateTool = <TContext>(
       let geoPointRecordCount = 0
       let geoPointHistoryTruncated = false
       for (const [index, propertyId] of geoPointPropertyIds.entries()) {
-        // Share one hard record budget across every complex property so adding fields cannot create
-        // an unbounded fan-out. Unused capacity rolls forward to the remaining properties.
+        // 均分剩余配额，前一属性未用完的额度可结转。固定页宽多取的尾部不参与分桶和计数。
         const remainingProperties = geoPointPropertyIds.length - index
         const propertyLimit = Math.max(1, Math.floor(remainingRecordBudget / remainingProperties))
         const history = await collectBoundedIotDevicePropertyHistory(
@@ -217,8 +244,7 @@ export const createDevicePropertyAggregateTool = <TContext>(
         remainingRecordBudget -= history.records.length
         geoPointHistoryTruncated ||= history.truncated
       }
-      // Closed paths use the finer of the requested and observed-safe buckets. Coarse calendar
-      // ranges otherwise collapse a dense movement path into one or two statistically valid points.
+      // 只有独立轨迹可按观测跨度细化粒度，混合指标仍按请求粒度对齐。
       const interval = columns.length === 1 && geoPointColumns.length === 1
         ? refineDevicePropertyOrderedPathInterval(requestedInterval, geoPointHistory)
         : requestedInterval
@@ -239,12 +265,20 @@ export const createDevicePropertyAggregateTool = <TContext>(
       const format = devicePropertyAggregateTimeFormat(interval)
       const mergedResponse = mergeDevicePropertyAggregateRows([scalarResult, geoPointResult])
       const compactValue = dependencies.compactValue || compactDevicePropertyAggregateValue
+      const fields = createDevicePropertyAggregateFields(subject.metadata, columns, {
+        longitude: copy.longitudeLabel,
+        latitude: copy.latitudeLabel,
+      })
+      // 两个来源可能互补，必须合并后才判定空桶。只看声明列，保留零值、false 和显式可空的状态。
+      const indicators = fields.filter(field => field.role !== 'temporal_dimension')
       const data = normalizeDevicePropertyAggregateData(
         mergedResponse,
         subject.metadata,
         columns,
         compactValue,
-      )
+      ).filter(row => indicators.some(({ name, role }) =>
+        row[name] != null || (role === 'state' && row[name] === null)))
+      const missingIndicators = data.length < mergedResponse.length
       const aggregates = new Map(columns.map(column => [column.property, column.agg]))
       const base = {
         deviceId,
@@ -254,7 +288,7 @@ export const createDevicePropertyAggregateTool = <TContext>(
           return {
             id: propertyId,
             name: property?.name,
-            valueType: dependencies.dataTypeText(property?.valueType),
+            valueType: dependencies.dataTypeText(property && metadataValueType(property)),
             aggregate: aggregates.get(propertyId),
           }
         }),
@@ -267,14 +301,10 @@ export const createDevicePropertyAggregateTool = <TContext>(
         resolutionAdjusted: resolutionAdjusted || undefined,
         warnings: aggregateWarnings.length ? aggregateWarnings : undefined,
       }
-      const fields = createDevicePropertyAggregateFields(subject.metadata, columns, {
-        longitude: copy.longitudeLabel,
-        latitude: copy.latitudeLabel,
-      })
       // 动态指标需要逐行校验。将流描述符当作记录交给编译器会丢失整个输出绑定。
       return devicePropertyAnalysisResult({ records: data, fields }, {
-        status: data.length ? 'ok' : 'empty',
-        complete: !geoPointHistoryTruncated,
+        status: missingIndicators ? 'partial' : data.length ? 'ok' : 'empty',
+        complete: !geoPointHistoryTruncated && !missingIndicators,
         truncated: geoPointHistoryTruncated,
         limitReason: geoPointHistoryTruncated ? 'records' : undefined,
         requestedRange: withDevicePropertyAggregateTimeZone(range, call.environment?.timeZone),
@@ -304,11 +334,13 @@ export const createDevicePropertyAggregateTool = <TContext>(
         await tool.execute(args, context, call)
       if (!result.success || !result.evidence) return result
       const binding = result.evidence.outputBindings?.find(item => item.name === DEVICE_PROPERTY_ANALYSIS_OUTPUTS.aggregate.name)
-      // 编译器允许省略无法通过字段校验的可选输出。已查到桶却没有可交付的绑定时，
-      // 仅保留事实和范围，不能推断查询为空或交付完整，也不能回退到未经校验的原始行。
-      if (!binding && Number(result.summary?.total) > 0) {
+      // 非空桶未通过编译校验，或合并后所有桶都缺少指标时，仅保留事实和范围。
+      // 后者即使编译出了空数组绑定，也不能用它证明没有观测值。
+      if ((!binding && Number(result.summary?.total) > 0)
+        || (result.status === 'partial' && result.summary?.total === 0)) {
         return withAiClientToolEvidence({ status: 'partial', summary: result.summary }, {
           ...result.evidence,
+          outputBindings: [],
           resultStatus: 'partial',
           requestSatisfied: false,
           exhaustive: false,
@@ -320,13 +352,26 @@ export const createDevicePropertyAggregateTool = <TContext>(
       if (!Array.isArray(rows)) return result
       const path = dependencies.resolveRecordPath?.(args)
       const limit = clampDevicePropertyAggregateInlineLimit(args.limit)
-      // model-evidence 的记录流只保留字节预算内的样本。超预算时让 core 用原始 JSON 绑定
-      // 自动写完整文件；失败由回复守卫标为 partial。部分历史保留原始 limitReason 和时间范围。
-      if (!path && (!binding.complete || shouldInlineDevicePropertyAggregate(rows, binding.fields, limit)
-        || !fitsDevicePropertyAggregateInlineBytes(rows))) return result
+      if (!path) {
+        // 保留原绑定让宿主按 JSON 内容自动转存。仅整份回复超限时提前按剩余额度调用同一交付器，
+        // 文件引用、摘要和失败回退仍由 Core 处理，不把上游缺页提升为完整证据。
+        if (call.sessionFiles && binding.type === 'structured-data' && binding.mediaType === 'application/json'
+          && binding.audience === 'model-evidence') {
+          const budget = devicePropertyAggregateFileBudget(result, rows)
+          if (budget !== undefined) return deliverAiClientToolResult(result, {
+            call,
+            replyMaxJsonLength: budget,
+            outputs: [{
+              name: binding.name, shape: binding.shape, type: binding.type,
+              audience: binding.audience, mediaType: binding.mediaType, delivery: 'auto',
+            }],
+          })
+        }
+        if (!binding.complete || shouldInlineDevicePropertyAggregate(rows, binding.fields, limit)
+          || !fitsDevicePropertyAggregateInlineBytes(rows)) return result
+      }
 
-      // 超出行数或显式指定流路径时，只转交已经校验的记录，由运行时消费并重绑位置。
-      // 上游缺页时，即使流成功写完也不能把样本提升为完整证据。
+      // model-evidence 流只保留预算内样本。显式路径仅传给流描述符，不能强制运行时写文件。
       const data = createAiClientToolRecordStream({
         source: createAiClientToolArrayRecordSource(rows),
         schema: createDevicePropertyAggregateRecordSchema(binding.fields),

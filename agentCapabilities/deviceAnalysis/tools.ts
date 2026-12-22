@@ -43,6 +43,7 @@ import {
   IOT_DEVICE_PROPERTY_AGGREGATE_TIME_FIELD,
   resolveIotDevicePropertyAggregateFields,
   resolveIotDevicePropertyAggregateOutputLabel,
+  withIotDevicePropertyAggregateBinding,
 } from './devicePropertyAggregate.support'
 import {
   IOT_DEVICE_MODEL_SECTIONS,
@@ -531,19 +532,22 @@ export const createDeviceAnalysisTools = () => defineClientTools<GeneralAgentCon
   defineClientToolFactory('device_property_raw_records', () => timeScopedReadonlyTool('device_property_raw_records', [
     input('deviceId', 'string', true), input('propertyId', 'string', true),
   ], args => deviceAnalysisService.propertyHistoryRecords(args))),
-  defineClientToolFactory('device_property_aggregate', () => timeScopedReadonlyTool('device_property_aggregate', [
-    input('deviceId', 'string', true),
-    input('propertyId'),
-    input('propertyIds', domainAgentStringArrayValueType(10)),
-    input('analysisMode', domainAgentEnumValueType(IOT_DEVICE_PROPERTY_ANALYSIS_MODES), true),
-    input('agg', domainAgentEnumValueType(IOT_DEVICE_PROPERTY_AGGREGATES)),
-    input('aggregates', domainAgentEnumArrayValueType(IOT_DEVICE_PROPERTY_AGGREGATES)),
-    input('interval'),
-  ], args => deviceAnalysisService.propertyAggregate(args), {
-    cacheableWithinTurn: true,
-    transformAlternatives: createIotDevicePropertyAggregateInputAlternatives,
-    analytical: IOT_DEVICE_PROPERTY_AGGREGATE_ANALYTICAL,
-  })),
+  defineClientToolFactory('device_property_aggregate', () => {
+    const tool = timeScopedReadonlyTool('device_property_aggregate', [
+      input('deviceId', 'string', true),
+      input('propertyId'),
+      input('propertyIds', domainAgentStringArrayValueType(10)),
+      input('analysisMode', domainAgentEnumValueType(IOT_DEVICE_PROPERTY_ANALYSIS_MODES), true),
+      input('agg', domainAgentEnumValueType(IOT_DEVICE_PROPERTY_AGGREGATES)),
+      input('aggregates', domainAgentEnumArrayValueType(IOT_DEVICE_PROPERTY_AGGREGATES)),
+      input('interval'),
+    ], args => deviceAnalysisService.propertyAggregate(args), {
+      cacheableWithinTurn: true,
+      transformAlternatives: createIotDevicePropertyAggregateInputAlternatives,
+      analytical: IOT_DEVICE_PROPERTY_AGGREGATE_ANALYTICAL,
+    })
+    return withIotDevicePropertyAggregateBinding(tool)
+  }),
   defineClientToolFactory('device_health_summary', () => readonlyTool('device_health_summary', [
     input('productId'), input('productName'), input('area'), input('group'), input('limit', domainAgentIntegerValueType(1, 20)),
   ], deviceAnalysisService.healthSummary)),

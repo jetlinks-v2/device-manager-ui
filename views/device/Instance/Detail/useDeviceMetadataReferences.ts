@@ -11,6 +11,8 @@ import type {
 import {
   dataTypeText,
   metadataFields,
+  metadataItemId,
+  metadataValueType,
   type MetadataItem,
   type MetadataSection,
   metadataSectionItems,
@@ -51,10 +53,8 @@ const normalizeText = (value: unknown) => String(value ?? '').trim()
 
 const compactParts = (parts: Array<string | undefined>) => parts.filter((item): item is string => !!item).join(' · ')
 
-const getItemId = (item: MetadataItem) => normalizeText(item.id || item.key)
-
 const getItemLabel = (item: MetadataItem) => {
-  const id = getItemId(item)
+  const id = metadataItemId(item)
   const name = normalizeText(item.name)
   if (name && id && name !== id) {
     return `${name}(${id})`
@@ -69,7 +69,7 @@ const getValueTypeText = (valueType: unknown) => (
 const formatMetadataFields = (items: unknown) => metadataFields(items)
   .map((item) => {
     const label = getItemLabel(item)
-    const type = getValueTypeText(item.valueType || item.dataType)
+    const type = getValueTypeText(metadataValueType(item))
     if (!label) return ''
     return type ? `${label}:${type}` : label
   })
@@ -83,7 +83,7 @@ const buildCandidateDescription = (
 ) => {
   if (section === 'properties') {
     return compactParts([
-      getValueTypeText(item.valueType || item.dataType),
+      getValueTypeText(metadataValueType(item)),
       propertyAccessText(item),
       normalizeText(item.description),
     ])
@@ -111,7 +111,7 @@ const buildCandidateDescription = (
   }
 
   return compactParts([
-    getValueTypeText(item.valueType || item.dataType),
+    getValueTypeText(metadataValueType(item)),
     normalizeText(item.description),
   ])
 }
@@ -138,7 +138,7 @@ const createMetadataCandidate = (
     return undefined
   }
 
-  const value = getItemId(item) || label
+  const value = metadataItemId(item) || label
   return {
     type: `device-metadata-${section}`,
     value: `${section}:${value}`,

@@ -1,11 +1,15 @@
 import type { AiClientToolOutputField } from '@jetlinks-web-core/layout/components/AiChat/clientTools'
 import {
   formatIotDevicePropertyAggregateBucketTime,
+  normalizeIotDevicePropertyAggregate,
   normalizeIotDevicePropertyAggregateInterval,
+  parseIotDevicePropertyQueryPage,
+  type IotDevicePropertyAggregate,
 } from '@device-manager-ui/agentCapabilities/deviceAnalysis/devicePropertyAggregate.support'
+import { metadataItemId, metadataValueType } from './deviceMetadata'
 
 export type DevicePropertyAggregateRecord = Record<string, unknown>
-export type DevicePropertyAggregate = 'AVG' | 'MAX' | 'MIN' | 'COUNT' | 'FIRST' | 'LAST' | 'DISTINCT_COUNT'
+export type DevicePropertyAggregate = IotDevicePropertyAggregate
 type DevicePropertyAggregateField = Extract<AiClientToolOutputField, { type: string; role: string }>
 
 export interface DevicePropertyAggregateTimeRange {
@@ -24,9 +28,6 @@ export interface DevicePropertyAggregateCoordinateLabels {
   latitude: (propertyLabel: string) => string
 }
 
-const PROPERTY_AGGREGATES = new Set<DevicePropertyAggregate>([
-  'AVG', 'MAX', 'MIN', 'COUNT', 'FIRST', 'LAST', 'DISTINCT_COUNT',
-])
 const NUMERIC_REQUIRED_AGGREGATES = new Set<DevicePropertyAggregate>(['AVG', 'MAX', 'MIN'])
 const NUMERIC_PROPERTY_VALUE_TYPES = new Set([
   'int', 'float', 'double', 'long', 'number', 'integer', 'short', 'byte', 'decimal',
@@ -39,8 +40,9 @@ const DEFAULT_INLINE_LIMIT = 200
 const MAX_INLINE_LIMIT = 1000
 const MAX_ORDERED_PATH_INLINE_RECORDS = 10_000
 const TARGET_ORDERED_PATH_BUCKETS = 1000
-// 以序列化后的 UTF-8 字节计，给 96 KiB 回复上限中的证据、字段和文件描述留出空间。
+// 流按 UTF-8 字节预留描述符空间，宿主最终按整份 JSON 的字符数检查回复，两者不能混用。
 const MAX_AGGREGATE_INLINE_BYTES = 84 * 1024
+const MAX_AGGREGATE_REPLY_LENGTH = 96 * 1024
 
 const asArray = <T = unknown>(value: unknown): T[] => Array.isArray(value) ? value as T[] : []
 
@@ -49,11 +51,6 @@ const asRecord = (value: unknown): DevicePropertyAggregateRecord => (
     ? value as DevicePropertyAggregateRecord
     : {}
 )
-
-export const devicePropertyAggregateResponseResult = (response: unknown) => {
-  const record = asRecord(response)
-  return record.result ?? record.data ?? response
-}
 
 export const clampDevicePropertyAggregateInlineLimit = (value: unknown) => {
   const number = Number(value)
@@ -95,10 +92,10 @@ export const findDevicePropertyMetadata = (
   metadata: DevicePropertyAggregateRecord,
   propertyId: string,
 ) => asArray<DevicePropertyAggregateRecord>(metadata.properties)
-  .find(property => String(property?.id || '') === propertyId)
+  .find(property => property && metadataItemId(property) === propertyId)
 
 const propertyValueType = (property: DevicePropertyAggregateRecord | undefined) => {
-  const valueType = property?.valueType
+  const valueType = property && metadataValueType(property)
   return typeof valueType === 'string' ? valueType : asRecord(valueType).type
 }
 
@@ -172,26 +169,23 @@ export const isDevicePropertyAggregateGeoPointValueColumn = (
   column.agg,
 )
 
+// 传统入口只接收单个方法，不能让数组经字符串转换后被误认成合法别名。
 export const normalizeDevicePropertyAggregate = (value: unknown): DevicePropertyAggregate | undefined => {
-  const raw = String(value ?? '').trim()
-  if (!raw) return undefined
-  const upper = raw.toUpperCase()
-  if (PROPERTY_AGGREGATES.has(upper as DevicePropertyAggregate)) return upper as DevicePropertyAggregate
-  const normalized = raw.toLowerCase().replace(/[\s_\-./|,，、]+/g, '')
-  return ({
-    avg: 'AVG', average: 'AVG', mean: 'AVG', 平均: 'AVG', 平均值: 'AVG', 均值: 'AVG',
-    max: 'MAX', maximum: 'MAX', 最大: 'MAX', 最大值: 'MAX', 峰值: 'MAX',
-    min: 'MIN', minimum: 'MIN', 最小: 'MIN', 最小值: 'MIN',
-    count: 'COUNT', total: 'COUNT', 数量: 'COUNT', 次数: 'COUNT', 条数: 'COUNT', 总数: 'COUNT',
-    first: 'FIRST', firstvalue: 'FIRST', earliest: 'FIRST', initial: 'FIRST',
-    首个: 'FIRST', 第一个: 'FIRST', 首次: 'FIRST', 最早: 'FIRST', 初始: 'FIRST',
-    last: 'LAST', lastvalue: 'LAST', latest: 'LAST', newest: 'LAST', recent: 'LAST',
-    最后: 'LAST', 最后一个: 'LAST', 末次: 'LAST', 最新: 'LAST', 最近: 'LAST',
-    distinct: 'DISTINCT_COUNT', distinctcount: 'DISTINCT_COUNT', distinctcnt: 'DISTINCT_COUNT',
-    uniquecount: 'DISTINCT_COUNT', cardinality: 'DISTINCT_COUNT', 去重: 'DISTINCT_COUNT',
-    去重数: 'DISTINCT_COUNT', 去重计数: 'DISTINCT_COUNT', 唯一数量: 'DISTINCT_COUNT',
-    不重复数量: 'DISTINCT_COUNT',
-  } as Record<string, DevicePropertyAggregate | undefined>)[normalized]
+  if (typeof value !== 'string') return undefined
+  const method = normalizeIotDevicePropertyAggregate(value)
+  return typeof method === 'string' ? method : undefined
+}
+
+// Core 会把预设绑定为毫秒值。显式日期还要校验原始日历日，避免 Date 将 2 月 30 日滚到 3 月。
+export const isDevicePropertyAggregateBoundary = (value: unknown) => {
+  if (typeof value === 'number' || (typeof value === 'string' && /^-?\d+$/.test(value.trim()))) {
+    return Number.isSafeInteger(Number(value)) && Number.isFinite(new Date(Number(value)).getTime())
+  }
+  if (typeof value !== 'string') return false
+  const text = value.trim()
+  const date = text.match(/^(\d{4}-\d{2}-\d{2})(?:[T ](?:[01]\d|2[0-3]):\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/i)?.[1]
+  if (!date || !Number.isFinite(Date.parse(text))) return false
+  return new Date(date).toISOString().slice(0, 10) === date
 }
 
 export const normalizeDevicePropertyAggregateTimeRange = (
@@ -226,7 +220,9 @@ export const DEVICE_PROPERTY_AGGREGATE_TIME_FIELD: DevicePropertyAggregateField 
 
 const timeSortValue = (value: unknown) => {
   if (typeof value === 'number' && Number.isFinite(value)) return value
-  const parsed = Date.parse(String(value || '').trim().replace(' ', 'T'))
+  // SQL 的日桶和轨迹桶均按本地日历分桶，裸日期直接交给 Date.parse 会被当成 UTC 午夜。
+  const text = String(value || '').trim().replace(' ', 'T')
+  const parsed = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(text) ? text + 'T00:00:00' : text)
   return Number.isFinite(parsed) ? parsed : undefined
 }
 
@@ -266,7 +262,7 @@ export const normalizeDevicePropertyAggregateData = (
   compactValue: (value: unknown, maxLength: number) => unknown,
 ) => {
   const orderedPath = isSingleOrderedPathColumn(metadata, columns)
-  return asArray<DevicePropertyAggregateRecord>(devicePropertyAggregateResponseResult(response))
+  return parseIotDevicePropertyQueryPage(response).records
     .map((item) => {
       const sourceTime = item.time ?? item.timestamp ?? item.createTime
       const record: DevicePropertyAggregateRecord = {
@@ -391,9 +387,10 @@ export const mergeDevicePropertyAggregateRows = (
 ) => {
   const merged = new Map<string, DevicePropertyAggregateRecord>()
   groups.flat().forEach((row) => {
-    const key = String(row.time || '').trim()
+    // 标量已经转为 ISO，轨迹仍是本地时间。先统一到同一瞬间，再合并原始坐标并展开。
+    const key = normalizeDevicePropertyAggregateTimestamp(row.time) ?? String(row.time ?? '').trim()
     if (!key) return
-    merged.set(key, { ...(merged.get(key) || {}), ...row, time: row.time })
+    merged.set(key, { ...merged.get(key), ...row, time: key })
   })
   return [...merged.values()].sort((left, right) => (
     (timeSortValue(right.time) ?? Number.MIN_SAFE_INTEGER)
@@ -402,7 +399,7 @@ export const mergeDevicePropertyAggregateRows = (
 }
 
 const propertyUnit = (property: DevicePropertyAggregateRecord | undefined) => {
-  const valueType = asRecord(property?.valueType)
+  const valueType = asRecord(property && metadataValueType(property))
   const expands = asRecord(valueType.expands)
   return String(valueType.unit || expands.unit || '').trim() || undefined
 }
@@ -451,7 +448,7 @@ export const createDevicePropertyAggregateFields = (
     const unit = counted ? 'count' : propertyUnit(property)
     return [{
       name: propertyId,
-      type: counted || INTEGER_PROPERTY_VALUE_TYPES.has(propertyType) ? 'integer' : 'number',
+      type: counted || (agg !== 'AVG' && INTEGER_PROPERTY_VALUE_TYPES.has(propertyType)) ? 'integer' : 'number',
       role: 'measure',
       ...(property?.name ? { label: String(property.name) } : {}),
       measure: propertyId,
@@ -481,6 +478,23 @@ export const isDevicePropertyAggregateOrderedPath = (
     && measure === normalizedFieldText(latitude.measure)
     && aggregation === normalizedFieldText(latitude.aggregation)
     && (aggregation === 'first' || aggregation === 'last')
+}
+
+/**
+ * Core 的 auto 只比较记录 JSON。仅在记录能放下、连同绑定和证据却超限时，
+ * 从回复上限扣除实际信封长度。记录自身已超限的仍由宿主交付，避免拒写时重复上传。
+ */
+export const devicePropertyAggregateFileBudget = (result: unknown, rows: readonly DevicePropertyAggregateRecord[]) => {
+  try {
+    const replyLength = JSON.stringify(result).length
+    if (replyLength <= MAX_AGGREGATE_REPLY_LENGTH) return undefined
+    const length = JSON.stringify(rows).length
+    if (length > MAX_AGGREGATE_REPLY_LENGTH) return undefined
+    return Math.max(1, MAX_AGGREGATE_REPLY_LENGTH - (replyLength - length))
+  } catch {
+    // 序列化异常交给宿主的回复守卫处理。
+  }
+  return undefined
 }
 
 export const fitsDevicePropertyAggregateInlineBytes = (rows: readonly DevicePropertyAggregateRecord[]) => {

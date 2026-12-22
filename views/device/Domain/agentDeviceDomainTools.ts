@@ -511,8 +511,10 @@ const timeRangeInput = () => ({
   valueType: 'string',
 });
 
-const resolveSubjectType = (args: Record<string, any>): DeviceDomainSubjectType | undefined => {
-  const value = normalizeText(args.subjectType || args.type).toLowerCase();
+const resolveSubjectType = (args: Record<string, any>, deviceId: string): DeviceDomainSubjectType | undefined => {
+  const value = firstTextArg(args, 'subjectType', 'type').toLowerCase();
+  // 只有未指定主体时才按 ID 推断。显式类型缺少对应 ID 时不得借用另一主体的菜单和模型。
+  if (!value) return deviceId ? 'device' : 'product';
   if (['device', 'instance', '设备', '设备实例'].includes(value)) return 'device';
   if (['product', '设备产品', '产品'].includes(value)) return 'product';
   return undefined;
@@ -568,15 +570,15 @@ const resolveModelSubject = async (
   args: Record<string, any>,
   context: HomeAgentCapabilityContext,
 ) => {
-  const subjectType = resolveSubjectType(args);
   const deviceId = firstTextArg(args, 'deviceId');
   const productId = firstTextArg(args, 'productId');
+  const subjectType = resolveSubjectType(args, deviceId);
 
-  if ((subjectType === 'device' || (!subjectType && deviceId)) && deviceId) {
+  if (subjectType === 'device' && deviceId) {
     ensureDevicePermission(context);
     return fetchDeviceSubject(deviceId);
   }
-  if ((subjectType === 'product' || productId) && productId) {
+  if (subjectType === 'product' && productId) {
     ensureProductPermission(context);
     return fetchProductSubject(productId);
   }
@@ -789,7 +791,7 @@ export const createDeviceDomainTools = (
     ],
     execute: async (args, context) => {
       const subject = await resolveModelSubject(args, context);
-      const keyword = normalizeText(args.keyword);
+      const keyword = String(args.keyword ?? '').trim();
       const types = normalizeMetadataTypes(parseListArg(args.types));
       const limit = clampNumber(args.limit, 1, 100, 20);
       const matches = fuzzySearchMetadata(subject.metadata, keyword, types, limit, metadataTypeName);

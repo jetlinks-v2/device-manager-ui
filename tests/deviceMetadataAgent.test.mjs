@@ -92,6 +92,45 @@ test('传统详情仅发布一个模型入口，内联按分区采样，Markdown
   assert.equal(written.length, 2)
 })
 
+test('默认全区导出保留旧字段、嵌套类型和 JSON 原序，文件不受内联条数限制', async t => {
+  const legacy = {
+    properties: [
+      { key: 'temp2', dataType: 'long', extra: [0, false, null] },
+      { key: 'nested', dataType: { type: 'object', properties: [{ key: 'x', dataType: 'int' }] } },
+      null,
+    ],
+    functions: [{ key: 'run', inputs: [{ key: 'a', dataType: 'long' }], output: { type: 'array', elementType: 'int' } }],
+    events: [{ key: 'alarm', type: 'warn', properties: [{ key: 'level', dataType: 'byte' }] }],
+    tags: [{ id: 0, key: 'old', dataType: 'string' }],
+  }
+  const { call } = instance(t, ref({ id: 'A', metadata: legacy }))
+  transport(t, { get: async () => ({ result: { metadata: legacy } }) })
+  const writes = []
+  const files = { upload: async (path, text) => { writes.push(text); return { path } } }
+  const md = await call(model, { limit: 1, writeToPath: 'all.md' }, files)
+  const rows = [
+    '| temp2 |  | long |  |  |',
+    '| nested |  | object{x:int} |  |  |',
+    '| run |  | a:long | array<int> |  |',
+    '| alarm |  | warn | level:byte |  |',
+    '| 0 |  | string |  |',
+  ]
+  const tableRows = text => text.split('\n').filter(line => line.startsWith('| ') && !line.startsWith('| ---'))
+  assert.deepEqual(tableRows(md.__clientToolOutputs.output4), rows.filter((_, i) => i !== 1))
+  assert.deepEqual(tableRows(writes[0]), rows)
+  const json = await call(model, { format: 'json', limit: 1, writeToPath: 'all.json' }, files)
+  assert.deepEqual(json.__clientToolOutputs.output4, { ...legacy, properties: legacy.properties.slice(0, 1) })
+  assert.deepEqual(JSON.parse(writes[1]), legacy)
+  for (const result of [await call(search), await domain(search, { deviceId: 'A' })]) {
+    const hits = result.__clientToolOutputs.output4
+    assert.deepEqual(hits.map(({ id, valueType }) => [id, valueType]), [
+      ['temp2', 'long'], ['nested', 'object{x:int}'], ['run', 'array<int>'], ['alarm', 'object{level:byte}'], ['0', 'string'],
+    ])
+    assert.equal(hits[2].inputs[0].id, 'a')
+    assert.equal(hits[2].inputs[0].valueType, 'long')
+  }
+})
+
 test('模型文件拒写、无回执、服务缺失和异常均失败，兼容旧 writeText 及其实际 URI', async t => {
   const { call } = instance(t)
   const args = { writeToPath: 'model.md', limit: 1 }
@@ -114,6 +153,54 @@ test('模型文件拒写、无回执、服务缺失和异常均失败，兼容�
     },
   })
   assert.equal(saved.__clientToolOutputs.output5.uri, 'fs://original')
+})
+
+for (const method of ['upload', 'writeText']) {
+  test('模型导出校验 ' + method + ' 回执，失败无文件端口，兼容省略 ok 的定位信息', async t => {
+    const { call } = instance(t)
+    const write = receipt => call(model, { format: 'json', writeToPath: 'model.json' }, {
+      [method]: async () => receipt, toUri: path => path === 'saved' ? ' ' : 'fs://' + path,
+    })
+    for (const receipt of [
+      false, true, '', 'saved', 0, [], null, undefined, {}, { ok: true }, { path: 42 },
+      { ok: false, path: 'bad' }, { ok: true, success: false, uri: 'fs://bad' },
+      { path: '  ' }, { uri: '\t' }, { path: '  ', uri: '  ' },
+    ]) {
+      const failed = await write(receipt)
+      assert.equal(failed.success, false, JSON.stringify(receipt))
+      assert.match(failed.message, /sessionFileWriteFailed/)
+      assert.equal(failed.__clientToolOutputs, undefined)
+    }
+    for (const [receipt, path, uri] of [
+      [{ path: ' saved/model.json ', size: 9 }, 'saved/model.json', 'fs://saved/model.json'],
+      [{ path: ' saved ', uri: ' ' }, 'saved', 'fs://saved'],
+      [{ uri: ' fs://original ' }, 'model.json', 'fs://original'],
+      [{ path: ' ', uri: ' fs://original ' }, 'model.json', 'fs://original'],
+      [{ path: ' saved ', uri: ' fs://original ' }, 'saved', 'fs://original'],
+    ]) {
+      const saved = await write(receipt)
+      assert.equal(saved.success, true)
+      assert.deepEqual(saved.__clientToolOutputs.output5, { ...receipt, path, uri })
+    }
+  })
+}
+
+test('详情和 Domain 先排除无标识命中再限量，状态、摘要与投影一致且可搜索数值 0', async t => {
+  const source = { properties: [
+    { name: 'temp' }, { id: ' ', key: ' ', name: 'temp' }, { key: 'temp2', dataType: 'long' },
+    { id: 0, key: 'other' }, { id: null, key: 0 }, { name: 'onlyName' },
+  ] }
+  const { call } = instance(t, ref({ id: 'A', metadata: source }))
+  transport(t, { get: async () => ({ result: { metadata: source } }) })
+  for (const [keyword, limit, expected] of [['temp', 1, ['temp2']], ['0', 2, ['0', '0']], ['onlyName', 1, []]]) {
+    const args = { keyword, limit }
+    for (const result of [await call(search, args), await domain(search, { ...args, deviceId: 'A' })]) {
+      const hits = result.__clientToolOutputs.output4
+      assert.deepEqual(hits.map(item => item.id), expected)
+      assert.equal(result.summary.returned, hits.length)
+      assert.equal(result.status, hits.length ? 'ok' : 'empty')
+    }
+  }
 })
 
 test('对象和 JSON 字符串按分区各取默认 40、上限 120，搜索先匹配后限制并随当前设备更新', async t => {
@@ -161,6 +248,24 @@ test('引用与两种工具使用相同类型和访问文字，保留 Domain 主
   assert.deepEqual(paths, Array(3).fill('/device-instance/A/detail'))
 })
 
+test('Domain 显式主体缺对应 ID 时读取和搜索均报参数错误，不请求另一主体', async t => {
+  const paths = []
+  transport(t, { get: async url => { paths.push(url); return { result: { metadata } } } })
+  for (const tool of [model, search]) {
+    for (const absent of [undefined, ' \t']) {
+      for (const args of [
+        { subjectType: 'device', deviceId: absent, productId: 'P' },
+        { subjectType: 'product', productId: absent, deviceId: 'D' },
+      ]) {
+        await assert.rejects(() => domain(tool, args, ['device/Instance', 'device/Product']), {
+          code: 'device.subject_required', message: 'Domain.homeAgent.tool.common.subjectIdRequired',
+        })
+      }
+    }
+  }
+  assert.deepEqual(paths, [])
+})
+
 test('Domain 模型读取和搜索分别校验产品、设备菜单，同时给出两种标识时以显式主体为准', async t => {
   const paths = []
   transport(t, { get: async url => {
@@ -185,6 +290,270 @@ test('并存运行时的 Markdown、搜索分区和文件失败文案使用创�
     assert.ok((await runtime.call(model, { writeToPath: 'a' })).message.startsWith(prefix))
   }
 })
+
+// 传统运行时把异常封装为失败结果，Domain 编译工具直接抛出。两者使用相同的轮次和 HTTP 替身。
+for (const entry of ['传统详情', 'Domain']) {
+  function aggregateSession(t, post, deviceMetadata = metadata) {
+    const device = { id: 'D', metadata: deviceMetadata }
+    transport(t, { get: async () => ({ result: device }), post })
+    const runtime = entry === '传统详情' && createDeviceDetailClientToolRuntime(() => device, key => key)
+    if (runtime) t.after(() => runtime.dispose())
+    const tool = createDeviceDomainTools().find(item => item.id === aggregate)
+    const menus = [{ code: 'device/Instance' }]
+    const context = { currentRoute: {}, menus, findMenu: id => menus.find(menu => menu.code === id) }
+    const run = (args, environment = { turnStartedAt: range.endTime, timeZone: 'Asia/Tokyo' }) => {
+      const call = { id: 'agg', toolName: aggregate, environment }
+      return runtime
+        ? runtime.handleClientToolCall({ ...call, arguments: args })
+        : tool.execute({ ...args, deviceId: device.id }, context, call)
+    }
+    const reject = async (args, code) => {
+      if (!runtime) return assert.rejects(() => run(args), { code })
+      const result = await run(args)
+      assert.equal(result.success, false, JSON.stringify(args))
+      assert.equal(result.code, code, JSON.stringify(args))
+    }
+    return { run, reject }
+  }
+
+  test(entry + '轨迹按属性结转 500 + 9500 条预算，三属性均分时限于 3333、3333、3334 条', async t => {
+    const ids = ['geo', 'route', 'other']
+    let totals
+    const offsets = []
+    const { run } = aggregateSession(t, async (url, { pageIndex, pageSize }) => {
+      const id = url.split('/').at(-2)
+      const total = totals[ids.indexOf(id)]
+      const offset = pageIndex * pageSize
+      offsets.push([id, offset])
+      return { result: { total, data: Array.from({ length: Math.min(pageSize, total - offset) }, (_, i) => ({
+        timestamp: range.startTime + offset + i, value: [(offset + i) / 100, 30],
+      })) } }
+    }, { properties: ids.map(id => ({ id, valueType: 'geoPoint' })) })
+    for (const available of [[500, 9500], [500, 9501], [4000, 4000, 4000]]) {
+      totals = available
+      const limits = totals.length === 2 ? [500, 9500] : [3333, 3333, 3334]
+      const result = await run({ ...range, propertyIds: ids.slice(0, totals.length) })
+      assert.deepEqual(offsets.splice(0), limits.flatMap((limit, i) =>
+        Array.from({ length: Math.ceil(limit / 1000) }, (_, n) => [ids[i], n * 1000])))
+      assert.equal(result.summary.rawRecordCount, 10000)
+      const row = result.__clientToolOutputs.output0.at(-1)
+      limits.forEach((limit, i) => assert.equal(row[ids[i] + '_longitude'], (limit - 1) / 100))
+      const truncated = totals.some((total, i) => total > limits[i])
+      assert.equal(result.complete, !truncated)
+      assert.equal(result.truncated, truncated)
+      assert.equal(result.evidence.limitReason, truncated ? 'records' : undefined)
+    }
+  })
+
+  test(entry + '聚合按轮次冻结四种预设，显式 custom 按 ISO 边界原值查询，兼容旧宿主', async t => {
+    const queries = []
+    const { run } = aggregateSession(t, async (_, { query }) => {
+      queries.push([query.from, query.to])
+      return { result: [{ time: query.from, temp: 0 }] }
+    })
+    const end = range.endTime
+    const day = 86400000
+    const custom = { timeRange: 'custom', startTime: new Date(range.startTime).toISOString(), endTime: new Date(end).toISOString() }
+    for (const [input, from] of [
+      [{ timeRange: 'today' }, new Date(end).setHours(0, 0, 0, 0)],
+      [{ timeRange: '24h' }, end - day],
+      [{ timeRange: '7d' }, end - 7 * day],
+      [{ timeRange: '30d' }, end - 30 * day],
+      [custom, range.startTime],
+    ]) {
+      const result = await run({ ...input, propertyId: 'temp', interval: '1h' })
+      assert.equal(result.status, 'ok', input.timeRange)
+      assert.deepEqual(queries.pop(), [from, end])
+      assert.equal(result.__clientToolOutputs.output0[0].temp, 0)
+    }
+    for (const [input, duration] of [[custom, 3600000], [{ timeRange: '24h' }, day], [{ timeRange: '最近2小时' }, 7200000]]) {
+      assert.equal((await run({ ...input, propertyId: 'temp' }, {})).status, 'ok')
+      const [from, to] = queries.pop()
+      assert.equal(to - from, duration)
+    }
+  })
+
+  test(entry + '聚合拒绝缺失、无效、倒置、冲突和超预算的时间范围，不发 POST', async t => {
+    const posts = []
+    const { reject } = aggregateSession(t, async url => { posts.push(url); return [] })
+    const custom = { ...range, propertyId: 'temp', timeRange: 'custom' }
+    for (const [overrides, code] of [
+      [{ startTime: undefined }, 'TIME_RANGE_INCOMPLETE'],
+      [{ endTime: undefined }, 'TIME_RANGE_INCOMPLETE'],
+      [{ startTime: 'not-a-date' }, 'TIME_RANGE_INVALID_VALUE'],
+      [{ endTime: '2025-02-30T12:00:00Z' }, 'TIME_RANGE_INVALID_VALUE'],
+      [{ startTime: range.endTime + 1 }, 'TIME_RANGE_INVALID'],
+      [{ endTime: range.startTime }, 'TIME_RANGE_INVALID'],
+      [{ timeRange: '24h' }, 'TIME_RANGE_CONFLICT'],
+      [{ endTime: range.startTime + 5000 * 60000 }, 'AGGREGATE_POINT_LIMIT'],
+      [{ endTime: range.startTime + 91 * 86400000, interval: '1d' }, 'TIME_RANGE_TOO_LARGE'],
+    ]) await reject({ ...custom, ...overrides }, code)
+    await reject({ timeRange: '7d', interval: '1m', propertyId: 'temp' }, 'AGGREGATE_POINT_LIMIT')
+    assert.deepEqual(posts, [])
+  })
+
+  test(entry + '聚合将同分钟标量和轨迹交付为一个完整的绑定桶', async t => {
+    const start = Math.floor(range.startTime / 60000) * 60000
+    const { run } = aggregateSession(t, async (_, body) => body.columns
+      ? { result: [{ time: start, temp: 0 }] }
+      : { result: { total: 1, data: [{ timestamp: start + 55000, value: [120, 30] }] } })
+    const result = await run({ ...range, propertyIds: ['geo', 'temp'] })
+    assert.equal(result.summary.total, 1)
+    assert.equal(result.status, 'ok')
+    assert.equal(result.complete, true)
+    assert.equal(result.outputBindings[0].recordCount, 1)
+    assert.deepEqual(result.__clientToolOutputs.output0, [
+      { time: new Date(start).toISOString(), temp: 0, geo_longitude: 120, geo_latitude: 30 },
+    ])
+  })
+
+  test(entry + '聚合拒绝非法方法和未知属性，省略方法与合法方法降级可区分', async t => {
+    const posts = []
+    const { run, reject } = aggregateSession(t, async (_, body) => {
+      posts.push(body)
+      return { result: [{ time: range.startTime, temp: 1, label: 0 }] }
+    })
+    for (const propertyId of ['temp', 'geo']) {
+      for (const agg of ['bogus', 'constructor', ' ', null, ['AVG']]) {
+        await reject({ ...range, propertyId, agg }, 'ENUM_UNSUPPORTED')
+      }
+    }
+    await reject({ ...range, propertyIds: ['temp', 'missing'] }, 'PROPERTY_NOT_FOUND')
+    assert.deepEqual(posts, [])
+    const defaults = await run({ ...range, propertyIds: ['temp', 'label'] })
+    assert.deepEqual(posts[0].columns.map(column => column.agg), ['AVG', 'COUNT'])
+    assert.equal(defaults.summary.warnings, undefined)
+    const fallback = await run({ ...range, propertyId: 'label', agg: 'AVG' })
+    assert.equal(posts[1].columns[0].agg, 'COUNT')
+    assert.equal(fallback.summary.warnings.length, 1)
+    assert.equal(fallback.__clientToolOutputs.output0[0].label, 0)
+  })
+
+  test(entry + '模型不全时不能把仅有时间和无关列的桶作为完整证据', async t => {
+    const { run } = aggregateSession(t, async () => ({
+      result: [{ time: range.startTime, temp: 3, missing_format: '3' }],
+    }), {})
+    const result = await run({ ...range, propertyId: 'missing' })
+    assert.equal(result.status, 'partial')
+    assert.equal(result.complete, false)
+    assert.equal(result.evidence.supportsAbsenceClaim, false)
+    assert.ok(!result.__clientToolOutputs?.output0?.length)
+  })
+
+  test(entry + '聚合按旧模型 key 和 dataType 校验属性，缺列桶不覆盖有效的零值桶', async t => {
+    const { run } = aggregateSession(t, async () => ({ result: [
+      { time: range.startTime, temp: 0 },
+      { time: range.endTime, temp: null, other: 2 },
+    ] }), { properties: [null, { key: 'temp', dataType: 'double' }] })
+    const result = await run({ ...range, propertyId: 'temp', agg: '平均值' })
+    assert.equal(result.complete, false)
+    assert.equal(result.status, 'partial')
+    assert.equal(result.summary.total, 1)
+    assert.equal(result.summary.properties[0].aggregate, 'AVG')
+    assert.equal(result.outputBindings[0].complete, false)
+    assert.deepEqual(result.__clientToolOutputs.output0, [{ time: new Date(range.startTime).toISOString(), temp: 0 }])
+  })
+}
+
+// 共用真实工具编译路径，传统详情还经过宿主交付。Domain 直接执行时由上层运行时捕获异常。
+for (const entry of ['传统详情', 'Domain', '统一详情', '通用分析']) {
+  function aggregateRunner(t, post) {
+    const device = { id: 'D', metadata: { properties: [
+      ...metadata.properties,
+      ...['int', 'long', 'integer'].map(type => ({ id: type, valueType: { type } })),
+    ] } }
+    transport(t, { get: async () => ({ result: device }), post })
+    const runtime = entry === '传统详情' && instance(t, ref(device))
+    let tool
+    if (entry === '统一详情') {
+      const service = createDeviceDetailAgentService(mapApiDevice(device, 'P'))
+      t.after(() => service.dispose())
+      tool = createDeviceDetailAgentTools(service).find(item => item.id === aggregate)
+    } else if (entry === '通用分析') {
+      tool = createDeviceAnalysisTools().find(item => item.id === aggregate).build()
+    }
+    return input => {
+      const args = { ...range, timeRange: 'custom', ...input }
+      if (runtime) return runtime.call(aggregate, args)
+      if (entry === 'Domain') return domain(aggregate, { ...args, deviceId: 'D' })
+      return tool.execute({
+        ...args, deviceId: 'D', analysisMode: input.propertyId === 'geo' ? 'ordered_path' : 'statistics',
+      }, {}, { id: 'agg', toolName: aggregate })
+    }
+  }
+
+  test(entry + '拒绝无效聚合响应和空白总数后的缺页，数组内同名字段不影响成功判定', async t => {
+    let response
+    const run = aggregateRunner(t, async (_, body) => body.pageIndex === 0
+      ? { result: { total: ' ', data: Array(1000).fill({ timestamp: range.startTime, value: [110, 30] }) } }
+      : response)
+    for (response of [undefined, null, { success: true, result: null }, { status: 403, message: 'denied' },
+      { status: 503, result: [] }, { success: false, result: [] }, { result: { data: {} } },
+      { result: { status: 403, data: [] } }, { data: [null] }]) {
+      for (const propertyId of ['temp', 'geo']) {
+        if (entry === 'Domain') {
+          await assert.rejects(() => run({ propertyId }))
+          continue
+        }
+        const result = await run({ propertyId })
+        assert.equal(result.success, false, JSON.stringify(response))
+        assert.notEqual(result.complete, true)
+        assert.notEqual(result.evidence?.supportsAbsenceClaim, true)
+        assert.equal(result.__clientToolOutputs, undefined)
+      }
+    }
+    response = { status: 200, result: { data: [{ time: range.startTime, temp: 0, status: 403, success: false }] } }
+    const valid = await run({ propertyId: 'temp' })
+    assert.equal(valid.complete, true)
+    assert.equal(valid.__clientToolOutputs.output0[0].temp, 0)
+    response = { result: [] }
+    assert.equal((await run({ propertyId: 'temp' })).status, 'empty')
+  })
+
+  test(entry + '轨迹次页总数倒退不能抹去已知缺口', async t => {
+    const run = aggregateRunner(t, async (_, { pageIndex }) => ({ result: pageIndex
+      ? { total: 0, data: [] }
+      : { total: 1100, data: Array(1000).fill({ timestamp: range.startTime, value: [110, 30] }) }
+    }))
+    const result = await run({ propertyId: 'geo' })
+    assert.equal(result.summary.rawRecordCount, 1000)
+    assert.equal(result.complete, false)
+    assert.equal(result.truncated, true)
+    assert.equal(result.evidence.limitReason, 'records')
+    assert.notEqual(result.evidence.supportsAbsenceClaim, true)
+  })
+
+  test(entry + '整数属性 AVG 允许小数均值并保留动态绑定', async t => {
+    const run = aggregateRunner(t, async () => ({ result: [{ time: range.startTime, int: 1.5, long: 1.5, integer: 1.5 }] }))
+    const ids = ['int', 'long', 'integer']
+    const result = await run({ propertyIds: ids, agg: 'AVG' })
+    assert.equal(result.complete, true)
+    assert.deepEqual(result.outputBindings[0].fields.slice(1).map(field => field.type), ids.map(() => 'number'))
+    for (const id of ids) assert.equal(result.__clientToolOutputs.output0[0][id], 1.5)
+  })
+
+  test(entry + '稀疏指标和非法数值未通过动态绑定时只能返回部分证据', async t => {
+    let rows
+    const run = aggregateRunner(t, async () => ({ result: rows }))
+    for (rows of [
+      [{ time: range.startTime, temp: 0, humidity: null }, { time: range.endTime, temp: null, humidity: 2 }],
+      [{ time: range.startTime, temp: false }],
+      [{ time: range.startTime, temp: 'invalid' }],
+    ]) {
+      const result = await run({ propertyIds: rows.length === 2 ? ['temp', 'humidity'] : ['temp'] })
+      assert.equal(result.status, 'partial')
+      for (const evidence of [result, result.evidence]) {
+        assert.equal(evidence.complete, false)
+        assert.equal(evidence.requestSatisfied, false)
+        assert.equal(evidence.exhaustive, false)
+        assert.ok(!evidence.outputBindings?.length)
+      }
+      assert.equal(result.evidence.supportsAbsenceClaim, false)
+      assert.equal(result.__clientToolOutputs?.output0, undefined)
+      assert.equal(result.evidence.facts.bucketCount, rows.length)
+    }
+  })
+}
 
 test('传统聚合绑定当前设备，标量保持参数、零值、单位、时区和非数值降级，错误参数不发请求', async t => {
   const { call } = instance(t)
@@ -335,7 +704,11 @@ test('超过内联条数的聚合先校验指标再产出流，实际模型可�
   const consumed = []
   await prepared.data.source.consume(row => consumed.push(row), { signal: new AbortController().signal })
   assert.deepEqual(consumed.map(row => row.temp), rows.map(row => row.temp))
-  const inline = await call(aggregate, args)
+  let uploads = 0
+  const inline = await call(aggregate, args, {
+    upload: async path => { uploads++; return { path } }, toUri: path => 'fs://' + path,
+  })
+  assert.equal(uploads, 0)
   assert.equal(inline.complete, true)
   assert.equal(inline.truncated, false)
   assert.equal(inline.outputBindings[0].recordCount, 500)
@@ -345,7 +718,7 @@ test('超过内联条数的聚合先校验指标再产出流，实际模型可�
   assert.equal(inline.evidence.facts.bucketCount, 500)
 })
 
-test('只有提供独立路径解析的聚合适配器显式指定记录流文件，保留完整性和字段身份', async t => {
+test('适配器的显式路径只传入流描述符，此处仅校验字段和交付前的完整性', async t => {
   transport(t, { post: async () => ({ result: [{ time: range.startTime, temp: 0 }] }) })
   const tool = createDevicePropertyAggregateTool({
     copy: { description: 'aggregate', help: 'query', propertyId: 'id', propertyIds: 'ids', aggregation: 'agg',
@@ -363,9 +736,9 @@ test('只有提供独立路径解析的聚合适配器显式指定记录流文�
   assert.equal(result.evidence.complete, true)
 })
 
-test('超过回复字节预算时真正写出全部 3800 行，拒写、无回执或无服务均保留部分结果标志', async t => {
+for (const count of [2040, 3800]) test(`整份回复超限时写出全部 ${count} 行，拒写、无回执或无服务均保留部分结果标志`, async t => {
   const { call } = instance(t)
-  const rows = Array.from({ length: 3800 }, (_, i) => ({ time: range.startTime + i * 60000, temp: i }))
+  const rows = Array.from({ length: count }, (_, i) => ({ time: range.startTime + i * 60000, temp: i }))
   transport(t, { post: async () => ({ result: rows }) })
   const writes = []
   const args = { ...range, endTime: rows.at(-1).time, propertyId: 'temp', limit: 2 }
