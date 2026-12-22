@@ -74,6 +74,7 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
   const form = ref<DeviceAlarmFormModel>(createEmptyForm())
   let editorSequence = 0
   let resourceSequence = 0
+  let saveSequence = 0
   let disposed = false
 
   // === 1. 目标与候选属性 ===
@@ -115,7 +116,9 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
     editorSequence++
     propertyRequestSequence++
     resourceSequence++
+    saveSequence++
     notifyLoading.value = false
+    saving.value = false
   }
   watch(editorOpen, open => { if (!open) invalidateEditor() }, { flush: 'sync' })
   onDeactivated(invalidateEditor)
@@ -270,9 +273,11 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
     const sequence = editorSequence
     const editing = editingRow.value
     const snapshot = cloneDeep(current)
-    const isCurrent = () => sequence === editorSequence && form.value === current && editingRow.value === editing
+    const saveToken = ++saveSequence
+    const isCurrent = () => saveToken === saveSequence && sequence === editorSequence && form.value === current && editingRow.value === editing
       && current.targetId === snapshot.targetId && current.productId === snapshot.productId
       && current.deviceId === snapshot.deviceId && current.property === snapshot.property && current.source === snapshot.source
+      && JSON.stringify(current) === JSON.stringify(snapshot)
     saving.value = true
     try {
       const result = await changeAlarmRule(editing ? 'edit' : 'create', snapshot, () => isCurrent() && canSave.value)
@@ -282,7 +287,9 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
       message.success(t('DeviceAlarm.message.saveSuccess', { name: snapshot.name }))
       editorOpen.value = false
       await refresh()
-    } finally { saving.value = false }
+    } finally {
+      if (saveToken === saveSequence) saving.value = false
+    }
   }
 
   async function loadNotifyResources() {

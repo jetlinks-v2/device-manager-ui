@@ -14,6 +14,11 @@ export type IotDeviceScriptTransparentCodecProps = {
   codec: Record<string, any> | null
 }
 
+/**
+ * 脚本透传编解码会话拥有编辑草稿、只读/脏状态、主题选项和调试结果，保存与调试请求只由当前产品和设备写入。
+ * 产品、设备或 codec 快照变化使旧结果失效，编辑器实例、全屏状态与离开守卫在作用域停用/卸载时释放，
+ * 组件只负责编辑器事件与表单展示。
+ */
 export function useIotDeviceScriptTransparentCodec(
   props: Readonly<IotDeviceScriptTransparentCodecProps>,
   emitUpdated: () => void,
@@ -32,6 +37,26 @@ export function useIotDeviceScriptTransparentCodec(
   const resultValue = ref<any>({})
   const resultTime = ref('')
   let debugRequest = 0
+  let sessionVersion = 0
+  type CodecSessionSnapshot = {
+    deviceId: string
+    productId?: string
+    protocol: string
+    transport: string
+    session: number
+  }
+  const captureSession = (): CodecSessionSnapshot => ({
+    deviceId: String(props.device.id || '').trim(),
+    productId: props.productId,
+    protocol: String(props.device.protocol || '').trim(),
+    transport: String(props.device.transport || '').trim(),
+    session: sessionVersion,
+  })
+  const isCurrentSession = (snapshot: CodecSessionSnapshot) => snapshot.session === sessionVersion
+    && snapshot.deviceId === String(props.device.id || '').trim()
+    && snapshot.productId === props.productId
+    && snapshot.protocol === String(props.device.protocol || '').trim()
+    && snapshot.transport === String(props.device.transport || '').trim()
   const resultSuccess = computed<boolean | undefined>(() => isBoolean(resultValue.value.success) ? resultValue.value.success : undefined)
   const loading = ref(false)
   const savingConfig = ref(false)
@@ -46,7 +71,7 @@ export function useIotDeviceScriptTransparentCodec(
     discard: () => { editorValue.value = savedEditorValue.value; readOnly.value = !hasIndependentCodec.value },
   })
   let resetDialog: ReturnType<typeof Modal.confirm> | undefined
-  onScopeDispose(() => { debugRequest++; resetDialog?.destroy() })
+  onScopeDispose(() => { debugRequest++; sessionVersion++; resetDialog?.destroy() })
 
   const typescriptTip = reactive({
     typescript: '',
@@ -130,18 +155,24 @@ codec.onUpstream(function(ctx){
       return true
     }
     if (!props.productId || !props.device.id) return false
+    const session = captureSession()
+    if (!session.productId) return false
     resettingConfig.value = true
     try {
-      const res: any = await iotDeviceDetailRealApi.deleteDeviceTransparentCodec(props.productId, props.device.id)
+      const res: any = await iotDeviceDetailRealApi.deleteDeviceTransparentCodec(session.productId, session.deviceId)
+      if (!isCurrentSession(session)) return false
       if (res.status !== 200) return false
-      const inherited: any = await iotDeviceDetailRealApi.getDeviceTransparentCodec(props.productId, props.device.id)
+      const inherited: any = await iotDeviceDetailRealApi.getDeviceTransparentCodec(session.productId, session.deviceId)
+      if (!isCurrentSession(session)) return false
       if (inherited.status !== 200) return false
       applyCodec(inherited.result ?? null)
       message.success($t('IotDeviceDetail.accessDetail.resetSuccess'))
       emitUpdated()
       return true
     } catch { return false }
-    finally { resettingConfig.value = false }
+    finally {
+      if (isCurrentSession(session)) resettingConfig.value = false
+    }
   }
 
   function resetDeviceCodec() {
@@ -162,14 +193,15 @@ codec.onUpstream(function(ctx){
   }
 
   async function loadTopicOptions() {
-    const protocol = props.device.protocol
-    const transport = props.device.transport
+    const session = captureSession()
+    const protocol = session.protocol
+    const transport = session.transport
     if (!protocol || !transport) {
-      topicOptions.value = []
+      if (isCurrentSession(session)) topicOptions.value = []
       return
     }
     const res: any = await iotDeviceDetailRealApi.queryProtocolDetail(protocol, transport)
-    if (res.status === 200) {
+    if (isCurrentSession(session) && res.status === 200) {
       topicOptions.value = (res.result?.routes || []).map((item: any) => ({
         value: item.topic,
       })).filter((item: any) => item.value)
@@ -177,9 +209,10 @@ codec.onUpstream(function(ctx){
   }
 
   async function queryCodeTips() {
-    if (!props.productId || !props.device.id) return
-    const res: any = await iotDeviceDetailRealApi.queryTransparentCodecTips(props.productId, props.device.id)
-    if (res.success || res.status === 200) {
+    const session = captureSession()
+    if (!session.productId || !session.deviceId) return
+    const res: any = await iotDeviceDetailRealApi.queryTransparentCodecTips(session.productId, session.deviceId)
+    if (isCurrentSession(session) && (res.success || res.status === 200)) {
       typescriptTip.typescript = res.result || ''
     }
   }
@@ -204,6 +237,7 @@ codec.onUpstream(function(ctx){
 
   async function saveCodec(): Promise<boolean> {
     if (saveDisabled.value || !props.productId || !props.device.id) return false
+    const session = captureSession()
     const submittedScript = editorValue.value
     savingConfig.value = true
     try {
@@ -215,6 +249,7 @@ codec.onUpstream(function(ctx){
           lang: 'javascript',
         },
       })
+      if (!isCurrentSession(session)) return false
       if (res.status === 200) {
         // 不重新加载编辑器，避免刷新响应覆盖保存请求期间的新输入。
         savedEditorValue.value = submittedScript
@@ -226,7 +261,7 @@ codec.onUpstream(function(ctx){
     } catch {
       return false
     } finally {
-      savingConfig.value = false
+      if (isCurrentSession(session)) savingConfig.value = false
     }
   }
 
@@ -276,6 +311,12 @@ codec.onUpstream(function(ctx){
   watch(
     () => [props.device.id, props.device.protocol, props.device.transport, props.productId] as const,
     () => {
+      sessionVersion += 1
+      debugRequest += 1
+      savingConfig.value = false
+      resettingConfig.value = false
+      topicOptions.value = []
+      typescriptTip.typescript = ''
       loadTopicOptions()
       queryCodeTips()
     },

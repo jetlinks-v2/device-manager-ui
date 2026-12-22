@@ -29,6 +29,13 @@ type ConnectionStatusMeta = (status: IotDeviceConnectionStatus) => { label: stri
 
 export { IOT_UNBOUND_AREA_SCOPE_ID, IOT_UNASSIGNED_GROUP_SCOPE_ID } from './iotDeviceScopeTerms'
 
+/**
+ * 设备资产筛选会话只拥有编辑草稿、已提交条件和路由同步结果，列表请求仍由宿主表格会话发起。
+ * 条件编辑更新本地草稿，显式搜索时才写入 submittedTerms、路由并通知宿主刷新；项目或设备行变化
+ * 才触发区域、分组和产品目录请求。项目代次与绑定请求代次共同使旧项目结果失效，停用或卸载由
+ * Vue 作用域释放宿主监听，Hook 本身不持有定时器或 WebSocket 资源。
+ */
+
 export function cloneConditionTerms(terms: ConditionFilterTerm[] = []): ConditionFilterTerm[] {
   return terms.map((item) => ({
     ...item,
@@ -58,6 +65,7 @@ export function useIotDeviceAssetFilters(
   const deviceLibraryProducts = ref<DeviceLibraryProductFilterOption[]>([])
   const scopeType = ref<'area' | 'group'>(route.query.scopeType === 'group' ? 'group' : 'area')
   const scopeId = ref(String(route.query.scopeId || ''))
+  let projectRequestVersion = 0
 
   const areaOptions = computed(() => mergeDeviceBoundAreas(
     accessibleAreaOptions.value,
@@ -522,15 +530,20 @@ export function useIotDeviceAssetFilters(
   watch(
     projectId,
     async (value) => {
+      const requestVersion = ++projectRequestVersion
+      // 项目切换同时使设备列表区域绑定补查失效，避免旧项目的无权限节点回填新项目侧栏。
+      visibleBindingsRequestVersion++
+      spaceAreaSupported.value = undefined
+      accessibleAreaOptions.value = []
+      visibleDeviceAreaBindings.value = []
+      groupOptions.value = []
+      deviceLibraryProducts.value = []
       if (!value) {
-        accessibleAreaOptions.value = []
-        visibleDeviceAreaBindings.value = []
-        groupOptions.value = []
-        deviceLibraryProducts.value = []
         return
       }
 
       const supported = await existsDeviceSpaceAreaSupport_api()
+      if (requestVersion !== projectRequestVersion || value !== projectId.value) return
       spaceAreaSupported.value = supported
       if (!supported && scopeType.value === 'area') {
         scopeType.value = 'group'
@@ -544,8 +557,9 @@ export function useIotDeviceAssetFilters(
         queryDeviceGroupDetailList_api().catch(() => []),
         queryDeviceLibraryProductFilterOptions_api(value).catch(() => []),
       ])
+      if (requestVersion !== projectRequestVersion || value !== projectId.value) return
       accessibleAreaOptions.value = areaSettings.areas
-    groupOptions.value = groups
+      groupOptions.value = groups
       deviceLibraryProducts.value = products
       if (hasProductFilter(submittedTerms.value)) onSearch()
     },
@@ -553,7 +567,9 @@ export function useIotDeviceAssetFilters(
   )
 
   async function reloadGroups() {
-    groupOptions.value = await queryDeviceGroupDetailList_api().catch(() => [])
+    const requestVersion = projectRequestVersion
+    const groups = await queryDeviceGroupDetailList_api().catch(() => [])
+    if (requestVersion === projectRequestVersion) groupOptions.value = groups
   }
 
   return {

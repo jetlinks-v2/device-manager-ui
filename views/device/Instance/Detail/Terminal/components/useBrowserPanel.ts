@@ -9,7 +9,11 @@ import { onBeforeUnmount } from 'vue'
 import { nextTick } from 'vue'
 import type { BrowserTabState, BrowserPanelProps } from './remoteBrowser.types'
 export type { BrowserPanelProps } from './remoteBrowser.types'
-/** 管理BrowserPanel的响应式展示状态与交互。 */
+/**
+ * 远程浏览器会话拥有代理 key、标签页、地址历史和 iframe 引用，地址解析与远程轮询由并列子会话负责。
+ * 设备、标签页或目标 URL 变化时旧代理与轮询结果不能写回当前页，关闭和卸载释放 iframe 引用及轮询。
+ * 当前消费树未包 KeepAlive，若后续引入停用/恢复需补充 onDeactivated/onActivated 会话边界；组件不直接请求 API。
+ */
 export function useBrowserPanel(props: Readonly<BrowserPanelProps>) {
   const { t: $t } = useI18n()
   const proxyKey = ref('')

@@ -21,7 +21,11 @@ import type { IotAddDeviceCreatedPayload } from '../hooks/useIotAddDeviceDrawer'
 import { useHomeAgentFeatureEntry } from '@jetlinks-web-core/layout/components/AiChat/useHomeAgentFeatureEntry'
 import { DEVICE_ONBOARDING_CAPABILITY_ID } from '@device-manager-ui/agentCapabilities/deviceGuidance/homeAgentProvider'
 
-/** 管理设备AssetListView的响应式展示状态与交互。 */
+/**
+ * 设备资产页面会话拥有当前项目的筛选、表格、选择集和批量动作状态，列表请求由表格 Hook 触发，
+ * 赋值与批量提交由并列领域 Hook 完成。项目、范围或选择变化会使旧结果和选择失效，弹窗关闭与停用
+ * 由子会话释放在途动作，页面只组合统一组件库视图并转发结果。
+ */
 export function useIotDeviceAssetListView() {
   const { t: $t } = useI18n()
   const route = useRoute()

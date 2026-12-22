@@ -27,6 +27,12 @@ export interface RuleEditorProps {
   snapshot?: { raw?: ThingPropertyPreprocess; hasOverride: boolean }
 }
 
+/**
+ * 属性规则编辑会话拥有远程规则快照、可编辑草稿、通知配置和保存反馈，加载/恢复/保存均按当前 scope 与属性写入。
+ * 产品、设备或属性切换会使旧规则和保存回执失效，路由离开、停用和卸载由守卫释放监听并保留必要的离开确认，
+ * 组件只渲染表单并调用本 Hook 的动作。
+ */
+
 // 同一设备的卡片共享授权和通知资源。独立弹窗自行建立上下文，由 useRuleResources 按对象和权限失效、卸载释放。
 export function usePropertyRuleEditorContext(props: Pick<RuleEditorProps, 'scope'>) {
   const { t } = useI18n()

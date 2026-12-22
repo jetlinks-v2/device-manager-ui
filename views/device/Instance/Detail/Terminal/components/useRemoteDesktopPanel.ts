@@ -14,7 +14,11 @@ import { onBeforeUnmount } from 'vue'
 import { nextTick } from 'vue'
 import type { RemoteDesktopPanelProps } from './remoteDesktop.types'
 export type { RemoteDesktopPanelProps } from './remoteDesktop.types'
-/** 管理RemoteDesktopPanel的响应式展示状态与交互。 */
+/**
+ * 远程桌面会话拥有目标地址、RFB 实例、连接锁和视口停靠状态，连接与断开由本 Hook 统一写入。
+ * 设备/目标变化时使旧连接回调失效，连接超时和 RFB 实例在断开或卸载时释放。当前消费树未包
+ * KeepAlive，若后续引入停用/恢复需补充 onDeactivated/onActivated 会话边界；组件仅绑定状态与事件。
+ */
 export function useRemoteDesktopPanel(props: Readonly<RemoteDesktopPanelProps>) {
   const { t: $t } = useI18n()
   const REMOTE_DESKTOP_TARGET_KEY = 'device_terminal_remote_desktop_target'

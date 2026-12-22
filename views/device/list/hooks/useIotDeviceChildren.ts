@@ -12,6 +12,12 @@ import type { IotDevice } from '../types'
 import { useIotDeviceChildFilters } from './useIotDeviceChildFilters'
 import { buildIotDeviceDetailPath, resolveIotProjectId } from './useIotDeviceRouting'
 
+/**
+ * 子设备会话拥有当前父设备的列表、筛选草稿、批量选择和绑定弹窗状态。父设备、项目、分页或
+ * 搜索变化触发查询，代次校验使旧列表和批量动作不能回写新父设备；绑定请求结束后由本会话刷新，
+ * 停用/卸载由 Vue 释放 watch 与在途结果，页面不直接调用 API。
+ */
+
 type ChildDeviceRow = {
   id: string
   name: string
@@ -68,6 +74,10 @@ export function useIotDeviceChildren(
 
   const createOpen = ref(false)
   const childProducts = ref<Array<{ id: string; name: string }>>([])
+  let rowsRequestVersion = 0
+  let bindRequestVersion = 0
+  let productRequestVersion = 0
+  let deviceSessionVersion = 0
 
   const canCreateChild = computed(() => {
     const deviceType = normalizeDeviceTypeValue(props.device.deviceTypeValue || props.device.deviceType)
@@ -187,7 +197,10 @@ export function useIotDeviceChildren(
   }
 
   async function loadRows() {
-    if (!props.device.id) return
+    const requestVersion = ++rowsRequestVersion
+    const deviceId = props.device.id
+    if (!deviceId) return
+    const isCurrentRequest = () => requestVersion === rowsRequestVersion && props.device.id === deviceId
     loading.value = true
     try {
       const resp: any = await iotDeviceDetailRealApi.queryChildDevices({
@@ -197,15 +210,19 @@ export function useIotDeviceChildren(
         terms: buildSearchTerms(),
       })
       const data = extractRows(resp?.result).map(normalizeRow)
+      if (!isCurrentRequest()) return
       rows.value = data
       pagination.total = getTotal(resp?.result, data.length)
       emitCountChange(pagination.total)
     } finally {
-      loading.value = false
+      if (isCurrentRequest()) loading.value = false
     }
   }
 
   async function loadBindableRows() {
+    const requestVersion = ++bindRequestVersion
+    const deviceId = props.device.id
+    const isCurrentRequest = () => requestVersion === bindRequestVersion && props.device.id === deviceId
     bindListLoading.value = true
     try {
       const resp: any = await iotDeviceDetailRealApi.queryChildDevices({
@@ -215,14 +232,17 @@ export function useIotDeviceChildren(
         terms: buildBindableTerms(),
       })
       const data = extractRows(resp?.result).map(normalizeRow)
+      if (!isCurrentRequest()) return
       bindRows.value = data
       bindPagination.total = getTotal(resp?.result, data.length)
     } finally {
-      bindListLoading.value = false
+      if (isCurrentRequest()) bindListLoading.value = false
     }
   }
 
   async function loadProducts() {
+    const requestVersion = ++productRequestVersion
+    const deviceId = props.device.id
     const resp: any = await iotDeviceDetailRealApi.queryChildProductNoPaging({
       paging: false,
       terms: [
@@ -233,6 +253,7 @@ export function useIotDeviceChildren(
         },
       ],
     })
+    if (requestVersion !== productRequestVersion || props.device.id !== deviceId) return
     childProducts.value = extractRows(resp?.result).map((item: any) => ({ id: item.id, name: item.name || item.id }))
   }
 
@@ -303,16 +324,19 @@ export function useIotDeviceChildren(
       message.warning($t('IotDeviceChildren.bind.selectFirst'))
       return
     }
+    const deviceId = props.device.id
+    const session = deviceSessionVersion
+    const isCurrentAction = () => session === deviceSessionVersion && props.device.id === deviceId
     bindLoading.value = true
     try {
-      const resp: any = await iotDeviceDetailRealApi.bindDevice(props.device.id, bindSelectedRowKeys.value as any)
-      if (resp?.success !== false) {
+      const resp: any = await iotDeviceDetailRealApi.bindDevice(deviceId, bindSelectedRowKeys.value as any)
+      if (isCurrentAction() && resp?.success !== false) {
         message.success($t('IotDeviceChildren.bind.success'))
         closeBind()
         await loadRows()
       }
     } finally {
-      bindLoading.value = false
+      if (isCurrentAction()) bindLoading.value = false
     }
   }
 
@@ -326,8 +350,9 @@ export function useIotDeviceChildren(
   }
 
   async function unbindOne(row: ChildDeviceRow) {
-    const resp: any = await iotDeviceDetailRealApi.unbindDevice(props.device.id, row.id, {})
-    if (resp?.success !== false) {
+    const deviceId = props.device.id
+    const resp: any = await iotDeviceDetailRealApi.unbindDevice(deviceId, row.id, {})
+    if (props.device.id === deviceId && resp?.success !== false) {
       message.success($t('IotDeviceChildren.unbind.success'))
       selectedRowKeys.value = selectedRowKeys.value.filter((id) => id !== row.id)
       await loadRows()
@@ -335,6 +360,9 @@ export function useIotDeviceChildren(
   }
 
   async function toggleChildEnabled(row: ChildDeviceRow) {
+    const deviceId = props.device.id
+    const session = deviceSessionVersion
+    const isCurrentAction = () => session === deviceSessionVersion && props.device.id === deviceId
     rowActionBusyId.value = row.id
     try {
       if (isChildDisabled(row)) {
@@ -344,11 +372,11 @@ export function useIotDeviceChildren(
         await undeployDevice_api(row.id)
         message.success($t('IotDeviceChildren.action.disableSuccess'))
       }
-      await loadRows()
+      if (isCurrentAction()) await loadRows()
     } catch (error) {
       onlyMessage(error instanceof Error ? error.message : $t('IotDeviceChildren.action.statusUpdateFailed'), 'error')
     } finally {
-      rowActionBusyId.value = ''
+      if (isCurrentAction()) rowActionBusyId.value = ''
     }
   }
 
@@ -357,8 +385,11 @@ export function useIotDeviceChildren(
       message.warning($t('IotDeviceChildren.unbind.selectFirst'))
       return
     }
-    const resp: any = await iotDeviceDetailRealApi.unbindBatchDevice(props.device.id, selectedRowKeys.value as any)
-    if (resp?.success !== false) {
+    const deviceId = props.device.id
+    const session = deviceSessionVersion
+    const isCurrentAction = () => session === deviceSessionVersion && props.device.id === deviceId
+    const resp: any = await iotDeviceDetailRealApi.unbindBatchDevice(deviceId, selectedRowKeys.value as any)
+    if (isCurrentAction() && resp?.success !== false) {
       message.success($t('IotDeviceChildren.unbind.success'))
       selectedRowKeys.value = []
       await loadRows()
@@ -375,6 +406,12 @@ export function useIotDeviceChildren(
   watch(
     () => props.device.id,
     () => {
+      deviceSessionVersion += 1
+      rowsRequestVersion += 1
+      bindRequestVersion += 1
+      productRequestVersion += 1
+      bindLoading.value = false
+      rowActionBusyId.value = ''
       pagination.current = 1
       selectedRowKeys.value = []
       loadRows()

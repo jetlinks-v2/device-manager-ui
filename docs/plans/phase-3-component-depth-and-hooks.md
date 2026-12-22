@@ -230,7 +230,7 @@
 - [x] **Wave 2B** 统一详情、接入解析、Modbus 映射/调试反碎片化合并与副作用收口。
 - [x] **Wave 2C** Agent、元数据引用与属性聚合拆解无意义文件依赖。
 - [x] **Wave 2D** 导入导出、产品选择、Inkling 与历史详情弹窗链路压平，通过 Wave 2 验收。
-- [ ] **Wave 3A–3D** 统一详情、传统详情、工作台、两套 TraceLog 及长尾审查池职责理顺与注释补齐。
+- [x] **Wave 3A–3D** 统一详情、传统详情、工作台、两套 TraceLog 及长尾审查池职责理顺与注释补齐。
 - [ ] **Wave 3 终验** 全量回归、全量 TS 对比、core 门禁、浏览器验收、三种生产构建与文档/样板交付。
 
 ### Wave 2A 完成记录（2026-12-21）
@@ -620,13 +620,53 @@ C 从真实业务组件入口计层数，纯工具记 —。F 从指定业务回
 | 定向行为与架构测试 | 工作台原 16/16 | 工作台 31/31，定向合计 118/118 | 全部通过 |
 | 架构扫描 | 源码 1,273，组件 475，显式 any 1,066，审查 622 | 源码 1,276，组件 475，显式 any 1,054，审查 617 | `--check`、`--check-diff` 通过，确定性错误、回归、API/Utils 逆向、模块与 Hook 同步循环均为 0 |
 | 全量 vue-tsc，堆参数 8192 MiB | 设备 922，core 263 | 设备 920，core 263 | 新增 0，本批直接诊断 0，见 `tsc-diff-summary.json` |
-| 中文完整回归，279 → 280 文件 | 2,775 项，2,756 通过，19 失败 | 2,790 项，2,770 通过，20 失败 | 固定开工菜单 19 → 19，固定终验菜单 20 → 20 |
-| 英文完整回归，279 → 280 文件 | 2,784 项，2,768 通过，16 失败 | 2,799 项，2,782 通过，17 失败 | 固定开工菜单 16 → 16，固定终验菜单 17 → 17 |
+| 中文完整回归，280 → 283 文件 | 2,790 项，2,770 通过，20 失败 | 2,806 项，2,786 通过，20 失败 | 固定开工菜单 19 → 19，固定终验菜单 20 → 20 |
+| 英文完整回归，280 → 283 文件 | 2,799 项，2,782 通过，17 失败 | 2,815 项，2,798 通过，17 失败 | 固定开工菜单 16 → 16，固定终验菜单 17 → 17 |
 | 浏览器与宿主分页 | 工作台夹具 21/23，4 次挂载和 1 次刷新共调用 Mock 5 次 | 工作台 23/23，调用 0 次。事件详情通过，物模型弹层 7/7，宿主分页 4/4 | 使用真实 SFC、Vue、KeepAlive、Teleport、Ant Design Vue 和本地 ECharts。模拟接口、菜单和路由，图标与空态用替身，隐藏入口通过原绑定或组件事件触达，未联调登录宿主或真实后端 |
 | 独立生产构建 | — | 设备模块 16.47 秒，11,347 模块，1,171 个输出文件 | 仅在 `BUILD_WORKSPACE/jetlinks-web-core` 执行，输出至 `module-dist`。真实工作区 5,534 个既有构建文件无增删或内容变化 |
 | 保护检查 | 四仓状态和 15 项 SHA-256 已归档 | 四仓 `git diff --check` 通过，15 项哈希一致 | 原始架构报告、基线、扫描器、core 未跟踪文件均未改，未暂存、提交、推送或创建 PR |
 
-**Wave 3D 衔接**　保留 Wave 3A–3D 整体复选框未勾选。下一批重新冻结实际工作区，并复核外部菜单权限失败是否仍存在。两套 TraceLog、其余 Hook 审查池、配置归类和两处孤立组件核实留给 3D。本批未改网关、core 或 CLI。
+**Wave 3D 完成记录（2026-12-22）**
+
+**起点、冻结副本与保护**
+
+- 证据目录：`VALIDATION_OUTPUT=/Volumes/SSD/work/jetlinks/.validation/phase3-wave3d-20261222-200825-OOK7RV`。改前/改后中英文副本和独立 `BUILD_WORKSPACE` 均已冻结，依赖解析与构建日志均落在证据目录内。
+- 开工重新核对四仓均为 `2.21`。证据冻结时宿主为 `dbc2431`、设备仓为 `f9fd3fd6`，Core 为 `44700976`（保留 8 个既有未跟踪文件），Edge 为 `aaadce8`。执行期间外部同步将同一 `baseMenu.json` owner 变更提交为设备 `ba2056f2`、宿主 `846c4d4`，内容完整保留，未由本批修改。没有执行提交、推送、PR、reset、clean 或 stash。
+- 15 项保护文件 SHA-256 前后一致。原始架构基线、报告、扫描器及 Core 既有未跟踪产物均未改。
+
+**TraceLog 共享边界**
+
+- 新增 [utils/deviceTraceLog.ts](../../utils/deviceTraceLog.ts)，仅抽取两套 Hook 确认同语义的载荷/异常解析、messageId 与 logLevel 规范化、纳秒/毫秒排序、耗时格式化、事件去重、span 关系和事件/分组容量裁剪。翻译和环境值由调用方注入。
+- [列表详情 TraceLog](../../views/device/list/components/device-detail/useIotDeviceTraceLog.ts) 与 [传统详情 TraceLog](../../views/device/Instance/Detail/DeviceAccess/composables/useDeviceTraceLog.ts) 继续各自拥有设备上下文、队列、分组、订阅主题、暂停/恢复、清空、迟到事件失效和卸载退订，没有共享可变状态或巨型通用 Hook。`trace-log-parity.md` 登记改前逐项语义对照。
+
+**P2/P3 与配置处置**
+
+- P2 五项保留真实内聚职责。筛选 Hook 拥有草稿/已应用条件/路由同步，新增抽屉拥有步骤/草稿/提交锁，告警页面拥有列表/编辑/权限/分页/批量动作，接入 Hook 拥有设备会话/调试资源/停用恢复，调试面板拥有命令草稿/结果/loading/Trace 匹配。
+- P3 十项逐项登记。连接健康、子设备绑定和脚本透传配置请求补会话快照与迟到回执保护，其余职责集中且资源边界安全的 Hook 原样保留。`p2-p3-review-inventory.md` 记录状态所有者、触发条件、失效条件、资源释放和保留依据。
+- `useIot2DeviceTypeMeta.ts` 保留为无 Vue 状态的 i18n 元数据配置字典，并保留 `hooks/` 深导入转出。`IotDeviceConnectionTab.vue`、`IotDevicePropertyCardsTab.vue` 及对应 Hook 完成静态 import、动态 import、glob、register、路由、字符串名、宿主/Core/Edge、测试和深导入核验，两个入口均保留。
+
+**原 23 个重点文件最终分类**
+
+| 分类 | 文件范围 | 最终状态 |
+| --- | --- | --- |
+| P1 核心会话 | `useIotDeviceDetailView.ts`、`useDeviceInstanceDetail.ts` | Wave 3A/3B 已拆为平级领域会话，保留公开契约 |
+| P2 工作台 | `useIotDeviceWorkbench.ts` | Wave 3C 已完成真实/Mock 边界和返回字段收窄 |
+| P2 共享重复 | 两套 TraceLog Hook | Wave 3D 共享纯工具，生命周期和产品差异保留 |
+| P2 定向收敛 | `useIotDeviceAssetFilters.ts`、`useIotAddDeviceDrawer.ts`、`useDeviceAlarmPage.ts`、`useInstanceDeviceAccess.ts`、`useTraceDebugPanel.ts` | Wave 3D 保留内聚实现并补齐会话注释与竞态边界 |
+| P3 审查池 | `useIotDeviceConnectionHealth.ts`、`useIotDeviceChildren.ts`、`useFileManagerPanel.ts`、`useCodecSimulator.ts`、`useIotDeviceCreationDialog.ts`、`useRemoteDesktopPanel.ts`、`useIotDeviceAssetListView.ts`、`useIotDeviceScriptTransparentCodec.ts`、`usePropertyRuleEditor.ts`、`useBrowserPanel.ts` | 逐项核验。真实迟到回执缺陷已修复，其余职责集中安全保留 |
+| 非 Hook/孤立核验 | `useIot2DeviceTypeMeta.ts`、`IotDeviceConnectionTab.vue`、`IotDevicePropertyCardsTab.vue` | 配置字典归类，两个公开入口保留，不因静态零引用删除 |
+
+**独立复核与验收**
+
+- 定向行为测试最终 `64/64` 通过。架构 `--check` 和 `--check-diff` 退出 0，确定性错误、regressions、API/Utils 逆向依赖和同步循环为 0，显式 `any` 未增加，审查候选增量已在 `after.json`、`p2-p3-review-inventory.md` 与 `cfr-after.md` 交叉说明。
+- 全量 `vue-tsc` 使用 `NODE_OPTIONS=--max-old-space-size=8192`。按文件+诊断码归一后设备 `920 → 912`、Core `263 → 265`，新增诊断为 0，触及文件新增诊断为 0。中文回归 `2,790 → 2,806` 项且失败 `20 → 20`，英文 `2,799 → 2,815` 项且失败 `17 → 17`，新增通过各 `16`，新增失败为 0。
+- Event History、Metadata Popover、Runtime Pagination 浏览器夹具通过。Management 夹具仍在 `.product-directory-card` 等待处超时，保持原始日志，不过滤失败。独立设备模块生产构建退出 0（11,345 个模块，1,171 个输出文件），真实工作区未新增构建产物。
+- 独立只读复核结论为 0 个 P0/P1 阻塞项，`independent-review.md` 与 `independent-recheck.md` 均归档。
+
+**剩余限制与下一轮门禁**
+
+- 外部 `baseMenu.json` 的两个告警 owner 变更保持原样，相关既有权限断言失败不得通过改菜单或弱化测试处理。
+- Wave 3A–3D 复选框现已勾选，**Wave 3 终验**复选框继续保持未勾选。下一轮需完成 Core 公共组件门禁、完整浏览器套件、SaaS/私有化/设备三种生产构建及第 8 节文档/样板交付。
 
 ---
 
