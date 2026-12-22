@@ -12,6 +12,8 @@ function environment(t) {
     vue: { ...vue, onActivated: fn => activate.push(fn), onDeactivated: fn => deactivate.push(fn) },
     '../../../../api/inklingDevice': {
       loadInklingCommands: async () => [{ id: 'QueryDevicePage', expands: { terms: [{ id: 'name', name: 'Name', valueType: { type: 'string' } }] } }],
+    },
+    '../../../../services/inklingDevice': {
       loadInklingDevices(accessId, query) { const request = deferred(); calls.push({ accessId, query, ...request }); return request.promise },
     },
   })
@@ -110,4 +112,35 @@ test('remote-file API keeps GET, authentication, credentials, abort and the unre
   assert.equal(result, response)
   assert.equal(result.bodyUsed, false)
   assert.equal(await result.text(), 'streamed')
+})
+
+test('an uncontrolled access change discards all selected IDs and objects even if row IDs overlap', async t => {
+  const e = environment(t)
+  e.props.value = undefined
+  await settle()
+  e.calls[0].resolve({ devices: [{ id: 'shared', name: 'old' }], total: 1, disabledKeys: [] })
+  await settle()
+  e.view.deviceClick(e.view.deviceList.value[0])
+  assert.deepEqual(e.view.checkKeys.value, ['shared'])
+  e.props.accessId = 'b'
+  await settle()
+  assert.deepEqual(e.view.checkKeys.value, [])
+  e.calls[1].resolve({ devices: [{ id: 'shared', name: 'new' }, { id: 'B' }], total: 2, disabledKeys: [] })
+  await settle()
+  e.view.deviceClick(e.view.deviceList.value[1])
+  assert.deepEqual(e.events.slice(-2), [['update:value', ['B']], ['change', [{ id: 'B' }]]])
+})
+
+test('an atomic page failure clears the preceding bound IDs without committing partially loaded rows', async t => {
+  const e = environment(t)
+  await settle()
+  e.calls[0].resolve({ devices: [{ id: 'old' }], total: 1, disabledKeys: ['old'] })
+  await settle()
+  e.view.pageChange(2, 10)
+  e.calls[1].reject(new Error('binding error'))
+  await settle()
+  assert.deepEqual(e.view.disabledKeys.value, [])
+  assert.deepEqual(e.view.deviceList.value, [])
+  assert.equal(e.view.pageData.total, 0)
+  assert.equal(e.view.error.value, 'binding error')
 })

@@ -1,13 +1,13 @@
 <template>
   <section class="property-tab" :aria-label="$t('IotDeviceDetail.properties.aria')">
     <JlDrawerShell
-      :open="historyDrawerOpen"
+      :open="historyActive && historyDrawerOpen"
       :width="680"
       icon="HistoryOutlined"
       :title="historyDrawerTitle"
       @update:open="historyDrawerOpen = $event"
     >
-      <section v-if="selectedHistoryProperty" class="history-drawer" :aria-label="$t('IotDeviceDetail.properties.historyAria')">
+      <section v-if="historyActive && historyDrawerOpen && selectedHistoryProperty" class="history-drawer" :aria-label="$t('IotDeviceDetail.properties.historyAria')">
         <div class="history-toolbar">
           <span><AIcon type="ClockCircleOutlined" aria-hidden="true" />{{ $t('IotDeviceDetail.properties.timeFilter') }}</span>
           <IotDevicePropertyTimeFilter v-model="historyTimeRange" />
@@ -26,25 +26,43 @@
               <span>{{ $t('IotDeviceDetail.runtime.quality') }}</span>
               <span>{{ $t('IotDeviceDetail.common.action') }}</span>
             </div>
-            <div v-for="row in historyRows" :key="row.id" class="history-row">
-              <time><AIcon type="ClockCircleOutlined" aria-hidden="true" />{{ row.reportedAt }}</time>
-              <strong>{{ row.value }}</strong>
-              <em :data-tone="row.tone">{{ row.quality }}</em>
-              <a-tooltip :title="$t('IotDeviceDetail.properties.viewDetail')">
-                <a-button
-                  type="default"
-                  size="small"
-                  class="history-row__action shell-compact-action"
-                  :aria-label="$t('IotDeviceDetail.properties.viewDetail')"
-                  @click="openHistoryDetail(row)"
-                >
-                  <template #icon>
-                    <AIcon type="SearchOutlined" aria-hidden="true" />
-                  </template>
-                </a-button>
-              </a-tooltip>
-            </div>
-            <CloudEmpty v-if="!historyRows.length" class="history-empty" :description="$t('IotDeviceDetail.properties.noHistory')" />
+            <a-alert v-if="historyError" type="error" show-icon :message="historyError" />
+            <template v-for="(row, index) in historyRows" :key="row.id">
+              <div class="history-row">
+                <time><AIcon type="ClockCircleOutlined" aria-hidden="true" />{{ row.reportedAt }}</time>
+                <strong>{{ row.value }}</strong>
+                <em :data-tone="row.tone">{{ row.quality }}</em>
+                <a-tooltip :title="$t('IotDeviceDetail.properties.viewDetail')">
+                  <a-button
+                    type="default"
+                    size="small"
+                    class="history-row__action shell-compact-action"
+                    :aria-label="$t('IotDeviceDetail.properties.viewDetail')"
+                    :aria-controls="historyPrefix + index"
+                    :aria-expanded="selectedHistoryRow === row"
+                    @click="openHistoryDetail(row)"
+                  >
+                    <template #icon>
+                      <AIcon type="SearchOutlined" aria-hidden="true" />
+                    </template>
+                  </a-button>
+                </a-tooltip>
+              </div>
+              <section
+                v-if="selectedHistoryRow === row"
+                :id="historyPrefix + index"
+                class="history-detail"
+                :aria-label="selectedHistoryProperty.name + ' ' + row.reportedAt"
+              >
+                <strong>{{ selectedHistoryProperty.name }} · {{ row.reportedAt }}</strong>
+                <IotDeviceHistoryValue
+                  :value="selectPropertyHistoryValue(row, selectedHistoryProperty.valueType, selectedHistoryProperty.dataType)"
+                  :value-type="selectedHistoryProperty.valueType"
+                  :data-type="selectedHistoryProperty.dataType"
+                />
+              </section>
+            </template>
+            <CloudEmpty v-if="!historyLoading && !historyError && !historyRows.length" class="history-empty" :description="$t('IotDeviceDetail.properties.noHistory')" />
           </div>
 
           <IotDevicePropertyHistoryChart
@@ -60,12 +78,6 @@
         <a-button @click="historyDrawerOpen = false">{{ $t('IotDeviceDetail.common.close') }}</a-button>
       </template>
     </JlDrawerShell>
-
-    <IotDevicePropertyHistoryDetailModal
-      v-model:open="historyDetailOpen"
-      :row="selectedHistoryRow"
-      :property-name="selectedHistoryProperty?.name"
-    />
 
     <a-modal
       v-model:open="settingOpen"
@@ -149,18 +161,22 @@
 </template>
 
 <script setup lang="ts">
-import type { PropType } from 'vue'
+import { useId, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { DevicePropertyValue } from '../../services/iotDeviceDetailReal.service'
 import { useIotDevicePropertyCards } from '../../hooks/useIotDevicePropertyCards'
 import JlDrawerShell from '@jetlinks-web-core/components/JlDrawerShell/index.vue'
 import IotDevicePropertyCard from './IotDevicePropertyCard.vue'
-import IotDevicePropertyHistoryDetailModal from './IotDevicePropertyHistoryDetailModal.vue'
+import IotDeviceHistoryValue from './IotDeviceHistoryValue.vue'
+import { selectPropertyHistoryValue } from './iotDevicePropertyDisplay'
 import IotDevicePropertyHistoryChart from './IotDevicePropertyHistoryChart.vue'
 import IotDevicePropertyTimeFilter from './IotDevicePropertyTimeFilter.vue'
 import type { RealtimeAccessMode, RealtimePropertyRow } from './iotDeviceDetail.types'
 
+// 宿主提供属性和过滤结果，接收搜索、访问模式、可见标识与读写值事件。无外部插槽，
+// 历史详情在抽屉表格内展开，保留触发按钮焦点；独立设置弹窗只处理属性写入。
+const historyPrefix = `card-history-${useId()}-`
 const props = defineProps({
   deviceId: { type: String, required: true },
   properties: { type: Array as PropType<RealtimePropertyRow[]>, required: true },
@@ -182,7 +198,8 @@ const {
   accessFilterOptions,
   getPropertyActions,
   historyActiveTab,
-  historyDetailOpen,
+  historyActive,
+  historyError,
   historyDrawerOpen,
   historyDrawerTitle,
   historyLoading,

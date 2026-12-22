@@ -1,17 +1,17 @@
 <template>
   <a-modal
-    :open="open"
+    :open="visible"
     :title="title"
     :width="920"
-    @update:open="emit('update:open', $event)"
+    @update:open="updateOpen"
   >
     <a-alert v-if="error" type="error" show-icon :message="error" />
     <template #footer>
-      <a-button type="primary" @click="emit('update:open', false)">
+      <a-button type="primary" @click="updateOpen(false)">
         {{ $t('IotDeviceDetail.propertyDetail.okText') }}
       </a-button>
     </template>
-    <section v-if="property" class="property-detail-modal">
+    <section v-if="visible && property" class="property-detail-modal">
       <div class="detail-ranges">
         <a-segmented
           v-model:value="detailRange"
@@ -19,7 +19,7 @@
           @change="onRangeShortcutChange"
         />
         <a-range-picker
-          v-model:value="detailTimeRange"
+          :value="detailTimeRange"
           show-time
           format="YYYY-MM-DD HH:mm:ss"
           @change="onTimeRangeChange"
@@ -34,14 +34,6 @@
           :tab="$t('IotDeviceDetail.propertyDetail.trajectory')"
         />
       </a-tabs>
-
-      <IotDevicePropertyHistoryDetailModal
-        v-model:open="rowDetailOpen"
-        :row="selectedDetailRow"
-        :property-name="property.name"
-        :value-type="property.valueType"
-        :data-type="property.dataType"
-      />
 
       <div v-if="detailMode === 'chart'" class="detail-chart" :data-tone="tone">
         <IotDevicePropertyHistoryChart
@@ -71,47 +63,67 @@
             <span>{{ $t('IotDeviceDetail.propertyDetail.rawValue') }}</span>
             <span>{{ $t('IotDeviceDetail.common.action') }}</span>
           </div>
-          <div v-for="row in detailRows" :key="row.id" class="detail-list__row">
-            <time>{{ row.time }}</time>
-            <IotDevicePropertyValuePreview
-              :value="row.value"
-              :value-type="property.valueType"
-              :data-type="property.dataType"
-              :name="property.name"
-              :thumbnail-size="40"
-            />
-            <IotDevicePropertyValuePreview
-              :value="row.rawValue"
-              :value-type="property.valueType"
-              :data-type="property.dataType"
-              :name="property.name"
-              raw
-            />
-            <a-tooltip :title="$t('IotDeviceDetail.propertyDetail.viewDetail')">
-              <a-button
-                type="default"
-                size="small"
-                class="detail-list__action shell-compact-action"
-                :aria-label="$t('IotDeviceDetail.propertyDetail.viewDetail')"
-                @click="openRowDetail(row)"
-              >
-                <template #icon><AIcon type="SearchOutlined" aria-hidden="true" /></template>
-              </a-button>
-            </a-tooltip>
-          </div>
-          <CloudEmpty v-if="!loading && !detailRows.length" class="detail-list__empty" :description="$t('IotDeviceDetail.propertyDetail.noHistory')" />
+          <template v-for="(row, index) in detailRows" :key="row.id">
+            <div class="detail-list__row">
+              <time>{{ row.time }}</time>
+              <IotDevicePropertyValuePreview
+                :value="row.value"
+                :value-type="property.valueType"
+                :data-type="property.dataType"
+                :name="property.name"
+                :thumbnail-size="40"
+                :inline-structured-preview="{ controls: detailPrefix + index, expanded: selectedDetailRow === row }"
+                @inspect="openRowDetail(row, $event, true)"
+                @escape="collapseDetail(row, $event)"
+              />
+              <IotDevicePropertyValuePreview
+                :value="row.rawValue"
+                :value-type="property.valueType"
+                :data-type="property.dataType"
+                :name="property.name"
+                raw
+              />
+              <a-tooltip :title="$t('IotDeviceDetail.propertyDetail.viewDetail')">
+                <a-button
+                  type="default"
+                  size="small"
+                  class="detail-list__action shell-compact-action"
+                  :aria-label="$t('IotDeviceDetail.propertyDetail.viewDetail')"
+                  :aria-expanded="selectedDetailRow === row"
+                  :aria-controls="detailPrefix + index"
+                  @click="openRowDetail(row, $event)"
+                  @keydown.esc="collapseDetail(row, $event)"
+                >
+                  <template #icon><AIcon type="SearchOutlined" aria-hidden="true" /></template>
+                </a-button>
+              </a-tooltip>
+            </div>
+            <section
+              v-if="selectedDetailRow === row"
+              :id="detailPrefix + index"
+              class="history-detail"
+              :aria-labelledby="detailPrefix + index + '-label'"
+              @keydown.esc="collapseDetail(row, $event)"
+            >
+              <header :id="detailPrefix + index + '-label'">
+                <strong>{{ property.name }}</strong>
+                <time>{{ row.time }}</time>
+              </header>
+              <IotDeviceHistoryValue :value="detailValue" :value-type="property.valueType" :data-type="property.dataType" />
+            </section>
+          </template>
+          <CloudEmpty v-if="!error && !loading && !detailRows.length" class="detail-list__empty" :description="$t('IotDeviceDetail.propertyDetail.noHistory')" />
         </div>
         <footer class="detail-list-footer">
           <a-pagination
-            v-model:current="pageCurrent"
-            v-model:page-size="pageSize"
+            :current="pageCurrent"
+            :page-size="pageSize"
             :total="pageTotal"
             :page-size-options="pageSizeOptions"
             show-size-changer
             show-less-items
             size="default"
             @change="onPageChange"
-            @show-size-change="onPageChange"
           />
         </footer>
       </a-spin>
@@ -121,14 +133,23 @@
 
 <script setup lang="ts">
 import ConditionFilter from '@jetlinks-web-core/components/ConditionFilter'
-import IotDevicePropertyHistoryDetailModal from './IotDevicePropertyHistoryDetailModal.vue'
+import { useId } from 'vue'
+import IotDeviceHistoryValue from './IotDeviceHistoryValue.vue'
 import IotDevicePropertyHistoryChart from './IotDevicePropertyHistoryChart.vue'
 import IotDevicePropertyTrajectory from './IotDevicePropertyTrajectory.vue'
 import IotDevicePropertyValuePreview from './IotDevicePropertyValuePreview.vue'
-import { useIotDevicePropertyDetailModal, IotDevicePropertyDetailModalProps, type IotDevicePropertyDetailModalEvents } from './useIotDevicePropertyDetailModal'
+import { useIotDevicePropertyDetailModal, type IotDevicePropertyDetailModalProps, type IotDevicePropertyDetailModalEvents } from './useIotDevicePropertyDetailModal'
+// 宿主传入设备、实时属性与色调并响应 update:open。无外部插槽，底栏只确认关闭。
+// 行操作和结构图标共用一个区域；展开保留原焦点，只有局部 Esc 收起时才还原焦点。
+const detailPrefix = `property-history-${useId()}-`
 const props = defineProps<IotDevicePropertyDetailModalProps>()
 const emit = defineEmits<IotDevicePropertyDetailModalEvents>()
-const { error, $t, detailMode, detailRange, detailTimeRange, detailRows, loading, pageCurrent, pageSize, pageTotal, pageSizeOptions, rowDetailOpen, selectedDetailRow, title, detailRangeOptions, filterTerms, filterFields, onRangeShortcutChange, onTimeRangeChange, isGeoPointProperty, searchListRows, onPageChange, openRowDetail } = useIotDevicePropertyDetailModal(props, emit)
+const {
+  error, $t, visible, title, updateOpen, detailMode, detailRange, detailRangeOptions, detailTimeRange,
+  detailRows, loading, pageCurrent, pageSize, pageTotal, pageSizeOptions, selectedDetailRow, detailValue,
+  filterTerms, filterFields, onRangeShortcutChange, onTimeRangeChange, isGeoPointProperty,
+  searchListRows, onPageChange, openRowDetail, collapseDetail,
+} = useIotDevicePropertyDetailModal(props, emit)
 </script>
 
 <style scoped src="./IotDeviceDataTableTab.css"></style>

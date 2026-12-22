@@ -31,11 +31,22 @@ function load(file, dependencies) {
 function fixture(t, options = {}) {
   const calls = [], saved = []
   const props = vue.reactive({ device: target('new'), canUpdate: true, ...options.props })
-  const store = vue.reactive({ current: target('legacy'), async refresh(id) { calls.push(['refresh', id]) } })
+  const store = vue.reactive({ current: target('legacy'), setCurrent(device) { this.current = device } })
+  const service = load('services/inklingDevice.ts', {
+    '../api/instance': {},
+    '../utils/inklingDevice': load('utils/inklingDevice.ts', {}),
+    '../api/link/accessConfig': { detail: options.access ?? (async id => { calls.push(['access', id]); return ok({ channelId: 'plugin' }) }) },
+    '../api/link/plugin': { getPluginData: options.mapping ?? (async (...args) => { calls.push(['mapping', ...args]); return ok({ externalId: 'external' }) }) },
+  })
   const { useDeviceIdMapping } = load('views/device/Instance/Detail/components/useDeviceIdMapping.ts', {
-    vue, '../../../../../store/instance': { useInstanceStore: () => store },
-    '../../../../../api/link/accessConfig': { detail: options.access ?? (async id => { calls.push(['access', id]); return ok({ channelId: 'plugin' }) }) },
-    '../../../../../api/link/plugin': { getPluginData: options.mapping ?? (async (...args) => { calls.push(['mapping', ...args]); return ok({ externalId: 'external' }) }) },
+    vue: { ...vue, onActivated() {}, onDeactivated() {} },
+    '../../../../../store/instance': { useInstanceStore: () => store },
+    '../../../../../api/instance': { detail: async id => {
+      calls.push(['refresh', id])
+      if (options.detail) return options.detail(id)
+      return { status: 200, result: { ...target(id), refreshed: true } }
+    } },
+    '../../../../../services/inklingDevice': service,
   })
   const scope = vue.effectScope()
   const state = scope.run(() => useDeviceIdMapping(props, id => saved.push(id)))
@@ -47,13 +58,13 @@ function modal(t, options = {}) {
   const calls = [], submitted = [], messages = []
   const props = vue.reactive({ internalId: 'device-A', accessId: 'gateway-A', id: 'external-A', ...options.props })
   const { useDeviceIdMappingModal } = load('views/device/Instance/Detail/Info/components/InklingModal/useDeviceIdMappingModal.ts', {
-    vue, 'vue-router': { useRoute: () => ({ params: options.params ?? { id: 'unrelated-route-id' } }) },
+    vue: { ...vue, onActivated() {}, onDeactivated() {} }, 'vue-router': { useRoute: () => ({ params: options.params ?? { id: 'unrelated-route-id' } }) },
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
     '@jetlinks-web/utils': { onlyMessage: (...args) => messages.push(args) },
     '../../../../../../../api/link/plugin': { savePluginData: async (...args) => { calls.push(args); return options.save ? options.save(...args) : ok({}) } },
   })
   const scope = vue.effectScope()
-  const state = scope.run(() => useDeviceIdMappingModal(props, id => submitted.push(id)))
+  const state = scope.run(() => useDeviceIdMappingModal(props, id => submitted.push(id), () => {}))
   t.after(() => scope.stop())
   return { state, props, calls, submitted, messages, scope }
 }
@@ -72,11 +83,43 @@ test('new plugin detail queries the displayed device, opens its mapping and refr
 })
 
 test('old plugin detail still uses and refreshes the instance context', async t => {
-  const { state, calls, saved } = fixture(t, { props: { device: undefined } })
+  const { state, calls, saved, store } = fixture(t, { props: { device: undefined } })
   await flush()
   await state.saveInkling()
   assert.ok(calls.some(call => call[0] === 'refresh' && call[1] === 'legacy'))
+  assert.equal(store.current.refreshed, true)
   assert.deepEqual(saved, ['legacy'])
+})
+
+test('an explicit legacy detail failure cannot overwrite the Store or suppress saved and mapping recheck', async t => {
+  const { state, calls, saved, store } = fixture(t, {
+    props: { device: undefined },
+    detail: id => ({ status: 200, success: false, result: { ...target(id), name: 'rejected' } }),
+  })
+  await flush()
+  const original = store.current
+  await state.openInklingModal()
+  await state.saveInkling()
+  assert.equal(store.current, original)
+  assert.deepEqual(saved, ['legacy'])
+  assert.equal(calls.filter(([kind]) => kind === 'mapping').length, 3)
+})
+
+test('reopening the same device keeps the prior saved notification and the new editor intact', async t => {
+  const pending = deferred()
+  const { state, calls, saved, store } = fixture(t, { props: { device: undefined }, detail: () => pending.promise })
+  await flush()
+  await state.openInklingModal()
+  const saving = state.saveInkling()
+  await state.openInklingModal()
+  assert.equal(state.inkingVisible.value, true)
+  pending.resolve(ok({ ...target('legacy'), refreshed: true }))
+  await saving
+  assert.deepEqual(saved, ['legacy'])
+  assert.equal(store.current.refreshed, true)
+  assert.equal(state.inkingVisible.value, true)
+  assert.equal(state.inklingDeviceId.value, 'external')
+  assert.equal(calls.filter(([kind]) => kind === 'mapping').length, 3)
 })
 
 test('non-plugin devices do not query mappings and readonly viewers cannot open editing', async t => {
@@ -235,4 +278,63 @@ test('device adapter carries the real access ID and does not reuse a stale fallb
   assert.equal(current.accessId, 'access-new')
   assert.equal(current.accessProvider, 'plugin_gateway')
   assert.equal(mapApiDevice({ id: 'new', accessProvider: 'plugin_gateway' }, 'project', current).accessId, undefined)
+})
+
+test('mapping context requires both success flags and a channel, but no external ID', async t => {
+  for (const [access, mapping] of [
+    [{ status: 200, result: { channelId: 'channel' } }, ok({})],
+    [ok({ channelId: 'channel' }), { status: 200, result: { externalId: 'external' } }],
+    [ok({}), ok({ externalId: 'external' })],
+  ]) {
+    const { state } = fixture(t, { access: async () => access, mapping: async () => mapping })
+    await flush()
+    await state.openInklingModal()
+    assert.equal(state.loadFailed.value, true)
+    assert.equal(state.inkingVisible.value, false)
+    assert.equal(state.inklingDeviceId.value, undefined)
+    assert.equal(state.channelId.value, undefined)
+  }
+  const access = deferred(), mapping = deferred(), calls = []
+  const { state } = fixture(t, {
+    access: () => { calls.push('access'); return access.promise },
+    mapping: () => { calls.push('mapping'); return mapping.promise },
+  })
+  assert.deepEqual(calls, ['access', 'mapping'])
+  access.resolve(ok({ channelId: 'channel' }))
+  await flush()
+  assert.equal(state.channelId.value, undefined)
+  mapping.resolve(ok(undefined))
+  await flush()
+  await state.openInklingModal()
+  assert.equal(state.inkingVisible.value, true)
+  assert.equal(state.inklingDeviceId.value, undefined)
+  assert.equal(state.channelId.value, 'channel')
+})
+
+test('modal cancellation, target round trips, new defaults and disposal invalidate writes on the same scope', async t => {
+  for (const change of ['cancel', 'target', 'default', 'dispose']) {
+    const old = deferred(), latest = deferred()
+    let pending = old
+    const { state, props, submitted, scope } = modal(t, { save: () => pending.promise })
+    state.checkKey.value = 'prior'
+    const first = state.handleOk()
+    if (change === 'cancel') state.handleCancel()
+    if (change === 'target') {
+      props.accessId = 'gateway-B'
+      props.accessId = 'gateway-A'
+    }
+    if (change === 'default') props.id = 'server'
+    if (change === 'dispose') scope.stop()
+    assert.equal(state.loading.value, false)
+    assert.equal(state.checkKey.value, props.id)
+    pending = latest
+    const second = state.handleOk()
+    old.resolve(ok({}))
+    await first
+    assert.deepEqual(submitted, [])
+    assert.equal(state.loading.value, change !== 'dispose')
+    latest.resolve(ok({}))
+    await second
+    assert.deepEqual(submitted, change === 'dispose' ? [] : [props.id])
+  }
 })

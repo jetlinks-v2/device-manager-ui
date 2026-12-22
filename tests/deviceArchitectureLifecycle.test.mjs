@@ -18,6 +18,7 @@ function environment(t, api = {}, overrides = {}) {
   const modules=runtimeModules({vue:{...vue,onActivated:fn=>activate.push(fn),onDeactivated:fn=>deactivate.push(fn)},
     'ant-design-vue':{message:{success(){},error(){}}},
     '@jetlinks-web-core/components/ConditionFilter': {cloneTerms: terms => structuredClone(vue.toRaw(terms))},
+    '@device-manager-ui/api/deviceDetail':{iotDeviceDetailRealApi:api},
     '../../services/iotDeviceDetailReal.service':{iotDeviceDetailRealApi:api,formatApiTime:String},...overrides})
   const scope=vue.effectScope()
   t.after(()=>{scope.stop();globalThis.requestAnimationFrame=old.raf;globalThis.cancelAnimationFrame=old.caf;globalThis.localStorage=old.storage})
@@ -94,6 +95,13 @@ test('historical property data cannot refill a closed detail modal',async t=>{
   await settle();assert.equal(calls.length,1)
   props.open=false;await settle();calls[0].resolve({result:{total:1,data:[{value:0,timestamp:1}]}});await settle()
   assert.deepEqual(view.detailRows.value,[]);assert.equal(view.pageTotal.value,0);assert.equal(view.loading.value,false)
+  props.open=true;await settle();assert.equal(calls.length,2)
+  calls[1].resolve({result:{total:1,data:[{value:0,timestamp:1}]}});await settle()
+  view.openRowDetail(view.detailRows.value[0])
+  assert.equal(view.selectedDetailRow.value.raw.value,0)
+  props.open=false
+  assert.equal(view.selectedDetailRow.value,null);assert.deepEqual(view.detailRows.value,[])
+  assert.equal(view.pageTotal.value,0);assert.equal(view.loading.value,false)
 })
 
 test('location ignores older devices and an inline location invalidates a pending lookup',async t=>{

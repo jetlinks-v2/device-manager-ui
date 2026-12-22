@@ -1,7 +1,7 @@
 <template>
   <a-modal
     :maskClosable="false"
-    :open="visible"
+    :open="active && visible"
     width="960px"
     centered
     :body-style="{ maxHeight: 'calc(100dvh - 11rem)', overflowY: 'auto' }"
@@ -12,13 +12,17 @@
     </template>
     <a-alert v-if="error" :message="error" type="error" show-icon />
     <div>
-      <!--   选择产品   -->
-      <div v-if='steps === 0'>
-        <Product
-          v-model:rowKey='importData.productId'
-          @change='productChange'
+      <section v-if="steps === 0" class="device-batch-product">
+        <a-alert type="info" show-icon :message="$t('Import.product.411796-0')" />
+        <a-button v-if="pickerProps.message" type="link" @click="retry">{{ $t('UnifiedDeviceList.retry') }}</a-button>
+        <IotAddDeviceProductStep
+          v-bind="pickerProps"
+          @select-product="selectProduct"
+          @select-category="selectCategory"
+          @select-unclassified="selectUnclassified"
+          @query-change="loadProducts"
         />
-      </div>
+      </section>
       <div v-else-if='steps === 1'>
         <a-form :layout="'vertical'">
           <a-form-item required :label="$t('Import.modal.422832-1')">
@@ -35,9 +39,10 @@
           </a-form-item>
         </a-form>
       </div>
-      <div v-else>
+      <!-- Ant 会保留已关闭的内容。成功后卸载插件，避免恢复成功窗时重查；暂时停用仍保留勾选。 -->
+      <div v-else-if="visible" :inert="saving">
         <File v-if='importData.type ==="file"' :product='importData.productId' :accessProvider="productDetail?.accessProvider"  />
-        <Plugin v-else :accessId='productDetail?.accessId'  @change='pluginChange'/>
+        <Plugin v-else :access-id="productDetail?.accessId" :locked="saving" @change="pluginChange" />
       </div>
     </div>
     <template #footer>
@@ -49,7 +54,7 @@
   </a-modal>
   <a-modal
     :maskClosable="false"
-    :open="importVisible"
+    :open="active && importVisible"
     width="400px"
     :title="$t('Import.modal.422832-6')"
     @cancel='importCancel'
@@ -60,18 +65,31 @@
 </template>
 
 <script setup lang="ts">
-import Product from './product.vue'
+import IotAddDeviceProductStep from '../../list/components/IotAddDeviceProductStep.vue'
+import { useIotDeviceProductPicker } from '../../list/hooks/useIotDeviceProductPicker'
 import IotAddDeviceModalTitle from '../../list/components/IotAddDeviceModalTitle.vue'
 import File from './file.vue'
 import Plugin from './plugin.vue'
 import { useDeviceImportWizard } from './useDeviceImportWizard'
+// 初始产品只用于引导。向导保管整行和步骤草稿，搜索焦点留给选择步骤，底栏按步骤提交。
+// 插件成功由独立确认窗接管焦点，确认后发 save 和 cancel，关闭主窗只发 cancel。
 defineOptions({ name: 'DeviceImport' })
 const props = withDefaults(defineProps<{ initialProductId?: string; autoAdvanceInitialProduct?: boolean }>(), { initialProductId: '', autoAdvanceInitialProduct: false })
 const emit = defineEmits<{ cancel: []; save: [] }>()
-const { $t, steps, importData, productDetail, visible, importVisible, count, flag, saving, error,
+const { $t, steps, importData, productDetail, active, visible, importVisible, count, flag, saving, error,
   typeOptions, typeChange, productChange, next, prev, cancel, save, pluginChange, importCancel } = useDeviceImportWizard(props, emit)
+// 选品步骤只看业务开关，KeepAlive 停用由选择器自行处理，避免误清搜索和分页。
+const { pickerProps, loadProducts, selectCategory, selectUnclassified, selectProduct, retry } = useIotDeviceProductPicker({
+  enabledOnly: true,
+  active: () => visible.value && steps.value === 0,
+  selectedKey: () => importData.productId,
+  onSelect: productChange,
+})
 </script>
 
 <style scoped>
-
+.device-batch-product {
+  display: grid;
+  gap: var(--space-4);
+}
 </style>

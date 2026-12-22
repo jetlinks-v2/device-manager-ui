@@ -3,10 +3,11 @@ import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import test from 'node:test'
 import ts from 'typescript'
+import dayjs from 'dayjs'
 import { transformSync } from 'esbuild'
 import { compileScript, parse } from 'vue/compiler-sfc'
 import { renderToString } from 'vue/server-renderer'
-import { computed, createSSRApp, effectScope, h, nextTick, ref, watch } from 'vue'
+import { computed, createSSRApp, effectScope, h, nextTick, reactive, ref, toRefs, watch } from 'vue'
 import { runtimeModules } from './helpers/runtimeModules.mjs'
 
 const require = createRequire(import.meta.url)
@@ -45,12 +46,40 @@ function sparklineHarness(t, initialRows = [propertyRow()]) {
   return { modules, device, range, rows, scope, requests, view, points, values, report, respond }
 }
 
+// 运行真实 Hook 而非约束 watch 的写法。固定时间端点后，只换设备也必须重新取数。
+for (const name of ['HistoryChart', 'Trajectory', 'DetailModal']) {
+  test(name + ' ignores live values but reloads on device or identifier change', async t => {
+    const calls = [], scope = effectScope()
+    t.after(() => scope.stop())
+    const query = async (device, identifier) => {
+      calls.push([device, identifier])
+      return { result: { data: [] } }
+    }
+    const modules = runtimeModules({
+      '@device-manager-ui/api/deviceDetail': { iotDeviceDetailRealApi: { queryPropertyData: query, queryPropertyNoPaging: query } },
+      '@jetlinks-web-core/components/ConditionFilter': { cloneTerms: terms => [...terms] },
+    })
+    const props = reactive({ deviceId: 'A', property: propertyRow(), open: true, timeRange: [dayjs(start), dayjs(start + 60000)] })
+    const hook = 'useIotDeviceProperty' + name
+    const run = modules.load('views/device/list/components/device-detail/' + hook + '.ts')[hook]
+    scope.run(() => run(name === 'Trajectory' ? toRefs(props) : props, () => {}))
+    await nextTick()
+    assert.deepEqual(calls, [['A', 'a']])
+    props.property = propertyRow({ value: '21', updatedAt: '10:00:01' })
+    props.timeRange = props.timeRange.map(value => value.clone())
+    await nextTick()
+    assert.deepEqual(calls, [['A', 'a']])
+    props.deviceId = 'B'
+    await nextTick()
+    props.property = propertyRow({ identifier: 'b' })
+    await nextTick()
+    assert.deepEqual(calls, [['A', 'a'], ['B', 'a'], ['B', 'b']])
+  })
+}
+
 const cases = [
-  ['../views/device/list/components/device-detail/useIotDevicePropertyHistoryChart.ts', 'queryCharts'],
   ['../views/device/list/components/device-detail/useIotDevicePropertyMiniChart.ts', 'queryMiniChart'],
   ['../views/device/list/components/device-detail/useIotDevicePropertySparklineData.ts', 'scheduleLoad'],
-  ['../views/device/list/components/device-detail/useIotDevicePropertyTrajectory.ts', 'queryTrajectory'],
-  ['../views/device/list/components/device-detail/useIotDevicePropertyDetailModal.ts', 'loadRows'],
 ]
 
 function scriptContent(path, source) {

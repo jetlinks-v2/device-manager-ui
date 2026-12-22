@@ -111,17 +111,82 @@ test('guided creation enables the device before navigating to its access page', 
   }
 })
 
-test('guided batch import waits for the dialog and selected product before advancing', async () => {
-  const actionsSource = await readFile(new URL('../views/device/list/unified/useUnifiedDeviceActions.ts', import.meta.url), 'utf8')
+test('guided batch import waits for the dialog and selected product before advancing', async t => {
   const listSource = await readFile(new URL('../views/device/list/unified/index.vue', import.meta.url), 'utf8')
-  const importWizardSource = await readFile(new URL('../views/device/Instance/Import/useDeviceImportWizard.ts', import.meta.url), 'utf8')
-  const importHookSource = await readFile(new URL('../views/device/Instance/Import/hooks/useInitialDeviceImportProduct.ts', import.meta.url), 'utf8')
-
-  assert.match(actionsSource, /await new Promise<void>\(\(resolve\) => window\.setTimeout\(resolve, 350\)\)/)
-  assert.match(actionsSource, /productOnboardingDeviceImport\.value = onboarding === 'product-created'/)
   assert.match(listSource, /:auto-advance-initial-product="productOnboardingDeviceImport"/)
-  assert.match(importWizardSource, /useInitialDeviceImportProduct[\s\S]*props\.autoAdvanceInitialProduct && initialSelectionAccepted\) next\(\)/)
-  assert.match(importHookSource, /await pause\(250\)/)
-  assert.match(importHookSource, /watch\(initialProductId, id => \{[\s\S]*void load\(id\)[\s\S]*immediate: true/)
-  assert.match(importHookSource, /await pause\(450\)[\s\S]*advance\(\)/)
+  assert.match(listSource, /:initial-product-id="deviceImportProductId"/)
+  const vue = await import('vue')
+  const { runtimeModules } = await import('./helpers/runtimeModules.mjs')
+  const { createComponentRenderer, flush } = await import('../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs')
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const previous = globalThis.window
+  globalThis.window = { setTimeout }
+  t.after(() => { if (previous === undefined) delete globalThis.window; else globalThis.window = previous })
+
+  for (const [isSaaS, allowed, guided] of [[true, true, true], [false, false, true], [false, true, true], [false, true, false]]) {
+    const replacements = [], requests = []
+    const route = vue.reactive({
+      name: 'list', path: '/resources/devices/list',
+      query: { action: 'import', productId: 'A', type: 'device', onboarding: guided ? 'product-created' : undefined },
+    })
+    const { load } = runtimeModules({
+      vue, 'vue-router': { useRoute: () => route, useRouter: () => ({ replace: value => replacements.push(value) }) },
+      'ant-design-vue': {}, '@jetlinks-web-core/store': { useMenuStore: () => ({}), useAuthStore: () => ({}) },
+      '@jetlinks-web/utils': { onlyMessage() {} }, '@jetlinks-web-core/utils/consts': { isSaaS },
+      '../../../../api/device': {}, '../../../../api/deviceGroup': {}, '../hooks/iotDeviceAreaGroupBindings': {},
+      '../hooks/useDeviceBatchOperation': { useDeviceBatchOperation: () => ({}) }, '../hooks/useIotDeviceRouting': {},
+      '../../../../assets': { device: {} }, '../../../../api/instance': {},
+      '../../../../../api/product': { detail: async id => { requests.push(id); return { result: { id } } } },
+    })
+    const { useUnifiedDeviceActions } = load('views/device/list/unified/useUnifiedDeviceActions.ts')
+    const { useDeviceImportWizard } = load('views/device/Instance/Import/useDeviceImportWizard.ts')
+    const { renderer, root } = createComponentRenderer()
+    let actions, wizard
+    const Wizard = { setup() {
+      wizard = useDeviceImportWizard({
+        initialProductId: actions.deviceImportProductId.value,
+        autoAdvanceInitialProduct: actions.productOnboardingDeviceImport.value,
+      }, () => {})
+      return () => vue.h('div')
+    } }
+    const app = renderer.createApp({ setup() {
+      actions = useUnifiedDeviceActions(vue.ref([]), vue.ref([]), () => {}, () => {}, () => {}, vue.ref(),
+        action => allowed && action === 'import', { deviceMenuCode: vue.ref('list'), batchMode: vue.ref(false) })
+      return () => actions.deviceImportOpen.value ? vue.h(Wizard) : null
+    } })
+    app.mount(root)
+    try {
+      if (guided) {
+        t.mock.timers.tick(349)
+        await flush()
+        assert.equal(actions.deviceImportOpen.value, false)
+        t.mock.timers.tick(1)
+      }
+      await flush()
+      if (isSaaS || !allowed) {
+        assert.equal(actions.deviceImportOpen.value, false)
+        assert.deepEqual(replacements, [])
+        continue
+      }
+      assert.deepEqual(replacements, [{ query: { type: 'device' } }])
+      assert.equal(actions.productOnboardingDeviceImport.value, guided)
+      t.mock.timers.tick(249)
+      await flush()
+      assert.deepEqual(requests, [])
+      t.mock.timers.tick(1)
+      await flush()
+      assert.deepEqual(requests, ['A'])
+      assert.equal(wizard.importData.productId, 'A')
+      t.mock.timers.tick(449)
+      await flush()
+      assert.equal(wizard.steps.value, 0)
+      t.mock.timers.tick(1)
+      await flush()
+      assert.equal(wizard.steps.value, guided ? 2 : 0)
+      wizard.prev()
+      t.mock.timers.tick(700)
+      await flush()
+      assert.equal(wizard.steps.value, 0)
+    } finally { app.unmount() }
+  }
 })

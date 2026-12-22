@@ -412,3 +412,72 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* 仅正文滚动，给外窗标题和唯一确认按钮留出空间。行详情不继承四列的单行省略。 */
+.property-detail-modal {
+  min-width: 0;
+  max-height: min(65dvh, calc(100dvh - 12rem));
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.property-detail-modal .detail-list,
+.property-detail-modal .history-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.property-detail-modal .history-detail {
+  gap: var(--space-2);
+  padding: var(--space-3);
+  overflow-wrap: anywhere;
+  background: var(--jet-theme-bg-layout, #f7f8fa);
+  border-bottom: 1px solid var(--jet-theme-border-secondary, #f2f3f5);
+}
+
+.property-detail-modal .history-detail header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.property-detail-modal .history-detail time {
+  font-variant-numeric: tabular-nums;
+  color: var(--jet-theme-text-secondary);
+}
+
+.property-detail-modal .history-detail :deep(.history-value) {
+  min-width: 0;
+  overscroll-behavior: contain;
+}
+
+.property-detail-modal .detail-list :deep(.property-value-preview--object) {
+  background: transparent;
+}
+
+.property-detail-modal .detail-list :deep(button:focus-visible) {
+  outline: 2px solid var(--jet-theme-primary);
+  outline-offset: 2px;
+}
+
+@media (max-width: 48rem) {
+  .property-detail-modal .detail-ranges :deep(.ant-picker),
+  .property-detail-modal .detail-list-footer :deep(.ant-pagination) {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .property-detail-modal .detail-list :deep(button) {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    justify-self: start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .property-detail-modal .detail-list :deep(button) {
+    transition: none;
+  }
+}

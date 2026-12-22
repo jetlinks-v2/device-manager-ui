@@ -1,26 +1,61 @@
-import { onScopeDispose, watch } from 'vue'
+import { onDeactivated, onScopeDispose, watch } from 'vue'
 import { detail as queryProductDetail } from '../../../../../api/product'
-type DeviceImportProduct = { id?: string; accessProvider?: string; accessId?: string }
 
-/** 恢复引导产品并保留原可见停顿；销毁时取消等待任务，旧请求不得推进新向导。 */
-export function useInitialDeviceImportProduct(initialProductId: () => string, selectProduct: (product: DeviceImportProduct) => void, advance?: () => void) {
-  let requestVersion = 0, disposed = false
-  const timers = new Map<ReturnType<typeof setTimeout>, () => void>()
-  const pause = (duration: number) => new Promise<void>(resolve => {
-    const timer = setTimeout(() => { timers.delete(timer); resolve() }, duration)
-    timers.set(timer, resolve)
-  })
-  const current = (version: number, id: string) => !disposed && version === requestVersion && id === initialProductId()
-  async function load(productId: string) {
-    const version = ++requestVersion
-    if (!productId) return
-    await pause(250)
-    if (!current(version, productId)) return
-    const response = await queryProductDetail(productId).catch(() => undefined)
-    if (!current(version, productId) || !response?.result?.id) return
-    selectProduct(response.result)
-    if (advance) { await pause(450); if (current(version, productId)) advance() }
+export interface ImportProduct { id: string; accessProvider?: string; accessId?: string }
+interface InitialProductOptions {
+  initialId: () => string
+  canSelect: () => boolean
+  select: (product?: ImportProduct) => void
+  canAdvance: (id: string) => boolean
+  advance: () => void
+}
+
+/**
+ * 只持有本次引导的代次和停顿，选中行与步骤由向导写入。打开或初始 ID 变化后延时查详情。
+ * 手选、手动导航和关闭由向导调用 cancel，停用与销毁在这里取消；恢复不重放已消费的引导。
+ */
+export function useInitialDeviceImportProduct(options: InitialProductOptions) {
+  let generation = 0
+  let pending: { timer: ReturnType<typeof setTimeout>; resolve: () => void } | undefined
+
+  // 两次停顿串行，同一时刻至多一个等待者。取消也要唤醒它，让旧任务完成代次检查并退出。
+  function cancel() {
+    generation++
+    if (!pending) return
+    clearTimeout(pending.timer)
+    pending.resolve()
+    pending = undefined
   }
-  watch(initialProductId, id => { void load(id) }, { immediate: true })
-  onScopeDispose(() => { disposed = true; requestVersion++; for (const [timer, resolve] of timers) { clearTimeout(timer); resolve() }; timers.clear() })
+
+  function pause(duration: number) {
+    return new Promise<void>(resolve => {
+      const timer = setTimeout(() => {
+        pending = undefined
+        resolve()
+      }, duration)
+      pending = { timer, resolve }
+    })
+  }
+
+  watch(options.initialId, async id => {
+    cancel()
+    if (!options.canSelect()) return
+    // 只撤回上一次引导拥有的选择，避免等待 B 或 B 加载失败时仍能提交 A。
+    options.select(undefined)
+    if (!id) return
+    const version = generation
+    const current = () => version === generation && options.initialId() === id && options.canSelect()
+    await pause(250)
+    if (!current()) return
+    const response = await queryProductDetail(id).catch(() => undefined)
+    if (!current() || response?.success === false || response?.result?.id !== id) return
+    options.select(response.result)
+    if (!current() || !options.canAdvance(id)) return
+    await pause(450)
+    if (current() && options.canAdvance(id)) options.advance()
+  }, { immediate: true, flush: 'sync' })
+
+  onDeactivated(cancel)
+  onScopeDispose(cancel)
+  return cancel
 }

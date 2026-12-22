@@ -7,7 +7,10 @@
       type="button"
       class="property-value-preview property-value-preview--object"
       :aria-label="$t('IotDeviceDetail.propertyDetail.viewDetail')"
-      @click="detailOpen = true"
+      :aria-controls="inlineStructuredPreview?.controls"
+      :aria-expanded="inlineStructuredPreview?.expanded"
+      @click="inlineStructuredPreview ? emit('inspect', $event) : detailOpen = true"
+      @keydown.esc="inlineStructuredPreview && emit('escape', $event)"
     >
       <AIcon type="FileTextOutlined" aria-hidden="true" />
     </button>
@@ -25,6 +28,7 @@
   </j-ellipsis>
 
   <a-modal
+    v-if="!raw && !inlineStructuredPreview"
     v-model:open="detailOpen"
     :title="name || $t('IotDeviceDetail.propertyDetail.title')"
     :footer="null"
@@ -44,6 +48,8 @@ import {
   parseStructuredPropertyValue,
 } from './iotDevicePropertyDisplay'
 
+// 无插槽。原始列始终为文本；历史列把触发事件和焦点交给行，普通卡片仍自行管理 JSON 弹窗。
+const emit = defineEmits<{ inspect: [event: MouseEvent]; escape: [event: KeyboardEvent] }>()
 const props = withDefaults(defineProps<{
   value: unknown
   valueType?: Record<string, unknown>
@@ -51,6 +57,7 @@ const props = withDefaults(defineProps<{
   name?: string
   raw?: boolean
   thumbnailSize?: number
+  inlineStructuredPreview?: { controls: string; expanded: boolean }
 }>(), {
   valueType: undefined,
   dataType: '',

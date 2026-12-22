@@ -1,29 +1,19 @@
 <template>
-  <div style=''>
-    <InklingDevice
-      :accessId='accessId'
-      :multiple='true'
-      @change='change'
-    />
-  </div>
+  <InklingDevice :accessId="accessId" :multiple="true" :locked="locked" @change="change" />
 </template>
 
 <script setup lang='ts'>
-import InklingDevice from '../../components/InklingDevice'
+import InklingDevice from '../../components/InklingDevice/index.vue'
 import type { InklingDeviceOption } from '../../../../api/inklingDevice'
 
+// 向导提供 accessId，选择器独占多选草稿；change 始终回传完整行数组，最终提交由向导确认。
 defineOptions({ name: 'DeviceImportPlugin' })
 
 type Emit = {
   (e: 'change', data: InklingDeviceOption[]): void
 }
 
-const props = defineProps({
-  accessId: {
-    type: String,
-    default: undefined
-  }
-})
+defineProps<{ accessId?: string; locked?: boolean }>()
 
 const emit = defineEmits<Emit>()
 
@@ -32,12 +22,3 @@ const change = (options: InklingDeviceOption | InklingDeviceOption[]) => {
 }
 
 </script>
-
-<style scoped lang='less'>
-:deep(.device-import-product) {
-  margin-bottom: 0;
-  padding-right: 0px;
-  padding-left: 0px;
-  padding-top: 6px;
-}
-</style>

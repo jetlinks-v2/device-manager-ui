@@ -191,7 +191,7 @@
   - 将 [useDeviceMetadataReferences.ts](../../views/device/Instance/Detail/useDeviceMetadataReferences.ts) 从 2,167 行 [clientTools.ts](../../views/device/Instance/Detail/clientTools.ts) 解耦，抽出纯元数据工具；
   - 内部直接引用 [agentTools/propertyAggregateTool.ts](../../views/device/agentTools/propertyAggregateTool.ts) 的领域实现，移除传统详情的 8 行兼容转出；保留确有消费者的聚合入口与 Agent 权限/分页/结果完整性契约。
 - **批次 2D · 导入导出、产品选择、Inkling 与历史详情弹窗**
-  - 将 [Import/product.vue](../../views/device/Instance/Import/product.vue)（60L）适配逻辑收编进已有 Picker Hook，导入/导出共用会话直接使用 `IotAddDeviceProductStep`，保留 [ProductCategoryTree.vue](../../views/device/Product/components/ProductCategoryTree.vue)（2 处运行时复用）与 [IotTreeNodeRow.vue](../../components/IotTreeNodeRow.vue)（3 处复用）；
+  - 将 `Import/product.vue`（60L，Wave 2D 已删除）适配逻辑收编进已有 Picker Hook（[useIotDeviceProductPicker.ts](../../views/device/list/hooks/useIotDeviceProductPicker.ts)），导入/导出共用会话直接使用 [IotAddDeviceProductStep.vue](../../views/device/list/components/IotAddDeviceProductStep.vue)，保留 [ProductCategoryTree.vue](../../views/device/Product/components/ProductCategoryTree.vue)（2 处运行时复用）与 [IotTreeNodeRow.vue](../../components/IotTreeNodeRow.vue)（3 处复用）；
   - 压平 `IotDevicePropertyDetailModal` → `IotDevicePropertyHistoryDetailModal` 弹窗套弹窗，保留共享只读值渲染与切设备/改时间范围关闭旧详情；
   - **保留 `InklingModal` 与 `InklingDevice` 各自职责边界**（`InklingDevice` 被 [Import/plugin.vue](../../views/device/Instance/Import/plugin.vue) 多选复用），内部绕过 2～3 行 `index.ts` 转出文件并将组合查询迁入 Service。
 
@@ -229,7 +229,7 @@
 - [x] **Wave 2A** 告警、属性规则、通知与单位资源分层修复与反碎片化合并。
 - [x] **Wave 2B** 统一详情、接入解析、Modbus 映射/调试反碎片化合并与副作用收口。
 - [x] **Wave 2C** Agent、元数据引用与属性聚合拆解无意义文件依赖。
-- [ ] **Wave 2D** 导入导出、产品选择、Inkling 与历史详情弹窗链路压平，通过 Wave 2 验收。
+- [x] **Wave 2D** 导入导出、产品选择、Inkling 与历史详情弹窗链路压平，通过 Wave 2 验收。
 - [ ] **Wave 3A–3D** 统一详情、传统详情、工作台、两套 TraceLog 及长尾审查池职责理顺与注释补齐。
 - [ ] **Wave 3 终验** 全量回归、全量 TS 对比、core 门禁、浏览器验收、三种生产构建与文档/样板交付。
 
@@ -411,6 +411,57 @@ C 从真实业务组件入口计层数，纯工具记 —。F 从指定业务回
   - 架构门禁与依赖闭包：`audit-management.mjs --check` 与相对 `before.json` / `985ff54d` 两次 `--check-diff` 均为确定性错误 `0`、回归 `0`、显式 `any` `1,118`、审查候选 `627`；`useDeviceMetadataReferences.ts` 运行时闭包仍仅 `2` 个本地文件（`clientTools` / API / `jetlinks-web-core` 均为 `0`）。
   - 独立副本生产构建：`final/BUILD_WORKSPACE` 下设备模块生产构建通过（`11.82s`，11,337 模块，1,170 产物文件），真实工作区无新增 `dist` 或未跟踪文件。
 - **未修改只读边界说明**：网关 `tabs` 存量缺陷（`edge-master-ui` 只读）仍按既有决策独立保留；Core 侧 `clientToolResultDelivery.ts` 对原始值回执（`false`/`0`/`""`）与 `model-evidence` 文件落盘策略未触碰 `jetlinks-web-core`，后续涉及 Core 公共交付治理时统一跟进。
+
+### Wave 2D 完成记录（2026-12-22）
+
+**起点、冻结副本与保护**
+
+- 证据目录：`VALIDATION_OUTPUT=/Volumes/SSD/work/jetlinks/.validation/phase3-wave2d-20261222-113746-B0K4pl`（以下相对文件名均位于该目录）。改前基于当前完整工作区（含未提交文件）以 APFS 克隆冻结纯英文副本 `BASELINE_WORKSPACE` 与中文路径等价副本 `原型/saas-runtime-ui`；改后冻结 `AFTER_WORKSPACE` 与独立构建副本 `BUILD_WORKSPACE`。依赖解析校验 `resolve-before.json` / `resolve-after.json` 均为 `bad: 0`（`vue`、`esbuild`、`vite`、`typescript`、`vue-tsc`、`@jetlinks-web/core` 全部落在各自副本内，未回指宿主）。
+- 四仓均位于 `2.21`：宿主 `dbc2431`（保留 21 项既有子模块指针状态）、设备仓 `6f12d8b4`（改前干净，本批修改以未提交状态交付）、core `d238fa44`（保留 8 个既有未跟踪 `.cjs`/`.cjs.map` 文件，只读未改）、网关 `aaadce8`（干净，只读未改）。原始 `architecture-baseline.json`（`b024d0ff...`）、`architecture-report.json`（`b4f3c29c...`）、`audit-management.mjs`（`a42c69d2...`）与 core 8 个未跟踪文件前后 SHA-256 逐字节一致（`hashes-diff.exit = 0`）。未执行 `git commit`、`push`、PR、`reset`、`clean`、`stash`，未在真实工作区运行 `vite build`。
+- 扫描基线：`before.json`（SHA-256 `f6cb554f...`）→ 终验 `after.json`（SHA-256 `4a49f9a4...`）。工具链：Node `v22.23.3`、pnpm `12.11.2`、TypeScript / vue-tsc `5.8.3`（`NODE_OPTIONS="--max-old-space-size=8192"`，实际堆上限 `8,240 MiB`）、Vite `8.4.4`。
+
+**三条主链路重构与兼容边界**
+
+- **导入导出与产品选择**：删除 `views/device/Instance/Import/product.vue`（60L），将查询绑定与 ID → 整行解析收编进 [useIotDeviceProductPicker.ts](../../views/device/list/hooks/useIotDeviceProductPicker.ts) 并输出浅层 13 字段 `pickerProps`；[Import/modal.vue](../../views/device/Instance/Import/modal.vue)（`enabledOnly: true`）与 [Export/index.vue](../../views/device/Instance/Export/index.vue)（`enabledOnly: false`）直接复用 [IotAddDeviceProductStep.vue](../../views/device/list/components/IotAddDeviceProductStep.vue)，不透传整包会话也不为共享步骤增加模式分支。保留 [ProductCategoryTree.vue](../../views/device/Product/components/ProductCategoryTree.vue)（2 处运行时复用）、[IotTreeNodeRow.vue](../../components/IotTreeNodeRow.vue)（3 处复用）、路由候选 `Import/index.vue` 与 `Export/index.vue`、以及 `IotAddDeviceDrawer` / 注册 `DeviceProductPicker` 契约。同步修复 [useDeviceImportWizard.ts](../../views/device/Instance/Import/useDeviceImportWizard.ts)、[useInitialDeviceImportProduct.ts](../../views/device/Instance/Import/hooks/useInitialDeviceImportProduct.ts)、[useDeviceFileImport.ts](../../views/device/Instance/Import/useDeviceFileImport.ts) 与 [useDeviceExport.ts](../../views/device/Instance/Export/useDeviceExport.ts) 中的跨产品/退回残留插件行、自动引导手动前进越界至第 3 步、KeepAlive 停用后弹窗/遮罩残留与迟到上传/下载回写缺陷。
+- **属性历史详情弹窗压平**：将 [IotDevicePropertyDetailModal.vue](../../views/device/list/components/device-detail/IotDevicePropertyDetailModal.vue) → 原 `IotDevicePropertyHistoryDetailModal.vue`（77L）的弹窗套弹窗压平为**单窗单行展开**，直接复用共享只读组件 [IotDeviceHistoryValue.vue](../../views/device/list/components/device-detail/IotDeviceHistoryValue.vue) 与抽离至 [iotDevicePropertyDisplay.ts](../../views/device/list/components/device-detail/iotDevicePropertyDisplay.ts) 的纯候选值选择函数（保持 `raw.formatValue → raw.value → row.value`、保留 `0`/`false`/`''`、结构化解析与坏 JSON 回退）；[IotDevicePropertyValuePreview.vue](../../views/device/list/components/device-detail/IotDevicePropertyValuePreview.vue) 增加可选 `inlineStructuredPreview` 消除外窗内对象预览二次叠窗（卡片独立使用契约不变）；同步迁移旧卡片抽屉 [IotDevicePropertyCardsTab.vue](../../views/device/list/components/device-detail/IotDevicePropertyCardsTab.vue) / [useIotDevicePropertyCards.ts](../../views/device/list/hooks/useIotDevicePropertyCards.ts) 与浏览器夹具 [eventHistoryDetail.browser.mjs](../../tests/eventHistoryDetail.browser.mjs) 后删除 `IotDevicePropertyHistoryDetailModal.vue`。[useIotDevicePropertyDetailModal.ts](../../views/device/list/components/device-detail/useIotDevicePropertyDetailModal.ts) 改为单一选中源，切设备/属性/时间/模式/筛选/分页/关闭/停用/卸载同步收起旧详情，实时值更新不清行不重查，并直引 [api/deviceDetail.ts](../../api/deviceDetail.ts)；[useIotDevicePropertyHistoryChart.ts](../../views/device/list/components/device-detail/useIotDevicePropertyHistoryChart.ts) 补齐 `deviceId` 监听；[useIotDevicePropertyTrajectory.ts](../../views/device/list/components/device-detail/useIotDevicePropertyTrajectory.ts) 接入请求会话、严格坐标解析并消除 [IotDevicePropertyTrajectory.vue](../../views/device/list/components/device-detail/IotDevicePropertyTrajectory.vue) 原有 `TS2352`。
+- **Inkling 链路与领域 Service 分层**：**严格保留** [InklingModal/index.vue](../../views/device/Instance/Detail/Info/components/InklingModal/index.vue)、[InklingDevice/index.vue](../../views/device/components/InklingDevice/index.vue) 与 [DeviceIdMapping.vue](../../views/device/Instance/Detail/components/DeviceIdMapping.vue) 各自职责边界（`InklingDevice` 由 [Import/plugin.vue](../../views/device/Instance/Import/plugin.vue) 多选复用）；3 处内部导入改为显式 `.vue` 后删除 2 行纯转出 `InklingModal/index.ts` 与 `InklingDevice/index.ts`，将 17 行单消费者碎片 `InklingDeviceItem.vue` 回并进 `InklingDevice/index.vue`（保留 `disabledKeys` 与 `item.disabled` 渲染差异及 `inkling-device.less` 选择器）。新增领域服务 [services/inklingDevice.ts](../../services/inklingDevice.ts)（承载分页+绑定顺序组合查询与接入详情+映射双查，零 Vue/DOM/Store/Hook/组件运行时依赖）与纯解包工具 [utils/inklingDevice.ts](../../utils/inklingDevice.ts)，[api/inklingDevice.ts](../../api/inklingDevice.ts) 仅留命令单查与传输类型。修复 [useInklingDevice.ts](../../views/device/components/InklingDevice/useInklingDevice.ts)、[useDeviceIdMapping.ts](../../views/device/Instance/Detail/components/useDeviceIdMapping.ts) 与 [useDeviceIdMappingModal.ts](../../views/device/Instance/Detail/Info/components/InklingModal/useDeviceIdMappingModal.ts) 的跨页重试缓存失配、刷新同 ID 未同步最新行、`{ status: 200, success: false }` 显式失败被覆盖、KeepAlive 停用保存回执泄漏、旧详情 Store 写入前代次校验及同设备快速重开吞通知问题。同步更新 [治理清单](../产品与设备组件治理清单.md) 失效链接，全仓非历史代码/测试残留引用均为 `0`。
+
+**高频操作 C / F / R 对照**
+
+| 高频操作 | 改前 C/F/R | 改后 C/F/R | 边界与说明 |
+| --- | --- | --- | --- |
+| 1. 传统列表打开导入 → 分类树筛选 / 搜索 / 选产品 → 进入文件或插件 | 树 5/5/7、未分类 5/6/7、搜索 5/3/7、选卡 4+叶1/3/5 | 树 4/5/6、未分类 4/5/6、搜索 4/3/6、选卡 3+叶1/3/5 | 去 `Import/product.vue`，保留 `ProductCategoryTree` 与 `IotTreeNodeRow`（+叶1）；含后代工具 R7 |
+| 2. 传统列表打开导出 → 选产品 → 发起导出 | 树 5/5/7、选卡 4+叶1/3/4、导出 2/2/2 | 树 4/5/6、选卡 3+叶1/3/4、导出 2/2/2 | 直接组合 `IotAddDeviceProductStep`，保留同步 `window.open` 与 `encodeQuery` |
+| 3. 统一路由（`Page`）批量选产品与初始引导 | 树 6/5/8、引导详情 3/2/5 | 树 5/5/7、引导详情 3/1/5 | 含后代工具 R8；新增抽屉沿用独立 4 条分页与表单会话 |
+| 4. 插件导入多选 `InklingDevice`（分页、搜索、状态与勾选回传） | 勾选 5/1/6、列表 4/6/8（合读 R9） | 勾选 4/1/4、列表 4/6/7（合读 R8） | 去 `index.ts` 与 `InklingDeviceItem`，组合查询入 `services/inklingDevice.ts`；统一入口 C/R 各 +1 |
+| 5. 设备详情打开 `InklingModal`（单选回显、保存与清理，以 `Info` 入口计） | 单选 5/0/7、保存 3/1/5、旧刷新 3/2/6 | 单选 4/0/4、保存 3/1/4、旧刷新 3/1/4（含 Store R5） | 传统页头 C/R 各 +1，统一详情页头 C/R 各 +2（完整链 C6 保留多入口复用与独立保存边界） |
+| 6. 统一详情（`list/Detail` 起）属性历史详情查看与自动关闭 | 查看值 5+叶1/1/6、重查 4/4/7、图表 5/5/8 | 查看值 4+叶1/1/5、重查 4/3/6、图表 5/4/7 | 去内层历史弹窗与 `Bridge` 转出；从 `IotDeviceDetailView` 计 C/R 各减 1；筛选含 core `cloneTerms` R9 已复核 |
+
+**独立复核与实测验收**
+
+- **独立复核与补修**：由只读复核子代理对全部三域改动与 12 个业务 Hook 四问注释复核，并通过独立 HeadlessChrome 夹具（`browser-import-inkling/`，编译 18 个真实 SFC）检出 `0` 项 P0、`4` 项 P1（KeepAlive 停用弹窗遮罩残留、插件保存期间勾选未冻结致重试提交旧行、刷新同 ID 未同步完整行、`{ status: 200, success: false }` 显式失败被覆盖）及 `4` 项 P2；已闭环补修全部 4 项 P1 及 3 项指定 P2（P2-1/P2-3/P2-4），补修后重跑 14 个核心 Node 文件 `186/186` 通过、修正绑定失败等待条件后的独立浏览器夹具 `37/37` 通过且零浏览器异常。
+
+| 验收项 | 改前 | 改后 | 实测结论与证据 |
+| --- | --- | --- | --- |
+| 定向行为测试（22 文件） | — | `229/229` 通过 | 新增 `deviceBatchProductDialogs`、`devicePropertyDetailModal`、`deviceInklingMount` 并保语义迁移既有测试，`final-targeted.log` |
+| 架构门禁（`audit-management.mjs`） | 源码 1,262 / 组件 478 / 短组件 135 / any 1,118 / 审查 627 / 错误 0 | 源码 1,259 / 组件 475 / 短组件 135 / any 1,114 / 审查 632 / 错误 0 | `--check` 与 `--check-diff` 均退出 `0`（`regressions: 0`、API/Utils 逆向 `0`、同步循环 `0`）；审查候选净增 5 项均已逐项说明（`+5 mixed-async-resources`、`+1 large-hook-return`、`-1 large-prop-surface`），见 `final-audit-{check,diff}.log`、`wave2-closure-summary.md` |
+| 全量 `vue-tsc`（`8,240 MiB`） | 设备 `923` / core `263` / 触及 47 文件直接 `1` | 设备 `922` / core `263` / 触及 47 文件直接 `0` | 同口径归一对比新增诊断 `0`、消除 `IotDevicePropertyTrajectory.vue:57` `TS2352` 1 条，见 `tsc-diff-summary.json` |
+| 模块完整回归（中文路径） | 271 文件，`2,482` 项（`2,463` 通过 / `19` 失败） | 274 文件，`2,583` 项（`2,564` 通过 / `19` 失败） | 净增 `+101` 通过，按文件/用例/错误首行/次数逐项比对新增失败 `0`，见 `tests-diff-summary.json` |
+| 模块完整回归（英文路径） | 271 文件，`2,491` 项（`2,475` 通过 / `16` 失败） | 274 文件，`2,592` 项（`2,576` 通过 / `16` 失败） | 净增 `+101` 通过，新增失败 `0`，见 `tests-diff-summary.json` |
+| 浏览器交互验证 | — | 全部通过（零异常） | `eventHistoryDetail.browser.mjs`（1280×900 & 390×844）、`metadataPopover.browser.mjs`（7/7）、`runtimePaginationSurfaces.test.mjs`（4/4）及 `browser-import-inkling/`（37/37，模拟 HTTP/权限/外部边界，非真实后端）全部通过 |
+| 独立副本生产构建 | — | 通过（`11.14s`） | 仅在 `BUILD_WORKSPACE/jetlinks-web-core` 构建设备模块（`11,329` 模块、`1,169` 产物文件输出至 `module-dist`），真实工作区零新增产物，见 `build-device.log` |
+| 四仓保护与哈希核对 | — | 全部通过 | 四仓 `git diff --check` 退出 `0`，原始架构基线/报告/扫描器与 core 8 个未跟踪文件 SHA-256 零差异，见 `git-diff-check.log`、`hashes-diff.txt` |
+
+### Wave 2 收口汇总（2026-12-22）
+
+基于终验 `after.json` 与第三阶段原始基线逐条核对（明细见 `wave2-deep-paths-after.json` 与 `wave2-closure-summary.md`）：
+
+- **四类入口与历史七入口实测收口**（每格为 `路径数 / 静态最大 / 折叠后最大 / 静态超深 / 折叠后超深`，组间存在重叠不相加）：
+  - **旧七入口（`legacySeven`）**：原始 `171 / 10 / 10 / 68 / 68`（旧报告 173 含 2 条浅链）→ 2D 前 `179 / 7 / 7 / 34 / 34` → 2D 后 **`179 / 7 / 7 / 30 / 30`**。其中 `Instance/index.vue` 与 `list/unified/index.vue` 超深均由 `2 → 0`（最大 `6 → 5`），`IotDeviceDetailView.vue` 由原始 `64 → 30`（最大 `10 → 7`）。
+  - **真实路由入口（`routeEntries`）**：2D 前 `183 / 8 / 8 / 71 / 71` → 2D 后 **`183 / 8 / 8 / 65 / 65`**。其中 `list/unified/Page.vue` 超深由 `7 → 3`（最大 `7 → 6`，仅留路由分派 + 共享分类树/树行 3 条），`list/Detail/index.vue` 维持 **`62`**（压平属性历史详情内窗 `6 → 5` 减少 1 条，直引 `InklingModal`/`InklingDevice` 显露既有 6 层映射链增加 1 条），`overview/index.vue` 为 `0`。
+  - **动态注册（`dynamicRegistrations` / `BatchPage.vue`）**：`1 / 1 / 1 / 0 / 0`；**公开注册（`publicRegistrations` 38 项）**：超深 `36 → 32`；**动态 Tab（32 键全解析）**：超深 `29 → 29`（`Instance/Product.AlarmConfig` 各 12、`Instance/Product.Firmware` 各 2 静态不可达、`Instance.Running` 1，其余 27 键均为 `0`）。
+- **原 68 条超深静态路径最终处置**：Wave 2A 首次压至 ≤5 层 **9** 条、Wave 2B **30** 条、Wave 2C **0** 条、Wave 2D **4** 条（`L01–L04` 导入/导出分类树链），合计 **43** 条达标；剩余 **25** 个原始编号（`L21`/`L22` 在 2B 合流，去重后 **24** 条，叠加工况概览既有 6 条得旧七剩余 30 条）及 `list/Detail/index.vue` 剩余 62 条（属性规则 32、子设备新增 10、协议解析 10、概览 8、事件详情 1、Inkling 映射 1）均已逐类记录跨入口复用、独立编辑器/会话与权限边界留存依据；重点高频操作无未解释的 ≥8 跳跨文件链路。
+- **Wave 3A 衔接事项**：Wave 2（2A–2D）至此完整收口；后续进入 Wave 3A（`useIotDeviceDetailView` 平级领域模块拆解）前，基于最新工作区重新冻结基线，继续保留网关 `tabs`（`edge-master-ui` 只读）及 core `ObjectMemberViewProps.context` 等范围外既有限制，以及独立的 3 项中文路径编码历史失败与管理页浏览器夹具既有问题。
 
 ---
 

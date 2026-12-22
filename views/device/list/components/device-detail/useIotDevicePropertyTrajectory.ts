@@ -1,8 +1,10 @@
-import type { ComputedRef } from 'vue'
-import { ref, watch } from 'vue'
+import { computed, type ComputedRef, onActivated, onDeactivated, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import type { Dayjs } from 'dayjs'
 
-import { extractRows, iotDeviceDetailRealApi } from '../../services/iotDeviceDetailReal.service'
+import { useI18n } from 'vue-i18n'
+import { iotDeviceDetailRealApi } from '@device-manager-ui/api/deviceDetail'
+import { extractRows } from '../../../../../utils/managementRecords'
+import { useDeviceRequestSession } from '../../hooks/useDeviceRequestSession'
 import type { RealtimePropertyRow } from './iotDeviceDetail.types'
 
 type TimeRange = [Dayjs, Dayjs] | undefined
@@ -12,49 +14,60 @@ export interface IotDevicePropertyTrajectoryPath {
   path: number[][]
 }
 
+interface TrajectoryPlayer {
+  start: () => void
+  pause: () => void
+  resume: () => void
+}
+
 interface IotDevicePropertyTrajectoryOptions {
   deviceId: ComputedRef<string>
   property: ComputedRef<RealtimePropertyRow | null>
   timeRange: ComputedRef<TimeRange>
 }
 
+/**
+ * 本会话按设备、属性标识和毫秒端点查询轨迹，只有当前代可写坐标、错误和加载状态。
+ * 参数失效、停用或销毁立即清空路径并让 Session 作废旧响应；恢复只查询最新有效范围。
+ * 清空路径会卸载地图和播放器，由各自组件释放地图资源。
+ */
 export function useIotDevicePropertyTrajectory(options: IotDevicePropertyTrajectoryOptions) {
-  const loading = ref(false)
+  const { t } = useI18n()
+  const request = useDeviceRequestSession(() => t('UnifiedDeviceList.loadFailed'))
   const trajectory = ref<IotDevicePropertyTrajectoryPath[]>([])
-  let latestRequest = 0
+  const revision = ref(0)
+  let active = true
 
-  async function queryTrajectory() {
+  function clearPath() {
+    request.invalidate()
+    request.error.value = ''
+    trajectory.value = []
+    revision.value++
+  }
+
+  function queryTrajectory() {
     const property = options.property.value
     const timeRange = options.timeRange.value
-    if (!options.deviceId.value || !property?.identifier || !timeRange?.[0] || !timeRange?.[1]) {
-      trajectory.value = []
-      return
-    }
+    const device = options.deviceId.value
+    if (!active || !device || !property?.identifier || !timeRange?.[0]?.isValid() || !timeRange[1]?.isValid()) return
 
-    // 切换属性或时间范围时可能有旧请求尚未返回，避免其覆盖当前轨迹。
-    const requestId = ++latestRequest
-    loading.value = true
-    try {
-      const resp = await iotDeviceDetailRealApi.queryPropertyNoPaging(options.deviceId.value, property.identifier, {
+    void request.run<{ result?: unknown }>(
+      () => iotDeviceDetailRealApi.queryPropertyNoPaging(device, property.identifier, {
         paging: false,
         terms: [{
           column: 'timestamp',
           termType: 'btw',
-          value: timeRange.map((item) => item.valueOf()),
+          value: timeRange.map(item => item.valueOf()),
         }],
         sorts: [{ name: 'timestamp', order: 'asc' }],
-      })
-      if (requestId !== latestRequest) return
-
-      const path = extractRows(resp?.result)
-        .map(resolveRowCoordinate)
-        .filter((item): item is number[] => Boolean(item))
-      trajectory.value = path.length ? [{ name: property.name || property.identifier, path }] : []
-    } catch {
-      if (requestId === latestRequest) trajectory.value = []
-    } finally {
-      if (requestId === latestRequest) loading.value = false
-    }
+      }),
+      response => {
+        const path = extractRows(response?.result)
+          .map(resolveRowCoordinate)
+          .filter((item): item is number[] => Boolean(item))
+        trajectory.value = path.length ? [{ name: property.name || property.identifier, path }] : []
+      },
+    )
   }
 
   watch(
@@ -64,13 +77,67 @@ export function useIotDevicePropertyTrajectory(options: IotDevicePropertyTraject
       () => options.timeRange.value?.[0]?.valueOf(),
       () => options.timeRange.value?.[1]?.valueOf(),
     ],
-    () => {
-      void queryTrajectory()
-    },
-    { immediate: true },
+    clearPath,
+    { flush: 'sync' },
   )
+  watch(revision, queryTrajectory, { immediate: true })
+  function release() {
+    active = false
+    mapInstance.value = null
+    paused.value = false
+    clearPath()
+  }
+  onDeactivated(release)
+  onScopeDispose(release)
+  onActivated(() => {
+    if (active) return
+    active = true
+    revision.value++
+  })
+  // === 地图与播放 ===
+  // 单点只定位，多个坐标才启用轨迹播放；地图对象不做深层代理。
+  const trajectoryPlayer = ref<TrajectoryPlayer | null>(null)
+  const mapInstance = shallowRef<{ setZoomAndCenter?: (zoom: number, center: number[]) => void } | null>(null)
+  const paused = ref(false)
+  const center = computed(() => trajectory.value[0]?.path[0])
+  const canAnimate = computed(() => (trajectory.value[0]?.path.length ?? 0) > 1)
 
-  return { loading, trajectory }
+  function onMapInit(instance: { setZoomAndCenter?: (zoom: number, center: number[]) => void }) {
+    if (!active || !center.value) return
+    mapInstance.value = instance
+    focusSinglePoint()
+  }
+
+  function focusSinglePoint() {
+    if (!canAnimate.value && center.value) {
+      mapInstance.value?.setZoomAndCenter?.(15, center.value)
+    }
+  }
+
+  function startAnimation() {
+    trajectoryPlayer.value?.start()
+    paused.value = false
+  }
+
+  function pauseAnimation() {
+    trajectoryPlayer.value?.pause()
+    paused.value = true
+  }
+
+  function resumeAnimation() {
+    trajectoryPlayer.value?.resume()
+    paused.value = false
+  }
+
+  watch(center, () => {
+    if (!center.value) mapInstance.value = null
+    paused.value = false
+    focusSinglePoint()
+  })
+  return {
+    loading: request.loading, error: request.error, trajectory, trajectoryPlayer, paused, center, canAnimate,
+    onMapInit, startAnimation, pauseAnimation, resumeAnimation,
+  }
 }
 
 function resolveRowCoordinate(row: unknown): number[] | undefined {
@@ -122,12 +189,15 @@ function resolveCoordinate(source: unknown): number[] | undefined {
   ].map(resolveCoordinate).find((item): item is number[] => Boolean(item))
 }
 
+// 避免 Number 把布尔、空白或空数组转换成假零点，保留真实的 0 与数值字符串。
+function coordinateNumber(value: unknown): number {
+  if (typeof value === 'number') return value
+  return typeof value === 'string' && value.trim() !== '' ? Number(value.trim()) : NaN
+}
+
 function createCoordinate(lngValue: unknown, latValue: unknown): number[] | undefined {
-  if (lngValue === null || lngValue === undefined || lngValue === '' || latValue === null || latValue === undefined || latValue === '') {
-    return undefined
-  }
-  const lng = Number(lngValue)
-  const lat = Number(latValue)
+  const lng = coordinateNumber(lngValue)
+  const lat = coordinateNumber(latValue)
   if (!Number.isFinite(lng) || !Number.isFinite(lat) || lng < -180 || lng > 180 || lat < -90 || lat > 90) {
     return undefined
   }

@@ -1,14 +1,12 @@
-import { computed, ref, watch } from 'vue'
+import { computed, onActivated, onDeactivated, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import dayjs, { type Dayjs } from 'dayjs'
 import { onlyMessage } from '@jetlinks-web/utils'
 
-import {
-  extractRows,
-  formatApiTime,
-  iotDeviceDetailRealApi,
-  type DevicePropertyValue,
-} from '../services/iotDeviceDetailReal.service'
+import { iotDeviceDetailRealApi } from '@device-manager-ui/api/deviceDetail'
+import { extractRows, formatApiTime } from '../../../../utils/managementRecords'
+import type { DevicePropertyValue } from '../services/iotDeviceDetailReal.service'
+import { useDeviceRequestSession } from './useDeviceRequestSession'
 import type { RealtimeAccessMode, RealtimePropertyRow } from '../components/device-detail/iotDeviceDetail.types'
 
 interface HistoryRow {
@@ -18,7 +16,7 @@ interface HistoryRow {
   unit?: string
   quality: string
   tone: RealtimePropertyRow['tone']
-  raw?: any
+  raw?: Record<string, unknown>
 }
 
 export type IotDevicePropertyCardsProps = {
@@ -34,6 +32,11 @@ type IotDevicePropertyCardsEmit = {
   visibleKeysChange: (keys: string[]) => void
 }
 
+/**
+ * 卡片维护本地分页、读写草稿与历史抽屉。仅打开的表格按设备、属性和时间端点查询历史。
+ * 切模式、换范围、关抽屉及停用/销毁同步清行，Session 隔离旧结果和 finally。
+ * 换设备关闭旧属性抽屉；恢复只重载仍可见的表格，图表由其独立会话加载。
+ */
 export function useIotDevicePropertyCards(
   props: Readonly<IotDevicePropertyCardsProps>,
   emitters: IotDevicePropertyCardsEmit,
@@ -43,9 +46,10 @@ export function useIotDevicePropertyCards(
   const selectedHistoryProperty = ref<RealtimePropertyRow | null>(null)
   const historyActiveTab = ref<'table' | 'chart'>('table')
   const historyTimeRange = ref<[Dayjs, Dayjs]>(getDefaultHistoryRange())
-  const historyLoading = ref(false)
+  const historyRequest = useDeviceRequestSession(() => $t('UnifiedDeviceList.loadFailed'))
+  const historyActive = ref(true)
+  const historyRevision = ref(0)
   const historyRows = ref<HistoryRow[]>([])
-  const historyDetailOpen = ref(false)
   const selectedHistoryRow = ref<HistoryRow | null>(null)
   const readingId = ref('')
   const settingOpen = ref(false)
@@ -142,59 +146,56 @@ export function useIotDevicePropertyCards(
     } else if (action === 'setting') {
       openSetting(item)
     } else if (action === 'history') {
-      await openHistoryDrawer(item)
+      openHistoryDrawer(item)
     }
   }
 
-  async function openHistoryDrawer(item: RealtimePropertyRow) {
+  // === 历史抽屉 ===
+  function openHistoryDrawer(item: RealtimePropertyRow) {
     selectedHistoryProperty.value = item
     historyActiveTab.value = 'table'
     historyDrawerOpen.value = true
-    historyRows.value = []
-    await loadHistoryRows(item, 10, historyRows, historyLoading, historyTimeRange.value)
   }
 
   function getDefaultHistoryRange(): [Dayjs, Dayjs] {
     return [dayjs().startOf('day'), dayjs()]
   }
 
-  async function loadHistoryRows(
-    item: RealtimePropertyRow,
-    pageSize: number,
-    target: { value: HistoryRow[] },
-    loading: { value: boolean },
-    timeRange?: [Dayjs, Dayjs],
-  ) {
-    if (!props.deviceId) return
-    loading.value = true
-    try {
-      const terms = timeRange?.length
-        ? [{
-            terms: [{
-              column: 'timestamp',
-              termType: 'btw',
-              value: timeRange.map((time) => time.valueOf()),
-            }],
-          }]
-        : []
-      const resp: any = await iotDeviceDetailRealApi.queryPropertyData(props.deviceId, item.identifier, {
-        pageIndex: 0,
-        pageSize,
-        sorts: [{ name: 'timestamp', order: 'desc' }],
-        terms,
-      })
-      target.value = extractRows(resp?.result).map((row: any, index) => mapHistoryRow(row, item, index))
-    } finally {
-      loading.value = false
-    }
+  function invalidateHistory() {
+    historyRequest.invalidate()
+    historyRequest.error.value = ''
+    selectedHistoryRow.value = null
+    historyRows.value = []
+    historyRevision.value++
   }
 
-  function mapHistoryRow(row: any, item: RealtimePropertyRow, index: number): HistoryRow {
-    const valueSource = row?.value && typeof row.value === 'object' ? row.value : row
+  function loadHistoryRows() {
+    const item = selectedHistoryProperty.value
+    if (!historyActive.value || !historyDrawerOpen.value || historyActiveTab.value !== 'table'
+      || !props.deviceId || !item?.identifier) return
+    const timeRange = historyTimeRange.value
+    const terms = timeRange?.length
+      ? [{ terms: [{ column: 'timestamp', termType: 'btw', value: timeRange.map(time => time.valueOf()) }] }]
+      : []
+    void historyRequest.run<{ result?: unknown }>(
+      () => iotDeviceDetailRealApi.queryPropertyData(props.deviceId, item.identifier, {
+        pageIndex: 0,
+        pageSize: 10,
+        sorts: [{ name: 'timestamp', order: 'desc' }],
+        terms,
+      }),
+      response => {
+        historyRows.value = extractRows(response?.result).map((row, index) => mapHistoryRow(row, item, index))
+      },
+    )
+  }
+
+  function mapHistoryRow(row: Record<string, unknown>, item: RealtimePropertyRow, index: number): HistoryRow {
+    const valueSource = row.value && typeof row.value === 'object' ? row.value as Record<string, unknown> : row
     const value = valueSource?.formatValue ?? valueSource?.value ?? row?.formatValue ?? row?.numberValue ?? row?.value ?? $t('comm.table.empty-2')
     const timestamp = row?.timestamp ?? valueSource?.timestamp ?? row?.createTime ?? row?.time
     return {
-      id: `${item.id}-history-${row?.id ?? timestamp ?? index}`,
+      id: `${item.id}-history-${row?.id ?? timestamp ?? index}-${index}`,
       reportedAt: formatApiTime(timestamp, $t('comm.table.empty-2')),
       value: String(value ?? $t('comm.table.empty-2')),
       unit: item.unit,
@@ -205,8 +206,9 @@ export function useIotDevicePropertyCards(
   }
 
   function openHistoryDetail(row: HistoryRow) {
-    selectedHistoryRow.value = row
-    historyDetailOpen.value = true
+    if (!historyActive.value || !historyDrawerOpen.value || historyActiveTab.value !== 'table'
+      || historyRequest.loading.value || !historyRows.value.includes(row)) return
+    selectedHistoryRow.value = selectedHistoryRow.value === row ? null : row
   }
 
   async function readPropertyValue(item: RealtimePropertyRow) {
@@ -273,10 +275,28 @@ export function useIotDevicePropertyCards(
     }
   }
 
-  watch(historyTimeRange, async () => {
-    if (historyDrawerOpen.value && selectedHistoryProperty.value) {
-      await loadHistoryRows(selectedHistoryProperty.value, 10, historyRows, historyLoading, historyTimeRange.value)
-    }
+  watch(() => props.deviceId, () => {
+    historyDrawerOpen.value = false
+    selectedHistoryProperty.value = null
+  }, { flush: 'sync' })
+  watch([
+    historyDrawerOpen, historyActiveTab,
+    () => selectedHistoryProperty.value?.id,
+    () => selectedHistoryProperty.value?.identifier,
+    () => historyTimeRange.value?.[0]?.valueOf(),
+    () => historyTimeRange.value?.[1]?.valueOf(),
+  ], invalidateHistory, { flush: 'sync' })
+  watch(historyRevision, loadHistoryRows)
+  function releaseHistory() {
+    historyActive.value = false
+    invalidateHistory()
+  }
+  onDeactivated(releaseHistory)
+  onScopeDispose(releaseHistory)
+  onActivated(() => {
+    if (historyActive.value) return
+    historyActive.value = true
+    historyRevision.value++
   })
 
   watch(
@@ -291,10 +311,11 @@ export function useIotDevicePropertyCards(
     accessFilterOptions,
     getPropertyActions,
     historyActiveTab,
-    historyDetailOpen,
+    historyActive,
+    historyError: historyRequest.error,
     historyDrawerOpen,
     historyDrawerTitle,
-    historyLoading,
+    historyLoading: historyRequest.loading,
     historyRows,
     historyTimeRange,
     isSettingNumber,

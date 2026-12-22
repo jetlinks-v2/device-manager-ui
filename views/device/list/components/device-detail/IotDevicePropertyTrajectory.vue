@@ -14,8 +14,9 @@
       </div>
 
       <div class="property-trajectory__body">
+        <a-alert v-if="error" type="error" show-icon :message="error" />
         <AMapComponent
-          v-if="center"
+          v-else-if="center"
           :AMapUI="true"
           class="property-trajectory__map"
           @init="onMapInit"
@@ -24,7 +25,7 @@
           <ElAmapMarker v-else :position="center" />
         </AMapComponent>
         <CloudEmpty
-          v-else
+          v-else-if="!loading"
           class="property-trajectory__empty"
           :description="$t('IotDeviceDetail.propertyDetail.emptyTrajectory')"
         />
@@ -36,70 +37,28 @@
 <script setup lang="ts">
 import type { Dayjs } from 'dayjs'
 import { ElAmapMarker } from '@vuemap/vue-amap'
-import { computed, ref, type PropType, watch } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import AMapComponent from '@jetlinks-web-core/components/AMapComponent'
 import type { RealtimePropertyRow } from './iotDeviceDetail.types'
 import { useIotDevicePropertyTrajectory } from './useIotDevicePropertyTrajectory'
 
-type TimeRange = [Dayjs, Dayjs] | undefined
-
-interface TrajectoryPlayer {
-  start: () => void
-  pause: () => void
-  resume: () => void
-}
-
-const props = defineProps({
-  deviceId: { type: String, required: true },
-  property: { type: Object as PropType<RealtimePropertyRow | null>, default: null },
-  timeRange: { type: Array as PropType<TimeRange>, default: undefined },
-})
+// 只消费外窗的设备、属性及时间范围，无对外事件或插槽。路径清空后丢弃旧地图引用。
+const props = defineProps<{
+  deviceId: string
+  property: RealtimePropertyRow | null
+  timeRange?: [Dayjs, Dayjs]
+}>()
 
 const { t: $t } = useI18n()
-const property = computed(() => props.property)
-const timeRange = computed(() => props.timeRange)
-const { loading, trajectory } = useIotDevicePropertyTrajectory({
+const {
+  loading, error, trajectory, trajectoryPlayer, paused, center, canAnimate,
+  onMapInit, startAnimation, pauseAnimation, resumeAnimation,
+} = useIotDevicePropertyTrajectory({
   deviceId: computed(() => props.deviceId),
-  property,
-  timeRange,
-})
-const trajectoryPlayer = ref<TrajectoryPlayer | null>(null)
-const mapInstance = ref<{ setZoomAndCenter?: (zoom: number, center: number[]) => void } | null>(null)
-const paused = ref(false)
-const center = computed(() => trajectory.value[0]?.path[0])
-const canAnimate = computed(() => (trajectory.value[0]?.path.length ?? 0) > 1)
-
-function onMapInit(instance: { setZoomAndCenter?: (zoom: number, center: number[]) => void }) {
-  mapInstance.value = instance
-  focusSinglePoint()
-}
-
-function focusSinglePoint() {
-  if (!canAnimate.value && center.value) {
-    mapInstance.value?.setZoomAndCenter?.(15, center.value)
-  }
-}
-
-function startAnimation() {
-  trajectoryPlayer.value?.start()
-  paused.value = false
-}
-
-function pauseAnimation() {
-  trajectoryPlayer.value?.pause()
-  paused.value = true
-}
-
-function resumeAnimation() {
-  trajectoryPlayer.value?.resume()
-  paused.value = false
-}
-
-watch(center, () => {
-  paused.value = false
-  focusSinglePoint()
+  property: computed(() => props.property),
+  timeRange: computed(() => props.timeRange),
 })
 </script>
 
@@ -120,7 +79,7 @@ watch(center, () => {
   overflow: hidden;
   border: 0.0625rem solid var(--jet-theme-border);
   border-radius: var(--jet-theme-radius);
-  background: var(--jet-theme-primary-soft);
+  background: var(--jet-theme-bg-layout, #f7f8fa);
 }
 
 .property-trajectory__map,
