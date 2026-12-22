@@ -191,7 +191,6 @@
               "alarmConfig",
               "device",
               "deviceCategory",
-              "deviceGateway",
               "deviceGroup",
               "product",
               "space"
@@ -866,10 +865,6 @@
             "assetTypes": [
               "product",
               "deviceCategory",
-              "deviceGateway",
-              "network",
-              "protocol",
-              "certificate",
               "device"
             ],
             "showPage": [
@@ -940,19 +935,7 @@
                 },
                 "permissions": [
                   {
-                    "permission": "protocol-supports",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
                     "permission": "device-product",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "device-gateway",
                     "actions": [
                       "query"
                     ]
@@ -1026,18 +1009,6 @@
                       "query",
                       "save"
                     ]
-                  },
-                  {
-                    "permission": "device-gateway",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "protocol-supports",
-                    "actions": [
-                      "query"
-                    ]
                   }
                 ]
               },
@@ -1084,12 +1055,6 @@
                 },
                 "permissions": [
                   {
-                    "permission": "protocol-supports",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
                     "permission": "file",
                     "actions": [
                       "upload-static"
@@ -1100,12 +1065,6 @@
                     "actions": [
                       "query",
                       "save"
-                    ]
-                  },
-                  {
-                    "permission": "device-gateway",
-                    "actions": [
-                      "query"
                     ]
                   }
                 ]
@@ -1124,36 +1083,31 @@
                   {
                     "permission": "protocol-supports",
                     "actions": [
-                      "query",
-                      "save"
+                      "query"
                     ]
                   },
                   {
                     "permission": "plugin-driver",
                     "actions": [
-                      "query",
-                      "save"
+                      "query"
                     ]
                   },
                   {
                     "permission": "certificate",
                     "actions": [
-                      "query",
-                      "save"
+                      "query"
                     ]
                   },
                   {
                     "permission": "device-gateway",
                     "actions": [
-                      "query",
-                      "save"
+                      "query"
                     ]
                   },
                   {
                     "permission": "network-config",
                     "actions": [
-                      "query",
-                      "save"
+                      "query"
                     ]
                   },
                   {
@@ -1186,18 +1140,6 @@
                     "permission": "device-product",
                     "actions": [
                       "delete"
-                    ]
-                  },
-                  {
-                    "permission": "device-gateway",
-                    "actions": [
-                      "query"
-                    ]
-                  },
-                  {
-                    "permission": "protocol-supports",
-                    "actions": [
-                      "query"
                     ]
                   }
                 ]
@@ -1546,14 +1488,10 @@
           }
         ],
         "accessSupport": {
-          "text": "支持",
-          "value": "support"
+          "text": "不支持",
+          "value": "unsupported"
         },
-        "supportDataAccess": true,
-        "assetType": "network",
-        "assetTypes": [
-          "network"
-        ]
+        "supportDataAccess": false
       },
       {
         "code": "link/RuntimeMonitor",
@@ -1756,15 +1694,10 @@
               }
             ],
             "accessSupport": {
-              "text": "支持",
-              "value": "support"
+              "text": "不支持",
+              "value": "unsupported"
             },
-            "supportDataAccess": true,
-            "assetType": "network",
-            "assetTypes": [
-              "network",
-              "certificate"
-            ]
+            "supportDataAccess": false
           },
           {
             "code": "link/AccessConfig",
@@ -1983,19 +1916,10 @@
               }
             ],
             "accessSupport": {
-              "text": "支持",
-              "value": "support"
+              "text": "不支持",
+              "value": "unsupported"
             },
-            "supportDataAccess": true,
-            "assetType": "deviceGateway",
-            "assetTypes": [
-              "deviceGateway",
-              "network",
-              "protocol",
-              "certificate",
-              "opc_ua_client",
-              "gbCascade"
-            ]
+            "supportDataAccess": false
           },
           {
             "code": "link/Protocol",
@@ -2124,14 +2048,10 @@
               }
             ],
             "accessSupport": {
-              "text": "支持",
-              "value": "support"
+              "text": "不支持",
+              "value": "unsupported"
             },
-            "supportDataAccess": true,
-            "assetType": "protocol",
-            "assetTypes": [
-              "protocol"
-            ]
+            "supportDataAccess": false
           },
           {
             "code": "link/Certificate",
@@ -2236,14 +2156,10 @@
               }
             ],
             "accessSupport": {
-              "text": "支持",
-              "value": "support"
+              "text": "不支持",
+              "value": "unsupported"
             },
-            "supportDataAccess": true,
-            "assetType": "certificate",
-            "assetTypes": [
-              "certificate"
-            ]
+            "supportDataAccess": false
           }
         ]
       },

@@ -55,7 +55,7 @@ export const updateRegion = (data: any): Promise<any> => request.patch(`/area`, 
 // 获取全部内置地区(树结构)
 export const getBuiltinRegionTree = (data: any): Promise<any> => request.post(`/area/builtin/_all/tree`, data);
 
-export const initializeBuiltinRegions = (): Promise<any> => request.post('/area/builtin/_initialize', {}, { hiddenError: true });
+export const initializeBuiltinRegions = (): Promise<any> => request.post('/area/builtin/_initialize', {}, { hiddenError: true, timeout: 5 * 60 * 1000 });
 
 export const getBuiltinGeography = (code: string, signal?: AbortSignal): Promise<{ success: boolean; result: unknown; status?: number }> =>
   request.get(`/area/builtin/${encodeURIComponent(code)}/geojson`, {}, { hiddenError: true, signal });

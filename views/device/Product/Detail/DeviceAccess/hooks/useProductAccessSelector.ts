@@ -3,9 +3,8 @@ import { cloneDeep } from 'lodash-es'
 import { onlyMessage } from '@jetlinks-web/utils'
 import { useI18n } from 'vue-i18n'
 import { useTabSaveSuccess } from '@jetlinks-web-core/hooks'
-import { queryList, getAccessConfig } from '../../../../../../api/product'
+import { queryList, getAccessConfig, queryProductAccessProviders } from '../../../../../../api/product'
 import { getProductByPluginId } from '../../../../../../api/link/plugin'
-import { getProviders } from '../../../../../../api/link/accessConfig'
 import type { AccessGateway, AccessSelection } from '../accessState'
 
 interface SelectorProps {
@@ -117,7 +116,7 @@ export function useProductAccessSelector(props: SelectorProps, emit: {
         type: 'select',
         options: () => {
           return new Promise(resolve => {
-            getProviders().then((res: { result?: { id: string; name: string }[] }) => {
+            queryProductAccessProviders().then((res: { result?: { id: string; name: string }[] }) => {
               resolve(res.result?.map((item: any) => ({...item, label: item.name, value: item.id})) || [])
             })
           })

@@ -1,7 +1,7 @@
 import type { ConditionTerm } from '@jetlinks-web-core/components/ConditionFilter'
 import type { InklingDevicePage } from '../api/inklingDevice'
-import { detail as queryPluginAccessDetail, getCommandsDevicesByAccessId } from '../api/link/accessConfig'
-import { getInkingDevices } from '../api/instance'
+import { getCommandsDevicesByAccessId } from '../api/link/accessConfig'
+import { getInkingDevices, queryDeviceAccessDetail } from '../api/instance'
 import { getPluginData } from '../api/link/plugin'
 import { inklingResult } from '../utils/inklingDevice'
 
@@ -23,13 +23,13 @@ export async function loadInklingDevices(
   return { devices, total, disabledKeys }
 }
 
-/** 接入详情与平台设备映射互不依赖，可并查。缺少外部 ID 是正常未映射，缺少通道不能打开编辑。 */
+/** 接入详情按平台设备 ID 校验数据权限，插件映射仍需接入 ID 和设备 ID。缺少外部 ID 表示未映射，缺少通道不能打开编辑。 */
 export async function loadDeviceMappingContext(accessId: string, internalId: string): Promise<{
   channelId: string
   externalId?: string
 }> {
   const [access, mapping] = await Promise.all([
-    queryPluginAccessDetail(accessId),
+    queryDeviceAccessDetail(internalId),
     getPluginData('device', accessId, internalId),
   ])
   if (!access.success || !mapping.success || !access.result?.channelId)

@@ -22,8 +22,6 @@ import type {
   DeviceDocumentBind,
   DeviceDocumentType,
   DeviceExtension,
-  DeviceGatewayDetailResponse,
-  DeviceLibraryGatewayDetail,
   DeviceProductPageQueryInput,
   DeviceProductPageResult,
   DevicePageResult,
@@ -861,17 +859,6 @@ export const queryDeviceProductById_api = async (productId: string): Promise<Iot
   const context = getProjectRuntimeContext(true)
   const product = await queryRuntimeDeviceProductById(context, productId)
   return product ? toProductTemplate(product) : null
-}
-
-export const queryDeviceGatewayById_api = async (accessId: string): Promise<DeviceLibraryGatewayDetail | null> => {
-  if (!accessId) return null
-  const context = getProjectRuntimeContext(true)
-  const response = await request.get(
-    `/gateway/device/${encodeURIComponent(accessId)}/detail`,
-    {},
-    { ...withProjectRuntimeRequest(context), hiddenError: true },
-  )
-  return unwrapResult<DeviceGatewayDetailResponse>(response) ?? null
 }
 
 export const queryDeviceTemplates_api = async (deviceType?: string): Promise<DeviceTemplateProductInput[]> => {

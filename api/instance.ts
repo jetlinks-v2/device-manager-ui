@@ -391,6 +391,8 @@ export const addDevice = (params: any) => request.post("/device-instance", param
  * @param deviceId 设备ID
  * @returns
  */
+export const queryDeviceAccessProviders = () => request.get(`/device/instance/access/providers`)
+
 export const queryDeviceAccessDetail = (deviceId: string) => request.get(
   `/device/instance/${encodeURIComponent(deviceId)}/access/detail`,
 )

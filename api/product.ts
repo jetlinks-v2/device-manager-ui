@@ -205,6 +205,14 @@ export const getProtocolDetail = (id:string) => request.post(`/protocol/${id}/de
  */
 export const queryList = (data: any) => request.post(`/gateway/device/detail/_query`, data)
 
+/** 查询产品关联的接入摘要，不要求接入网关管理权限。 */
+export const queryProductAccessProviders = () => request.get(`/device/product/access/providers`)
+
+export const queryProductAccessDetail = (productId: string) => request.get(
+    `/device/product/${encodeURIComponent(productId)}/access/detail`,
+)
+
+
 /**
  * 查询协议数据
  */

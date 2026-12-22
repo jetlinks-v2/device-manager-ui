@@ -33,9 +33,9 @@ function fixture(t, options = {}) {
   const props = vue.reactive({ device: target('new'), canUpdate: true, ...options.props })
   const store = vue.reactive({ current: target('legacy'), setCurrent(device) { this.current = device } })
   const service = load('services/inklingDevice.ts', {
-    '../api/instance': {},
+    '../api/instance': { queryDeviceAccessDetail: options.access ?? (async id => { calls.push(['access', id]); return ok({ channelId: 'plugin' }) }) },
     '../utils/inklingDevice': load('utils/inklingDevice.ts', {}),
-    '../api/link/accessConfig': { detail: options.access ?? (async id => { calls.push(['access', id]); return ok({ channelId: 'plugin' }) }) },
+    '../api/link/accessConfig': {},
     '../api/link/plugin': { getPluginData: options.mapping ?? (async (...args) => { calls.push(['mapping', ...args]); return ok({ externalId: 'external' }) }) },
   })
   const { useDeviceIdMapping } = load('views/device/Instance/Detail/components/useDeviceIdMapping.ts', {
@@ -73,7 +73,7 @@ test('new plugin detail queries the displayed device, opens its mapping and refr
   const { state, calls, saved } = fixture(t)
   await flush()
   assert.equal(state.inklingDeviceId.value, 'external')
-  assert.deepEqual(calls, [['access', 'access-new'], ['mapping', 'device', 'access-new', 'new']])
+  assert.deepEqual(calls, [['access', 'new'], ['mapping', 'device', 'access-new', 'new']])
   await state.openInklingModal()
   assert.equal(state.inkingVisible.value, true)
   await state.saveInkling()

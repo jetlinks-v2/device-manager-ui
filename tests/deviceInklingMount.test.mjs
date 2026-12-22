@@ -31,8 +31,8 @@ async function mount(t, mode, responses = {}) {
     return api[kind](data, url)
   }
   const request = {
-    get: url => send(url.endsWith('/commands') ? 'commands' : url.endsWith('/detail') ? 'detail'
-      : url.startsWith('/gateway/') ? 'access' : 'mapping', url),
+    get: url => send(url.endsWith('/commands') ? 'commands' : url.endsWith('/access/detail') ? 'access'
+      : url.endsWith('/detail') ? 'detail' : 'mapping', url),
     post: (url, data) => send(url.endsWith('/_all') ? 'bindings' : url.endsWith('/import') ? 'import' : 'list', url, data),
     patch: (url, data, options) => send('patch', url, data, options),
   }
@@ -336,6 +336,7 @@ test('unified single selection retains mapped IDs across pages and retries one r
     patch: () => write.promise,
   })
   await e.open()
+  assert.equal(e.calls('access').at(-1).url, '/device/instance/' + platformId + '/access/detail')
   const identity = () => e.byClass('device-mapping-identity__value').map(textContent)
   assert.deepEqual(identity(), [platformId, 'bound'])
   assert.equal(e.byType('a-checkbox').length, 0)

@@ -12,6 +12,15 @@ test('uses the same supported icon in the example catalog and in the created tem
   assert.equal(typeof icons[batteryEndurance.icon], 'function')
 })
 
+test('ambient temperature keeps optional runtime semantics without an optional suffix and accepts property sources', () => {
+  const input = template.inputDefinitions.find(({ id }) => id === 'temperature')
+  assert.equal(input.name, '环境温度')
+  assert.equal(input.presence, 'optional')
+  assert.deepEqual(template.options.i18nMessages['input.temperature.name'], { zh: '环境温度', en: 'Ambient temperature', ja: '周囲温度' })
+  assert.deepEqual(template.options.inputHints.temperature.sources, ['property'])
+  assert.match(template.options.notes, /地区气温可作为环境参考/)
+})
+
 test('uses a battery reading and platform-observed activity samples, without claiming device-side send or retry counts', () => {
   assert.equal(template.id, 'iot-battery-endurance')
   assert.deepEqual(template.inputDefinitions.map(({ id, lookbackParameter }) => [id, lookbackParameter]), [
@@ -126,6 +135,7 @@ test('splits internal estimate evidence and keeps every structured expression wi
 test('requires explicit, fresh temperature evidence only when temperature correction is enabled', () => {
   const byId = Object.fromEntries(template.parameterDefinitions.map(item => [item.id, item]))
   assert.equal(byId.t.expands.defaultValue, false)
+  assert.equal(byId.th.expands.defaultValue, 90 * 60_000)
   assert.deepEqual(['tl', 'tu'].map(id => byId[id].expands.unitFromInput), ['temperature', 'temperature'])
   assert.equal(byId.tf.valueType.min, 1)
   assert.equal(simulation.configuration.inputMappings.temperature.thingId, 'example-weather-station')

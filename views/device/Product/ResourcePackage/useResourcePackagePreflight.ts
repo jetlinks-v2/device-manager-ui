@@ -3,7 +3,7 @@ import { getEnumValue } from './resourcePackageData'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { allResources, resourceClusters, supports } from '../../../../api/link/type'
-import { getProviders, getStoragList } from '../../../../api/product'
+import { queryProductAccessProviders, getStoragList } from '../../../../api/product'
 
 export interface ResourcePackageEnvironment {
   resources: { host: string; ports?: Partial<Record<'TCP' | 'UDP', number[]>> }[]
@@ -40,7 +40,7 @@ export const useResourcePackagePreflight = () => {
     loading.value = true
     try {
       const [resources, clusters, networkTypes, gatewayProviders, storagePolicies] = await Promise.all([
-        allResources(), resourceClusters(), supports(), getProviders(), getStoragList(),
+        allResources(), resourceClusters(), supports(), queryProductAccessProviders(), getStoragList(),
       ])
       if (current !== version || !accepts()) return
       environment.value = {

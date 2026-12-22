@@ -1,6 +1,6 @@
 import { computed, onMounted, onScopeDispose, ref, watch } from 'vue'
 
-import { queryNorthList, queryCloudsProduct, getProviders } from "@device-manager-ui/api/product";
+import { queryNorthList, queryCloudsProduct, queryProductAccessProviders } from "@device-manager-ui/api/product";
 
 interface NorthSource { id: string; name: string }
 interface CloudProduct { id: string; name: string; metadata: string }
@@ -95,7 +95,7 @@ const handleSearch = (e: Record<string, unknown>) => {
 };
 
 const getProvidersTypes = async () => {
-  const res = await getProviders();
+  const res = await queryProductAccessProviders();
   if (!active) return
   if (res.success) {
     providers.value = res.result

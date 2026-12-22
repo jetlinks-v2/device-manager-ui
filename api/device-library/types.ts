@@ -311,13 +311,8 @@ export type ProductDetailResponse = {
 export type DeviceLibraryGatewayDetail = {
   id?: string
   provider?: string
-  bizKey?: string
   protocol?: string
   transport?: string
-}
-
-export type DeviceGatewayDetailResponse = DeviceLibraryGatewayDetail & {
-  state?: MaybeEnum
 }
 
 export type CreateDeviceApiInput = {

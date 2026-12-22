@@ -10,9 +10,9 @@ import { isPrivateDeployment } from '@jetlinks-web-core/utils/deployment'
 import { useTabSaveSuccessBack } from '@jetlinks-web-core/hooks'
 import { EventEmitter, onlyMessage } from '@jetlinks-web/utils'
 import { useProductStore } from '../../../../../../store/product'
-import { getProviders, queryList, getConfigMetadata, productGuide, productGuideSave } from '../../../../../../api/product'
+import { queryProductAccessProviders, queryProductAccessDetail, getConfigMetadata, productGuide, productGuideSave } from '../../../../../../api/product'
 import { getPluginData, getProductByPluginId } from '../../../../../../api/link/plugin'
-import { detail as queryPluginAccessDetail, getCompositeProviderDetail } from '../../../../../../api/link/accessConfig'
+import { getCompositeProviderDetail } from '../../../../../../api/link/accessConfig'
 import type { ConfigMetadata } from '../../../typings'
 import type { AccessSelection, AccessSaveData } from '../accessState'
 import { reconcileAccessConfiguration } from '../accessState'
@@ -175,10 +175,12 @@ export function useProductDeviceAccess() {
     accessError.value = false
     accessLoading.value = !!product.id
     if (!product.id) { configurationLoad = Promise.resolve([]); return }
-    const gatewayLoad = product.accessId ? queryList({ terms: [{ column: 'id', value: product.accessId }] })
-      .then(async (response: { success: boolean; result: { data: Record<string, any>[] } }) => {
+    const gatewayLoad = product.accessId ? queryProductAccessDetail(product.id)
+      .then((response: { success: boolean; result?: Record<string, any> }): Record<string, any> => {
         if (!response.success) throw new Error('接入方式加载失败')
-        return loadGateway((response.result as { data: Record<string, any>[] }).data[0] || {})
+        const detail = response.result || {}
+        // 接入摘要只包含子网关摘要，不返回网关配置。
+        return { ...detail, protocol: detail.protocolId, configuration: { gateways: detail.gateways || [] } }
       }) : Promise.resolve({} as Record<string, any>)
     configurationLoad = Promise.all([getConfigMetadata(product.id), gatewayLoad]).then(([response, gateway]) => {
       if (!response.success) throw new Error('产品接入配置加载失败')
@@ -189,11 +191,10 @@ export function useProductDeviceAccess() {
       if (!isCurrentAccessLoad(version)) return
       applyAccess({ access: gateway as AccessSelection['access'], metadata: groups })
       if (product.accessProvider === 'plugin_gateway' && product.accessId) {
-        const detail = await queryPluginAccessDetail(product.accessId)
-        if (!isCurrentAccessLoad(version) || !detail.success) return
+        if (!gateway.channelId) return
         const [binding, types] = await Promise.all([
           getPluginData('product', product.accessId, product.id),
-          getProductByPluginId(detail.result.channelId),
+          getProductByPluginId(gateway.channelId),
         ])
         if (!isCurrentAccessLoad(version)) return
         productTypes.value = (types.result || []).map((item: Record<string, any>) => ({ ...item, label: item.name, value: item.id }))
@@ -282,7 +283,7 @@ export function useProductDeviceAccess() {
   const checkDisabled = computed(() => submitLoading.value || metadataVisible.value || (productStore.current.count || 0) > 0 || productStore.current.state === 1)
 
   // 辅助选项与当前网关无关，切换网关不会丢弃存储策略列表。
-  void getProviders().then((response: { success: boolean; result: { id: string; description?: string }[] }) => { if (!disposed && response.success) dataSource.value = response.result || [] })
+  void queryProductAccessProviders().then((response: { success: boolean; result: { id: string; description?: string }[] }) => { if (!disposed && response.success) dataSource.value = response.result || [] })
   watch(() => productStore.current.id, () => { void getData() }, { immediate: true })
   onScopeDispose(() => { disposed = true; accessLoadVersion += 1 })
   return {

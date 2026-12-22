@@ -8,9 +8,9 @@ const name = text('电池续航与换电窗口', 'Battery endurance and replacem
 const description = text('按剩余电量、平台观测到的活动量和可选温度修正，估算到安全余量的剩余续航。',
   'Estimate endurance to the safety reserve from remaining charge, platform-observed activity and optional temperature correction.',
   '残量、プラットフォームで観測した活動量、および任意の温度補正から、安全余量までの稼働時間を見積もります。')
-const notes = text('活动量是指定属性在统计周期内的平台历史样本数，不等于设备真实发送次数、失败重传次数或实际耗电量。参考满电续航和参考日样本数必须按电池型号、上报策略及参考工况确认。温度修正仅在启用后、温度读数与参数都有效时参与估算；地区天气不在本模板范围内。',
-  'Activity is the platform history-sample count of the selected property in the statistics period. It is not a device-side send count, failed retry count, or measured energy use. Confirm the reference full-charge endurance and daily sample count for the battery model, reporting strategy and reference conditions. Temperature correction applies only when enabled and both its reading and settings are valid; regional weather is out of scope.',
-  '活動量は、指定プロパティの統計期間内におけるプラットフォーム履歴サンプル数です。端末側の送信回数、失敗した再送回数、実測消費電力とは異なります。満充電時の基準稼働日数と1日あたりの基準サンプル数は、電池型式、報告方針、基準条件に応じて確認してください。温度補正は有効化され、観測値と設定が有効な場合だけ適用します。地域の天気は対象外です。')
+const notes = text('活动量是指定属性在统计周期内的平台历史样本数，不等于设备真实发送次数、失败重传次数或实际耗电量。参考满电续航和参考日样本数必须按电池型号、上报策略及参考工况确认。温度修正仅在启用后、温度读数与参数都有效时参与估算；地区气温可作为环境参考，不能等同于设备实际温度；天气自动刷新需由来源保障。',
+  'Activity is the platform history-sample count of the selected property in the statistics period. It is not a device-side send count, failed retry count, or measured energy use. Confirm the reference full-charge endurance and daily sample count for the battery model, reporting strategy and reference conditions. Temperature correction applies only when enabled and both its reading and settings are valid; regional air temperature may be used as an environmental reference, not as the actual device temperature; automatic weather refresh must be provided by the source.',
+  '活動量は、指定プロパティの統計期間内におけるプラットフォーム履歴サンプル数です。端末側の送信回数、失敗した再送回数、実測消費電力とは異なります。満充電時の基準稼働日数と1日あたりの基準サンプル数は、電池型式、報告方針、基準条件に応じて確認してください。温度補正は有効化され、観測値と設定が有効な場合だけ適用します。地域の気温は環境の参考値であり、機器の実際の温度とは異なります。天気の自動更新はデータソース側で行う必要があります。')
 const messages: Record<string, Text> = { name, description, notes }
 const label = (key: string, value: Text) => { messages[key] = value; return value.zh }
 const battery = 'battery'
@@ -24,7 +24,7 @@ const template: MetricTemplate = {
   inputDefinitions: [
     { id: battery, name: label('input.battery.name', text('剩余电量', 'Remaining battery charge', '残量')), valueType: { type: 'double', unit: '%' }, presence: 'optional' },
     { id: activity, name: label('input.activity.name', text('活动量计数属性', 'Activity-count property', '活動量計数プロパティ')), presence: 'optional', lookbackParameter: periodKey, source: { lookback: 'PT24H', maxPoints: 4096 } },
-    { id: temperature, name: label('input.temperature.name', text('环境温度（可选）', 'Ambient temperature (optional)', '周囲温度（任意）')), valueType: { type: 'double' }, presence: 'optional' },
+    { id: temperature, name: label('input.temperature.name', text('环境温度', 'Ambient temperature', '周囲温度')), valueType: { type: 'double' }, presence: 'optional' },
   ],
   parameterDefinitions: [], parameters: {}, definitions: [], outputs: [],
   options: { category: 'maintenance', icon, description: description.zh, notes: notes.zh, i18nMessages: messages,
@@ -46,7 +46,7 @@ parameter('t', text('启用温度修正', 'Enable temperature correction', '温�
 parameter('tl', text('温度参考下限', 'Temperature reference lower bound', '温度基準下限'), { type: 'double' }, undefined, { unitFromInput: temperature })
 parameter('tu', text('温度参考上限', 'Temperature reference upper bound', '温度基準上限'), { type: 'double' }, undefined, { unitFromInput: temperature })
 parameter('tf', text('范围外耗电倍率', 'Out-of-range consumption factor', '範囲外の消費倍率'), { type: 'double', min: 1 }, 1.2)
-parameter('th', text('温度观测有效时长', 'Temperature-reading validity', '温度観測の有効期間'), { type: 'long', min: minute, max: 7 * day }, 60 * minute, { editor: 'durationMillis' })
+parameter('th', text('温度观测有效时长', 'Temperature-reading validity', '温度観測の有効期間'), { type: 'long', min: minute, max: 7 * day }, 90 * minute, { editor: 'durationMillis' })
 
 const countKey = 'historyCount'
 template.definitions.push({ id: countKey, name: label('rule.historyCount.name', text('活动量历史样本数', 'Activity history sample count', '活動量の履歴サンプル数')), type: 'composite', inputs: [{ ...input(activity, 'optional'), id: 'point' }], window: schedule,
@@ -133,7 +133,7 @@ const temperatureStateItems = [
 ]
 output('temperatureAdjustment', text('温度修正状态', 'Temperature-correction status', '温度補正状態'), when(eq(temperatureEnabled, boolean(false)), zero, when(temperatureParameters, when(temperatureFresh, when(outsideTemperature, number(2), one), number(3)), number(4))),
   { type: 'enum', valueType: { type: 'int' }, elements: temperatureStateItems.map(item => ({ value: item.value, text: label(`rule.temperatureAdjustment.result.enum.${item.value}`, item.name), textI18n: item.name, icon: item.icon })) },
-  { dependencies: [temperature], persist: false, hint: text('温度可以绑定被评估设备或其他有权限设备的属性。范围外耗电倍率只在启用温度修正、温度新鲜且配置有效时参与续航估算。', 'Temperature may bind a property on the assessed device or another permitted device. The out-of-range consumption factor affects endurance only when correction is enabled, the reading is fresh, and settings are valid.', '温度は評価対象デバイスまたは権限のある別デバイスのプロパティにバインドできます。範囲外の消費倍率は、補正が有効で、観測値が新鮮かつ設定が有効な場合だけ稼働時間の推定に使われます。') })
+  { dependencies: [temperature], persist: false, hint: text('温度可以绑定被评估设备或其他有权限设备的属性，也可以绑定地区气温。地区气温仅作为环境参考。范围外耗电倍率只在启用温度修正、温度新鲜且配置有效时参与续航估算。', 'Temperature may bind a property on the assessed device or another permitted device, or regional air temperature as an environmental reference. The out-of-range consumption factor affects endurance only when correction is enabled, the reading is fresh, and settings are valid.', '温度は評価対象デバイス、権限のある別デバイスのプロパティ、または環境の参考値として地域の気温にバインドできます。範囲外の消費倍率は、補正が有効で、観測値が新鮮かつ設定が有効な場合だけ稼働時間の推定に使われます。') })
 
 const device = 'example-battery-device'
 const temperatureDevice = 'example-weather-station'
