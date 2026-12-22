@@ -156,7 +156,7 @@ const toolbarTarget = ref<HTMLElement>(), toolbarDocked = ref(false)
 </script>
 <style scoped lang="less">
 .unified-device-list-container { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; container-type:inline-size; }
-.unified-device-list { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; box-sizing:border-box; padding:18px 24px 16px; overflow:hidden; background:var(--jet-theme-bg-container); }
+.unified-device-list { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; box-sizing:border-box; padding:18px 1rem 1rem; overflow:hidden; background:var(--jet-theme-bg-container); }
 @container (max-width: 768px) {
   .unified-device-list { padding:12px 16px; }
 }
