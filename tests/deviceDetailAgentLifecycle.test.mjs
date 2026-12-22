@@ -12,14 +12,30 @@ const readRelative = path => readFile(new URL(path, import.meta.url), 'utf8')
 test('both device detail entries enable object reads and retain deployment delivery groups', async () => {
   const parameters = await readRelative('../views/device/list/agent/deviceDetailAgent.parameters.ts')
   const unified = await readRelative('../views/device/list/agent/useDeviceDetailAgent.ts')
-  const instance = await readRelative('../views/device/Instance/Detail/useDeviceInstanceDetail.ts')
+  const instanceConfig = await readRelative('../views/device/Instance/Detail/deviceInstanceDetailAgentConfig.ts')
   assert.match(parameters, /'builtinToolGroup\.media\.enabled': false/)
   assert.match(parameters, /'builtinToolGroup\.objects\.enabled': true/)
   assert.match(parameters, /'builtinToolGroup\.validate\.enabled': false/)
   assert.doesNotMatch(parameters, /builtinToolGroups:/)
   assert.doesNotMatch(parameters, /builtinToolGroup\.(?:document|fs|chart|dataset|memory|script)\.enabled/)
   assert.match(unified, /const parameters = \{\s*\.\.\.DEVICE_DETAIL_AGENT_BUILTIN_PARAMETERS/)
-  assert.match(instance, /const buildDeviceDetailAgentParameters = [\s\S]*?return \{\s*\.\.\.DEVICE_DETAIL_AGENT_BUILTIN_PARAMETERS/)
+  assert.match(instanceConfig, /const buildDeviceDetailAgentParametersSnapshot = [\s\S]*?return \{\s*\.\.\.DEVICE_DETAIL_AGENT_BUILTIN_PARAMETERS/)
+  const config = runtimeModules().load('views/device/Instance/Detail/deviceInstanceDetailAgentConfig.ts')
+  const snapshot = config.buildDeviceDetailAgentParametersSnapshot({
+    deviceId: 'legacy-device',
+    isEdgeSupported: false,
+    stateValue: 'online',
+    clientToolsVersion: 1,
+    clientTools: [],
+    clientToolRuntime: { handleClientToolCall() {}, clientToolsName: 'test-tools' },
+    t: key => key,
+  })
+  assert.equal(snapshot['builtinToolGroup.objects.enabled'], true)
+  assert.equal(snapshot['builtinToolGroup.media.enabled'], false)
+  assert.equal(snapshot['builtinToolGroup.validate.enabled'], false)
+  assert.equal(Object.hasOwn(snapshot, 'builtinToolGroups'), false)
+  assert.deepEqual(Object.keys(snapshot).filter(key => key.startsWith('builtinToolGroup.') && snapshot[key] === false).sort(),
+    ['builtinToolGroup.media.enabled', 'builtinToolGroup.validate.enabled'])
 })
 
 // 模型声明、采样和完整文件由 deviceMetadataAgent.test.mjs 经真实客户端运行时验证。
@@ -535,11 +551,15 @@ test('gateway detail extra route and page host own the agent for the page lifeti
 
 test('Instance detail keeps its own agent lifecycle and does not use the unified hook', async () => {
   const instance = await readRelative('../views/device/Instance/Detail/useDeviceInstanceDetail.ts')
+  const agentConfig = await readRelative('../views/device/Instance/Detail/deviceInstanceDetailAgentConfig.ts')
+  const agent = await readRelative('../views/device/Instance/Detail/useDeviceInstanceDetailAgent.ts')
   const instanceView = await readRelative('../views/device/Instance/Detail/index.vue')
 
-  assert.match(instance, /const DEVICE_DETAIL_AGENT_CLIENT_ID = 'deviceDetailChat'/)
-  assert.match(instance, /prepareAgentConversation\(DEVICE_DETAIL_AGENT_CLIENT_ID/)
-  assert.match(instance, /releaseAgentConversation\(DEVICE_DETAIL_AGENT_CLIENT_ID/)
+  assert.match(agentConfig, /DEVICE_DETAIL_AGENT_CLIENT_ID = 'deviceDetailChat'/)
+  assert.match(agent, /prepareAgentConversation\(DEVICE_DETAIL_AGENT_CLIENT_ID/)
+  assert.match(agent, /releaseAgentConversation\(DEVICE_DETAIL_AGENT_CLIENT_ID/)
+  assert.match(instance, /useDeviceInstanceDetailAgent\(/)
+  assert.doesNotMatch(agent, /useDeviceDetailAgent/)
   assert.doesNotMatch(instance, /useDeviceDetailAgent/)
   assert.doesNotMatch(instanceView, /useDeviceDetailAgent/)
 })

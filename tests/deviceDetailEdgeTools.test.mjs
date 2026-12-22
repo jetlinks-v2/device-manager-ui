@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
+import { runtimeModules } from './helpers/runtimeModules.mjs'
 
 const readRelative = path => readFile(new URL(path, import.meta.url), 'utf8')
 
@@ -42,7 +43,7 @@ test('edge diagnosis tools keep the 2.12 ids, defineClientTool READ contract, an
   const factory = await readRelative('../views/device/list/agent/deviceDetailAgent.tools.ts')
   const hook = await readRelative('../views/device/list/agent/useDeviceDetailAgent.ts')
   const instanceTools = await readRelative('../views/device/Instance/Detail/clientTools.ts')
-  const instanceDetail = await readRelative('../views/device/Instance/Detail/useDeviceInstanceDetail.ts')
+  const instanceDetail = await readRelative('../views/device/Instance/Detail/deviceInstanceDetailAgentConfig.ts')
   const legacy = await readRelative('../views/device/Instance/Detail/edgeDiagnosisTool.ts')
   const instanceManual = await readRelative('../views/device/Instance/Detail/agentDiagnosisManual.ts')
 
@@ -72,6 +73,20 @@ test('edge diagnosis tools keep the 2.12 ids, defineClientTool READ contract, an
   assert.match(instanceTools, /createDeviceDetailEdgeTools\(createDeviceDetailEdgeService\(\(\) => getDevice\(\)\)\)/)
   assert.doesNotMatch(instanceTools, /createEdgeDiagnosisClientTools/)
   assert.match(instanceDetail, /!toolId\.startsWith\('edge_remote_file_'\)/)
+  const { filterDeviceDetailClientTools } = runtimeModules().load('views/device/Instance/Detail/deviceInstanceDetailAgentConfig.ts')
+  const toolsForFiltering = [
+    { id: 'ordinary_tool', extra: 'preserved' },
+    { id: 'edge_remote_file_read' },
+    { id: 'edge_runtime_summary' },
+    { name: 'edge_mbean_summary' },
+    { name: 'unknown_edge_like_field', custom: true },
+  ]
+  assert.deepEqual(filterDeviceDetailClientTools(undefined, false), [])
+  assert.deepEqual(filterDeviceDetailClientTools([], false), [])
+  assert.deepEqual(filterDeviceDetailClientTools(toolsForFiltering, false).map(item => item.id || item.name), ['ordinary_tool', 'unknown_edge_like_field'])
+  assert.deepEqual(filterDeviceDetailClientTools(toolsForFiltering, true).map(item => item.id || item.name), [
+    'ordinary_tool', 'edge_runtime_summary', 'edge_mbean_summary', 'unknown_edge_like_field',
+  ])
   assert.match(legacy, /export \{\s*EDGE_DIAGNOSIS_ACCESS_PROVIDERS,\s*isEdgeDiagnosisAccessProvider,/s)
   assert.match(legacy, /isEdgeDiagnosisToolId/)
   assert.doesNotMatch(legacy, /createEdgeDiagnosisClientTools/)

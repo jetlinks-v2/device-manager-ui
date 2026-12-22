@@ -6,6 +6,7 @@ import ts from 'typescript'
 import { computed, ref, shallowRef } from 'vue'
 import { transform } from 'esbuild'
 import { createDetail } from './iotDeviceDetailP0.test.mjs'
+import { runtimeModules } from './helpers/runtimeModules.mjs'
 
 // 直接加载生产纯函数，node --test 即可运行，无需预生成 work 目录产物。
 const source = await readFile(new URL('../views/device/list/hooks/deviceDetailTabs.ts', import.meta.url), 'utf8')
@@ -159,19 +160,6 @@ test('processing stays available when only metrics or only rules are visible', (
   assert.equal(resolveDeviceProcessingEntry(deviceProcessingEntry.key, getDeviceProcessingSections('property-rules', false, false)), undefined)
 })
 
-async function loadNavigation(relative, hookName, names) {
-  const source = ts.createSourceFile(relative, await readFile(new URL(relative, import.meta.url), 'utf8'), ts.ScriptTarget.Latest, true)
-  const hook = source.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === hookName)
-  const statements = hook.body.statements.filter(node =>
-    ts.isFunctionDeclaration(node) && names.includes(node.name?.text)
-    || ts.isVariableStatement(node) && node.declarationList.declarations.some(item => names.includes(item.name.getText(source))),
-  )
-  const { code } = await transform(statements.map(node => node.getText(source)).join('\n'), { loader: 'ts' })
-  return context => vm.runInNewContext(`(() => { ${code}; return { ${names.join(',')} } })()`, {
-    ...context, computed, $t: key => key, deviceProcessingEntry, deviceProcessingEntryKey, getDeviceProcessingSections, resolveDeviceProcessingEntry,
-  })
-}
-
 test('unified device detail keeps one top-level entry while routes record the selected section', async t => {
   const system = ref({ showThreshold: true }).value
   const { state, route } = createDetail(t, {
@@ -193,22 +181,44 @@ test('unified device detail keeps one top-level entry while routes record the se
   assert.equal(state.processingSections.value.length, 1)
 })
 
-test('legacy device detail preserves the rule editor until the existing router guard accepts the switch', async () => {
-  const load = await loadNavigation('../views/device/Instance/Detail/useDeviceInstanceDetail.ts', 'useDeviceInstanceDetail', [
-    'orderedOptions', 'processingSections', 'pageContainerTabList', 'pageContainerTabActiveKey', 'onTabChange',
-  ])
-  const instanceStore = ref({ tabActiveKey: 'AlarmConfig' }).value
+test('legacy device detail preserves the rule editor until the existing router guard accepts the switch', () => {
   const calls = []
-  const state = load({
-    builtinOrderedOptions: ref([{ key: 'Metadata', tab: 'Metadata' }, { key: 'AlarmConfig', tab: 'Rules' }]),
-    extensionTabs: ref([mappingModule.exports.metrics]), detailPageLoading: ref(false), instanceStore, disposed: false,
-    resolvedDeviceId: ref('d1'), route: { query: { tab: 'AlarmConfig', from: 'list' } }, router: { replace: value => calls.push(value) },
+  const modules = runtimeModules({
+    '@jetlinks-web/utils': { EventEmitter: { emit() {} } },
+    '@jetlinks-web-core/utils/utils': { isNoCommunity: false },
+    '@device-manager-ui/utils/dashboardProject': { isApplyDashboard: () => false },
+    './asyncComponent': { tabs: { AlarmConfig: {}, Metadata: {} } },
   })
-  assert.deepEqual(Array.from(state.pageContainerTabList.value, tab => tab.key), ['Metadata', 'data-processing'])
-  state.onTabChange('metrics')
+  const { useDeviceInstanceDetailNavigation } = modules.load('views/device/Instance/Detail/useDeviceInstanceDetailNavigation.ts')
+  const instanceStore = ref({ tabActiveKey: 'AlarmConfig' }).value
+  const route = { query: { tab: 'AlarmConfig', from: 'list' } }
+  const builtinTabList = ref([{ key: 'Metadata', tab: 'Metadata' }, { key: 'AlarmConfig', tab: 'Rules' }])
+  const state = useDeviceInstanceDetailNavigation({
+    builtinTabList,
+    mergedOptions: builtinTabList,
+    registeredTabs: ref([mappingModule.exports.metrics]),
+    instanceStore,
+    resolvedDeviceId: ref('d1'),
+    detailPageLoading: ref(false),
+    detailError: ref(''),
+    isActive: () => true,
+    route,
+    router: { replace: value => calls.push(value) },
+    routerParams: { params: ref({}) },
+    system: { showThreshold: true },
+    permissionStore: { hasPermission: () => false },
+    userStore: { isAdmin: false },
+    t: key => key,
+  })
+  assert.deepEqual(Array.from(state.view.pageContainerTabList.value, tab => tab.key), ['Metadata', 'data-processing'])
+  assert.deepEqual(state.view.processingSections.value.map(item => item.key), ['AlarmConfig', 'metrics'])
+  state.view.onTabChange('metrics')
   assert.equal(instanceStore.tabActiveKey, 'AlarmConfig', 'before the route commits, the rule editor stays mounted')
   assert.deepEqual({ ...calls[0].query }, { tab: 'metrics', from: 'list' })
-  state.onTabChange('metrics', false)
+  assert.equal(route.query.tab, 'AlarmConfig')
+  route.query = calls[0].query
+  state.view.onTabChange('metrics', false)
+  assert.equal(calls.length, 1)
   assert.equal(instanceStore.tabActiveKey, 'metrics')
-  assert.equal(state.pageContainerTabActiveKey.value, 'data-processing')
+  assert.equal(state.view.pageContainerTabActiveKey.value, 'data-processing')
 })

@@ -4,7 +4,26 @@ import { detail } from '../api/instance'
 
 // 每个 Pinia 实例独立验收写入。即使交接后又发布同一引用，旧回读也已失效。
 const generations = new WeakMap<object, number>()
+const owners = new WeakMap<object, symbol>()
 const getGen = (store: object) => generations.get(store) ?? 0
+
+/** 跨详情宿主只记录 Pinia 实例级所有权，子页回写不会抢占当前宿主。 */
+export const getInstanceStoreGeneration = (store: object): number => getGen(store)
+
+export const getInstanceStoreOwner = (store: object): symbol | undefined => owners.get(store)
+
+export const claimInstanceStoreOwner = (store: object, owner: symbol): number => {
+  owners.set(store, owner)
+  const next = getGen(store) + 1
+  generations.set(store, next)
+  return next
+}
+
+export const releaseInstanceStoreOwner = (store: object, owner: symbol): boolean => {
+  if (owners.get(store) !== owner) return false
+  owners.delete(store)
+  return true
+}
 
 interface InstanceWriter {
   current: DeviceInstance
