@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as vue from 'vue'
@@ -22,7 +23,7 @@ test('retained model tabs mount one confirmed editor and do not save while chang
     'ant-design-vue':{message:{info(){}},Modal:{confirm(){}}},
     'vue-i18n':{useI18n:()=>({t:key=>key})},
   })
-  const Metadata=load(new URL('../views/device/components/Metadata/index.vue',import.meta.url).pathname).default
+  const Metadata=load(fileURLToPath(new URL('../views/device/components/Metadata/index.vue',import.meta.url))).default
   const view=createComponentRenderer(),app=view.renderer.createApp({render:()=>vue.h(Metadata,{type:'product',updatePermission:true})})
   app.component('a-tabs',Tabs);app.component('a-tab-pane',passthrough('retained-tab-pane'));app.component('AIcon',passthrough('icon'))
   app.mount(view.root);t.after(()=>app.unmount());await flush()

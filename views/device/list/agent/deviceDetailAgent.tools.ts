@@ -1,3 +1,4 @@
+import { logPageOutput, logSourceOutput } from '../../agentTools/deviceLogRecords'
 import i18n from '@jetlinks-web-core/locales'
 import {
   clientToolOutput,
@@ -5,13 +6,13 @@ import {
   defineClientToolAnalyticalProducer,
 } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi'
 import {
+  defineAiClientToolContract,
   defineAiClientToolResultBindings,
   defineAiClientToolRouting,
   defineAiClientTools,
   type AiClientToolDataAccessMode,
   type AiClientToolDefinition,
   type AiClientToolInput,
-  type AiClientToolParameterSchema,
   type AiClientToolResultDelivery,
   type AiClientToolRoutingMetadata,
 } from '@jetlinks-web-core/layout/components/AiChat/clientTools'
@@ -19,6 +20,7 @@ import { defineClientToolStringArgumentBinding } from '@jetlinks-web-core/layout
 import type { createDeviceDetailAgentService } from './deviceDetailAgent.service'
 import {
   adaptDomainAgentClientToolResult,
+  bindDomainAgentTimeRange,
   createDomainAgentTimeScopeContract,
   domainAgentEnumArrayValueType,
   domainAgentEnumValueType,
@@ -101,9 +103,9 @@ const TOOL_ROUTING: Record<string, AiClientToolRoutingMetadata> = {
     cost: 'low',
   },
   device_model_get: {
-    capabilities: ['subject.schema.read'],
+    capabilities: ['subject.schema.read', 'subject.schema.search'],
     produces: MODEL_FIELD_BINDINGS,
-    intents: ['读取物模型定义', 'read subject schema definitions'],
+    intents: ['读取或检索物模型定义', 'read or search subject schema definitions'],
     outputShapes: ['schema.fields'],
     cost: 'low',
   },
@@ -168,7 +170,7 @@ const TOOL_ROUTING: Record<string, AiClientToolRoutingMetadata> = {
   device_message_aggregate: {
     capabilities: ['subject.message.aggregate'],
     produces: [deviceMetricSeriesName('device_message_aggregate')],
-    intents: ['统计消息量', 'aggregate message volume'],
+    intents: ['当前对象的分桶消息趋势', 'message counts by time bucket for the current subject'],
     outputShapes: ['metric.time-series'],
   },
   device_traffic_aggregate: {
@@ -217,17 +219,15 @@ const TOOL_ROUTING: Record<string, AiClientToolRoutingMetadata> = {
     notFor: ['当前具体连接与通信时间', 'current connection details and communication times'],
     outputShapes: ['connection.summary'],
   },
+  device_logs_query: {
+    capabilities: ['subject.log.read'],
+    intents: ['计数、查询或导出已保存日志', 'count, read or export stored log entries'],
+  },
   device_logs_summary: {
     capabilities: ['subject.log.summary'],
     produces: ['log-summary'],
     intents: ['统计设备日志', 'summarize subject logs'],
     outputShapes: ['log.summary'],
-  },
-  device_logs_query: {
-    capabilities: ['subject.log.read'],
-    produces: ['log-records'],
-    intents: ['查询设备日志明细', 'read subject log records'],
-    outputShapes: ['log.records'],
   },
   device_access_summary: {
     capabilities: ['subject.access.read'],
@@ -317,7 +317,7 @@ const readTool = (
   dataAccessMode: AiClientToolDataAccessMode,
   resultDelivery: AiClientToolResultDelivery = 'inline',
   risk?: AiClientToolDefinition<DeviceDetailToolContext>['risk'],
-  parameterSchema?: AiClientToolParameterSchema,
+  timeContract?: ReturnType<typeof createDomainAgentTimeScopeContract>,
 ): AiClientToolDefinition<DeviceDetailToolContext> => ({
   id,
   name: id,
@@ -326,12 +326,13 @@ const readTool = (
   description: t(`tools.${id}.description`),
   routing: defineAiClientToolRouting(dataAccessMode, {
     ...TOOL_ROUTING[id],
+    ...(timeContract ? { temporalArgumentBinding: timeContract.temporalArgumentBinding } : {}),
     ...(resultDelivery === 'file'
       ? { resultDeliveries: ['file'] }
       : {}),
   }),
   inputs,
-  parameterSchema,
+  parameterSchema: timeContract?.parameterSchema,
   output: domainAgentResultValueType(),
   annotations: { readOnlyHint: true },
   risk,
@@ -363,11 +364,11 @@ const timeScopedReadTool = (
   return readTool(
     id,
     [...inputs, ...contract.inputs],
-    execute,
+    (args, context, call) => execute(bindDomainAgentTimeRange(args, call?.environment?.turnStartedAt), context, call),
     dataAccessMode,
     resultDelivery,
     risk,
-    contract.parameterSchema,
+    contract,
   )
 }
 
@@ -528,9 +529,28 @@ const alarmFilterInputs = () => [
 ]
 
 const logFilterInputs = () => [
+  input('direction', domainAgentEnumValueType(['up', 'down'])),
   input('type'),
   input('keyword'),
 ]
+
+const logRecordsTool = (service: DeviceDetailAgentService) => {
+  const id = 'device_logs_query'
+  const tool = timeScopedReadTool(id, [
+    ...logFilterInputs(), input('order', domainAgentEnumValueType(['asc', 'desc'])),
+    input('mode', domainAgentEnumValueType(['page', 'all'])), ...pageInputs(),
+  ], service.logsQuery, 'records', 'auto')
+  // The page keeps its released envelope. Only the selected carrier binds $.data at execution.
+  const contract = defineAiClientToolContract({
+    routingKind: 'records',
+    routing: { ...TOOL_ROUTING[id], temporalArgumentBinding: tool.routing?.temporalArgumentBinding },
+    outputs: [
+      { ...logPageOutput, kind: 'record-set', delivery: 'inline' },
+      { ...logSourceOutput, kind: 'record-set', delivery: 'auto', label: tool.displayName },
+    ],
+  })
+  return { ...tool, routing: contract.routing, _meta: { ...tool._meta, ...contract._meta } }
+}
 
 export type CreateDeviceDetailAgentToolsOptions = {
   accessProvider?: unknown
@@ -548,14 +568,18 @@ export const createDeviceDetailAgentTools = (
     readTool('device_context_get', [], service.contextGet, 'detail'),
     readTool('device_connection_sessions_get', [], service.connectionSessions, 'detail'),
     readTool('device_model_get', [
+      input('keyword'),
       input('section', domainAgentEnumValueType(IOT_DEVICE_MODEL_SECTIONS)),
       input('limit', domainAgentIntegerValueType(1, 50)),
     ], service.modelGet, 'discovery'),
-    readTool('device_model_search', [
-      input('keyword'),
-      input('types', domainAgentEnumArrayValueType(IOT_DEVICE_MODEL_SECTIONS.filter(item => item !== 'all'))),
-      input('limit', domainAgentIntegerValueType(1, 100)),
-    ], service.modelSearch, 'discovery'),
+    {
+      ...readTool('device_model_search', [
+        input('keyword'),
+        input('types', domainAgentEnumArrayValueType(IOT_DEVICE_MODEL_SECTIONS.filter(item => item !== 'all'))),
+        input('limit', domainAgentIntegerValueType(1, 100)),
+      ], service.modelSearch, 'discovery'),
+      expands: { 'x-model-compatibility': { replacementTool: 'device_model_get' } },
+    },
     readTool('device_property_rules_get', [
       input('propertyId'), ...pageInputs(),
     ], service.propertyRules, 'detail'),
@@ -756,12 +780,13 @@ export const createDeviceDetailAgentTools = (
     timeScopedReadTool('device_online_offline_summary', [
       input('type'), input('sampleLimit', domainAgentIntegerValueType(1, 20)),
     ], service.onlineOfflineSummary, 'aggregate'),
-    timeScopedReadTool('device_logs_summary', [
-      ...logFilterInputs(), input('sampleLimit', domainAgentIntegerValueType(1, 20)),
-    ], service.logsSummary, 'aggregate'),
-    timeScopedReadTool('device_logs_query', [
-      ...logFilterInputs(), ...pageInputs(),
-    ], service.logsQuery, 'records'),
+    {
+      ...timeScopedReadTool('device_logs_summary', [
+        ...logFilterInputs(), input('sampleLimit', domainAgentIntegerValueType(1, 20)),
+      ], service.logsSummary, 'aggregate'),
+      expands: { 'x-model-compatibility': { replacementTool: 'device_logs_query' } },
+    },
+    logRecordsTool(service),
     readTool('device_access_summary', [], service.accessSummary, 'detail'),
     readTool('device_documents_query', [
       input('documentTypes', domainAgentStringArrayValueType(5)),

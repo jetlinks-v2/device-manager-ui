@@ -4,6 +4,7 @@ import { getProjectIdFromLocation } from '@jetlinks-web-core/utils/project-runti
 import { getRequestBaseApi, getRequestHeaders } from '@jetlinks-web-core/utils/request-context'
 import { getProjectStorage } from '@jetlinks-web-core/utils/project-storage'
 import { langKey } from '@jetlinks-web-core/utils/consts'
+import { isPrivateDeployment } from '@jetlinks-web-core/utils/deployment'
 import i18n from '@jetlinks-web-core/locales'
 
 import type { IotDevice } from '@device-manager-ui/views/device/list/types'
@@ -1073,11 +1074,13 @@ export const queryDeviceLibraryProductFilterOptions_api = async (
   )
 }
 
-/**
- * 查询设备库模板分页。
- *
- * 使用版本详情分页接口获取准确总数，卡片仍只从同页版本资源读取展示字段。
- */
+function readTemplateEntry(row: MarketplaceResource) {
+  const resource = [row.resource, row.capability, row.data].find(isRecord) ?? row
+  const version = [row.version, resource.version].find(isRecord)
+  return { resource, version }
+}
+
+/** SaaS 返回总数。私有化只提供数组页，满页时用一条轻量记录确认能否翻页。 */
 export const queryDeviceLibraryTemplates_api = async (
   input: DeviceLibraryTemplateQueryInput = {},
 ): Promise<DeviceLibraryTemplatePageResult> => {
@@ -1089,7 +1092,9 @@ export const queryDeviceLibraryTemplates_api = async (
 
   const keyword = input.keyword?.trim()
   const context = getProjectRuntimeContext(true)
-  const response = await request.post('/marketplace/capabilities/version/_query', {
+  const privateDeployment = isPrivateDeployment()
+  const url = privateDeployment ? '/marketplace/capabilities/version/_search' : '/marketplace/capabilities/version/_query'
+  const payload = {
     type: 'device-template',
     keyword: keyword || undefined,
     tags: input.tags?.length ? [...input.tags] : undefined,
@@ -1097,24 +1102,23 @@ export const queryDeviceLibraryTemplates_api = async (
     pageIndex,
     pageSize,
     includeVersionResources: true,
-  }, withProjectRuntimeRequest(context))
+  }
+  const response = await request.post(url, payload, withProjectRuntimeRequest(context))
   const page = unwrapPage<MarketplaceResource>(response, pageIndex, pageSize)
   const rows = page.data
+  if (privateDeployment && rows.length === pageSize) {
+    const next = await request.post(url, {
+      ...payload,
+      pageIndex: (pageIndex + 1) * pageSize,
+      pageSize: 1,
+      includeVersionResources: false,
+    }, withProjectRuntimeRequest(context))
+    page.total = (pageIndex + 1) * pageSize + Number(unwrapArray(next).length > 0)
+  }
   const tagClassifiers = await queryMarketplaceTagClassifiers().catch(() => [])
   const tagLookup = createMarketplaceTagLocaleLookup(tagClassifiers)
   const templates = rows.map((row) => {
-    const resource = isRecord(row.resource)
-      ? row.resource as MarketplaceResource
-      : isRecord(row.capability)
-        ? row.capability as MarketplaceResource
-        : isRecord(row.data)
-          ? row.data as MarketplaceResource
-          : row
-    const version = isRecord(row.version)
-      ? row.version as MarketplaceVersion
-      : isRecord(resource.version)
-        ? resource.version as MarketplaceVersion
-        : undefined
+    const { resource, version } = readTemplateEntry(row)
     return toDeviceLibraryTemplateInput(resource, version, templateResourceOf(version), tagLookup)
   })
   return {
@@ -1140,20 +1144,11 @@ export const queryDeviceLibraryTemplateById_api = async (templateId: string): Pr
     paging: false,
     includeVersionResources: true,
   }, withProjectRuntimeRequest(context))
-  const row = unwrapArray<MarketplaceResource>(response).find((item) =>
-    firstString(item.id, item.resourceId, item.resource?.id, item.capability?.id) === id,
-  )
+  // keyword 还会命中名称、编码。只取资源 ID 完全匹配的模板，不使用外层版本 ID。
+  const row = unwrapArray<MarketplaceResource>(response).find((item) => readTemplateEntry(item).resource.id === id)
   if (!row) return null
-  const resource = isRecord(row.resource)
-    ? row.resource as MarketplaceResource
-    : isRecord(row.capability)
-      ? row.capability as MarketplaceResource
-      : row
-  const version = isRecord(row.version)
-    ? row.version as MarketplaceVersion
-    : isRecord(resource.version)
-      ? resource.version as MarketplaceVersion
-      : undefined
+  const { resource, version } = readTemplateEntry(row)
+  if (row.available === false || resource.available === false || version?.available === false || !version?.version) return null
   const tagClassifiers = await queryMarketplaceTagClassifiers().catch(() => [])
   return toDeviceLibraryTemplateInput(resource, version, templateResourceOf(version), createMarketplaceTagLocaleLookup(tagClassifiers))
 }

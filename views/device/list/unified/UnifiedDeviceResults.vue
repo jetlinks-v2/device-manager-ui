@@ -2,7 +2,7 @@
   <DefineIdentity v-slot="{ record }">
     <div class="device-results__identity">
       <div class="device-results__name-row">
-        <a-tooltip :title="[record.name, deviceTime(record.createdAt) && t('UnifiedDeviceList.createdOn', { time: deviceTime(record.createdAt) })].filter(Boolean).join(' · ')"><a-button type="link" class="device-results__name" @click="openDetail(record)">{{ record.name }}</a-button></a-tooltip>
+        <a-tooltip :title="[record.name, deviceTime(record.createdAt) && t('UnifiedDeviceList.createdOn', { time: deviceTime(record.createdAt) })].filter(Boolean).join(' · ')"><a-button type="link" class="device-results__name" data-translate @click="openDetail(record)">{{ record.name }}</a-button></a-tooltip>
         <RegistryComponent page-code="device/Instance" code="name-badges" :record="record" />
         <a-tag v-if="model.showCategory && model.categoryLabels[record.category]" :bordered="false">{{ model.categoryLabels[record.category] }}</a-tag>
       </div>
@@ -13,7 +13,7 @@
     <div class="device-results__metadata">
       <a-tooltip :title="[record.productName, deviceBrandModel(record)].filter(Boolean).join(' · ')"><span class="device-results__product-name">{{ record.productName || t('UnifiedDeviceList.notConfigured') }}</span></a-tooltip>
       <Access v-if="!splitAccess" :record="record" />
-      <small v-else-if="!splitProduct && deviceBrandModel(record)">{{ deviceBrandModel(record) }}</small>
+      <small v-else-if="!splitProduct && deviceBrandModel(record)"><j-ellipsis class="device-results__field">{{ deviceBrandModel(record) }}</j-ellipsis></small>
     </div>
   </DefineProduct>
   <DefineAccess v-slot="{ record }">
@@ -25,14 +25,14 @@
       <ScopeItem :record="record" kind="group" />
     </div>
   </DefineScope>
-  <DefineScopeItem v-slot="{ record, kind }"><IotDeviceScopeCell :kind="kind" :text="kind === 'area' ? deviceArea(record) : deviceGroup(record)" :value="deviceScopeIds(record, kind)" :options="kind === 'area' ? model.scopeEditor.areas : model.scopeEditor.groups" :allowed="model.scopeEditor.allowed" :disabled="model.scopeEditor.disabled" :loading="model.scopeEditor.loading" :load-error="model.scopeEditor.error" :save="ids => model.scopeEditor.save(record, kind, ids)" /></DefineScopeItem>
+  <DefineScopeItem v-slot="{ record, kind }"><IotDeviceScopeCell :kind="kind" :text="kind === 'area' ? deviceArea(record) : deviceGroup(record, locale)" :value="deviceScopeIds(record, kind)" :options="kind === 'area' ? model.scopeEditor.areas : model.scopeEditor.groups" :allowed="model.scopeEditor.allowed" :disabled="model.scopeEditor.disabled" :loading="model.scopeEditor.loading" :load-error="model.scopeEditor.error" :save="ids => model.scopeEditor.save(record, kind, ids)" /></DefineScopeItem>
   <DefineState v-slot="{ record }">
     <div class="device-results__state">
       <div class="device-results__state-summary">
         <a-tooltip v-if="model.stateAction.allowed" :title="stateActionText(record)">
-          <button class="device-results__state-trigger" type="button" :disabled="model.stateAction.disabled" :aria-label="`${record.name} · ${statusText(record)} · ${stateActionText(record)}`" @click="$emit('toggle', record)"><a-badge :text="statusText(record)" :status="statusTone(record)" /></button>
+          <button class="device-results__state-trigger" type="button" :disabled="model.stateAction.disabled" :aria-label="`${record.name} · ${statusText(record)} · ${stateActionText(record)}`" @click="$emit('toggle', record)"><StatusTag class="device-results__state-tag" :status="statusTone(record)" :text="statusText(record)" :bordered="false" /></button>
         </a-tooltip>
-        <a-badge v-else :text="statusText(record)" :status="statusTone(record)" />
+        <StatusTag v-else class="device-results__state-tag" :status="statusTone(record)" :text="statusText(record)" :bordered="false" />
         <a-tooltip v-if="connectionTime(record)" :title="connectionHint(record)"><small class="device-results__duration">{{ duration(record) || deviceTime(connectionTime(record), 'MM-DD HH:mm') }}</small></a-tooltip>
       </div>
       <SkeletonText v-if="!model.runtime[record.id] || model.runtime[record.id].state === 'loading'" :width="112" />
@@ -40,6 +40,46 @@
       <a-tooltip v-else :title="activityHint(record)"><small class="device-results__activity"><AIcon type="HistoryOutlined" /><span>{{ activityText(record) }}</span></small></a-tooltip>
     </div>
   </DefineState>
+  <DefineRowActions v-slot="{ record }">
+    <TableActions>
+      <TableActionsItem common>
+        <j-permission-button
+          type="link"
+          :hasPermission="model.rowActions.canEdit(record)"
+          :disabled="model.rowActions.disabled"
+          :tooltip="{ title: t('IotDeviceList.action.editShort') }"
+          :aria-label="t('IotDeviceList.action.editShort')"
+          @click="captureReading(); $emit('edit', record)"
+        >
+          <AIcon type="EditOutlined" />
+        </j-permission-button>
+      </TableActionsItem>
+      <TableActionsItem>
+        <j-permission-button
+          type="text"
+          :hasPermission="model.rowActions.canToggle(record)"
+          :disabled="model.rowActions.disabled"
+          @click="$emit('toggle', record)"
+        >
+          <template #icon><AIcon :type="record.connectionStatus === 'disabled' ? 'CheckCircleOutlined' : 'StopOutlined'" /></template>
+          {{ stateActionText(record) }}
+        </j-permission-button>
+      </TableActionsItem>
+      <TableActionsItem separated>
+        <j-permission-button
+          type="text"
+          danger
+          :hasPermission="model.rowActions.canDeletePermission(record)"
+          :disabled="model.rowActions.disabled || !model.rowActions.canDelete(record)"
+          :tooltip="deleteTooltip(record)"
+          @click="$emit('remove', record)"
+        >
+          <template #icon><AIcon type="DeleteOutlined" /></template>
+          {{ t('IotDeviceList.action.deleteShort') }}
+        </j-permission-button>
+      </TableActionsItem>
+    </TableActions>
+  </DefineRowActions>
   <DefineChannel v-slot="{ record }">
     <SkeletonText v-if="model.details[record.id] === 'loading'" :width="40" />
     <a-button v-else-if="model.details[record.id] === 'error'" type="link" size="small" :title="t('UnifiedDeviceList.retry')" @click="$emit('retry-details', [record.id])"><AIcon type="ReloadOutlined" /></a-button>
@@ -64,8 +104,9 @@
               <div class="device-results__card-heading"><a-checkbox :checked="model.selectedIds.includes(record.id)" :aria-label="t('UnifiedDeviceList.selectDevice', { name: record.name })" @change="selectOne(record.id)" /><Identity :record="record" /><State :record="record" /></div>
               <div class="device-results__card-details"><div class="device-results__card-product"><Product :record="record" /><span v-if="model.showChannel && ['gateway', 'video'].includes(model.activeType)" class="device-results__channel">{{ t('UnifiedDeviceList.channel') }} <Channel :record="record" /></span></div></div>
               <div v-if="model.activeType === 'gateway' && model.monitorCell" class="device-results__card-monitor"><component :is="model.monitorCell" :snapshot="model.monitorMetrics[record.id]" /></div>
-              <div v-if="record.latestValues !== undefined" class="device-results__card-monitor"><DeviceLatestValues :values="record.latestValues" :now="now" /></div>
-              <footer class="device-results__card-scope"><Scope :record="record" /></footer>
+              <div v-if="record.latestValues !== undefined" class="device-results__card-monitor device-results__card-latest"><DeviceLatestValues :values="record.latestValues" :now="now" /></div>
+              <div class="device-results__card-scope"><Scope :record="record" /></div>
+              <footer class="device-results__card-actions"><RowActions :record="record" /></footer>
             </article>
           </template>
         </VirtualScroll>
@@ -81,11 +122,14 @@
             <DeviceLatestValues v-else-if="column.key === 'latest'" :values="record.latestValues || []" :now="now" />
             <Product v-else-if="column.key === 'product'" :record="record" />
             <Access v-else-if="column.key === 'access'" :record="record" />
-            <a-typography-text v-else-if="column.key === 'manufacturer' || column.key === 'model'" :ellipsis="{ tooltip: true }" :type="!record[column.key === 'manufacturer' ? 'productManufacturer' : 'productModel'] ? 'secondary' : undefined">{{ record[column.key === 'manufacturer' ? 'productManufacturer' : 'productModel'] || t('UnifiedDeviceList.notConfigured') }}</a-typography-text>
+            <j-ellipsis v-else-if="column.key === 'manufacturer' || column.key === 'model'" class="device-results__field" :class="{ 'is-unconfigured': !record[productField[column.key]] }">
+              {{ record[productField[column.key]] || t('UnifiedDeviceList.notConfigured') }}
+            </j-ellipsis>
             <Scope v-else-if="column.key === 'scope'" :record="record" />
             <ScopeItem v-else-if="column.key === 'area' || column.key === 'group'" :record="record" :kind="column.key === 'area' ? 'area' : 'group'" />
             <component v-else-if="column.key === 'monitor' && model.monitorCell" :is="model.monitorCell" :snapshot="model.monitorMetrics[record.id]" />
             <Channel v-else-if="column.key === 'channel'" :record="record" />
+            <RowActions v-else-if="column.key === 'action'" :record="record" />
           </template>
         </VirtualTable>
       </a-config-provider>
@@ -101,27 +145,30 @@
   </SplitterPane>
 </template>
 <script setup lang="ts">
+import TableActions, { TableActionsItem } from '@jetlinks-web-core/components/TableActions'
+import JPermissionButton from '@jetlinks-web-core/components/PermissionButton'
 import DocumentHelp from '@jetlinks-web-core/components/DocumentHelp'
 import { computed, h, toRef } from 'vue'
 import { Checkbox } from 'ant-design-vue'
 import type { ThemeConfig } from 'ant-design-vue/es/config-provider/context'
-import { createReusableTemplate } from '@vueuse/core'
-import { useNow } from '@vueuse/core'
+import { createReusableTemplate, useNow } from '@vueuse/core'
 import { formatDeviceSessionDuration, formatDeviceSessionTimestamp } from '@jetlinks-web-core/components/RuntimeDiagnostics'
 import { useI18n } from 'vue-i18n'
 import { SplitterPane, VirtualScroll, VirtualTable } from '@jetlinks-web-core/components'
 import type { UnifiedDevice } from '../../../../deviceListProvider'
-import { deviceAccess, deviceArea, deviceBrandModel, deviceConnectionTime, deviceGroup, deviceListColumns, deviceScopeIds, deviceTime, type UnifiedDeviceResultsModel } from './deviceListPresentation'
+import { deviceAccess, deviceArea, deviceBrandModel, deviceConnectionTime, deviceGroup, deviceListColumns, deviceListSelectionWidth, deviceListTableWidth, deviceScopeIds, deviceTime, type UnifiedDeviceResultsModel } from './deviceListPresentation'
 import { useDeviceListViewport } from './useDeviceListViewport'
 import IotDeviceScopeCell from '../../../../components/IotDeviceScopeCell.vue'
 import DeviceLatestValues from '../components/DeviceLatestValues.vue'
 import SkeletonText from '@jetlinks-web-core/components/SkeletonText'
+import StatusTag, { type StatusTagStatus } from '@jetlinks-web-core/components/StatusTag/index.vue'
 import type { DeviceScopeKind } from './deviceListPresentation'
 
 const props = defineProps<{ model: UnifiedDeviceResultsModel }>()
 const emit = defineEmits<{
   'selection-change': [ids: string[]]; 'visible-change': [ids: string[]]; 'reading-change': [index: number, offset: number]
-  'load-more': []; refresh: []; detail: [device: UnifiedDevice]; toggle: [device: UnifiedDevice]; 'retry-details': [ids: string[]]
+  'load-more': []; refresh: []; detail: [device: UnifiedDevice]; 'retry-details': [ids: string[]]
+  edit: [device: UnifiedDevice]; toggle: [device: UnifiedDevice]; remove: [device: UnifiedDevice]
 }>()
 const { t, locale } = useI18n()
 const now = useNow({ interval: 60000 })
@@ -131,23 +178,39 @@ const { viewport, table, cards, compact, availableWidth, tableRowHeight, cardHei
 })
 function openDetail(record: UnifiedDevice) { captureReading(); emit('detail', record) }
 const columns = computed(() => deviceListColumns(props.model, t, availableWidth.value))
+const productField: Record<string, keyof UnifiedDevice> = { manufacturer: 'productManufacturer', model: 'productModel' }
 const splitProduct = computed(() => columns.value.some(column => column.key === 'manufacturer'))
 const splitAccess = computed(() => !compact.value && columns.value.some(column => column.key === 'access'))
-const tableWidth = computed(() => columns.value.reduce((total, column) => total + Number(column.width || 0), 40))
+const tableWidth = computed(() => deviceListTableWidth(columns.value))
 const tableTheme: ThemeConfig = { components: { Table: { borderRadiusLG: 0, colorBorderSecondary: 'var(--line)' } } }
 const allLoaded = computed(() => !!props.model.rows.length && props.model.rows.every(row => props.model.selectedIds.includes(row.id)))
 const partlyLoaded = computed(() => !allLoaded.value && props.model.selectedIds.length > 0)
 function toggleLoaded() { emit('selection-change', allLoaded.value ? [] : props.model.rows.map(row => row.id)) }
 function selectOne(id: string) { emit('selection-change', props.model.selectedIds.includes(id) ? props.model.selectedIds.filter(key => key !== id) : [...props.model.selectedIds, id]) }
 const rowSelection = computed(() => ({
-  selectedRowKeys: props.model.selectedIds, preserveSelectedRowKeys: true, columnWidth: 40,
+  selectedRowKeys: props.model.selectedIds, preserveSelectedRowKeys: true, columnWidth: deviceListSelectionWidth,
   columnTitle: h(Checkbox, { checked: allLoaded.value, indeterminate: partlyLoaded.value, disabled: !props.model.rows.length || props.model.loading,
     'aria-label': t('UnifiedDeviceList.selectLoaded', { count: props.model.rows.length }), onChange: toggleLoaded }),
   onChange: (keys: Array<string | number>) => emit('selection-change', keys.map(String)),
 }))
 const statusText = (row: UnifiedDevice) => row.connectionStatus ? t(`UnifiedDeviceList.${row.connectionStatus}`) : '—'
-const statusTone = (row: UnifiedDevice) => row.connectionStatus === 'online' ? 'success' : row.connectionStatus === 'offline' ? 'error' : 'default'
+const statusTone = (row: UnifiedDevice): StatusTagStatus => (
+  row.connectionStatus === 'online'
+    ? 'success'
+    : row.connectionStatus === 'offline'
+      ? 'error'
+      : row.connectionStatus === 'disabled'
+        ? 'disabled'
+        : 'default'
+)
 const stateActionText = (row: UnifiedDevice) => t(row.connectionStatus === 'disabled' ? 'IotDeviceList.action.enableShort' : 'IotDeviceList.action.disableShort')
+function deleteTooltip(record: UnifiedDevice) {
+  const actions = props.model.rowActions
+  // 只有设备状态阻止删除时才解释前置条件，无权限提示由权限按钮负责。
+  if (actions.disabled || !actions.canDeletePermission(record) || actions.canDelete(record)) return undefined
+  // 提示向下展开，避免遮挡菜单上方的启停按钮。
+  return { title: t('IotDeviceList.message.deleteDisabledOnly'), placement: 'bottomRight' as const }
+}
 const connectionTime = (row: UnifiedDevice) => deviceConnectionTime(row, props.model.runtime[row.id])
 const duration = (row: UnifiedDevice) => formatDeviceSessionDuration(connectionTime(row), now.value.getTime(), String(locale.value), true)
 const connectionHint = (row: UnifiedDevice) => [duration(row) && t(`IotDeviceDetail.connectionHealth.segment.${row.connectionStatus === 'online' ? 'onlineDuration' : 'offlineDuration'}`, { duration: duration(row) }), t(row.connectionStatus === 'online' ? 'UnifiedDeviceList.connectedAt' : 'UnifiedDeviceList.disconnectedAt', { time: deviceTime(connectionTime(row)) })].filter(Boolean).join(' · ')
@@ -168,13 +231,31 @@ const [DefineAccess, Access] = createReusableTemplate<{ record: UnifiedDevice }>
 const [DefineScope, Scope] = createReusableTemplate<{ record: UnifiedDevice }>()
 const [DefineScopeItem, ScopeItem] = createReusableTemplate<{ record: UnifiedDevice; kind: DeviceScopeKind }>()
 const [DefineState, State] = createReusableTemplate<{ record: UnifiedDevice }>()
+const [DefineRowActions, RowActions] = createReusableTemplate<{ record: UnifiedDevice }>()
 const [DefineChannel, Channel] = createReusableTemplate<{ record: UnifiedDevice }>()
 const [DefineEmpty, Empty] = createReusableTemplate()
 </script>
 <style scoped lang="less">
+.device-results {
+  --splitter-pane-header-padding: 0 0 12px 0;
+  --splitter-pane-footer-padding: 12px 0 0 0;
+}
 .device-results__viewport { flex:1; min-width:0; min-height:0; overflow:hidden; }
+.device-results :deep(.ant-table-wrapper .ant-table tr .ant-table-selection-column) {
+  padding-inline-start: 4px;
+  text-align: start;
+}
+.device-results :deep(.ant-table-thead > tr > th),
+.device-results :deep(.ant-table-thead > tr > td) {
+  background: var(--shell-table-head-bg, transparent);
+  color: var(--shell-table-head-ink, var(--shell-ink-muted, var(--jet-theme-text-secondary)));
+  font-size: 12.5px;
+  font-weight: 500;
+  border-bottom-color: var(--shell-divider, var(--line));
+}
+.device-results :deep(.ant-table-thead > tr > th::before) { display:none; }
 .device-results__cards { display:flex; flex-direction:column; height:100%; min-height:0; container:device-cards / inline-size; }
-.device-results__select-loaded { height:48px; flex:none; display:flex; align-items:center; padding:0 var(--space-4,16px); border-bottom:1px solid var(--line); background:var(--jet-theme-bg-container); }
+.device-results__select-loaded { height:48px; flex:none; display:flex; align-items:center; padding-inline:var(--space-4,16px); }
 .device-results__card-scroll { flex:1 1 0; min-height:0; background:var(--jet-theme-bg-layout); }
 .device-results__card { height:calc(100% - 12px); margin:6px 0; box-sizing:border-box; padding:12px var(--space-4,16px); border-block:1px solid var(--line); background:var(--jet-theme-bg-container); display:flex; flex-direction:column; gap:8px; }
 .device-results__card.is-selected { background:var(--jet-theme-color-primary-bg, var(--info-bg)); }
@@ -185,16 +266,28 @@ const [DefineEmpty, Empty] = createReusableTemplate()
 .device-results__card-details { margin-inline-start:24px; min-width:0; font-size:12px; }
 .device-results__card-heading > .device-results__state { max-width:220px; min-width:0; }
 .device-results__card-scope { margin-top:auto; margin-inline-start:24px; padding-top:8px; border-top:1px solid var(--line); min-width:0; }
+.device-results__card-actions { display:flex; justify-content:flex-end; align-items:center; flex:0 0 32px; }
 .device-results__card-scope > .device-results__scope { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; align-items:center; }
 .device-results__card-scope :deep(.inline-edit-surface__anchor) { width:100%; }
 .device-results__identity { min-width:0; width:100%; }
 .device-results__name-row { display:flex; align-items:center; gap:6px; min-width:0; }
 .device-results__name { min-width:0; height:auto; padding:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:500; }
-.device-results__name-row :deep(.ant-tag) { flex-shrink:0; margin-inline-end:0; font-size:12px; }
+.device-results__name.ant-btn.ant-btn-link { color:var(--jet-theme-text); transition:color var(--duration-fast, 160ms) var(--ease-out, ease); }
+.device-results__name.ant-btn.ant-btn-link:not(:disabled):is(:hover, :focus-visible) { color:var(--primary-color, var(--jet-theme-primary)); }
+.device-results__name.ant-btn.ant-btn-link:not(:disabled):active { color:var(--primary-color-active, var(--jet-theme-primary-active, var(--primary-color))); }
+.device-results__name-row :deep(.ant-tag) { flex-shrink:0; margin-inline-end:0; font-size:12px; border-radius:6px; background:var(--shell-control-bg, #f3f5f8); color:var(--shell-ink-2, var(--jet-theme-text-secondary)); }
 .device-results__metadata, .device-results__identity > small { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .device-results small { display:block; margin-top:2px; color:var(--jet-theme-text-secondary); font-size:12px; font-weight:400; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.device-results__identity > small {
+  margin-top: 3px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--shell-ink-muted, var(--jet-theme-text-secondary));
+}
 .device-results__metadata > span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .device-results__product-name { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.device-results__field { min-width:0; max-width:100%; white-space:normal; }
+.device-results__field.is-unconfigured { color:var(--jet-theme-text-secondary); }
 .device-results small.device-results__access, .device-results small.device-results__activity { display:flex; align-items:center; gap:5px; }
 .device-results__access > .anticon, .device-results__activity > .anticon { flex:none; }
 .device-results__access > span:last-child, .device-results__activity > span:last-child { min-width:0; overflow:hidden; text-overflow:ellipsis; }
@@ -203,10 +296,12 @@ const [DefineEmpty, Empty] = createReusableTemplate()
 .device-results__card-product { color:var(--jet-theme-text); }
 .device-results__channel { flex-shrink:0; font-size:12px; color:var(--jet-theme-text-secondary); }
 .device-results__card-monitor { flex:none; margin-inline-start:24px; padding-top:8px; border-top:1px solid var(--line); }
+.device-results__card-latest { flex:1 1 auto; min-height:0; overflow:auto; }
 .device-results__scope { display:flex; flex-direction:column; gap:3px; min-width:0; }
-.device-results__state-trigger { display:inline-flex; align-items:center; gap:6px; padding:2px 0; border:0; background:transparent; cursor:pointer; }
+.device-results__state-trigger { display:inline-flex; align-items:center; gap:6px; padding:0; border:0; border-radius:var(--r-pill, 999px); background:transparent; cursor:pointer; transition:filter var(--duration-fast, 160ms) var(--ease-out, ease); }
+.device-results__state-trigger:not(:disabled):hover { filter:brightness(0.95); }
 .device-results__state-summary { display:flex; align-items:center; gap:8px; min-width:0; }
-.device-results__state-summary > .ant-badge, .device-results__state-trigger { flex:none; }
+.device-results__state-summary > .device-results__state-tag, .device-results__state-trigger { flex:none; }
 .device-results small.device-results__duration { margin-top:0; }
 .device-results__activity-retry { display:flex; align-items:center; gap:4px; min-width:0; max-width:100%; height:20px; padding:0; overflow:hidden; font-size:12px; color:var(--jet-theme-text-secondary); }
 .device-results__activity-retry > .anticon { flex:none; }

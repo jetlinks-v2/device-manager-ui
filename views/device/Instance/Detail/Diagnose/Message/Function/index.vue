@@ -1,5 +1,6 @@
 <template>
     <div class="function">
+        <a-alert v-if="error" type="error" show-icon :message="error" />
         <a-form :layout="'vertical'" ref="formRef" :model="modelRef">
             <a-row :gutter="24">
                 <a-col :span="6">
@@ -125,120 +126,13 @@
     </div>
 </template>
 
-<script lang="ts" setup>
-import { useInstanceStore } from '../../../../../../../store/instance';
+<script setup lang="ts">
 import EditTable from './EditTable.vue';
-import {
-    executeFunctions,
-    readProperties,
-    settingProperties,
-} from '../../../../../../../api/instance';
-import {useI18n} from "vue-i18n";
+import { useDeviceDiagnosisFunction, type DeviceDiagnosisFunctionEvents } from './useDeviceDiagnosisFunction'
 
-const { t: $t } = useI18n();
-const instanceStore = useInstanceStore();
-
-const formRef = ref();
-
-const filterOption = (input: string, option: any) => {
-    return option.label.toLowerCase().indexOf(input.toLowerCase()) >= 0;
-};
-
-type Emits = {
-    (e: 'update:modelValue', data: any): void;
-};
-const emit = defineEmits<Emits>();
-
-const inputsRef = ref<any>(null);
-
-const modelRef = reactive({
-    type: undefined,
-    properties: undefined,
-    function: undefined,
-    inputs: [],
-    propertyValue: undefined,
-});
-
-const metadata = computed(() => {
-    return JSON.parse(instanceStore.current?.metadata || '{}');
-});
-
-const _properties = computed(() => {
-  const obj = {
-    'WRITE_PROPERTY': 'write',
-    'READ_PROPERTY': 'read',
-  }
-  return (metadata.value?.properties || []).filter((i: any) => {
-    return (i.expands.type || []).includes(obj[modelRef.type])
-  })
-})
-
-const onChange = () => {
-  modelRef.properties = undefined
-  modelRef.function = undefined
-  modelRef.propertyValue = undefined
-  modelRef.inputs = []
-}
-
-const funcChange = (val: string) => {
-    if (val) {
-        const arr =
-            metadata.value?.functions.find((item: any) => item.id === val)
-                ?.inputs || [];
-        const list = arr.map((item: any) => {
-            return {
-                id: item.id,
-                name: item.name,
-                value: undefined,
-                valueType: item?.valueType,
-                required: item?.expands?.required,
-            };
-        });
-        modelRef.inputs = list;
-    }
-};
-
-const saveBtn = async () => {
-    const _data = await formRef.value?.validate();
-    if (!_data) return;
-    const values = toRaw(modelRef);
-    if (values.type === 'READ_PROPERTY') {
-        await readProperties(instanceStore.current?.id || '', [
-            values.properties,
-        ]);
-    } else if (values.type === 'WRITE_PROPERTY') {
-        await settingProperties(instanceStore.current?.id || '', {
-            [values.properties || '']: values.propertyValue,
-        });
-    } else {
-        if (modelRef.inputs.length) {
-            const _inputs = await inputsRef.value?.onSave();
-            if (!_inputs) {
-                return;
-            }
-        }
-
-        const list = (modelRef?.inputs || [])?.filter((it: any) => !!it.value);
-        const obj = {};
-        list.map((it: any) => {
-            obj[it.id] = it.value;
-        });
-        await executeFunctions(
-            instanceStore.current.id || '',
-            values?.function || '',
-            {
-                ...obj,
-            },
-        );
-    }
-};
-
-defineExpose({ saveBtn });
+const emit = defineEmits<DeviceDiagnosisFunctionEvents>()
+const { error,saving,$t, formRef, filterOption, inputsRef, modelRef, metadata, _properties, onChange, funcChange, saveBtn } = useDeviceDiagnosisFunction(emit)
+defineExpose({ saveBtn })
 </script>
 
-<style lang="less" scoped>
-.function {
-    padding: 24px 15px 0 15px;
-    background-color: #e7eaec;
-}
-</style>
+<style lang="less" scoped src="./DeviceDiagnosisFunction.less"></style>

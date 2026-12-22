@@ -1,156 +1,56 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
-import vm from 'node:vm'
-import ts from 'typescript'
-import { transform } from 'esbuild'
-import { computed, createRenderer, effectScope, h, nextTick, onScopeDispose, reactive, ref, shallowRef, Suspense, watch } from 'vue'
-
-async function parseSource(path) {
-  const source = await readFile(new URL(path, import.meta.url), 'utf8')
-  return ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
-}
-
-const detailSource = await parseSource('../views/device/list/hooks/useIotDeviceDetailView.ts')
-const detailHook = detailSource.statements.find(node => ts.isFunctionDeclaration(node) && node.name.text === 'useIotDeviceDetailView')
-const functionNames = [
-  'loadRealtimePropertySnapshot', 'startRealtimeSubscriptions', 'loadDevice', 'loadCommands',
-  'loadWorkbench', 'loadChildDevices', 'runDiagnosis', 'loadAll', 'onDetailContentChanged',
-  'mapStatePayloadToStatus', 'clearRealtimeStatusSubscription', 'clearRealtimePropertySubscription',
-  'clearRealtimeSubscriptions', 'saveTags', 'syncLegacyMetadataDevice', 'onMetadataChanged',
-]
-const variableNames = new Set(['disposed', 'loadVersion', 'snapshotVersion', 'currentLoad', 'isCurrentLoad', 'beginLoad', 'syncedMetadataCurrent', 'standaloneDeviceId'])
-const selected = detailHook.body.statements.filter(node =>
-  (ts.isFunctionDeclaration(node) && functionNames.includes(node.name.text))
-  || (ts.isVariableStatement(node) && node.declarationList.declarations.some(item => variableNames.has(item.name.getText(detailSource))))
-  || (ts.isExpressionStatement(node) && ts.isCallExpression(node.expression) && node.expression.expression.getText(detailSource) === 'onScopeDispose'),
-)
-for (const name of functionNames) assert.ok(selected.some(node => ts.isFunctionDeclaration(node) && node.name.text === name), `Production function ${name} exists`)
-
-// 执行生产函数及真实销毁回调，隔离详情大 hook 中与这些生命周期无关的 UI/诊断依赖。
-const { code: lifecycleCode } = await transform(selected.map(node => node.getText(detailSource)).join('\n'), { loader: 'ts', target: 'es2022' })
-const routeWatcher = detailHook.body.statements.find(node => ts.isExpressionStatement(node)
-  && ts.isCallExpression(node.expression) && node.expression.expression.getText(detailSource) === 'watch'
-  && node.expression.arguments[0].getText(detailSource) === '[projectId, deviceId]')
-assert.ok(routeWatcher, 'production route watcher exists')
-const { code: routeWatcherCode } = await transform(routeWatcher.getText(detailSource), { loader: 'ts' })
-const lifecycleScript = new vm.Script(`(() => { ${lifecycleCode}; return { loadAll, loadDevice, loadRealtimePropertySnapshot, onDetailContentChanged, saveTags, syncLegacyMetadataDevice, watchRoute() { ${routeWatcherCode} } } })()`)
-
-function deferred() {
-  let resolve
-  const promise = new Promise(done => { resolve = done })
-  return { promise, resolve }
-}
-
-function fixture(t, { custom = true, properties = [], routeDeviceId = ref('A'), props = {} } = {}) {
-  let dispose
-  let activeSubscriptions = 0
-  let statusCallback
-  const calls = []
-  const context = {
-    // 生产 hook 默认以非嵌入式详情运行；隔离执行时也需提供同一参数闭包。
-    props,
-    watch, nextTick,
-    deviceId: routeDeviceId, projectId: ref('P'), device: shallowRef(null),
-    detailContent: shallowRef(custom ? {} : undefined),
-    detailContentRef: shallowRef({ refresh: async () => { calls.push('content') } }),
-    activeRealtimePropertyKeys: ref(properties), realtimePropertyValues: ref({}),
-    propertyPageRealtimeKeys: ref([]), liveSimulatorTraces: ref([]),
-    realtimeStatusSubscription: shallowRef(), realtimeStatusSubscriptionKey: ref(''),
-    realtimePropertySubscription: shallowRef(), realtimePropertySubscriptionKey: ref(''),
-    deviceCommands: ref([]), workbench: shallowRef(null), childDeviceCount: ref(0),
-    isGatewayDevice: ref(false), healthDiagnosis: shallowRef(null),
-    savingTags: ref(false), tagEditorOpen: ref(true),
-    onScopeDispose: callback => { dispose = callback },
-    instanceStore: {
-      current: undefined,
-      setCurrent(value) { this.current = value },
-    },
-    EventEmitter: { unSubscribe() {} },
-    updateTagsOverflow() {}, formatApiTime: () => '', handleRealtimePropertyValue() {},
-    canDeviceAction: () => true, getTagKey: tag => tag.id, isEmptyTagValue: value => value == null,
-    onlyMessage() {}, $t: key => key, extractRows: result => result?.data || [],
-    subscribeDeviceStatus: (_id, callback) => {
-      activeSubscriptions += 1
-      statusCallback = callback
-      return { unsubscribe() { activeSubscriptions -= 1 } }
-    },
-    subscribeDeviceProperties: () => ({ unsubscribe() {} }),
-    iotDeviceService: {
-      getDevice: async () => { calls.push('device'); return { ok: true, data: { id: 'A', productKey: 'p', name: 'current' } } },
-      listDeviceCommands: async () => { calls.push('commands'); return { ok: true, data: [] } },
-      getWorkbench: async () => { calls.push('workbench'); return { ok: true, data: {} } },
-      getDeviceHealthDiagnosis: async () => { calls.push('diagnosis'); return { ok: true, data: {} } },
-    },
-    iotDeviceDetailRealApi: {
-      queryDashboard: async () => ({ result: [] }),
-      queryChildDevices: async () => { calls.push('children'); return { result: { total: 2 } } },
-      saveTags: async id => { calls.push(`save-tags:${id}`) },
-      deleteTag: async id => { calls.push(`delete-tag:${id}`) },
-    },
-  }
-  const api = lifecycleScript.runInNewContext(context)
-  t.after(() => dispose())
-  return { context, api, calls, dispose: () => dispose(), activeSubscriptions: () => activeSubscriptions, status: payload => statusCallback(payload),
-    watchRoute: api.watchRoute,
-  }
-}
+import { KeepAlive, effectScope, h, nextTick, onScopeDispose, reactive, ref, shallowRef, Suspense, watch } from 'vue'
+import { createComponentRenderer, flush } from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
+import { runtimeModules } from './helpers/runtimeModules.mjs'
+import { createDetail } from './iotDeviceDetailP0.test.mjs'
 
 test('a detail response arriving after disposal cannot rebuild subscriptions or continue loading', async t => {
-  const f = fixture(t)
-  const response = deferred()
-  f.context.iotDeviceService.getDevice = () => response.promise
-  const pending = f.api.loadAll()
+  const response = Promise.withResolvers()
+  const f = createDetail(t, { custom: true, service: { getDevice: () => response.promise } })
   f.dispose()
   response.resolve({ ok: true, data: { id: 'A' } })
-  await pending
-  assert.equal(f.context.device.value, null)
-  assert.equal(f.activeSubscriptions(), 0)
+  await f.state.ready
+  assert.equal(f.state.device.value, null)
+  assert.equal(f.activeStatus(), 0)
   assert.deepEqual(f.calls, [])
-  await f.api.loadAll()
+  await f.refresh()
   assert.deepEqual(f.calls, [])
 })
 
 test('embedded configuration panels reuse the host definition without snapshots or realtime subscriptions', async t => {
-  const f = fixture(t, { custom: false, properties: ['temperature'] })
   const device = { id: 'A', productKey: 'product', name: 'Gateway', thingModelMetadata: { properties: [{ id: 'temperature' }] } }
-  f.context.props.embedded = { deviceId: 'A', deviceDetail: device, panel: 'property-rules', updatePermission: false }
-  f.context.mapApiDevice = value => value
+  const props = reactive({ embedded: { deviceId: 'A', deviceDetail: device, panel: 'property-rules', updatePermission: false } })
   let snapshots = 0
-  f.context.iotDeviceDetailRealApi.queryDashboard = async () => { snapshots++; return { result: [] } }
-
+  const f = createDetail(t, { props, api: { async queryDashboard() { snapshots++; return { result: [] } } } })
+  await f.state.ready
   for (const panel of ['property-rules', 'thing-model']) {
-    f.context.props.embedded.panel = panel
-    await f.api.loadAll()
-    assert.equal(f.context.device.value.id, 'A')
-    assert.equal(f.context.instanceStore.current.productId, 'product')
+    props.embedded.panel = panel
+    await flush()
+    assert.equal(f.state.device.value.id, 'A')
+    assert.equal(f.store.current.productId, 'product')
     assert.equal(snapshots, 0)
-    assert.equal(f.activeSubscriptions(), 0)
+    assert.equal(f.activeStatus(), 0)
+    assert.deepEqual(f.activeKeys(), [])
     assert.deepEqual(f.calls, [])
   }
-
-  f.context.props.embedded.panel = 'data'
-  await f.api.loadAll()
+  props.embedded.panel = 'data'
+  f.state.setPropertyPageRealtimeKeys(['temperature'])
+  await flush()
   assert.equal(snapshots, 1, 'the data panel still loads its requested property snapshot')
-  assert.equal(f.activeSubscriptions(), 1)
+  assert.equal(f.activeStatus(), 1)
+  assert.deepEqual(f.activeKeys(), [['temperature']])
   assert.deepEqual(f.calls, [], 'embedded data must not load independent detail diagnostics')
 })
 
 test('disposing the gateway detail after the child is loaded cannot clear the child metadata', async t => {
-  const gateway = fixture(t, { routeDeviceId: ref('gateway') }), child = fixture(t, { routeDeviceId: ref('child') })
   const store = reactive({ current: {}, setCurrent(value) { this.current = value } })
-  gateway.context.instanceStore = child.context.instanceStore = store
-  gateway.context.iotDeviceService.getDevice = async () => ({ ok: true, data: {
-    id: 'gateway', thingModelMetadata: { properties: [{ id: 'gateway-status' }] },
-  } })
-  child.context.iotDeviceService.getDevice = async () => ({ ok: true, data: {
-    id: 'child', thingModelMetadata: { properties: [{ id: 'temperature' }] },
-  } })
-
-  await gateway.api.loadAll()
-  await child.api.loadAll()
+  const gateway = createDetail(t, { custom: true, store, id: ref('gateway'), properties: ['gateway-status'] })
+  await gateway.state.ready
+  const child = createDetail(t, { custom: true, store, id: ref('child'), properties: ['temperature'] })
+  await child.state.ready
   const childCurrent = store.current
-  // Suspense 在新详情的异步 setup 完成后才卸载旧详情。
   gateway.dispose()
   assert.equal(store.current, childCurrent)
   assert.equal(store.current.id, 'child')
@@ -160,52 +60,44 @@ test('disposing the gateway detail after the child is loaded cannot clear the ch
 })
 
 test('disposing an older embedded panel of the same device preserves the newer panel metadata', async t => {
-  const previous = fixture(t), current = fixture(t)
   const store = reactive({ current: {}, setCurrent(value) { this.current = value } })
-  previous.context.instanceStore = current.context.instanceStore = store
-  await previous.api.loadAll()
-  await current.api.loadAll()
+  const props = { embedded: { deviceId: 'A', deviceDetail: { id: 'A' }, panel: 'thing-model' } }
+  const previous = createDetail(t, { store, props })
+  await previous.state.ready
+  const current = createDetail(t, { store, props })
+  await current.state.ready
   const latest = store.current
   previous.dispose()
   assert.equal(store.current, latest, 'device ID alone cannot distinguish two owners of the same device')
 })
 
 test('keyed Suspense navigation preserves child metadata and prevents the retiring detail from loading it', async t => {
-  const node = () => ({ children: [], parent: null })
-  const renderer = createRenderer({
-    createElement: node, createText: node, createComment: node,
-    setText() {}, setElementText() {}, patchProp() {},
-    parentNode: item => item.parent, nextSibling: () => null,
-    insert(item, parent) { item.parent = parent; parent.children.push(item) },
-    remove(item) { if (item.parent) item.parent.children = item.parent.children.filter(child => child !== item) },
-  })
+  const { renderer, root } = createComponentRenderer()
   const routeDeviceId = ref('gateway')
   const store = reactive({ current: {}, setCurrent(value) { this.current = value } })
   const requested = [], disposed = []
-  const childReady = deferred()
-  const flush = async () => { for (let i = 0; i < 12; i++) { await Promise.resolve(); await nextTick() } }
+  const childReady = Promise.withResolvers()
   const Detail = { async setup() {
     const mountedId = routeDeviceId.value
-    const f = fixture(t, { routeDeviceId })
-    f.context.instanceStore = store
-    f.context.iotDeviceService.getDevice = async (_project, id) => {
-      requested.push(`${mountedId}:${id}`)
-      return { ok: true, data: { id, thingModelMetadata: { properties: [{ id: `${id}-property` }] } } }
-    }
-    if (mountedId === 'child') f.context.detailContentRef.value.refresh = () => childReady.promise
-    f.watchRoute()
-    onScopeDispose(() => { f.dispose(); disposed.push(mountedId) })
-    await f.api.loadAll()
+    const f = createDetail(t, {
+      id: routeDeviceId, store, custom: true,
+      service: { async getDevice(_project, id) {
+        requested.push(mountedId + ':' + id)
+        return { ok: true, data: { id, thingModelMetadata: { properties: [{ id: id + '-property' }] } } }
+      } },
+    })
+    if (mountedId === 'child') f.state.detailContentRef.value.refresh = () => childReady.promise
+    onScopeDispose(() => disposed.push(mountedId))
+    await f.state.ready
     return () => h('div')
   } }
   const app = renderer.createApp({ setup: () => () => h(Suspense, null, {
     default: () => h(Detail, { key: routeDeviceId.value }),
   }) })
-  app.mount(node())
+  app.mount(root)
   t.after(() => app.unmount())
   await flush()
   assert.equal(store.current.id, 'gateway')
-
   routeDeviceId.value = 'child'
   await flush()
   assert.equal(store.current.id, 'child')
@@ -219,158 +111,160 @@ test('keyed Suspense navigation preserves child metadata and prevents the retiri
 })
 
 test('embedded detail can still change device without a keyed remount', async t => {
-  const props = { embedded: { deviceId: 'A', deviceDetail: { id: 'A' }, panel: 'thing-model' } }
-  const f = fixture(t, { props })
-  f.context.mapApiDevice = value => value
-  await f.api.loadAll()
-  props.embedded.deviceId = f.context.deviceId.value = 'B'
+  const props = reactive({ embedded: { deviceId: 'A', deviceDetail: { id: 'A' }, panel: 'thing-model' } })
+  const f = createDetail(t, { props })
+  await f.state.ready
+  props.embedded.deviceId = 'B'
   props.embedded.deviceDetail = { id: 'B', thingModelMetadata: { properties: [{ id: 'updated' }] } }
-  await f.api.loadAll()
-  assert.equal(f.context.instanceStore.current.id, 'B')
-  assert.equal(JSON.parse(f.context.instanceStore.current.metadata).properties[0].id, 'updated')
+  await flush()
+  assert.equal(f.store.current.id, 'B')
+  assert.equal(JSON.parse(f.store.current.metadata).properties[0].id, 'updated')
 })
 
 test('a snapshot for the previous route cannot write values or start subscriptions', async t => {
-  const f = fixture(t, { custom: false, properties: ['temperature'] })
-  const response = deferred(), requested = deferred()
-  f.context.iotDeviceDetailRealApi.queryDashboard = () => { requested.resolve(); return response.promise }
-  const pending = f.api.loadAll()
+  const response = Promise.withResolvers(), requested = Promise.withResolvers()
+  const f = createDetail(t, {
+    properties: ['temperature'],
+    api: { queryDashboard() { requested.resolve(); return response.promise } },
+  })
   await requested.promise
-  f.context.deviceId.value = 'B'
+  f.route.params.id = 'B'
   response.resolve({ result: [{ data: { value: { property: 'temperature', value: 8 } } }] })
-  await pending
-  assert.equal(Object.keys(f.context.realtimePropertyValues.value).length, 0)
-  assert.equal(f.activeSubscriptions(), 0)
+  await f.state.ready
+  assert.deepEqual(f.state.realtimeProperties.value.map(item => item.value), ['--'])
+  assert.equal(f.activeStatus(), 0)
+  assert.deepEqual(f.activeKeys(), [])
   assert.deepEqual(f.calls, ['device'])
 })
 
 test('the newest detail wins and same-device refresh keeps one working status subscription', async t => {
-  const f = fixture(t)
-  const older = deferred()
+  const older = Promise.withResolvers()
   let requestCount = 0
-  f.context.iotDeviceService.getDevice = () => ++requestCount === 1
-    ? older.promise : Promise.resolve({ ok: true, data: { id: 'A', name: 'new' } })
-  const first = f.api.loadAll()
-  await f.api.loadAll()
+  const f = createDetail(t, { custom: true, service: {
+    getDevice: () => ++requestCount === 1 ? older.promise : Promise.resolve({ ok: true, data: { id: 'A', name: 'new' } }),
+  } })
+  await f.refresh()
   older.resolve({ ok: true, data: { id: 'A', name: 'old' } })
-  await first
-  assert.equal(f.context.device.value.name, 'new')
-  await f.api.loadAll()
-  f.status({ value: 'offline' })
-  assert.equal(f.context.device.value.status, 'offline')
-  assert.equal(f.activeSubscriptions(), 1)
+  await f.state.ready
+  assert.equal(f.state.device.value.name, 'new')
+  await f.refresh()
+  f.statusCallbacks.at(-1)({ value: 'offline' })
+  assert.equal(f.state.device.value.status, 'offline')
+  assert.equal(f.activeStatus(), 1)
   f.dispose()
-  f.status({ value: 'online' })
-  assert.equal(f.context.device.value.status, 'offline')
-  assert.equal(f.activeSubscriptions(), 0)
+  f.statusCallbacks.at(-1)({ value: 'online' })
+  assert.equal(f.state.device.value.status, 'offline')
+  assert.equal(f.activeStatus(), 0)
 })
 
 test('out-of-order property snapshots keep the newest requested value', async t => {
-  const f = fixture(t, { custom: false, properties: ['temperature'] })
-  f.context.device.value = { id: 'A', productKey: 'p' }
-  const older = deferred(), newer = deferred()
+  const older = Promise.withResolvers(), newer = Promise.withResolvers()
   let requestCount = 0
-  f.context.iotDeviceDetailRealApi.queryDashboard = () => ++requestCount === 1 ? older.promise : newer.promise
-  const first = f.api.loadRealtimePropertySnapshot(), second = f.api.loadRealtimePropertySnapshot()
+  const f = createDetail(t, {
+    properties: ['temperature', 'humidity'], query: { tab: 'data' },
+    api: { queryDashboard: () => ++requestCount === 1 ? older.promise : newer.promise },
+  })
+  await f.state.ready
+  f.state.setPropertyPageRealtimeKeys(['temperature'])
+  await nextTick()
+  f.state.setPropertyPageRealtimeKeys(['temperature', 'humidity'])
+  await nextTick()
+  assert.equal(requestCount, 2)
   newer.resolve({ result: [{ data: { value: { property: 'temperature', value: 2 } } }] })
-  await second
+  await flush()
   older.resolve({ result: [{ data: { value: { property: 'temperature', value: 1 } } }] })
-  await first
-  assert.equal(f.context.realtimePropertyValues.value.temperature.value, 2)
+  await flush()
+  assert.equal(f.state.realtimeProperties.value.find(item => item.id === 'temperature').value, '2')
+  assert.deepEqual(f.activeKeys(), [['temperature', 'humidity']])
 })
 
 test('disposal during a later loading stage stops the remaining default pipeline', async t => {
-  const f = fixture(t, { custom: false })
-  const response = deferred(), requested = deferred()
-  f.context.iotDeviceService.listDeviceCommands = () => { requested.resolve(); return response.promise }
-  const pending = f.api.loadAll()
+  const response = Promise.withResolvers(), requested = Promise.withResolvers()
+  const f = createDetail(t, { service: { listDeviceCommands() { requested.resolve(); return response.promise } } })
   await requested.promise
   f.dispose()
   response.resolve({ ok: true, data: ['late'] })
-  await pending
-  assert.equal(f.context.deviceCommands.value.length, 0)
+  await f.state.ready
+  assert.equal(f.state.deviceCommands.value.length, 0)
   assert.deepEqual(f.calls, ['device'])
-  assert.equal(f.activeSubscriptions(), 0)
+  assert.equal(f.activeStatus(), 0)
 })
 
 test('custom content refreshes after the header; changed reloads only its matching header without a loop', async t => {
-  const f = fixture(t)
-  await f.api.loadAll()
+  const f = createDetail(t, { custom: true })
+  await f.state.ready
   assert.deepEqual(f.calls, ['device', 'content'])
-  await f.api.onDetailContentChanged('A')
+  await f.state.onDetailContentChanged('A')
   assert.deepEqual(f.calls, ['device', 'content', 'device'])
-  await f.api.onDetailContentChanged('B')
+  await f.state.onDetailContentChanged('B')
   assert.equal(f.calls.length, 3)
-  f.context.detailContentRef.value = undefined
-  await f.api.loadAll()
+  f.state.detailContentRef.value = undefined
+  await f.refresh()
   assert.equal(f.calls.length, 4, 'initial load tolerates an unmounted child ref')
   f.dispose()
-  await f.api.onDetailContentChanged('A')
+  await f.state.onDetailContentChanged('A')
   assert.equal(f.calls.length, 4)
 })
 
 test('ordinary devices keep commands, workbench, child devices and diagnosis loading', async t => {
-  const f = fixture(t, { custom: false })
-  f.context.isGatewayDevice.value = true
-  await f.api.loadAll()
+  // 子设备数是内部状态，观察真实 ref 的写入，避免为断言向模板暴露计数或按源码变量名取值。
+  const counts = []
+  const f = createDetail(t, {
+    device: { deviceTypeValue: 'gateway' },
+    observeRef(source) {
+      if (typeof source.value === 'number') watch(source, value => counts.push(value), { flush: 'sync' })
+    },
+  })
+  await f.state.ready
   assert.deepEqual(f.calls, ['device', 'commands', 'workbench', 'children', 'diagnosis'])
-  assert.equal(f.context.childDeviceCount.value, 2)
-  assert.equal(f.activeSubscriptions(), 1)
+  assert.deepEqual(counts, [2])
+  assert.equal(f.activeStatus(), 1)
 })
 
 test('header tag writes refresh custom content without adding default-content queries', async t => {
   for (const custom of [true, false]) {
-    const f = fixture(t, { custom })
-    f.context.device.value = { id: 'A' }
-    await f.api.saveTags([{ id: 'tag', value: 'new' }])
+    const f = createDetail(t, { custom })
+    await f.state.ready
+    f.calls.length = 0
+    await f.state.saveTags([{ id: 'tag', value: 'new' }])
     assert.deepEqual(f.calls, ['save-tags:A', 'device', ...(custom ? ['content'] : [])])
-    assert.equal(f.context.savingTags.value, false)
+    assert.equal(f.state.savingTags.value, false)
   }
-  const f = fixture(t), response = deferred()
-  f.context.device.value = { id: 'A' }
-  f.context.iotDeviceDetailRealApi.saveTags = () => response.promise
-  const pending = f.api.saveTags([{ id: 'tag', value: 'new' }])
-  f.context.deviceId.value = 'B'
+  const response = Promise.withResolvers()
+  const f = createDetail(t, { custom: true, api: { saveTags: () => response.promise } })
+  await f.state.ready
+  f.calls.length = 0
+  const pending = f.state.saveTags([{ id: 'tag', value: 'new' }])
+  f.route.params.id = 'B'
   response.resolve()
   await pending
   assert.deepEqual(f.calls, [], 'a completed write cannot refresh another device')
 })
 
-test('syncs device features and mapping protocol context without retaining the previous transport', t => {
-  const f = fixture(t)
+test('syncs device features and mapping protocol context without retaining the previous transport', async t => {
   const features = [
     { id: 'propertyNotInsertable', name: '属性模型不可新增' },
     { id: 'eventNotInsertable', name: '物模型事件不可新增' },
     { id: 'custom-rule', name: '任意后端规则' },
   ]
-
-  f.api.syncLegacyMetadataDevice({
-    id: 'A',
-    name: 'device-a',
-    features,
-    protocol: 'mapping-protocol',
-    transport: 'MQTT',
-    accessProvider: 'network',
+  const props = reactive({ embedded: { deviceId: 'A', panel: 'thing-model', deviceDetail: {
+    id: 'A', name: 'device-a', features, protocol: 'mapping-protocol', transport: 'MQTT', accessProvider: 'network',
     thingModelMetadata: { properties: [], functions: [], events: [], tags: [] },
-  })
-
-  assert.deepEqual(f.context.instanceStore.current.features, features)
-  assert.equal(f.context.instanceStore.current.protocol, 'mapping-protocol')
-  assert.equal(f.context.instanceStore.current.transport, 'MQTT')
-  assert.equal(f.context.instanceStore.current.accessProvider, 'network')
-  f.api.syncLegacyMetadataDevice({ id: 'B', protocol: 'collector-gateway' })
-  assert.equal(f.context.instanceStore.current.id, 'B')
-  assert.equal(f.context.instanceStore.current.protocol, 'collector-gateway')
-  assert.equal(f.context.instanceStore.current.transport, undefined)
-  assert.equal(f.context.instanceStore.current.accessProvider, undefined)
+  } } })
+  const { state, store } = createDetail(t, { props })
+  await state.ready
+  assert.deepEqual(store.current.features, features)
+  assert.equal(store.current.protocol, 'mapping-protocol')
+  assert.equal(store.current.transport, 'MQTT')
+  assert.equal(store.current.accessProvider, 'network')
+  props.embedded.deviceId = 'B'
+  props.embedded.deviceDetail = { id: 'B', protocol: 'collector-gateway' }
+  await flush()
+  assert.equal(store.current.id, 'B')
+  assert.equal(store.current.protocol, 'collector-gateway')
+  assert.equal(store.current.transport, undefined)
+  assert.equal(store.current.accessProvider, undefined)
 })
-
-const providerSource = await parseSource('../views/device/list/hooks/useDeviceListProvider.ts')
-const { code: providerCode } = await transform(providerSource.statements.filter(node => !ts.isImportDeclaration(node)).map(node => node.getText(providerSource)).join('\n'), { loader: 'ts', format: 'cjs' })
-const mediaSource = await parseSource('../../jetlinks-media-ui/deviceListProvider.ts')
-const { code: mediaMatcherCode } = await transform(mediaSource.statements.filter(node => ts.isVariableStatement(node) && node.declarationList.declarations.some(item => ['providers', 'matchesVideoDevice'].includes(item.name.getText(mediaSource)))).map(node => node.getText(mediaSource)).join('\n'), { loader: 'ts', format: 'cjs' })
-const mediaModule = { exports: {} }
-vm.runInNewContext(mediaMatcherCode, { module: mediaModule })
 
 test('the actual provider hook follows loaded accessProvider, ignores list query and falls back for ordinary devices', () => {
   const resources = new Map(), listeners = new Set()
@@ -380,11 +274,17 @@ test('the actual provider hook follows loaded accessProvider, ignores list query
     getResource: id => resources.get(id) || {},
     onChange: listener => { listeners.add(listener); return () => listeners.delete(listener) },
   }
-  const module = { exports: {} }
-  vm.runInNewContext(providerCode, { module, computed, ref, onScopeDispose, moduleRegistry, useRoute: () => route.value })
+  const modules = runtimeModules({
+    '@jetlinks-web-core/utils/module-registry': { moduleRegistry },
+    '@jetlinks-web-core/utils/deployment': { isPrivateDeployment: () => false },
+    './api/device': {},
+    'vue-router': { useRoute: () => route.value },
+  })
+  const { useDeviceListProvider } = modules.load('views/device/list/hooks/useDeviceListProvider.ts')
+  const { matchesVideoDevice } = modules.load('../jetlinks-media-ui/deviceListProvider.ts')
   const scope = effectScope(), device = shallowRef(null)
-  const provider = scope.run(() => module.exports.useDeviceListProvider(device))
-  const video = { id: 'video', matches: mediaModule.exports.matchesVideoDevice, detailContent: { component: {} } }
+  const provider = scope.run(() => useDeviceListProvider(device))
+  const video = { id: 'video', matches: matchesVideoDevice, detailContent: { component: {} } }
   try {
     assert.equal(provider.value, undefined)
     device.value = { id: 'A', accessProvider: 'fixed-media' }
@@ -407,22 +307,18 @@ test('the actual provider hook follows loaded accessProvider, ignores list query
   assert.equal(listeners.size, 0, 'provider registry subscription is disposed with its scope')
 })
 
-test('device summary tooltips share the visible empty text without truncating configured values', async () => {
+test('device summary tooltips share the visible empty text without truncating configured values', async t => {
   const fields = ['regionText', 'regionFullText', 'businessGroupText', 'businessGroupFullText', 'lastSeenText']
-  const bindings = new Set([...fields, 'regionItems', 'businessGroupItems'])
-  const helpers = new Set(['uniqueDisplayTexts', 'limitedDisplayText'])
-  const statements = detailHook.body.statements.filter(node =>
-    (ts.isFunctionDeclaration(node) && helpers.has(node.name?.text))
-    || (ts.isVariableStatement(node) && node.declarationList.declarations.some(item => bindings.has(item.name.getText(detailSource)))),
-  )
-  const { code } = await transform(statements.map(node => node.getText(detailSource)).join('\n'), { loader: 'ts' })
+  const { hook, state } = createDetail(t)
+  await state.ready
   const zh = JSON.parse(await readFile(new URL('../locales/lang/zh.json', import.meta.url), 'utf8'))
   const coreZh = JSON.parse(await readFile(new URL('../../../jetlinks-web-core/src/locales/lang/zh.json', import.meta.url), 'utf8'))
   const device = ref({ area: '--', groupName: '未分组', lastSeen: '--' })
-  const summary = new vm.Script(`(() => { ${code}; return [${fields.join(',')}] })()`).runInNewContext({
-    computed, device, $t: (key, values) => (zh[key] ?? coreZh[key]).replace(/\{(\w+)\}/g, (_, name) => values[name]),
-  })
-  const values = () => Array.from(summary, field => field.value)
+  const translate = (key, values) => (zh[key] ?? coreZh[key]).replace(/\{(\w+)\}/g, (_, name) => values[name])
+  const values = () => {
+    const summary = hook.formatDeviceDetailSummary(device.value, translate)
+    return fields.map(key => summary[key])
+  }
   assert.deepEqual(values(), ['未配置', '未配置', '未配置', '未配置', '未上报'])
   device.value = {}
   assert.equal(values()[4], '未上报')
@@ -435,4 +331,62 @@ test('device summary tooltips share the visible empty text without truncating co
   assert.notEqual(area, areaFull)
   assert.notEqual(group, groupFull)
   assert.deepEqual([areaFull, groupFull, lastSeen], ['A、B、C', 'X、Y、Z', '2026-11-20 15:30'])
+})
+
+test('real Vue KeepAlive releases detail subscriptions and resumes only the active device', async t => {
+  const { renderer, root } = createComponentRenderer()
+  const visible = ref(true), id = ref('A')
+  let current, reads = 0
+  const Detail = { setup() {
+    current = createDetail(t, { properties: ['temperature'], id, service: {
+      async getDevice(_project, key) {
+        reads++
+        return { ok: true, data: { id: key, productKey: 'p', thingModelMetadata: {
+          properties: [{ id: 'temperature', expands: { isKeyMetric: true } }],
+        } } }
+      },
+    } })
+    return () => h('article')
+  } }
+  const app = renderer.createApp({ setup: () => () => h(KeepAlive, null, {
+    default: () => visible.value ? h(Detail, { key: id.value }) : h('span'),
+  }) })
+  app.mount(root)
+  t.after(() => { if (root.children.length) app.unmount() })
+  await flush()
+  assert.equal(reads, 1)
+  assert.equal(current.activeStatus(), 1)
+  assert.deepEqual(current.activeKeys(), [['temperature']])
+  visible.value = false
+  await flush()
+  assert.equal(current.activeStatus(), 0)
+  assert.deepEqual(current.activeKeys(), [])
+  visible.value = true
+  await flush()
+  assert.equal(reads, 1, 'same-device cache activation does not repeat initial data loading')
+  current.statusCallbacks.at(-1)({ state: 'online' })
+  const reports = []
+  const stop = watch(() => current.state.realtimeProperties.value[0].value, value => reports.push(value), { flush: 'sync' })
+  t.after(stop)
+  current.propertyCallbacks[1]({ property: 'temperature', value: 2 })
+  current.propertyCallbacks[0]({ property: 'temperature', value: 99 })
+  assert.deepEqual(reports, ['2'], 'old property callbacks stay invalid after reactivation')
+  current.statusCallbacks[0]({ state: 'offline' })
+  assert.equal(current.state.device.value.status, 'online', 'callbacks queued before deactivation stay invalid after resume')
+  visible.value = false
+  await flush()
+  id.value = 'B'
+  await flush()
+  assert.equal(reads, 1, 'inactive cached details perform no new device lookup')
+  current.statusCallbacks.at(-1)({ state: 'offline' })
+  assert.equal(current.state.device.value.id, 'A', 'a late old status callback cannot switch cached identity')
+  visible.value = true
+  await flush()
+  assert.equal(reads, 2)
+  assert.equal(current.state.device.value.id, 'B')
+  assert.equal(current.activeStatus(), 1)
+  assert.deepEqual(current.activeKeys(), [['temperature']])
+  app.unmount()
+  assert.equal(current.activeStatus(), 0)
+  assert.deepEqual(current.activeKeys(), [])
 })

@@ -10,6 +10,7 @@
       @cancel="handleCancel"
       @ok="handleOk"
   >
+    <a-alert v-if="failed" type="error" show-icon :message="$t('Save.index.912481-23')" />
     <a-form
         class="form"
         layout="vertical"
@@ -40,7 +41,7 @@
                 allowClear
                 show-search
                 :filter-option="filterOption"
-                @change="changeMode"
+
                 :disabled="view"
             />
           </a-form-item
@@ -126,173 +127,13 @@
     </a-form>
   </a-modal>
 </template>
-<script lang="ts" setup>
-import {queryProduct, saveTask} from '@device-manager-ui/api/firmware';
-import { getDeviceNumber } from '@device-manager-ui/api/instance';
-import type {FormInstance} from 'ant-design-vue';
+<script setup lang="ts">
 import SelectDevices from './SelectDevices/index.vue';
-import {useI18n} from 'vue-i18n';
-import { useRequest } from '@jetlinks-web/hooks';
-import { onlyMessage } from '@jetlinks-web/utils';
-
+import { useFirmwareTaskEditor, FirmwareTaskEditorProps, type FirmwareTaskEditorEvents } from './useFirmwareTaskEditor'
+const props = defineProps(FirmwareTaskEditorProps)
+const emit = defineEmits(['change'])
+const { failed, $t, formRef, deviceNumber, loading, view, formData, rules, validatorDevice, filterOption, handleOk, handleCancel, changeShareCluster } = useFirmwareTaskEditor(props, emit)
 defineOptions({ name: 'TaskPage' })
-
-const {t: $t} = useI18n();
-
-const props = defineProps({
-  data: {
-    type: Object,
-    default: () => {
-    },
-  },
-  firmwareId: {
-    type: String,
-    default: '',
-  },
-  productId: {
-    type: String,
-    default: '',
-  },
-});
-
-const formRef = ref<FormInstance>();
-
-const { data: deviceNumber } = useRequest(getDeviceNumber, {
-  defaultParams: {
-    terms: [
-      {
-        column: 'productId',
-        value: props.productId,
-      }
-    ]
-  }
-});
-const route = useRoute();
-const loading = ref(false);
-const productOptions = ref([]);
-const emit = defineEmits(['change']);
-
-const firmwareId = props.firmwareId;
-const view = props.data.view;
-
-const formData: any = ref({
-  name: '',
-  mode: undefined,
-  responseTimeoutSeconds: '',
-  timeoutSeconds: '',
-  releaseType: 'all',
-  terms: undefined,
-  description: '',
-});
-
-const rules = {
-  name: [
-    {required: true, message: $t('Save.index.646914-6')},
-    {max: 64, message: $t('Save.index.646914-21')},
-  ],
-  mode: [{required: true, message: $t('Save.index.646914-10')}],
-  responseTimeoutSeconds: [{required: true, message: $t('Save.index.646914-12')}],
-  timeoutSeconds: [{required: true, message: $t('Save.index.646914-15')}],
-  releaseType: [{required: true}],
-  // terms: [
-  //   {required: true, message: $t('Save.index.646914-22')},
-  //   {
-  //     validator(_, value: any) {
-  //       console.log(value, 'value')
-  //       // if (!value) {
-  //       //   return Promise.reject($t('Save.index.646914-22'));
-  //       // }
-  //       return Promise.resolve();
-  //     },
-  //     trigger: 'change',
-  //   }
-  // ],
-  description: [{max: 200, message: $t('Save.index.646914-23')}],
-};
-
-const validatorDevice = async (_, value: any) => {
-  console.log(value, 'value')
-  if (!value) {
-    return Promise.reject($t('Save.index.646914-22'));
-  }
-  return Promise.resolve();
-}
-
-const filterOption = (input: string, option: any) => {
-  return option.label.toLowerCase().indexOf(input.toLowerCase()) >= 0;
-};
-
-const changeMode = () => {
-
-}
-
-const onSubmit = async () => {
-  const params = await formRef.value?.validate();
-  if (formData.value.releaseType === 'all' && !deviceNumber.value) {
-    return onlyMessage($t('Save.index.646914-25') , 'error');
-  }
-  loading.value = true;
-  const resp = await saveTask({
-    ...params,
-    firmwareId,
-    productId: props.productId,
-  }).finally(() => {
-    loading.value = false;
-  });
-  resp.success && emit('change', true);
-};
-
-const handleOk = () => {
-  return view ? emit('change', false) : onSubmit();
-};
-const handleCancel = () => {
-  emit('change', false);
-};
-
-const changeShareCluster = () => {
-  formData.value.terms = undefined;
-};
-
-onMounted(() => {
-  queryProduct({
-    paging: false,
-    terms: [{column: 'state', value: 1}],
-    sorts: [{name: 'createTime', order: 'desc'}],
-  }).then((resp: any) => {
-    productOptions.value = resp.result.map((item: any) => ({
-      value: item.id,
-      label: item.name,
-    }));
-  });
-});
-watch(
-    () => props.data,
-    (value) => {
-      if (value.id) {
-        const selectedTerms = value?.terms || (value?.deviceId?.length ? [{
-          column: 'id',
-          termType: 'in',
-          value: value.deviceId,
-        }] : undefined);
-        formData.value = {
-          ...value,
-          mode: value.mode.value,
-          releaseType: selectedTerms ? 'part' : 'all',
-          terms: selectedTerms,
-        };
-      }
-    },
-    {immediate: true, deep: true},
-);
 </script>
 
-<style lang="less" scoped>
-.device-select {
-  :deep(.ant-form-item-label) > label:before {
-    color: #ff4d4f;
-    content: "*";
-    font-size: 14px;
-    margin-right: 4px;
-  }
-}
-</style>
+<style lang="less" scoped src="./FirmwareTaskEditor.less"></style>

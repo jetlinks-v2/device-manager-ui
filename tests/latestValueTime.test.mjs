@@ -11,10 +11,12 @@ import { createI18n } from 'vue-i18n'
 
 process.env.TZ = 'Asia/Shanghai'
 const root = resolve(import.meta.dirname, '..')
+const core = process.env.JETLINKS_WEB_CORE_SRC || resolve(root, '../../jetlinks-web-core/src')
 const bundle = await build({ stdin: { resolveDir: root, contents: `
   export * from './views/device/list/components/latestValueTime';
   export {default as Readings} from './views/device/list/components/DeviceLatestValues.vue';` },
   bundle: true, write: false, format: 'cjs', platform: 'node', external: ['vue', 'vue-i18n'], plugins: [{ name: 'latest-values', setup(plugin) {
+    plugin.onResolve({ filter: /^@jetlinks-web-core\/components\/ConditionFilter\/duration$/ }, () => ({ path: resolve(core, 'components/ConditionFilter/duration.ts') }))
     plugin.onResolve({ filter: /ObjectMemberValue\.vue$/ }, () => ({ path: 'value', namespace: 'fixture' }))
     plugin.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: `import {h} from 'vue'; export default {props:['value'],setup:p=>()=>h('span',String(p.value))}` }))
     plugin.onLoad({ filter: /DeviceLatestValues\.vue$/ }, async ({ path }) => {
@@ -80,8 +82,9 @@ const Popover = defineComponent({ setup: (_, { slots }) => () => h('div', [slots
 const Tag = defineComponent({ setup: (_, { slots }) => () => h('span', slots.default?.()) })
 async function render(value, locale = 'zh', at = now) {
   const messages = JSON.parse(await readFile(resolve(root, `locales/lang/${locale}.json`), 'utf8'))
-  const app = createSSRApp(Readings, { values: [value], now: new Date(at) })
-  app.use(createI18n({ legacy: false, locale, messages: { [locale]: messages } }))
+  const shared = JSON.parse(await readFile(resolve(core, `locales/lang/${locale}.json`), 'utf8'))
+  const app = createSSRApp(Readings, { values: value ? [value] : [], now: new Date(at) })
+  app.use(createI18n({ legacy: false, locale, messages: { [locale]: { ...shared, ...messages } } }))
   app.component('a-popover', Popover); app.component('a-tag', Tag); app.component('a-button', Tag)
   return renderToString(app)
 }
@@ -93,10 +96,82 @@ test('rendered reading exposes a focusable time and full facts in each supported
     assert.match(html, /<button[^>]+type="button"[^>]+aria-label=/)
     assert.match(html, /<time datetime="2026-12-04T02:30:00.000Z"/)
     assert.doesNotMatch(html, /LatestValue\.time\./)
-    assert.match(html, /09:30:00/)
+    assert.match(html, /0?9:30:00/)
     assert.match(html, /10:29:50/)
     assert.doesNotMatch(html, /计算完成|Computed at|Calculation completed/)
   }
+})
+
+test('recorded timestamps have an explicit localized label regardless of source kind or field name', async () => {
+  for (const [locale, label] of [['zh', '记录于'], ['en', 'Recorded at'], ['ja', '記録時刻']]) {
+    for (const kind of ['property', 'tag', 'metric']) {
+      for (const at of [now, now + 86400_000]) {
+        const html = await render({ ...reading(kind), attributes: undefined }, locale, at)
+        const text = html.match(/<time[^>]*>([^<]*)<\/time>/)?.[1]
+        assert.ok(text?.startsWith(`${label} `), `${locale}/${kind}: ${text}`)
+        assert.match(text, /10:30:00/)
+        if (at !== now) assert.match(text, /2026/)
+        assert.doesNotMatch(text, /截至|As of|時点|LatestValue\./)
+      }
+    }
+  }
+})
+
+test('only explicit time metadata supplies a reporting period and calculation cutoff', async () => {
+  const metric = { ...reading('metric'), name: '流量', attributes: undefined }
+  const html = await render(metric)
+  assert.match(html, /以上次计算的时段为准/)
+  assert.doesNotMatch(html, /计算截止时间|<dt[^>]*>统计时段/)
+  const property = await render({ ...reading('property'), name: '近1小时流量' })
+  assert.doesNotMatch(property, /计算|统计时段/)
+  const timed = await render(reading('metric'))
+  assert.match(timed, /计算截止时间/)
+  assert.match(timed, /统计时段/)
+  assert.match(timed, /数据时间范围/)
+  assert.doesNotMatch(timed, /以上次计算的时段为准/)
+})
+
+test('continuous readings use natural elapsed and start text without duplicate timestamps in all languages', async () => {
+  const value = { ...reading('property'), name: '设备状态', value: 'online', valueSince: cutoff, durationMillis: 2434169 }
+  for (const [locale, elapsed] of [['zh', '已持续 40 分钟 34 秒'], ['en', 'For 40 minutes 34 seconds'], ['ja', '40 分 34 秒 継続']]) {
+    const html = await render(value, locale, now + 86400_000)
+    const button = html.match(/<button[^>]+class="device-latest-values__time"[\s\S]*?<\/button>/)?.[0]
+    assert.ok(button?.includes(elapsed), `${locale}: ${button}`)
+    assert.doesNotMatch(button, /2434169|10:30:00/)
+    assert.doesNotMatch(html, /2434169/)
+    assert.match(html, /10:30:00/)
+    assert.equal(html.match(/10:30:00/g)?.length, 1)
+    assert.doesNotMatch(html, /LatestValue\.|components\.ConditionFilter\./)
+  }
+})
+
+test('different record times and calculation cutoffs keep their own meaning', async () => {
+  const value = { ...reading('property'), valueSince: cutoff, timestamp: cutoff + 60_000, durationMillis: 2434169 }
+  let html = await render(value)
+  assert.match(html, /开始于/); assert.match(html, /记录于/)
+  assert.match(html, /2026年12月4日 10:30:00 \(GMT\+8\)/)
+  assert.match(html, /10:31:00/)
+  html = await render({ ...reading(), attributes: { evaluationTime: cutoff }, valueSince: cutoff, durationMillis: 2434169 })
+  assert.match(html, /计算截止时间/)
+  assert.equal(html.match(/10:30:00/g)?.length, 2)
+})
+
+test('record times in the same displayed second do not repeat the start time', async () => {
+  const value = { ...reading('property'), valueSince: cutoff + 100, timestamp: cutoff + 800, durationMillis: 2434169 }
+  let html = await render(value)
+  assert.match(html, /开始于/); assert.doesNotMatch(html, /记录于/)
+  assert.equal(html.match(/10:30:00/g)?.length, 1)
+  html = await render({ ...value, timestamp: cutoff + 1000 })
+  assert.match(html, /记录于/); assert.match(html, /10:30:01/)
+})
+
+test('zero and unknown continuous duration stay distinct without deriving time from the page clock', async () => {
+  const value = { ...reading('property'), valueSince: null }
+  let html = await render(value)
+  assert.doesNotMatch(html, /已持续/)
+  value.durationMillis = 0
+  html = await render(value)
+  assert.match(html, /已持续 0 毫秒/)
 })
 
 test('empty values, invalid results and quality labels keep their distinct meanings', async () => {
@@ -104,9 +179,12 @@ test('empty values, invalid results and quality labels keep their distinct meani
   value.state = 'invalid'; value.value = null
   value.attributes.quality = { stale: true, estimated: true }
   let html = await render(value)
-  assert.match(html, /无效/); assert.match(html, /结果已过期/); assert.match(html, /估算值/)
+  assert.match(html, /数据无效/); assert.match(html, /已过期/); assert.match(html, /估算值/)
+  assert.doesNotMatch(html, /记录值为空|暂无记录/)
+  assert.match(await render(undefined), /暂无记录/)
+  assert.match(await render({ ...value, state: 'success' }), /记录值为空/)
   value.state = 'success'; value.value = 0; value.attributes = undefined; value.timestamp = undefined
   html = await render(value)
-  assert.match(html, />0<\/span>/); assert.match(html, /时间未知/)
-  assert.doesNotMatch(html, /结果已过期|截至|统计范围/)
+  assert.match(html, />0<\/span>/); assert.match(html, /暂无时间信息/)
+  assert.doesNotMatch(html, /已过期|截至|<dt[^>]*>统计时段|记录值为空|暂无记录/)
 })

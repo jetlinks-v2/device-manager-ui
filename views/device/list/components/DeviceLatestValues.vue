@@ -5,16 +5,17 @@ import { useI18n } from 'vue-i18n'
 import ObjectMemberValue from '@jetlinks-web-core/components/ObjectOverview/ObjectMemberValue.vue'
 import type { LatestPageValue } from '@device-manager-ui/api/deviceLatestData'
 import { latestValueTime, latestValueTimeText } from './latestValueTime'
+import { durationSummaryText } from '@jetlinks-web-core/components/ConditionFilter/duration'
 
 const props = defineProps<{ values: LatestPageValue[]; now: Date }>()
 const { t, locale } = useI18n()
-const readings = computed(() => props.values.map(reading => ({ reading, time: latestValueTime(reading, props.now.getTime()) })))
+const readings = computed(() => props.values.map(reading => ({ reading, time: latestValueTime(reading, props.now.getTime()), duration: durationSummaryText(reading.durationMillis, t) })))
 const [DefineReading, Reading] = createReusableTemplate<{ item: typeof readings.value[number] }>()
 const timeText = (time: number, full = false) => latestValueTimeText(time, locale.value, props.now.getTime(), full)
 </script>
 
 <template>
-  <DefineReading v-slot="{ item: { reading, time } }">
+  <DefineReading v-slot="{ item: { reading, time, duration } }">
     <div class="device-latest-values__item">
       <div class="device-latest-values__reading">
         <span class="device-latest-values__name" :title="reading.origin">{{ reading.name }}</span>
@@ -24,17 +25,23 @@ const timeText = (time: number, full = false) => latestValueTimeText(time, local
       </div>
       <a-popover :trigger="['hover', 'focus', 'click']">
         <template #content>
+          <p v-if="duration" class="device-latest-values__elapsed">{{ t('LatestValue.time.elapsed', { duration }) }}</p>
           <dl class="device-latest-values__facts">
-            <dt>{{ t(time.evaluated ? 'LatestValue.time.evaluation' : 'LatestValue.time.data') }}</dt>
-            <dd>{{ time.timestamp === undefined ? t('LatestValue.time.unknown') : timeText(time.timestamp, true) }}</dd>
+            <template v-if="reading.valueSince != null"><dt>{{ t('LatestValue.time.startedAt') }}</dt><dd>{{ timeText(reading.valueSince, true) }}</dd></template>
+            <template v-if="time.showTimestamp">
+              <dt>{{ t(time.evaluated ? 'LatestValue.time.evaluation' : 'LatestValue.time.recordedAt') }}</dt>
+              <dd>{{ time.timestamp === undefined ? t('LatestValue.time.unknown') : timeText(time.timestamp, true) }}</dd>
+            </template>
             <template v-if="time.window"><dt>{{ t('LatestValue.time.window') }}</dt><dd>{{ timeText(time.window[0], true) }} — {{ timeText(time.window[1], true) }}</dd></template>
             <template v-if="time.inputs"><dt>{{ t('LatestValue.time.inputs') }}</dt><dd>{{ timeText(time.inputs[0], true) }} — {{ timeText(time.inputs[1], true) }}</dd></template>
             <template v-if="time.validUntil !== undefined"><dt>{{ t('LatestValue.time.validUntil') }}</dt><dd>{{ timeText(time.validUntil, true) }}</dd></template>
           </dl>
           <p v-if="time.evaluated" class="device-latest-values__hint">{{ t('LatestValue.time.hint') }}</p>
+          <p v-if="reading.source.kind === 'metric' && !time.window" class="device-latest-values__hint">{{ t('LatestValue.help.metricPeriod') }}</p>
         </template>
         <button class="device-latest-values__time" type="button" :aria-label="t('LatestValue.time.details', { field: reading.name })">
-          <time v-if="time.timestamp !== undefined" :datetime="new Date(time.timestamp).toISOString()">{{ time.evaluated ? t('LatestValue.time.asOf', { time: timeText(time.timestamp) }) : timeText(time.timestamp) }}</time>
+          <span v-if="duration">{{ t('LatestValue.time.elapsed', { duration }) }}</span>
+          <time v-else-if="time.timestamp !== undefined" :datetime="new Date(time.timestamp).toISOString()">{{ t(time.evaluated ? 'LatestValue.time.asOf' : 'LatestValue.time.recorded', { time: timeText(time.timestamp) }) }}</time>
           <span v-else>{{ t('LatestValue.time.unknown') }}</span>
           <span v-if="time.expired" class="device-latest-values__expired">{{ t('LatestValue.time.expired') }}</span>
           <span v-if="time.estimated">{{ t('LatestValue.time.estimated') }}</span>
@@ -62,6 +69,7 @@ const timeText = (time: number, full = false) => latestValueTimeText(time, local
 .device-latest-values__time:hover { color:var(--ant-color-link); }
 .device-latest-values__time:focus-visible { outline:2px solid var(--ant-color-primary); outline-offset:2px; border-radius:2px; }
 .device-latest-values__expired { color:var(--ant-color-warning-text, #ad6800); }
+.device-latest-values__elapsed { margin:0 0 8px; }
 .device-latest-values__facts { display:grid; gap:4px; margin:0; max-width:min(420px, 80vw); font-size:12px; }
 .device-latest-values__facts dt { color:var(--ant-color-text-secondary, #666); }
 .device-latest-values__facts dd { margin:0 0 4px; overflow-wrap:anywhere; }

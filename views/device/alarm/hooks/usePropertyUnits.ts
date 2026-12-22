@@ -1,47 +1,29 @@
-import { onMounted, shallowRef } from 'vue'
-import { getUnit } from '@device-manager-ui/api/instance'
+import { computed, onMounted, shallowRef } from 'vue'
+import { getPropertyUnitDictionary } from '../propertyUnits.service'
+import type { PropertyUnitSymbols } from '../utils'
 
-// The backend's unit registry is shared by metadata editing and formatted device values.
-const symbols = shallowRef<ReadonlyMap<string, string>>(new Map())
-let loaded = false
-let loading: Promise<void> | undefined
+// 只发布平台级单位符号。页面和卡片订阅读取同一快照，不在共享状态中保存组件、项目或设备引用。
+const symbols = shallowRef<PropertyUnitSymbols>(new Map())
+export const propertyUnitSymbols = computed(() => symbols.value)
+let latest: ReturnType<typeof getPropertyUnitDictionary>
 
-/** Share one dictionary load across cards; a failed load can be retried on the next visit. */
-export function loadPropertyUnits(): Promise<void> {
-  if (loaded) return Promise.resolve()
-  if (loading) return loading
-  loading = (async () => {
-    try {
-      const response = await getUnit()
-      if (!response.success || !Array.isArray(response.result)) return
-      const units: Array<{ id: string; symbol: string }> = response.result
-      // A registered empty symbol explicitly means no unit; it must not expose the ID.
-      symbols.value = new Map(units
-        .filter(unit => typeof unit.id === 'string' && typeof unit.symbol === 'string')
-        .map(unit => [unit.id, unit.symbol.trim()]))
-      loaded = true
-    } catch {
-      // Unit lookup must not prevent editing rules; unknown units keep their metadata text.
-    } finally { loading = undefined }
-  })()
-  return loading
+/** 同一请求只发布一次。显式刷新使早先结果失效，失败保留上次可用字典，首次失败回显物模型原值。 */
+export function loadPropertyUnits(refresh = false) {
+  const request = getPropertyUnitDictionary(refresh)
+  if (latest !== request) {
+    latest = request
+    void request.then(result => {
+      if (latest === request && result) symbols.value = result
+    })
+  }
+  return request
 }
 
-/** Page owners load once; all computed unit labels react when the dictionary arrives. */
+/**
+ * 页面挂载时确保加载，主动刷新时开启新一代。只有上面的发布函数写入快照。
+ * 字典跨页面复用，停用或卸载无需取消其他页面共享的请求，Vue 随宿主销毁释放渲染订阅。
+ */
 export function usePropertyUnits() {
   onMounted(() => { void loadPropertyUnits() })
-}
-
-export function formatPropertyUnit(value: unknown): string | undefined {
-  if (!value) return undefined
-  if (typeof value === 'object' && !Array.isArray(value)) {
-    const unit = value as Record<string, unknown>
-    // Display fields are authoritative text, even if they coincide with a registered unit ID.
-    for (const key of ['unitName', 'unitText', 'unitLabel', 'name', 'text', 'label', 'symbol']) {
-      if (typeof unit[key] === 'string' && unit[key].trim()) return unit[key].trim()
-    }
-    return formatPropertyUnit(unit.unit ?? unit.id)
-  }
-  const unit = String(value).trim()
-  return symbols.value.get(unit) ?? (unit || undefined)
+  return { symbols: propertyUnitSymbols, refresh: () => loadPropertyUnits(true) }
 }

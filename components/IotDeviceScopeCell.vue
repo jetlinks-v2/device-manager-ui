@@ -1,7 +1,7 @@
 <template>
   <InlineEditSurface :open="open && allowed" :label="label">
     <template #display="{ contentId }">
-      <button v-bind="$attrs" class="device-scope-cell inline-edit-trigger" :class="{ 'is-missing': !text, 'is-editable': allowed }" type="button" :disabled="!allowed || disabled || saving" :aria-label="`${label} · ${text || placeholder}`" :aria-controls="contentId" :aria-expanded="open" @click="changeOpen(true)"><AIcon v-if="showIcon" :type="detailMetaIcons[kind === 'area' ? 'space' : 'group']" /><span class="device-scope-cell__text"><j-ellipsis :style="{ font: 'inherit' }" :tooltip="{ mouseEnterDelay: 0.5 }">{{ text || placeholder }}</j-ellipsis></span><span v-if="allowed && !open" class="device-scope-cell__feedback"><SaveFeedback v-if="feedback" :state="feedback" /><AIcon v-else type="EditOutlined" class="inline-edit-trigger__icon" aria-hidden="true" /></span></button>
+      <button v-bind="$attrs" class="device-scope-cell inline-edit-trigger" :class="{ 'is-missing': !text, 'is-editable': allowed }" type="button" :disabled="!allowed || disabled || saving" :aria-label="`${label} · ${text || placeholder}`" :aria-controls="contentId" :aria-expanded="open" @click="changeOpen(true)"><AIcon v-if="showIcon" :type="detailMetaIcons[kind === 'area' ? 'space' : 'group']" /><j-ellipsis class="device-scope-cell__text" :tooltip="{ mouseEnterDelay: 0.5 }">{{ text || placeholder }}</j-ellipsis><span v-if="allowed && !open" class="device-scope-cell__feedback"><SaveFeedback v-if="feedback" :state="feedback" /><AIcon v-else type="EditOutlined" class="inline-edit-trigger__icon" aria-hidden="true" /></span></button>
     </template>
     <template #default="{ ready = true }">
     <span v-if="open" class="device-scope-cell__editor inline-edit-surface" :style="{ fontSize: text ? undefined : '12px' }">
@@ -48,8 +48,8 @@ const [DefineDropdown, ScopeDropdown] = createReusableTemplate<{ menuNode?: VNod
 const renderDropdown: TreeSelectProps['dropdownRender'] = options => h(ScopeDropdown, { menuNode: options?.menuNode })
 </script>
 <style scoped>
-.device-scope-cell { position:relative; display:flex; align-items:center; gap:calc(var(--space-3)/2); width:100%; min-width:6em; padding:0; border:0; background:transparent; font:inherit; color:inherit; text-align:start; line-height:var(--device-scope-line-height, 20px); }
-.device-scope-cell__text { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:inherit; }
+.device-scope-cell { position:relative; display:flex; align-items:center; gap:calc(var(--space-3)/2); width:100%; min-width:0; padding:0; border:0; background:transparent; font:inherit; color:inherit; text-align:start; line-height:var(--device-scope-line-height, 20px); }
+.device-scope-cell__text { min-width:0; white-space:normal; font:inherit; }
 .device-scope-cell.is-editable { padding-inline-end:var(--space-6,24px); }
 .device-scope-cell__feedback { position:absolute; inset-inline-end:2px; }
 .device-scope-cell > .anticon { flex:none; font-size:12px; color:var(--jet-theme-text-secondary); }

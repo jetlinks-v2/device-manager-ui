@@ -1,9 +1,8 @@
 import i18n from '@jetlinks-web-core/locales'
 
-import { request, wsClient } from '@jetlinks-web/core'
+import { wsClient } from '@jetlinks-web/core'
 import { randomString } from '@jetlinks-web/utils'
 import { map } from 'rxjs/operators'
-import { withIotDeviceListDefaultTerms } from '@device-manager-ui/api/deviceListDefaultTerms'
 
 export type ThingModelMetadata = {
   properties: any[]
@@ -21,39 +20,7 @@ export type DevicePropertyValue = {
   [key: string]: any
 }
 
-export type DeviceAccessDetail = {
-  id?: string
-  name?: string
-  description?: string
-  provider?: string
-  enabled?: boolean
-  protocolId?: string
-  transport?: string
-  channel?: string
-  channelId?: string
-  channelInfo?: {
-    address?: string
-    addresses?: Array<{ address: string; health?: number }>
-    [key: string]: unknown
-  }
-  protocolDetail?: {
-    id?: string
-    name?: string
-    description?: string
-    [key: string]: unknown
-  }
-  transportDetail?: {
-    id?: string
-    name?: string
-    description?: string
-    document?: string
-    routes?: Array<Record<string, unknown>>
-    allConfig?: Array<Record<string, unknown>>
-    [key: string]: unknown
-  }
-  providerDetail?: { description?: string }
-  sessionInfo?: { lastPingTime?: number | string }
-}
+export type { DeviceAccessDetail } from '../../../../types/deviceDetail'
 
 export function parseMetadata(value: unknown): ThingModelMetadata {
   if (!value) return { properties: [], functions: [], events: [], tags: [] }
@@ -74,112 +41,17 @@ export function parseMetadata(value: unknown): ThingModelMetadata {
   }
 }
 
+// 旧消费者继续使用原入口，两个领域共用模块级转换实现。
+export { formatApiTime } from '../../../../utils/managementRecords'
+import { extractRows as extractManagementRows } from '../../../../utils/managementRecords'
+
+/** 保留历史动态列表类型，新的消费者通过模块 utils 显式传入行类型。 */
 export function extractRows(result: any): any[] {
-  if (Array.isArray(result)) return result
-  if (Array.isArray(result?.data)) return result.data
-  if (Array.isArray(result?.records)) return result.records
-  if (Array.isArray(result?.result)) return result.result
-  return []
+  return extractManagementRows(result)
 }
 
-export function formatApiTime(value: unknown, fallback = i18n.global.t('comm.table.empty-2')): string {
-  if (!value) return fallback
-  const date = new Date(typeof value === 'number' ? value : String(value))
-  if (Number.isNaN(date.getTime())) return String(value)
-  const pad = (input: number) => String(input).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
-}
-
-const withDefaultDeviceListQuery = (data: Record<string, any> = {}) => ({
-  ...data,
-  terms: withIotDeviceListDefaultTerms(data.terms ?? []),
-})
-
-export const iotDeviceDetailRealApi = {
-  getDeviceDetail: (deviceId: string) => request.get(`/device-instance/${deviceId}/detail`),
-  getDeviceState: (deviceId: string) => request.get(`/device-instance/${encodeURIComponent(deviceId)}/state`),
-  queryDashboard: (data: any) => request.post('/dashboard/_multi', data),
-  readProperty: (deviceId: string, property: string) => request.get(`/device/standard/${deviceId}/property/${property}`),
-  setProperty: (deviceId: string, data: Record<string, any>) => request.put(`/device-instance/${deviceId}/property`, data),
-  queryPropertyData: (deviceId: string, property: string, data: Record<string, any>) =>
-    request.post(`/device/instance/${deviceId}/property/${property}/_query`, data),
-  queryPropertyNoPaging: (deviceId: string, property: string, data: Record<string, any>) =>
-    request.post(`/device/instance/${deviceId}/property/${property}/_query/no-paging`, data),
-  queryPropertyAggregation: (deviceId: string, data: Record<string, any>) =>
-    request.post(`/device-instance/${deviceId}/agg/_query`, data),
-  queryPropertyMetric: (deviceId: string, data: any) => request.post(`/device-instance/${deviceId}/metric/properties`, data),
-  queryEvent: (deviceId: string, eventId: string, data: Record<string, any>) =>
-    request.post(`/device-instance/${deviceId}/event/${eventId}`, data),
-  queryLog: (deviceId: string, data: Record<string, any>) => request.post(`/device-instance/${deviceId}/logs`, data),
-  queryOverviewSummary: (data: Record<string, any>) => request.post('/device/summary/_overview', data),
-  queryLogsType: () => request.get('/dictionary/device-log-type/items'),
-  queryAlarmByDevice: (data: Record<string, any>) => request.post('/alarm/record/device/_query', data),
-  handleAlarmByDevice: (data: Record<string, any>) => request.post('/alarm/record/device/_handle', data),
-  queryAlarmHandleHistory: (recordId: string, data: Record<string, any>) =>
-    request.post(`/alarm/record/${recordId}/handle-history/_query`, data),
-  queryAlarmRecordLogs: (recordId: string, data: Record<string, any>) =>
-    request.post(`/alarm/history/alarm-record/${recordId}/_query`, data),
-  countAlarmHistoryByDevice: (deviceId: string, data: Record<string, any>) =>
-    request.post(`/alarm/history/device/_count?targetId=${encodeURIComponent(deviceId)}`, data),
-  queryDeviceThresholdList: (productId: string, deviceId: string, data: Record<string, any>) =>
-    request.post(`/message/preprocessor/product/${productId}/${deviceId}/property/_list`, data),
-  queryProductThresholdList: (productId: string, data: Record<string, any>) =>
-    request.post(`/message/preprocessor/product/${productId}/property/_list`, data),
-  queryInvalidData: (data: Record<string, any>) => request.post('/message/preprocessor/invalid/_query', data),
-  queryDeviceGeo: (data: Record<string, any>) => request.post('/geo/object/device/_search/_page', data),
-  updateDeviceThreshold: (productId: string, deviceId: string, propertyId: string, data: any) =>
-    request.put(`/message/preprocessor/device/${productId}/${deviceId}/property/${propertyId}`, data),
-  deleteDeviceThreshold: (productId: string, deviceId: string, propertyId: string, data?: any) =>
-    request.remove(`/message/preprocessor/device/${productId}/${deviceId}/property/${propertyId}`, data),
-  saveTags: (deviceId: string, data: Record<string, any> | Record<string, any>[]) => request.patch(`/device/instance/${deviceId}/tag`, data),
-  deleteTag: (deviceId: string, tagId: string) => request.remove(`/device/instance/${deviceId}/tag/${tagId}`),
-  queryChildDevices: (data: Record<string, any>) => request.post('/device-instance/_query', withDefaultDeviceListQuery(data)),
-  queryChildDevicesNoPaging: (data: Record<string, any>) => request.post('/device-instance/_query/no-paging?paging=false', withDefaultDeviceListQuery(data)),
-  queryChildProductNoPaging: (data: Record<string, any>) => request.post('/device/product/_query/no-paging?paging=false', data),
-  addDevice: (data: Record<string, any>) => request.post('/device-instance', data),
-  bindDevice: (deviceId: string, data: Record<string, any>) => request.post(`/device/gateway/${deviceId}/bind`, data),
-  unbindBatchDevice: (deviceId: string, data: Record<string, any>) => request.post(`/device/gateway/${deviceId}/unbind`, data),
-  unbindDevice: (deviceId: string, childrenId: string, data: Record<string, any>) =>
-    request.post(`/device/gateway/${deviceId}/unbind/${childrenId}`, data),
-  getDevicePrincipal: (deviceId: string) => request.get(`/device/principal/${deviceId}`),
-  resetDevicePrincipal: (deviceId: string) => request.post(`/device/principal/${deviceId}/_reset`),
-  existsDevicePrincipalSupport: () => request.get<boolean>(`/command-supports/service/deviceService:principal/exists`),
-  getProductDetail: (productId: string) => request.get(`/device-product/${productId}`),
-  getGatewayDetail: (id: string) => request.get(`/gateway/device/${id}`),
-  /** Queries the access summary through the device asset permission boundary. */
-  getDeviceAccessDetail: (deviceId: string) => request.get<DeviceAccessDetail>(
-    `/device/instance/${encodeURIComponent(deviceId)}/access/detail`,
-  ),
-  queryDeviceConfig: (id: string) => request.get(`/device-instance/${id}/config-metadata`),
-  queryProtocolDetail: (type: string, transport: string) => request.get(`/protocol/${type}/transport/${transport}`),
-  sendDeviceMessage: (deviceId: string, data: Record<string, any>) => request.post(`/device/instance/${deviceId}/message`, data),
-  getDeviceSessions: (deviceId: string) => request.get(`/device/instance/${encodeURIComponent(deviceId)}/sessions`),
-  /** Queries whether persisted communication traces are enabled for one device. */
-  getDeviceDebugLogConfig: (deviceId: string) => request.get(`/device/debug/log/${encodeURIComponent(deviceId)}/config`),
-  /** Enables persisted communication traces for one device. */
-  enableDeviceDebugLog: (deviceId: string) => request.post(`/device/debug/log/${encodeURIComponent(deviceId)}/_enable`),
-  /** Disables new persisted communication traces without deleting existing history. */
-  disableDeviceDebugLog: (deviceId: string) => request.post(`/device/debug/log/${encodeURIComponent(deviceId)}/_disable`),
-  /** Pages persisted communication traces for one device. */
-  queryDeviceDebugLogs: (deviceId: string, data: Record<string, unknown>) => request.post(`/device/debug/log/${encodeURIComponent(deviceId)}/_query`, data),
-  /** Probes optional backend capabilities so unsupported private deployments keep the existing trace UI. */
-  existsDeviceDebugLogSupport: () => request.get<boolean>('/command-supports/service/deviceService:debug-log/exists'),
-  existsDeviceCodecSimulateSupport: () => request.get<boolean>('/command-supports/service/deviceService:codec-simulate/exists'),
-  getTransparentCodecSupports: () => request.post<Array<{ id: string; name: string }>>('/device/transparent-codec/supports'),
-  getDeviceTransparentCodec: (productId: string, deviceId: string) =>
-    request.get(`/device/transparent-codec/${productId}/${deviceId}`),
-  saveDeviceTransparentCodec: (productId: string, deviceId: string, data: Record<string, unknown>) =>
-    request.post(`/device/transparent-codec/${productId}/${deviceId}`, data),
-  deleteDeviceTransparentCodec: (productId: string, deviceId: string) =>
-    request.remove(`/device/transparent-codec/${productId}/${deviceId}`),
-  testTransparentDecode: (data: Record<string, unknown>) => request.post('/device/transparent-codec/decode-test', data),
-  testTransparentEncode: (data: Record<string, unknown>) => request.post('/device/transparent-codec/encode-test', data),
-  queryTransparentCodecTips: (productId: string, deviceId: string) =>
-    request.get(`/device/transparent-codec/${productId}/${deviceId}.d.ts`),
-  saveDeviceConfig: (deviceId: string, data: Record<string, any>) => request.put(`/device-instance/${deviceId}`, data),
-  executeFunction: (deviceId: string, functionId: string, data: any) =>
-    request.post(`/device/invoked/${deviceId}/function/${functionId}`, data),
-}
+// 既有消费者继续引用同一 API 对象；新请求定义统一归模块 api 目录。
+export { iotDeviceDetailRealApi } from '../../../../api/deviceDetail'
 
 /** Returns the authenticated platform path consumed by the shared NDJSON client-tool transport. */
 export const buildDevicePropertyNoPagingUrl = (deviceId: string, property: string) => (

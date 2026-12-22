@@ -55,7 +55,7 @@
               <div class="device-alarm-editor__section-title">
                 <h3>{{ $t(activePanelMeta.titleKey) }}</h3>
               </div>
-              <p v-if="activePanel === 'target' || activePanel === 'trigger'">{{ $t(activePanelMeta.descriptionKey) }}</p>
+              <p v-if="activePanel === 'target' || activePanel === 'trigger'">{{ panelDescription }}</p>
             </div>
           </header>
 
@@ -76,18 +76,24 @@
           </div>
 
           <div v-show="activePanel === 'target'" class="device-alarm-editor__section">
-            <DeviceAlarmTargetForm
-              :model="model" :fixed-product-scope="fixedProductScope" :readonly-scope="readonlyScope"
-              :product-option="productOption" :device-option="deviceOption" :product-reload-key="productReloadKey"
-              :product-request="productRequest" :device-request="deviceRequest" :property-options="propertyOptions"
-              @product-change="option => emit('product-change', option)"
-              @device-change="(value, option) => emit('device-change', value, option)"
-              @property-change="value => emit('property-change', value)"
-            />
+            <slot name="target-source" />
+            <slot name="target">
+              <DeviceAlarmTargetForm
+                :model="model" :fixed-product-scope="fixedProductScope" :readonly-scope="readonlyScope"
+                :product-option="productOption" :device-option="deviceOption" :product-reload-key="productReloadKey"
+                :product-request="productRequest" :device-request="deviceRequest" :property-options="propertyOptions"
+                @product-change="option => emit('product-change', option)"
+                @device-change="(value, option) => emit('device-change', value, option)"
+                @property-change="value => emit('property-change', value)"
+              />
+            </slot>
           </div>
 
           <div v-show="activePanel === 'trigger'" class="device-alarm-editor__section">
-            <DeviceAlarmTriggerForm :model="model" :property="selectedProperty" :preview="previewText" :relieve-preview="relievePreviewText" :disabled="saving" />
+            <a-empty v-if="targetDetails && !targetDetails.valid" :description="$t('DeviceAlarm.metric.selectOutput')">
+              <a-button @click="selectPanel('target')">{{ $t('DeviceAlarm.editor.target') }}</a-button>
+            </a-empty>
+            <DeviceAlarmTriggerForm v-else :model="model" :property="selectedProperty" :preview="previewText" :relieve-preview="relievePreviewText" :disabled="saving" />
           </div>
 
           <div v-show="activePanel === 'notification'" class="device-alarm-editor__section">
@@ -105,6 +111,9 @@
                 @retry-methods="emit('retry-methods')"
               />
             </RegistryComponent>
+          </div>
+          <div v-if="validation && validation.panel === activePanel" ref="validationAlert" tabindex="-1">
+            <a-alert type="error" show-icon :message="$t(validation.key)" />
           </div>
         </ContentPanel>
 
@@ -149,7 +158,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, type PropType } from 'vue'
+import { computed, nextTick, ref, watch, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DeviceAlarmNotificationGroups from './DeviceAlarmNotificationGroups.vue'
 import DeviceAlarmNotificationConfig from './DeviceAlarmNotificationConfig.vue'
@@ -161,7 +170,7 @@ import type {
   DeviceAlarmTargetOption,
   ThingModelProperty,
 } from '../types'
-import { useDeviceAlarmEditor } from './editor/useDeviceAlarmEditor'
+import { useDeviceAlarmEditor, type EditorPanel, type EditorTargetDetails } from './editor/useDeviceAlarmEditor'
 import type { IotAlarmTargetSelectOption, IotAlarmTargetSelectQuery } from './IotAlarmTargetSelect.vue'
 
 const props = defineProps({
@@ -187,6 +196,9 @@ const props = defineProps({
   notifyMethods: { type: Array as PropType<DeviceAlarmNotifyMethod[]>, default: () => [] },
   notifyLoading: { type: Boolean, default: false },
   notifyFailed: { type: Boolean, default: false },
+  targetDetails: { type: Object as PropType<EditorTargetDetails>, default: undefined },
+  notificationPreview: { type: String, default: undefined },
+  validation: { type: Object as PropType<{ panel: EditorPanel; key: string }>, default: undefined },
 })
 
 const emit = defineEmits<{
@@ -201,6 +213,19 @@ const emit = defineEmits<{
 const { t: $t } = useI18n()
 const { panels, activePanel, activePanelMeta, panelStates, selectedProperty,
   previewText, relievePreviewText, summaryItems, selectPanel, notificationChannel, editNotificationChannel, removeNotificationSelection } = useDeviceAlarmEditor(props, $t)
+
+const panelDescription = computed(() => {
+  const override = activePanel.value === 'target' ? props.targetDetails?.targetDescription
+    : activePanel.value === 'trigger' ? props.targetDetails?.triggerDescription : undefined
+  return override ?? $t(activePanelMeta.value.descriptionKey)
+})
+const validationAlert = ref<HTMLElement>()
+watch(() => props.validation, async error => {
+  if (!error) return
+  selectPanel(error.panel)
+  await nextTick()
+  validationAlert.value?.focus()
+})
 
 const title = computed(() =>
   props.readonlyScope ? $t('DeviceAlarm.title.edit') : $t('DeviceAlarm.editor.title'),

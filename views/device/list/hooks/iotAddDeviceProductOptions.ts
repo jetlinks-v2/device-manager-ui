@@ -1,9 +1,9 @@
 import {
-  normalizeDeviceTypeValue,
   type DeviceTemplateProductInput,
   type IotDeviceProductCategory,
   type IotDeviceProductTemplate,
 } from '@device-manager-ui/api/device'
+import { normalizeDeviceTypeValue } from '@device-manager-ui/utils/deviceType'
 import i18n from '@jetlinks-web-core/locales'
 
 const DEVICE_CATEGORY_META: Record<IotDeviceProductCategory, { labelKey: string }> = {

@@ -1,3 +1,7 @@
+/**
+ * 首页 Domain 在工具执行时按设备或产品菜单授权，先确定主体再读详情。设备缺少独立模型时
+ * 沿用派生或产品模型，产品只用自身声明。分隔符输入和产品文案留在此处，聚合与引用复用纯解析。
+ */
 import i18n from '@jetlinks-web-core/locales';
 import type { AiClientToolDefinition } from '@jetlinks-web-core/layout/components/AiChat/clientTools';
 import type { ClientToolInput } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi';
@@ -8,6 +12,18 @@ import {
   getPropertyData,
 } from '../../../api/instance';
 import { detail as getProductDetail } from '../../../api/product';
+import {
+  dataTypeText,
+  fuzzySearchMetadata,
+  metadataCounts,
+  metadataMarkdownTables,
+  normalizeMetadataSection,
+  normalizeMetadataTypes,
+  parseJsonObject,
+  pickMetadataSections,
+  type MetadataSection,
+  type MetadataItem,
+} from '../agentTools/deviceMetadata';
 import { createDevicePropertyAggregateTool } from '../agentTools/propertyAggregateTool';
 import {
   createDeviceLatestPropertiesTool,
@@ -28,9 +44,6 @@ import { findDeviceAgentMenu } from '../../../agentCapabilities/deviceMenus';
 const DEVICE_INSTANCE_MENU_CODE = 'device/Instance';
 const DEVICE_PRODUCT_MENU_CODE = 'device/Product';
 
-const METADATA_SECTIONS = ['properties', 'functions', 'events', 'tags'] as const;
-const VALID_METADATA_SECTIONS = new Set<string>(METADATA_SECTIONS);
-
 type DeviceDomainSubjectType = 'device' | 'product';
 
 interface ResolvedTimeRange {
@@ -45,7 +58,7 @@ interface DeviceDomainSubject {
   productId?: string;
   productName?: string;
   state?: unknown;
-  metadata: Record<string, any>;
+  metadata: MetadataItem;
   raw: Record<string, any>;
 }
 
@@ -99,21 +112,6 @@ const ensureSuccessResult = (response: any) => {
   return responseResult(response);
 };
 
-const parseJsonObject = (value: unknown): Record<string, any> => {
-  if (value && typeof value === 'object' && !Array.isArray(value)) {
-    return value as Record<string, any>;
-  }
-  if (typeof value !== 'string' || !value.trim()) {
-    return {};
-  }
-  try {
-    const parsed = JSON.parse(value);
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
-};
-
 const compactInlineValue = (value: unknown, maxLength = 1200) => {
   if (value === undefined || value === null) return value;
   if (typeof value === 'number' || typeof value === 'boolean') return value;
@@ -157,69 +155,14 @@ const parseListArg = (value: unknown) => {
     .filter(Boolean);
 };
 
-const normalizeMetadataSection = (section?: unknown) => {
-  const value = normalizeText(section || 'all');
-  return value === 'all' || VALID_METADATA_SECTIONS.has(value) ? value : 'all';
+const metadataTypeName = (type: MetadataSection) => i18n.global.t(`Domain.homeAgent.metadata.${type}`);
+
+const modelHeaders = {
+  properties: '| ID | Name | Type | Access | Description |',
+  functions: '| ID | Name | Inputs | Output | Description |',
+  events: '| ID | Name | Type | Output | Description |',
+  tags: '| ID | Name | Type | Description |',
 };
-
-const normalizeMetadataTypes = (value: unknown) => {
-  const normalized = parseListArg(value).filter((type) => VALID_METADATA_SECTIONS.has(type));
-  return normalized.length ? normalized : [...METADATA_SECTIONS];
-};
-
-const metadataSectionItems = (metadata: Record<string, any>, section: string) => {
-  if (VALID_METADATA_SECTIONS.has(section)) return asArray(metadata[section]);
-  return METADATA_SECTIONS.flatMap((type) => (
-    asArray(metadata[type]).map((item) => ({ ...item, __type: type }))
-  ));
-};
-
-const metadataCounts = (metadata: Record<string, any>) => Object.fromEntries(
-  METADATA_SECTIONS.map((section) => [section, asArray(metadata[section]).length]),
-);
-
-const metadataTypeName = (type: string) => ({
-  properties: i18n.global.t('Domain.homeAgent.metadata.properties'),
-  functions: i18n.global.t('Domain.homeAgent.metadata.functions'),
-  events: i18n.global.t('Domain.homeAgent.metadata.events'),
-  tags: i18n.global.t('Domain.homeAgent.metadata.tags'),
-}[type] || type);
-
-const dataTypeText = (valueType: any): string => {
-  if (!valueType) return 'unknown';
-  if (typeof valueType === 'string') return valueType;
-  const type = valueType.type || valueType.id || 'object';
-  if (type === 'array') {
-    return `array<${dataTypeText(valueType.elementType)}>`;
-  }
-  if (type === 'object' && Array.isArray(valueType.properties)) {
-    const props = valueType.properties
-      .slice(0, 6)
-      .map((item: any) => `${item.id}:${dataTypeText(item.valueType)}`)
-      .join(', ');
-    return props ? `object{${props}}` : 'object';
-  }
-  if (Array.isArray(valueType.elements) && valueType.elements.length) {
-    const elements = valueType.elements
-      .slice(0, 8)
-      .map((item: any) => `${item.text || item.label || item.value}:${item.value}`)
-      .join(', ');
-    return `${type}(${elements})`;
-  }
-  return String(type);
-};
-
-const propertyAccessText = (item: any) => {
-  const raw = item?.expands?.type;
-  const type = Array.isArray(raw) ? raw : (raw ? [raw] : []);
-  return type.join('/');
-};
-
-const escapeMarkdownTableCell = (value: unknown) => (
-  String(value ?? '')
-    .replace(/\|/g, '\\|')
-    .replace(/\r?\n/g, '<br>')
-);
 
 const fallbackText = (value: unknown, fallback = '--') => {
   const text = enumText(value);
@@ -232,23 +175,11 @@ const fallbackText = (value: unknown, fallback = '--') => {
 
 const getSubjectState = (subject: DeviceDomainSubject) => fallbackText(subject.state);
 
-const pickMetadataSections = (
-  metadata: Record<string, any>,
-  section: string,
-  limit: number,
-) => {
-  const sectionKey = normalizeMetadataSection(section);
-  const sections = sectionKey === 'all' ? [...METADATA_SECTIONS] : [sectionKey as typeof METADATA_SECTIONS[number]];
-  return Object.fromEntries(sections.map((key) => [key, metadataSectionItems(metadata, key).slice(0, limit)]));
-};
-
 const buildMetadataMarkdown = (
   subject: DeviceDomainSubject,
-  section = 'all',
-  limit = 80,
+  section: MetadataSection | 'all',
+  limit: number,
 ) => {
-  const sectionKey = normalizeMetadataSection(section);
-  const sections = sectionKey === 'all' ? [...METADATA_SECTIONS] : [sectionKey as typeof METADATA_SECTIONS[number]];
   const subjectLabel = subject.type === 'device'
     ? i18n.global.t('Domain.homeAgent.subject.device')
     : i18n.global.t('Domain.homeAgent.subject.product');
@@ -261,80 +192,18 @@ const buildMetadataMarkdown = (
     '',
   ].filter((line) => line !== '');
 
-  sections.forEach((key) => {
-    const allItems = metadataSectionItems(subject.metadata, key);
-    const items = allItems.slice(0, limit);
-    lines.push(`## ${metadataTypeName(key)}（${allItems.length}）`, '');
-    if (!items.length) {
-      lines.push(i18n.global.t('Domain.homeAgent.metadata.empty'), '');
-      return;
-    }
-    if (key === 'properties') {
-      lines.push('| ID | Name | Type | Access | Description |', '| --- | --- | --- | --- | --- |');
-      items.forEach((item: any) => {
-        lines.push(`| ${escapeMarkdownTableCell(item.id)} | ${escapeMarkdownTableCell(item.name)} | ${escapeMarkdownTableCell(dataTypeText(item.valueType))} | ${escapeMarkdownTableCell(propertyAccessText(item))} | ${escapeMarkdownTableCell(item.description)} |`);
-      });
-    } else if (key === 'functions') {
-      lines.push('| ID | Name | Inputs | Output | Description |', '| --- | --- | --- | --- | --- |');
-      items.forEach((item: any) => {
-        const inputs = asArray(item.inputs).map((input: any) => `${input.id}:${dataTypeText(input.valueType)}`).join(', ');
-        lines.push(`| ${escapeMarkdownTableCell(item.id)} | ${escapeMarkdownTableCell(item.name)} | ${escapeMarkdownTableCell(inputs || '--')} | ${escapeMarkdownTableCell(dataTypeText(item.output))} | ${escapeMarkdownTableCell(item.description)} |`);
-      });
-    } else if (key === 'events') {
-      lines.push('| ID | Name | Type | Output | Description |', '| --- | --- | --- | --- | --- |');
-      items.forEach((item: any) => {
-        const outputs = asArray(item.properties || item.valueType?.properties)
-          .map((property: any) => `${property.id}:${dataTypeText(property.valueType)}`)
-          .join(', ');
-        lines.push(`| ${escapeMarkdownTableCell(item.id)} | ${escapeMarkdownTableCell(item.name)} | ${escapeMarkdownTableCell(item.type || item.expands?.eventType || '--')} | ${escapeMarkdownTableCell(outputs || '--')} | ${escapeMarkdownTableCell(item.description)} |`);
-      });
-    } else {
-      lines.push('| ID | Name | Type | Description |', '| --- | --- | --- | --- |');
-      items.forEach((item: any) => {
-        lines.push(`| ${escapeMarkdownTableCell(item.id || item.key)} | ${escapeMarkdownTableCell(item.name)} | ${escapeMarkdownTableCell(dataTypeText(item.valueType || item.dataType))} | ${escapeMarkdownTableCell(item.description)} |`);
-      });
-    }
-    lines.push('');
+  const tables = metadataMarkdownTables(subject.metadata, section, limit, {
+    heading: (key, count) => `## ${metadataTypeName(key)}（${count}）`,
+    header: key => modelHeaders[key],
+    empty: i18n.global.t('Domain.homeAgent.metadata.empty'),
+    eventFallback: item => ({
+      type: item.expands && typeof item.expands === 'object' && 'eventType' in item.expands
+        ? item.expands.eventType : undefined,
+      properties: item.valueType && typeof item.valueType === 'object' && 'properties' in item.valueType
+        ? item.valueType.properties : undefined,
+    }),
   });
-
-  return lines.join('\n');
-};
-
-const normalizeMetadataMatch = (type: string, item: any) => ({
-  type,
-  typeName: metadataTypeName(type),
-  id: item.id || item.key,
-  name: item.name,
-  description: item.description,
-  valueType: dataTypeText(item.valueType || item.dataType || item.output),
-  access: type === 'properties' ? propertyAccessText(item) : undefined,
-  inputs: type === 'functions'
-    ? asArray(item.inputs).map((input: any) => ({
-      id: input.id,
-      name: input.name,
-      valueType: dataTypeText(input.valueType),
-    }))
-    : undefined,
-});
-
-const fuzzySearchMetadata = (metadata: Record<string, any>, keyword: string, types: string[], limit: number) => {
-  const lower = keyword.toLowerCase();
-  const candidates = normalizeMetadataTypes(types)
-    .flatMap((type) => metadataSectionItems(metadata, type).map((item) => ({ type, item })));
-  return candidates
-    .filter(({ item }) => {
-      const text = [
-        item.id,
-        item.key,
-        item.name,
-        item.description,
-        item.type,
-        dataTypeText(item.valueType || item.dataType || item.output),
-      ].filter(Boolean).join(' ').toLowerCase();
-      return !lower || text.includes(lower);
-    })
-    .slice(0, limit)
-    .map(({ type, item }) => normalizeMetadataMatch(type, item));
+  return [...lines, ...tables].join('\n');
 };
 
 const normalizePagedList = (response: any) => {
@@ -878,6 +747,7 @@ export const createDeviceDomainTools = (
         model,
       }, {
         summary: {
+          reference: { type: subject.type, id: subject.id },
           subjectType: subject.type,
           subjectId: subject.id,
           section,
@@ -920,9 +790,9 @@ export const createDeviceDomainTools = (
     execute: async (args, context) => {
       const subject = await resolveModelSubject(args, context);
       const keyword = normalizeText(args.keyword);
-      const types = normalizeMetadataTypes(args.types);
+      const types = normalizeMetadataTypes(parseListArg(args.types));
       const limit = clampNumber(args.limit, 1, 100, 20);
-      const matches = fuzzySearchMetadata(subject.metadata, keyword, types, limit);
+      const matches = fuzzySearchMetadata(subject.metadata, keyword, types, limit, metadataTypeName);
       return devicePropertyAnalysisResult({
         subject: {
           type: subject.type,
@@ -938,6 +808,7 @@ export const createDeviceDomainTools = (
       }, {
         status: matches.length ? 'ok' : 'empty',
         summary: {
+          reference: { type: subject.type, id: subject.id },
           subjectType: subject.type,
           subjectId: subject.id,
           keyword,
@@ -1180,7 +1051,8 @@ export const createDeviceDomainTools = (
       interval: i18n.global.t('Domain.homeAgent.tool.aggregate.interval'),
       startTime: i18n.global.t('Domain.homeAgent.tool.common.startTime'),
       endTime: i18n.global.t('Domain.homeAgent.tool.common.endTime'),
-      timeRangeInput: timeRangeInput(),
+      // 聚合声明自行构造时间参数与互斥约束，此处仅提供描述。
+      timeRange: i18n.global.t('Domain.homeAgent.tool.common.timeRange'),
       limit: i18n.global.t('Domain.homeAgent.tool.aggregate.limit'),
       deviceIdMissing: i18n.global.t('Domain.homeAgent.tool.common.deviceIdMissing'),
       propertyIdMissing: i18n.global.t('Domain.homeAgent.tool.common.propertyIdMissing'),

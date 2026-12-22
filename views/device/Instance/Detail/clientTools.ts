@@ -1,16 +1,29 @@
+/**
+ * 传统详情工具只从调用时的页面上下文取当前设备，不接受参数替换授权主体。模型读取与搜索
+ * 使用同一份元数据快照，完整文件按需写入；聚合的分页预算、部分结果和交付由共享工具负责。
+ * 翻译随本次工具注册闭包保存，实例切换或并存时，异步文件回执不会读取其他会话的语言。
+ */
+import type { AgentConversationSessionFileApi } from '@jetlinks-web-core/layout/components/AiChat/agentConversationContracts'
+import { createLogPageReader, legacyDeviceLogRecord, logPreview, readLogPage } from '../../agentTools/deviceLogRecords'
+import { logSorts, normalizeOnlineOfflineTypes, resolveQueryLogTypes, resolveLogOrder } from '../../agentTools/deviceLogFilters'
+import { domainAgentEnumValueType } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools'
 import {
   downloadRemoteSystemFile,
   getProperty,
   getPropertyData,
   getRemoteSystemWorkingDirectory,
   listRemoteSystemFiles,
-  queryLog
+  queryLog,
+  queryLogsType
 } from '../../../../api/instance'
 import {
+  cleanupPartialFile,
+  isAcceptedFileWrite,
   createAiClientToolRecordStream,
   createAiClientToolRuntime,
   defineAiClientTools,
   type AiClientToolCall,
+  type AiClientToolDefinition,
   type AiClientToolRecordSource,
   type AiClientToolRuntime
 } from '@jetlinks-web-core/layout/components/AiChat/clientTools'
@@ -18,7 +31,19 @@ import {
   DEVICE_DETAIL_SELECTOR_SCOPE,
   registerDeviceDetailSelectorTools
 } from './selectorTools'
-import { createDevicePropertyAggregateTool } from './propertyAggregateTool'
+import {
+  dataTypeText,
+  fuzzySearchMetadata,
+  metadataCounts,
+  metadataMarkdownTables,
+  normalizeMetadataSection,
+  normalizeMetadataTypes,
+  parseJsonObject,
+  pickMetadataSections,
+  type MetadataSection,
+  type MetadataItem,
+} from '../../agentTools/deviceMetadata'
+import { createDevicePropertyAggregateTool } from '../../agentTools/propertyAggregateTool'
 import { createDeviceDocumentClientTools } from './documentTool'
 import { createDeviceAccessClientTools } from './accessTool'
 import { createDeviceEventClientTools } from './eventTool'
@@ -49,7 +74,6 @@ import {
 
 type DeviceDetailRecord = Record<string, any>
 type TranslateFn = (key: string, params?: Record<string, any>) => string
-let currentT: TranslateFn = (key) => key
 type RemoteSystemFileRecord = Record<string, any>
 
 interface DeviceClientToolContext {
@@ -66,21 +90,6 @@ const asArray = <T = any>(value: unknown): T[] => (Array.isArray(value) ? value 
 
 const responseResult = (response: any) => response?.result ?? response?.data ?? response
 
-export const parseJsonObject = (value: unknown): Record<string, any> => {
-  if (value && typeof value === 'object' && !Array.isArray(value)) {
-    return value as Record<string, any>
-  }
-  if (typeof value !== 'string' || !value.trim()) {
-    return {}
-  }
-  try {
-    const parsed = JSON.parse(value)
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
-  } catch {
-    return {}
-  }
-}
-
 const getDeviceId = (context: DeviceClientToolContext) => String(context.device?.id || '').trim()
 
 const getMetadata = (context: DeviceClientToolContext) => parseJsonObject(context.device?.metadata)
@@ -89,25 +98,6 @@ const REMOTE_FILE_ACCESS_PROVIDERS = new Set([
   'agent-device-gateway',
   'agent-media-device-gateway'
 ])
-
-export const METADATA_SECTIONS = ['properties', 'functions', 'events', 'tags'] as const
-const VALID_METADATA_SECTIONS = new Set<string>(METADATA_SECTIONS)
-
-const normalizeMetadataSection = (section?: string) => {
-  const value = String(section || 'all').trim()
-  return value === 'all' || VALID_METADATA_SECTIONS.has(value) ? value : 'all'
-}
-
-const normalizeMetadataTypes = (types: string[]) => {
-  const normalized = types.filter((type) => VALID_METADATA_SECTIONS.has(type))
-  return normalized.length ? normalized : [...METADATA_SECTIONS]
-}
-
-const escapeMarkdownTableCell = (value: unknown) => (
-  String(value ?? '')
-    .replace(/\|/g, '\\|')
-    .replace(/\r?\n/g, '<br>')
-)
 
 const safeStringify = (value: unknown) => {
   try {
@@ -151,11 +141,6 @@ interface ResolvedTimeRange {
   start?: number
   end?: number
 }
-
-const timeInputExamples = () => currentT('DeviceDetail.agentTools.common.time.examples')
-const timeRangeDescription = () => currentT('DeviceDetail.agentTools.common.time.rangeDescription', { examples: timeInputExamples() })
-const startTimeDescription = () => currentT('DeviceDetail.agentTools.common.time.startDescription', { examples: timeInputExamples() })
-const endTimeDescription = () => currentT('DeviceDetail.agentTools.common.time.endDescription', { examples: timeInputExamples() })
 
 const startOfDay = (date = new Date()) => {
   const value = new Date(date)
@@ -280,7 +265,7 @@ const applyDateMath = (mathString: string, baseTime: number) => {
   return Number.isFinite(timestamp) ? timestamp : undefined
 }
 
-const parseDateMathValue = (value: unknown) => {
+const parseDateMathValue = (value: unknown, now = Date.now()) => {
   if (value === undefined || value === null || value === '' || typeof value === 'object') return undefined
 
   const raw = String(value).trim()
@@ -289,7 +274,7 @@ const parseDateMathValue = (value: unknown) => {
   const compact = raw.replace(/\s+/g, '')
   const nowMatched = compact.match(/^now(?:\(\))?(.*)$/i)
   if (nowMatched) {
-    return applyDateMath(nowMatched[1] || '', Date.now())
+    return applyDateMath(nowMatched[1] || '', now)
   }
 
   const separatorIndex = raw.indexOf('||')
@@ -300,9 +285,9 @@ const parseDateMathValue = (value: unknown) => {
   return applyDateMath(raw.slice(separatorIndex + 2).replace(/\s+/g, ''), base)
 }
 
-const toTimeValue = (value: unknown) => parseDateMathValue(value) ?? parsePlainTimeValue(value)
+const toTimeValue = (value: unknown, now = Date.now()) => parseDateMathValue(value, now) ?? parsePlainTimeValue(value)
 
-const normalizeRelativeTimeRange = (value: unknown): ResolvedTimeRange | undefined => {
+const normalizeRelativeTimeRange = (value: unknown, now = Date.now()): ResolvedTimeRange | undefined => {
   if (value === undefined || value === null || value === '') return undefined
   if (typeof value === 'object') return undefined
 
@@ -310,10 +295,9 @@ const normalizeRelativeTimeRange = (value: unknown): ResolvedTimeRange | undefin
   if (!raw) return undefined
 
   const normalized = raw.toLowerCase().replace(/\s+/g, '')
-  const now = Date.now()
-  const todayStart = startOfDay()
-  const weekStart = startOfWeek()
-  const monthStart = startOfMonth()
+  const todayStart = startOfDay(new Date(now))
+  const weekStart = startOfWeek(new Date(now))
+  const monthStart = startOfMonth(new Date(now))
 
   if (['today', '今日', '今天', '本日', '当天'].includes(normalized)) {
     return { start: todayStart, end: now }
@@ -371,20 +355,20 @@ const normalizeRelativeTimeRange = (value: unknown): ResolvedTimeRange | undefin
   return unitMs ? { start: now - amount * unitMs, end: now } : undefined
 }
 
-const resolveTimePoint = (value: unknown, boundary: 'start' | 'end') => {
-  const timestamp = toTimeValue(value)
+const resolveTimePoint = (value: unknown, boundary: 'start' | 'end', now = Date.now()) => {
+  const timestamp = toTimeValue(value, now)
   if (timestamp !== undefined) return timestamp
-  const range = normalizeRelativeTimeRange(value)
+  const range = normalizeRelativeTimeRange(value, now)
   return boundary === 'end' ? range?.end : range?.start
 }
 
-const toTimeRangeValue = (value: unknown): ResolvedTimeRange | undefined => {
-  const relative = normalizeRelativeTimeRange(value)
+const toTimeRangeValue = (value: unknown, now = Date.now()): ResolvedTimeRange | undefined => {
+  const relative = normalizeRelativeTimeRange(value, now)
   if (relative) return relative
 
   if (Array.isArray(value)) {
-    const start = resolveTimePoint(value[0], 'start')
-    const end = resolveTimePoint(value[1], 'end')
+    const start = resolveTimePoint(value[0], 'start', now)
+    const end = resolveTimePoint(value[1], 'end', now)
     return start === undefined && end === undefined ? undefined : { start, end }
   }
 
@@ -392,16 +376,16 @@ const toTimeRangeValue = (value: unknown): ResolvedTimeRange | undefined => {
     const record = value as Record<string, any>
     const startValue = record.start ?? record.from ?? record.startTime ?? record.begin ?? record.beginTime ?? record.windowStartTime ?? record.window_start_time
     const endValue = record.end ?? record.to ?? record.endTime ?? record.finish ?? record.finishTime ?? record.windowEndTime ?? record.window_end_time
-    const start = resolveTimePoint(startValue, 'start')
-    const end = resolveTimePoint(endValue, 'end')
+    const start = resolveTimePoint(startValue, 'start', now)
+    const end = resolveTimePoint(endValue, 'end', now)
     if (start !== undefined || end !== undefined) return { start, end }
 
     const nested = [record.timeRange, record.range, record.result, record.data]
       .find((item) => item && item !== value)
-    return nested ? toTimeRangeValue(nested) : undefined
+    return nested ? toTimeRangeValue(nested, now) : undefined
   }
 
-  const timestamp = toTimeValue(value)
+  const timestamp = toTimeValue(value, now)
   return timestamp === undefined ? undefined : { start: timestamp }
 }
 
@@ -411,12 +395,12 @@ const getTimeRangeArg = (args: Record<string, any>) => (
     .find((value) => value !== undefined && value !== null && value !== '')
 )
 
-const resolveTimeRange = (args: Record<string, any>): ResolvedTimeRange => {
-  const range = toTimeRangeValue(getTimeRangeArg(args))
-  const startRange = normalizeRelativeTimeRange(args.startTime)
-  const endRange = normalizeRelativeTimeRange(args.endTime)
-  const start = resolveTimePoint(args.startTime, 'start') ?? range?.start ?? (!args.startTime ? endRange?.start : undefined)
-  const end = resolveTimePoint(args.endTime, 'end') ?? startRange?.end ?? range?.end
+const resolveTimeRange = (args: Record<string, any>, now = Date.now()): ResolvedTimeRange => {
+  const range = toTimeRangeValue(getTimeRangeArg(args), now)
+  const startRange = normalizeRelativeTimeRange(args.startTime, now)
+  const endRange = normalizeRelativeTimeRange(args.endTime, now)
+  const start = resolveTimePoint(args.startTime, 'start', now) ?? range?.start ?? (!args.startTime ? endRange?.start : undefined)
+  const end = resolveTimePoint(args.endTime, 'end', now) ?? startRange?.end ?? range?.end
   if (start !== undefined && end !== undefined && start > end) {
     return { start: end, end: start }
   }
@@ -437,14 +421,6 @@ const buildTimeTerms = (args: Record<string, any>, column = 'timestamp', resolve
   ]
 }
 
-const timeRangeInput = () => ({
-  id: 'timeRange',
-  name: 'timeRange',
-  description: timeRangeDescription(),
-  required: false,
-  valueType: 'string'
-})
-
 const describeResolvedTimeRange = (range: ResolvedTimeRange) => (
   range.start === undefined && range.end === undefined
     ? undefined
@@ -456,158 +432,27 @@ const describeResolvedTimeRange = (range: ResolvedTimeRange) => (
     }
 )
 
-export const dataTypeText = (valueType: any): string => {
-  if (!valueType) return 'unknown'
-  if (typeof valueType === 'string') return valueType
-  const type = valueType.type || valueType.id || 'object'
-  if (type === 'array') {
-    return `array<${dataTypeText(valueType.elementType)}>`
-  }
-  if (type === 'object' && Array.isArray(valueType.properties)) {
-    const props = valueType.properties
-      .slice(0, 6)
-      .map((item: any) => `${item.id}:${dataTypeText(item.valueType)}`)
-      .join(', ')
-    return props ? `object{${props}}` : 'object'
-  }
-  if (Array.isArray(valueType.elements) && valueType.elements.length) {
-    const elements = valueType.elements
-      .slice(0, 8)
-      .map((item: any) => `${item.text || item.label || item.value}:${item.value}`)
-      .join(', ')
-    return `${type}(${elements})`
-  }
-  return String(type)
-}
-
-export const metadataSectionItems = (metadata: Record<string, any>, section: string) => {
-  if (VALID_METADATA_SECTIONS.has(section)) return asArray(metadata[section])
-  return METADATA_SECTIONS.flatMap((type) => (
-    asArray(metadata[type]).map((item) => ({ ...item, __type: type }))
-  ))
-}
-
-const metadataCounts = (metadata: Record<string, any>) => Object.fromEntries(
-  METADATA_SECTIONS.map(section => [section, asArray(metadata[section]).length])
-)
-
-const pickMetadataSections = (
-  metadata: Record<string, any>,
-  section: string,
-  limit: number
-) => {
-  const sectionKey = normalizeMetadataSection(section)
-  const sections = sectionKey === 'all' ? [...METADATA_SECTIONS] : [sectionKey]
-  return Object.fromEntries(
-    sections.map(key => [key, metadataSectionItems(metadata, key).slice(0, limit)])
-  )
-}
-
-const metadataTypeName = (type: string) => ({
-  properties: currentT('DeviceDetail.agentTools.metadata.types.properties'),
-  functions: currentT('DeviceDetail.agentTools.metadata.types.functions'),
-  events: currentT('DeviceDetail.agentTools.metadata.types.events'),
-  tags: currentT('DeviceDetail.agentTools.metadata.types.tags')
-}[type] || type)
-
-export const propertyAccessText = (item: any) => {
-  const raw = item?.expands?.type
-  const type = Array.isArray(raw) ? raw : (raw ? [raw] : [])
-  if (!type.length) return ''
-  return type.join('/')
-}
-
 const buildMetadataMarkdown = (
-  context: DeviceClientToolContext,
-  section = 'all',
-  limit = 80
-) => {
-  const metadata = getMetadata(context)
-  const device = context.device || {}
-  const sectionKey = normalizeMetadataSection(section)
-  const sections = sectionKey === 'all' ? [...METADATA_SECTIONS] : [sectionKey]
-
-  const lines = [
-    `# ${currentT('DeviceDetail.agentTools.metadataMarkdown.title', { device: device.name || device.id || currentT('DeviceDetail.agentTools.metadataMarkdown.deviceFallback') })}`,
-    '',
-    `- ${currentT('DeviceDetail.agentTools.metadataMarkdown.fields.deviceId')}: ${device.id || '--'}`,
-    `- ${currentT('DeviceDetail.agentTools.metadataMarkdown.fields.product')}: ${device.productName || device.productId || '--'}`,
-    `- ${currentT('DeviceDetail.agentTools.metadataMarkdown.fields.state')}: ${device.state?.text || device.state?.value || '--'}`,
-    ''
-  ]
-
-  sections.forEach((key) => {
-    const items = metadataSectionItems(metadata, key).slice(0, limit)
-    lines.push(currentT('DeviceDetail.agentTools.metadataMarkdown.sectionHeading', { name: metadataTypeName(key), count: metadataSectionItems(metadata, key).length }), '')
-    if (!items.length) {
-      lines.push(currentT('DeviceDetail.agentTools.metadataMarkdown.empty'), '')
-      return
-    }
-    if (key === 'properties') {
-      lines.push(currentT('DeviceDetail.agentTools.metadataMarkdown.table.properties'), '| --- | --- | --- | --- | --- |')
-      items.forEach((item: any) => {
-        lines.push(`| ${escapeMarkdownTableCell(item.id)} | ${escapeMarkdownTableCell(item.name)} | ${escapeMarkdownTableCell(dataTypeText(item.valueType))} | ${escapeMarkdownTableCell(propertyAccessText(item))} | ${escapeMarkdownTableCell(item.description)} |`)
-      })
-    } else if (key === 'functions') {
-      lines.push(currentT('DeviceDetail.agentTools.metadataMarkdown.table.functions'), '| --- | --- | --- | --- | --- |')
-      items.forEach((item: any) => {
-        const inputs = asArray(item.inputs).map((input: any) => `${input.id}:${dataTypeText(input.valueType)}`).join(', ')
-        lines.push(`| ${escapeMarkdownTableCell(item.id)} | ${escapeMarkdownTableCell(item.name)} | ${escapeMarkdownTableCell(inputs || '--')} | ${escapeMarkdownTableCell(dataTypeText(item.output))} | ${escapeMarkdownTableCell(item.description)} |`)
-      })
-    } else if (key === 'events') {
-      lines.push(currentT('DeviceDetail.agentTools.metadataMarkdown.table.events'), '| --- | --- | --- | --- | --- |')
-      items.forEach((item: any) => {
-        const outputs = asArray(item.properties).map((property: any) => `${property.id}:${dataTypeText(property.valueType)}`).join(', ')
-        lines.push(`| ${escapeMarkdownTableCell(item.id)} | ${escapeMarkdownTableCell(item.name)} | ${escapeMarkdownTableCell(item.type || '--')} | ${escapeMarkdownTableCell(outputs || '--')} | ${escapeMarkdownTableCell(item.description)} |`)
-      })
-    } else {
-      lines.push(currentT('DeviceDetail.agentTools.metadataMarkdown.table.default'), '| --- | --- | --- | --- |')
-      items.forEach((item: any) => {
-        lines.push(`| ${escapeMarkdownTableCell(item.id || item.key)} | ${escapeMarkdownTableCell(item.name)} | ${escapeMarkdownTableCell(dataTypeText(item.valueType || item.dataType))} | ${escapeMarkdownTableCell(item.description)} |`)
-      })
-    }
-    lines.push('')
-  })
-
-  return lines.join('\n')
-}
-
-const normalizeMetadataMatch = (type: string, item: any) => ({
-  type,
-  typeName: metadataTypeName(type),
-  id: item.id || item.key,
-  name: item.name,
-  description: item.description,
-  valueType: dataTypeText(item.valueType || item.dataType || item.output),
-  access: type === 'properties' ? propertyAccessText(item) : undefined,
-  inputs: type === 'functions'
-    ? asArray(item.inputs).map((input: any) => ({
-      id: input.id,
-      name: input.name,
-      valueType: dataTypeText(input.valueType)
-    }))
-    : undefined
-})
-
-const fuzzySearchMetadata = (metadata: Record<string, any>, keyword: string, types: string[], limit: number) => {
-  const lower = keyword.toLowerCase()
-  const candidates = normalizeMetadataTypes(types)
-    .flatMap((type) => metadataSectionItems(metadata, type).map((item) => ({ type, item })))
-  return candidates
-    .filter(({ item }) => {
-      const text = [
-        item.id,
-        item.key,
-        item.name,
-        item.description,
-        item.type,
-        dataTypeText(item.valueType || item.dataType || item.output)
-      ].filter(Boolean).join(' ').toLowerCase()
-      return !lower || text.includes(lower)
-    })
-    .slice(0, limit)
-    .map(({ type, item }) => normalizeMetadataMatch(type, item))
-}
+  device: DeviceDetailRecord,
+  metadata: MetadataItem,
+  section: MetadataSection | 'all',
+  limit: number | undefined,
+  t: TranslateFn,
+) => [
+  `# ${t('DeviceDetail.agentTools.metadataMarkdown.title', { device: device.name || device.id || t('DeviceDetail.agentTools.metadataMarkdown.deviceFallback') })}`,
+  '',
+  `- ${t('DeviceDetail.agentTools.metadataMarkdown.fields.deviceId')}: ${device.id || '--'}`,
+  `- ${t('DeviceDetail.agentTools.metadataMarkdown.fields.product')}: ${device.productName || device.productId || '--'}`,
+  `- ${t('DeviceDetail.agentTools.metadataMarkdown.fields.state')}: ${device.state?.text || device.state?.value || '--'}`,
+  '',
+  ...metadataMarkdownTables(metadata, section, limit, {
+    heading: (key, count) => t('DeviceDetail.agentTools.metadataMarkdown.sectionHeading', {
+      name: t(`DeviceDetail.agentTools.metadata.types.${key}`), count,
+    }),
+    header: key => t(`DeviceDetail.agentTools.metadataMarkdown.table.${key === 'tags' ? 'default' : key}`),
+    empty: t('DeviceDetail.agentTools.metadataMarkdown.empty'),
+  }),
+].join('\n')
 
 const normalizePagedList = (response: any) => {
   const result = responseResult(response) || {}
@@ -629,10 +474,12 @@ interface CollectPagedToolDataOptions<T> {
   maxWriteLimit?: number
   fetchPage: (pageIndex: number, pageSize: number) => Promise<any>
   normalizeRecord: (record: Record<string, any>) => T
+  prefix?: T[]
+  suffix?: T[]
 }
 
 // 普通对话只取预览页；传 writeToPath 时才分页采集，避免大结果直接走 WebSocket。
-const collectPagedToolData = async <T = any>({
+const createPagedCollector = (t: TranslateFn) => async <T = unknown>({
   args,
   call,
   inlineLimit,
@@ -640,7 +487,9 @@ const collectPagedToolData = async <T = any>({
   defaultWriteLimit,
   maxWriteLimit,
   fetchPage,
-  normalizeRecord
+  normalizeRecord,
+  prefix = [],
+  suffix = []
 }: CollectPagedToolDataOptions<T>) => {
   const writeMode = isWriteToPathEnabled(args)
   const writeLimit = writeMode
@@ -657,46 +506,52 @@ const collectPagedToolData = async <T = any>({
   let firstRecord: T | undefined
   let lastRecord: T | undefined
   let fileWrite: ToolSessionFileWriteSummary | undefined
-  let fileAppend = false
-
-  for (let pageIndex = 0; returned < targetLimit; pageIndex += 1) {
-    const page = normalizePagedList(await fetchPage(pageIndex, actualPageSize))
-    if (pageIndex === 0) {
-      total = page.total
-      totalKnown = page.hasTotal
-    }
-    const remaining = targetLimit - returned
-    const normalizedPage = page.data.slice(0, remaining).map(normalizeRecord)
-    if (normalizedPage.length) {
-      firstRecord ??= normalizedPage[0]
-      lastRecord = normalizedPage[normalizedPage.length - 1]
-    }
-    returned += normalizedPage.length
-
-    if (writeMode && call) {
+  try {
+    for (let pageIndex = 0; returned < targetLimit; pageIndex += 1) {
+      const page = normalizePagedList(await fetchPage(pageIndex, actualPageSize))
+      if (pageIndex === 0) {
+        total = page.total
+        totalKnown = page.hasTotal
+      }
+      const remaining = targetLimit - returned
+      const normalizedPage = page.data.slice(0, remaining).map(normalizeRecord)
       if (normalizedPage.length) {
-        fileWrite = await writeNdjsonRecordsToSessionFile(args, call, normalizedPage, { append: fileAppend })
-        fileAppend = true
+        firstRecord ??= normalizedPage[0]
+        lastRecord = normalizedPage[normalizedPage.length - 1]
       }
-      if (data.length < inlineLimit) {
-        data.push(...normalizedPage.slice(0, inlineLimit - data.length))
+      returned += normalizedPage.length
+
+      if (writeMode && call) {
+        const rows = pageIndex === 0 && prefix.length ? [...prefix, ...normalizedPage] : normalizedPage
+        if (rows.length) {
+          fileWrite = await writeNdjsonRecordsToSessionFile(t, args, call, rows, { append: !!fileWrite })
+        }
+        if (data.length < inlineLimit) {
+          data.push(...normalizedPage.slice(0, inlineLimit - data.length))
+        }
+      } else {
+        data.push(...normalizedPage)
       }
-    } else {
-      data.push(...normalizedPage)
+
+      if (
+        !writeMode
+        || !page.data.length
+        || page.data.length < actualPageSize
+        || (page.hasTotal && total > 0 && returned >= total)
+      ) {
+        break
+      }
     }
 
-    if (
-      !writeMode
-      || !page.data.length
-      || page.data.length < actualPageSize
-      || (page.hasTotal && total > 0 && returned >= total)
-    ) {
-      break
+    if (writeMode && call && (suffix.length || !fileWrite)) {
+      fileWrite = await writeNdjsonRecordsToSessionFile(t, args, call, suffix, { append: !!fileWrite })
     }
-  }
-
-  if (writeMode && call && !fileWrite) {
-    fileWrite = await writeNdjsonRecordsToSessionFile(args, call, [], { append: false })
+  } catch (error) {
+    // Only compensate after this invocation successfully opened the destination.
+    if (fileWrite && call?.sessionFiles) {
+      await cleanupPartialFile(call.sessionFiles, fileWrite.writeToPath, 'opened')
+    }
+    throw error
   }
 
   const resolvedTotal = totalKnown ? total : returned
@@ -787,19 +642,19 @@ const buildSimpleTerm = (column: string, value: unknown) => {
   return { column, termType: 'eq', value }
 }
 
-const ensureRemoteFileSupported = (context: DeviceClientToolContext) => {
+const ensureRemoteFileSupported = (context: DeviceClientToolContext, t: TranslateFn) => {
   const deviceId = getDeviceId(context)
-  if (!deviceId) throw new Error(currentT('DeviceDetail.agentTools.common.errors.deviceIdMissing'))
+  if (!deviceId) throw new Error(t('DeviceDetail.agentTools.common.errors.deviceIdMissing'))
   const accessProvider = String(context.device?.accessProvider || '')
   if (!REMOTE_FILE_ACCESS_PROVIDERS.has(accessProvider)) {
-    throw new Error(currentT('DeviceDetail.agentTools.legacyRemoteFile.errors.unsupportedAccessProvider', { accessProvider: accessProvider || 'unknown' }))
+    throw new Error(t('DeviceDetail.agentTools.legacyRemoteFile.errors.unsupportedAccessProvider', { accessProvider: accessProvider || 'unknown' }))
   }
   return deviceId
 }
 
-const ensureSuccessResult = (response: any) => {
+const ensureSuccessResult = (response: any, t: TranslateFn) => {
   if (response?.success === false) {
-    throw new Error(response?.message || response?.result || currentT('DeviceDetail.agentTools.common.errors.requestFailed'))
+    throw new Error(response?.message || response?.result || t('DeviceDetail.agentTools.common.errors.requestFailed'))
   }
   if (response?.status && response.status !== 200) {
     throw new Error(response?.message || `${response.status}`)
@@ -861,40 +716,13 @@ const normalizePropertyHistoryRecord = (item: Record<string, any>, propertyId: s
   formatValue: item[`${propertyId}_format`]
 })
 
-const normalizeDeviceLogRecord = (item: Record<string, any>) => ({
-  id: item.id,
-  type: {
-    value: enumValue(item.type),
-    text: enumText(item.type)
-  },
-  timestamp: item.timestamp ?? item.createTime,
-  messageId: item.messageId,
-  content: compactInlineValue(item.content, 1600)
-})
-
-const writeToPathInput = () => ({
-  id: 'writeToPath',
-  name: 'writeToPath',
-  description: currentT('DeviceDetail.agentTools.common.inputs.writeToPath'),
-  required: false,
-  valueType: 'string'
-})
-
-const withWriteToPathInput = (inputs: any[]) => [...inputs, writeToPathInput()]
+const normalizeDeviceLogRecord = (item: Record<string, any>) => logPreview(legacyDeviceLogRecord(item), 1600)
 
 const normalizeWriteToPath = (value: unknown) => String(value || '').trim()
 
 const DEFAULT_WRITE_RECORD_LIMIT = 100000
 const MAX_WRITE_RECORD_LIMIT = 1000000
 const UNLIMITED_WRITE_RECORD_LIMIT = Number.MAX_SAFE_INTEGER
-
-const writeLimitInput = () => ({
-  id: 'writeLimit',
-  name: 'writeLimit',
-  description: currentT('DeviceDetail.agentTools.common.inputs.writeLimit', { defaultLimit: DEFAULT_WRITE_RECORD_LIMIT, maxLimit: MAX_WRITE_RECORD_LIMIT }),
-  required: false,
-  valueType: 'int'
-})
 
 const isWriteToPathEnabled = (args: Record<string, any>) => !!normalizeWriteToPath(args.writeToPath)
 
@@ -975,16 +803,18 @@ const resolveSessionFileUri = (
 ).trim()
 
 const createSessionFileWriteSummary = (
+  t: TranslateFn,
   sessionFiles: Record<string, any>,
   requestedPath: string,
   filePath: string,
   file?: Record<string, any>
 ): ToolSessionFileWriteSummary => {
+  if (!isAcceptedFileWrite(file)) throw new Error(t('DeviceDetail.agentTools.common.errors.sessionFileWriteFailed'))
   const normalizedFile = normalizeSessionFileInfo(file, filePath)
   const actualPath = String(normalizedFile.path || filePath).trim()
   const fileUri = resolveSessionFileUri(sessionFiles, actualPath, normalizedFile)
   const fileName = actualPath.split('/').filter(Boolean).pop() || actualPath || 'result.jsonl'
-  const nextAction = currentT('DeviceDetail.agentTools.common.file.jsonlNextAction', { fileUri, actualPath })
+  const nextAction = t('DeviceDetail.agentTools.common.file.jsonlNextAction', { fileUri, actualPath })
   return {
     writeToPath: actualPath,
     ...(requestedPath && requestedPath !== actualPath ? { requestedWriteToPath: requestedPath } : {}),
@@ -998,7 +828,7 @@ const createSessionFileWriteSummary = (
       preferredWorkflow: 'business_tool(writeToPath) -> optional dataset_materialize/dataset_query for secondary processing -> optional chart/report',
       nextAction
     },
-    protocolHint: currentT('DeviceDetail.agentTools.common.file.protocolHint'),
+    protocolHint: t('DeviceDetail.agentTools.common.file.protocolHint'),
     file: normalizedFile,
     contentOmitted: true,
     nextAction
@@ -1006,6 +836,7 @@ const createSessionFileWriteSummary = (
 }
 
 const writeSessionFileTextChunk = async (
+  t: TranslateFn,
   sessionFiles: Record<string, any>,
   filePath: string,
   content: string,
@@ -1023,10 +854,11 @@ const writeSessionFileTextChunk = async (
   if (typeof sessionFiles.writeText === 'function') {
     return sessionFiles.writeText(filePath, content, { append, charset: 'UTF-8' })
   }
-  throw new Error(currentT('DeviceDetail.agentTools.common.errors.sessionFileApiUnavailable'))
+  throw new Error(t('DeviceDetail.agentTools.common.errors.sessionFileApiUnavailable'))
 }
 
 const writeNdjsonRecordsToSessionFile = async <T = any>(
+  t: TranslateFn,
   args: Record<string, any>,
   call: AiClientToolCall,
   records: T[],
@@ -1035,22 +867,22 @@ const writeNdjsonRecordsToSessionFile = async <T = any>(
   const requestedPath = normalizeWriteToPath(args.writeToPath)
   const filePath = normalizeNdjsonWritePath(requestedPath)
   if (!filePath) {
-    throw new Error(currentT('DeviceDetail.agentTools.common.errors.writeToPathMissing'))
+    throw new Error(t('DeviceDetail.agentTools.common.errors.writeToPathMissing'))
   }
   const sessionFiles = call.sessionFiles
   if (!sessionFiles) {
-    throw new Error(currentT('DeviceDetail.agentTools.common.errors.sessionFileApiUnavailable'))
+    throw new Error(t('DeviceDetail.agentTools.common.errors.sessionFileApiUnavailable'))
   }
 
   // 大结果按 JSONL/NDJSON 分块追加，避免把完整数组放进内存或 WebSocket 工具结果。
   const content = records.length
     ? `${records.map((record) => JSON.stringify(record)).join('\n')}\n`
     : ''
-  const file = await writeSessionFileTextChunk(sessionFiles, filePath, content, options.append)
-  return createSessionFileWriteSummary(sessionFiles, requestedPath, filePath, file)
+  const file = await writeSessionFileTextChunk(t, sessionFiles, filePath, content, options.append)
+  return createSessionFileWriteSummary(t, sessionFiles, requestedPath, filePath, file)
 }
 
-const writeRecordsToSessionFile = async <T = any>(
+const createRecordWriter = (t: TranslateFn) => async <T = unknown>(
   args: Record<string, any>,
   call: AiClientToolCall,
   records: T[]
@@ -1058,10 +890,10 @@ const writeRecordsToSessionFile = async <T = any>(
   if (!isWriteToPathEnabled(args)) {
     return undefined
   }
-  return writeNdjsonRecordsToSessionFile(args, call, records, { append: false })
+  return writeNdjsonRecordsToSessionFile(t, args, call, records, { append: false })
 }
 
-const writeToolResultToSessionFile = async (
+const createResultWriter = (t: TranslateFn) => async (
   args: Record<string, any>,
   call: AiClientToolCall,
   result: Record<string, any>,
@@ -1074,15 +906,18 @@ const writeToolResultToSessionFile = async (
   if (!writeToPath) {
     return result
   }
-  const sessionFiles = call.sessionFiles
-  if (!sessionFiles || (typeof sessionFiles.writeText !== 'function' && typeof sessionFiles.upload !== 'function')) {
-    throw new Error(currentT('DeviceDetail.agentTools.common.errors.sessionFileApiUnavailable'))
-  }
-
+  // 当前客户端契约提供 upload，历史会话还可能只挂载会话 API 的 writeText。
+  const sessionFiles: (NonNullable<AiClientToolCall['sessionFiles']> & Partial<Pick<AgentConversationSessionFileApi, 'writeText'>>) | undefined = call.sessionFiles
   const content = options.content ?? stringifyToolResult(result)
-  const file = typeof sessionFiles.upload === 'function'
-    ? await sessionFiles.upload(writeToPath, content, { append: false, charset: 'UTF-8' })
-    : await sessionFiles.writeText(writeToPath, content, { charset: 'UTF-8' })
+  let file
+  if (typeof sessionFiles?.upload === 'function') {
+    file = await sessionFiles.upload(writeToPath, content, { append: false, charset: 'UTF-8' })
+  } else if (typeof sessionFiles?.writeText === 'function') {
+    file = await sessionFiles.writeText(writeToPath, content, { charset: 'UTF-8' })
+  } else {
+    throw new Error(t('DeviceDetail.agentTools.common.errors.sessionFileApiUnavailable'))
+  }
+  if (!isAcceptedFileWrite(file)) throw new Error(t('DeviceDetail.agentTools.common.errors.sessionFileWriteFailed'))
   const filePath = String(file.path || writeToPath || '').trim()
   const fileUri = String(file.uri || (typeof sessionFiles.toUri === 'function' ? sessionFiles.toUri(filePath) : '') || `fs://${filePath}`).trim()
   const fileName = filePath.split('/').filter(Boolean).pop() || filePath || 'result'
@@ -1091,7 +926,7 @@ const writeToolResultToSessionFile = async (
         format: 'json',
         inputPath: filePath,
         preferredWorkflow: 'business_tool(writeToPath) -> optional dataset_materialize/dataset_query for secondary processing -> optional chart/report',
-        nextAction: currentT('DeviceDetail.agentTools.common.file.structuredNextAction', { fileUri, filePath })
+        nextAction: t('DeviceDetail.agentTools.common.file.structuredNextAction', { fileUri, filePath })
       }
     : undefined
 
@@ -1101,68 +936,15 @@ const writeToolResultToSessionFile = async (
     inputPath: filePath,
     uri: fileUri,
     markdownLink: `[${fileName}](${fileUri})`,
-    protocolHint: currentT('DeviceDetail.agentTools.common.file.protocolHint'),
+    protocolHint: t('DeviceDetail.agentTools.common.file.protocolHint'),
     ...(structuredDataHint ? { structuredDataHint } : {}),
     file,
     contentOmitted: true,
-    nextAction: structuredDataHint?.nextAction || currentT('DeviceDetail.agentTools.common.file.writtenNextAction', { fileUri })
+    nextAction: structuredDataHint?.nextAction || t('DeviceDetail.agentTools.common.file.writtenNextAction', { fileUri })
   }
 }
 
-const DEVICE_ONLINE_OFFLINE_TYPES = ['online', 'offline'] as const
-
-const normalizeDeviceLogTypeToken = (value: unknown) => {
-  const raw = String(value ?? '').trim()
-  if (!raw) return undefined
-  const normalized = raw.toLowerCase().replace(/[\s_\-./|,，、]+/g, '')
-  const alias = ({
-    online: 'online',
-    on: 'online',
-    up: 'online',
-    connect: 'online',
-    connected: 'online',
-    '上线': 'online',
-    '在线': 'online',
-    '接入': 'online',
-    offline: 'offline',
-    off: 'offline',
-    down: 'offline',
-    disconnect: 'offline',
-    disconnected: 'offline',
-    '离线': 'offline',
-    '下线': 'offline',
-    '断开': 'offline',
-  } as Record<string, string>)[normalized]
-  if (alias) return alias
-  if (['上下线', '上线离线', '在线离线', '上下线记录', '上下线日志', 'onlineoffline', 'both'].includes(normalized)) {
-    return DEVICE_ONLINE_OFFLINE_TYPES
-  }
-  return raw
-}
-
-const normalizeDeviceLogTypes = (value: unknown) => {
-  const values = Array.isArray(value)
-    ? value
-    : String(value ?? '')
-      .split(/[,\s，、/|]+/)
-      .filter(Boolean)
-  const normalized = values.flatMap((item) => {
-    const type = normalizeDeviceLogTypeToken(item)
-    return Array.isArray(type) ? type : (type ? [type] : [])
-  })
-  return Array.from(new Set(normalized))
-}
-
-const normalizeOnlineOfflineTypes = (value: unknown) => {
-  const types = normalizeDeviceLogTypes(value)
-    .filter((type): type is typeof DEVICE_ONLINE_OFFLINE_TYPES[number] => (
-      DEVICE_ONLINE_OFFLINE_TYPES.includes(type as any)
-    ))
-  return types.length ? types : [...DEVICE_ONLINE_OFFLINE_TYPES]
-}
-
-const buildDeviceLogTerms = (args: Record<string, any>, resolved = resolveTimeRange(args)) => {
-  const types = normalizeDeviceLogTypes(args.type ?? args.types)
+const buildDeviceLogTerms = (args: Record<string, any>, resolved: ResolvedTimeRange, types: string[]) => {
   const typeTerm = buildSimpleTerm('type', types.length > 1 ? types : types[0])
   return [
     ...buildTimeTerms(args, 'timestamp', resolved),
@@ -1176,7 +958,8 @@ const booleanInput = (value: unknown) => value === true || String(value || '').t
 const readPreviousDeviceLogBoundary = async (
   deviceId: string,
   args: Record<string, any>,
-  range: ResolvedTimeRange
+  range: ResolvedTimeRange,
+  types: string[]
 ) => {
   if (!booleanInput(args.includePreviousBoundary) || range.start === undefined) return undefined
   const response = await queryLog(deviceId, {
@@ -1184,10 +967,10 @@ const readPreviousDeviceLogBoundary = async (
     pageIndex: 0,
     pageSize: 1,
     sorts: [{ name: 'timestamp', order: 'desc' }],
-    terms: buildDeviceLogTerms(args, { end: Math.max(0, range.start - 1) })
+    terms: buildDeviceLogTerms(args, { end: Math.max(0, range.start - 1) }, types)
   })
   const item = normalizePagedList(response).data[0]
-  return item ? normalizeDeviceLogRecord(item) : undefined
+  return item ? legacyDeviceLogRecord(item) : undefined
 }
 
 const readBlobText = async (response: any, maxBytes: number, mode = 'head') => {
@@ -1250,8 +1033,43 @@ export const createDeviceDetailClientToolRuntime = (
   getDevice: () => DeviceDetailRecord,
   t: TranslateFn = fallbackT
 ): AiClientToolRuntime => {
-  currentT = t
+  const collectPagedToolData = createPagedCollector(t)
+  const writeRecordsToSessionFile = createRecordWriter(t)
+  const writeToolResultToSessionFile = createResultWriter(t)
+  const timeInputExamples = () => t('DeviceDetail.agentTools.common.time.examples')
+  const timeRangeDescription = () => t('DeviceDetail.agentTools.common.time.rangeDescription', { examples: timeInputExamples() })
+  const startTimeDescription = () => t('DeviceDetail.agentTools.common.time.startDescription', { examples: timeInputExamples() })
+  const endTimeDescription = () => t('DeviceDetail.agentTools.common.time.endDescription', { examples: timeInputExamples() })
+
+  const timeRangeInput = () => ({
+    id: 'timeRange',
+    name: 'timeRange',
+    description: timeRangeDescription(),
+    required: false,
+    valueType: 'string'
+  })
+
+  const writeToPathInput = () => ({
+    id: 'writeToPath',
+    name: 'writeToPath',
+    description: t('DeviceDetail.agentTools.common.inputs.writeToPath'),
+    required: false,
+    valueType: 'string'
+  })
+
+  const withWriteToPathInput = (inputs: any[]) => [...inputs, writeToPathInput()]
+
+  const writeLimitInput = () => ({
+    id: 'writeLimit',
+    name: 'writeLimit',
+    description: t('DeviceDetail.agentTools.common.inputs.writeLimit', { defaultLimit: DEFAULT_WRITE_RECORD_LIMIT, maxLimit: MAX_WRITE_RECORD_LIMIT }),
+    required: false,
+    valueType: 'int'
+  })
+
   registerDeviceDetailSelectorTools(t)
+  const edgeTools: AiClientToolDefinition<DeviceClientToolContext>[] =
+    createDeviceDetailEdgeTools(createDeviceDetailEdgeService(() => getDevice()))
   return createAiClientToolRuntime<DeviceClientToolContext>(
     defineAiClientTools<DeviceClientToolContext>([
     ...createDeviceAccessClientTools({
@@ -1297,7 +1115,7 @@ export const createDeviceDetailClientToolRuntime = (
       ]),
       execute: async (args, context, call) => {
         const metadata = getMetadata(context)
-        const section = normalizeMetadataSection(args.section as string | undefined)
+        const section = normalizeMetadataSection(args.section)
         const limit = clampNumber(args.limit, 1, 120, 40)
         const format = String(args.format || '').trim().toLowerCase() === 'json' ? 'json' : 'markdown'
         const model = pickMetadataSections(metadata, section, limit)
@@ -1306,16 +1124,16 @@ export const createDeviceDetailClientToolRuntime = (
           section,
           counts: metadataCounts(metadata),
           format,
-          markdown: format === 'markdown' ? buildMetadataMarkdown(context, section, limit) : undefined,
+          markdown: format === 'markdown' ? buildMetadataMarkdown(context.device, metadata, section, limit, t) : undefined,
           metadata: format === 'json' ? model : undefined,
           model,
         }
-        // Keep bounded inline definitions while writing the full selected model only when requested.
+        // 内联采样按分区限量；文件另从本次调用快照读取完整选区，写入失败直接交由运行时报告。
         let file: Record<string, any> | undefined
         if (isWriteToPathEnabled(args)) {
           const content = format === 'markdown'
-            ? buildMetadataMarkdown(context, section, Number.MAX_SAFE_INTEGER)
-            : stringifyToolResult(pickMetadataSections(metadata, section, Number.MAX_SAFE_INTEGER))
+            ? buildMetadataMarkdown(context.device, metadata, section, undefined, t)
+            : stringifyToolResult(pickMetadataSections(metadata, section))
           const written = await writeToolResultToSessionFile(args, call, result, { content })
           file = { ...written.file, uri: written.uri, path: written.inputPath }
         }
@@ -1360,12 +1178,11 @@ export const createDeviceDetailClientToolRuntime = (
       ],
       execute: (args, context) => {
         const metadata = getMetadata(context)
-        const types = asArray<string>(args.types).length
-          ? normalizeMetadataTypes(asArray<string>(args.types))
-          : ['properties', 'functions', 'events', 'tags']
+        const types = normalizeMetadataTypes(Array.isArray(args.types) ? args.types : [])
         const limit = clampNumber(args.limit, 1, 100, 20)
         const keyword = String(args.keyword || '')
-        const matches = fuzzySearchMetadata(metadata, keyword, types, limit)
+        const matches = fuzzySearchMetadata(metadata, keyword, types, limit,
+          key => t(`DeviceDetail.agentTools.metadata.types.${key}`))
         return devicePropertyAnalysisResult({
           deviceId: getDeviceId(context),
           keyword,
@@ -1407,7 +1224,7 @@ export const createDeviceDetailClientToolRuntime = (
       ],
       execute: async (args, context) => {
         const deviceId = getDeviceId(context)
-        if (!deviceId) throw new Error(currentT('DeviceDetail.agentTools.common.errors.deviceIdMissing'))
+        if (!deviceId) throw new Error(t('DeviceDetail.agentTools.common.errors.deviceIdMissing'))
         const metadata = getMetadata(context)
         const limit = clampNumber(args.limit, 1, 30, 15)
         const propertyIds = asArray<string>(args.propertyIds).length
@@ -1470,8 +1287,8 @@ export const createDeviceDetailClientToolRuntime = (
       execute: async (args, context) => {
         const deviceId = getDeviceId(context)
         const propertyId = String(args.propertyId || '').trim()
-        if (!deviceId) throw new Error(currentT('DeviceDetail.agentTools.common.errors.deviceIdMissing'))
-        if (!propertyId) throw new Error(currentT('DeviceDetail.agentTools.common.errors.propertyIdMissing'))
+        if (!deviceId) throw new Error(t('DeviceDetail.agentTools.common.errors.deviceIdMissing'))
+        if (!propertyId) throw new Error(t('DeviceDetail.agentTools.common.errors.propertyIdMissing'))
         const sampleLimit = clampNumber(args.sampleLimit, 1, 10, 3)
         const timeRange = resolveDeviceToolTimeRange(args, {
           invalidInputMessage: t('DeviceDetail.agentTools.common.errors.timeRangeInvalid'),
@@ -1604,7 +1421,7 @@ export const createDeviceDetailClientToolRuntime = (
       endTimeDescription: endTimeDescription(),
       getDeviceId
     }),
-    ...createDeviceDetailEdgeTools(createDeviceDetailEdgeService(() => getDevice())),
+    ...edgeTools,
     createDevicePropertyHistoryTool<DeviceClientToolContext>({
       copy: {
         displayName: t('DeviceDetail.agentTools.propertyHistory.displayName'),
@@ -1647,8 +1464,8 @@ export const createDeviceDetailClientToolRuntime = (
       execute: async (args, context) => {
         const deviceId = getDeviceId(context)
         const propertyId = String(args.propertyId || '').trim()
-        if (!deviceId) throw new Error(currentT('DeviceDetail.agentTools.common.errors.deviceIdMissing'))
-        if (!propertyId) throw new Error(currentT('DeviceDetail.agentTools.common.errors.propertyIdMissing'))
+        if (!deviceId) throw new Error(t('DeviceDetail.agentTools.common.errors.deviceIdMissing'))
+        if (!propertyId) throw new Error(t('DeviceDetail.agentTools.common.errors.propertyIdMissing'))
         const inlineLimit = clampNumber(args.limit, 1, 50, 20)
         const timeRange = resolveDeviceToolTimeRange(args, {
           invalidInputMessage: t('DeviceDetail.agentTools.common.errors.timeRangeInvalid'),
@@ -1741,11 +1558,11 @@ export const createDeviceDetailClientToolRuntime = (
       ],
       output: { type: 'object' },
       help: t('DeviceDetail.agentTools.onlineOfflineSummary.help'),
-      execute: async (args, context) => {
+      execute: async (args, context, call) => {
         const deviceId = getDeviceId(context)
-        if (!deviceId) throw new Error(currentT('DeviceDetail.agentTools.common.errors.deviceIdMissing'))
+        if (!deviceId) throw new Error(t('DeviceDetail.agentTools.common.errors.deviceIdMissing'))
         const sampleLimit = clampNumber(args.sampleLimit, 1, 10, 5)
-        const timeRange = resolveTimeRange(args)
+        const timeRange = resolveTimeRange(args, call?.environment?.turnStartedAt)
         const types = normalizeOnlineOfflineTypes(args.type)
         const buildTermsByTypes = (targetTypes: string[]) => {
           const typeTerm = buildSimpleTerm('type', targetTypes.length > 1 ? targetTypes : targetTypes[0])
@@ -1782,9 +1599,9 @@ export const createDeviceDetailClientToolRuntime = (
             terms: buildTermsByTypes(types)
           })
         ])
-        const online = onlineResult ? normalizePagedList(onlineResult).total : undefined
-        const offline = offlineResult ? normalizePagedList(offlineResult).total : undefined
-        const samples = normalizePagedList(sampleResult)
+        const online = onlineResult ? readLogPage(onlineResult).total : undefined
+        const offline = offlineResult ? readLogPage(offlineResult).total : undefined
+        const samples = readLogPage(sampleResult)
         const counts = {
           ...(online !== undefined ? { online } : {}),
           ...(offline !== undefined ? { offline } : {})
@@ -1808,6 +1625,13 @@ export const createDeviceDetailClientToolRuntime = (
       ...DEVICE_LOG_SUMMARY_CONTRACT,
       description: t('DeviceDetail.agentTools.logsSummary.description'),
       inputs: [
+        {
+          id: 'direction',
+          name: 'direction',
+          description: t('IotDeviceDetailAgent.inputs.direction'),
+          required: false,
+          valueType: domainAgentEnumValueType(['up', 'down'])
+        },
         {
           id: 'type',
           name: 'type',
@@ -1847,20 +1671,20 @@ export const createDeviceDetailClientToolRuntime = (
       ],
       output: { type: 'object' },
       help: t('DeviceDetail.agentTools.logsSummary.help'),
-      execute: async (args, context) => {
+      execute: async (args, context, call) => {
         const deviceId = getDeviceId(context)
-        if (!deviceId) throw new Error(currentT('DeviceDetail.agentTools.common.errors.deviceIdMissing'))
+        if (!deviceId) throw new Error(t('DeviceDetail.agentTools.common.errors.deviceIdMissing'))
         const sampleLimit = clampNumber(args.sampleLimit, 1, 10, 3)
-        const timeRange = resolveTimeRange(args)
-        const types = normalizeDeviceLogTypes(args.type ?? args.types)
+        const timeRange = resolveTimeRange(args, call?.environment?.turnStartedAt)
+        const types = await resolveQueryLogTypes(args, queryLogsType, true)
         const resp = await queryLog(deviceId, {
           paging: true,
           pageIndex: 0,
           pageSize: sampleLimit,
           sorts: [{ name: 'timestamp', order: 'desc' }],
-          terms: buildDeviceLogTerms(args, timeRange)
+          terms: buildDeviceLogTerms(args, timeRange, types)
         })
-        const result = normalizePagedList(resp)
+        const result = readLogPage(resp)
         return withDeviceLogSummaryEvidence({
           deviceId,
           type: types.length > 1 ? types : types[0],
@@ -1878,6 +1702,13 @@ export const createDeviceDetailClientToolRuntime = (
       ...DEVICE_LOG_RECORDS_CONTRACT,
       description: t('DeviceDetail.agentTools.logsQuery.description'),
       inputs: withWriteToPathInput([
+        {
+          id: 'direction',
+          name: 'direction',
+          description: t('IotDeviceDetailAgent.inputs.direction'),
+          required: false,
+          valueType: domainAgentEnumValueType(['up', 'down'])
+        },
         {
           id: 'type',
           name: 'type',
@@ -1921,44 +1752,48 @@ export const createDeviceDetailClientToolRuntime = (
           required: false,
           valueType: 'boolean'
         },
+        {
+          id: 'order',
+          name: 'order',
+          description: t('IotDeviceDetailAgent.inputs.order'),
+          required: false,
+          valueType: domainAgentEnumValueType(['asc', 'desc'])
+        },
         writeLimitInput()
       ]),
       output: { type: 'object' },
       help: t('DeviceDetail.agentTools.logsQuery.help'),
       execute: async (args, context, call) => {
         const deviceId = getDeviceId(context)
-        if (!deviceId) throw new Error(currentT('DeviceDetail.agentTools.common.errors.deviceIdMissing'))
+        if (!deviceId) throw new Error(t('DeviceDetail.agentTools.common.errors.deviceIdMissing'))
         const inlineLimit = clampNumber(args.limit, 1, 20, 10)
-        const timeRange = resolveTimeRange(args)
-        const types = normalizeDeviceLogTypes(args.type ?? args.types)
+        const timeRange = resolveTimeRange(args, call?.environment?.turnStartedAt)
+        const types = await resolveQueryLogTypes(args, queryLogsType, true)
+        const previousBoundary = await readPreviousDeviceLogBoundary(deviceId, args, timeRange, types)
+        const before = resolveLogOrder(args) === 'asc'
+        const fetch = (pageIndex: number, pageSize: number) => queryLog(deviceId, {
+          paging: true, pageIndex, pageSize, sorts: logSorts(args), terms: buildDeviceLogTerms(args, timeRange, types)
+        }, call?.signal)
+        const readPage = createLogPageReader(fetch)
         const collected = await collectPagedToolData({
-          args,
-          call,
-          inlineLimit,
-          fetchPage: (pageIndex, pageSize) => queryLog(deviceId, {
-            paging: true,
-            pageIndex,
-            pageSize,
-            sorts: [{ name: 'timestamp', order: 'desc' }],
-            terms: buildDeviceLogTerms(args, timeRange)
-          }),
-          normalizeRecord: normalizeDeviceLogRecord
+          args, call, inlineLimit,
+          fetchPage: isWriteToPathEnabled(args)
+            ? async (index, size) => ({ result: await readPage(index, size) })
+            : fetch,
+          normalizeRecord: legacyDeviceLogRecord,
+          prefix: before && previousBoundary ? [previousBoundary] : [],
+          suffix: !before && previousBoundary ? [previousBoundary] : [],
         })
-        const previousBoundary = await readPreviousDeviceLogBoundary(deviceId, args, timeRange)
-        let resultFile = collected.file
-        if (previousBoundary) {
-          collected.boundaryRecords.push(previousBoundary)
-          if (resultFile) {
-            resultFile = await writeNdjsonRecordsToSessionFile(args, call, [previousBoundary], { append: true })
-          }
-        }
+        const resultFile = collected.file
+        if (previousBoundary) collected.boundaryRecords.push(previousBoundary)
         const deliveredRecordCount = collected.returned + (previousBoundary ? 1 : 0)
-        // The boundary record is outside the requested range and must not consume its preview quota.
         const inlineRangeRecords = collected.data.slice(0, inlineLimit)
-        const previewData = [
-          ...inlineRangeRecords,
-          ...(previousBoundary ? [previousBoundary] : [])
-        ]
+        const previewData = inlineRangeRecords.map(row => logPreview(row, 1600))
+        if (previousBoundary) {
+          const preview = logPreview(previousBoundary, 1600)
+          if (before) previewData.unshift(preview)
+          else previewData.push(preview)
+        }
         const base = {
           deviceId,
           type: types.length > 1 ? types : types[0],
@@ -2042,12 +1877,12 @@ export const createDeviceDetailClientToolRuntime = (
       output: { type: 'object' },
       help: t('DeviceDetail.agentTools.legacyRemoteFileWorkdir.help'),
       execute: async (_args, context) => {
-        const deviceId = ensureRemoteFileSupported(context)
+        const deviceId = ensureRemoteFileSupported(context, t)
         const resp = await getRemoteSystemWorkingDirectory(deviceId)
         return {
           deviceId,
           accessProvider: context.device?.accessProvider,
-          workingDirectory: ensureSuccessResult(resp) || ''
+          workingDirectory: ensureSuccessResult(resp, t) || ''
         }
       }
     },
@@ -2081,14 +1916,14 @@ export const createDeviceDetailClientToolRuntime = (
       output: { type: 'object' },
       help: t('DeviceDetail.agentTools.legacyRemoteFileList.help'),
       execute: async (args, context) => {
-        const deviceId = ensureRemoteFileSupported(context)
+        const deviceId = ensureRemoteFileSupported(context, t)
         const filter = String(args.filter || '').trim()
         const limit = clampNumber(args.limit, 1, 200, 50)
         let path = String(args.path || '').trim()
         if (!path) {
-          path = ensureSuccessResult(await getRemoteSystemWorkingDirectory(deviceId)) || ''
+          path = ensureSuccessResult(await getRemoteSystemWorkingDirectory(deviceId), t) || ''
         }
-        if (!path) throw new Error(currentT('DeviceDetail.agentTools.legacyRemoteFile.errors.workdirMissing'))
+        if (!path) throw new Error(t('DeviceDetail.agentTools.legacyRemoteFile.errors.workdirMissing'))
 
         const resp = await listRemoteSystemFiles(deviceId, {
           path,
@@ -2101,7 +1936,7 @@ export const createDeviceDetailClientToolRuntime = (
             }
             : undefined
         })
-        const files = asArray<RemoteSystemFileRecord>(ensureSuccessResult(resp))
+        const files = asArray<RemoteSystemFileRecord>(ensureSuccessResult(resp, t))
         return {
           deviceId,
           path,
@@ -2142,9 +1977,9 @@ export const createDeviceDetailClientToolRuntime = (
       output: { type: 'object' },
       help: t('DeviceDetail.agentTools.legacyRemoteFileRead.help'),
       execute: async (args, context, call) => {
-        const deviceId = ensureRemoteFileSupported(context)
+        const deviceId = ensureRemoteFileSupported(context, t)
         const path = String(args.path || '').trim()
-        if (!path) throw new Error(currentT('DeviceDetail.agentTools.common.errors.pathMissing'))
+        if (!path) throw new Error(t('DeviceDetail.agentTools.common.errors.pathMissing'))
         const maxBytes = clampNumber(args.maxBytes, 1, 128 * 1024, 16 * 1024)
         const mode = String(args.mode || 'head').trim()
 

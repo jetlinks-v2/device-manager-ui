@@ -24,9 +24,7 @@
                 </template>
                 <j-ellipsis>
                     {{
-                        item?.related
-                            ? (item?.related || []).map((i) => i.name).join(',')
-                            : ''
+                        relatedNames(item.related)
                     }}
                 </j-ellipsis>
             </a-descriptions-item>
@@ -35,24 +33,11 @@
     </div>
 </template>
 
-<script lang="ts" setup>
-import { useInstanceStore } from '../../../../../../../store/instance';
+<script setup lang="ts">
 import Save from './Save.vue';
+import { useDeviceInstanceRelations } from './useDeviceInstanceRelations'
 
-const instanceStore = useInstanceStore();
 
-const dataSource = ref<Record<any, any>[]>([]);
-const visible = ref<boolean>(false);
+const { relatedNames, dataSource, visible, saveBtn } = useDeviceInstanceRelations()
 
-watchEffect(() => {
-    const arr = (instanceStore.current?.relations || []).reverse();
-    dataSource.value = arr as Record<any, any>[];
-});
-
-const saveBtn = () => {
-    visible.value = false;
-    if (instanceStore.current.id) {
-        instanceStore.refresh(instanceStore.current.id);
-    }
-};
 </script>

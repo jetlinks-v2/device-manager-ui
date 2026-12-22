@@ -8,9 +8,13 @@ export interface RealtimePropertyRow {
   name: string
   identifier: string
   value: string
+  rawValue?: unknown
+  hasValue?: boolean
   unit?: string
   dataType: string
   valueType?: Record<string, any>
+  /** Provider-fragment classification is optional; property semantics remain in expands.semanticTypes. */
+  sourceSemanticTypes?: string[]
   accessMode: RealtimeAccessMode
   writable: boolean
   updatedAt: string

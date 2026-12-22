@@ -1,3 +1,4 @@
+// 告警协议与展示转换。外部传入翻译函数和单位字典，解析过程不访问页面、Store 或网络。
 import type {
   AlarmLevelOption,
   DeviceAlarmFormModel,
@@ -10,15 +11,32 @@ import type {
   ThingModelProperty,
   ThingPropertyPreprocess,
 } from './types'
-import i18n from '@jetlinks-web-core/locales'
 import { isEqual } from 'lodash-es'
 import { buildCondition, invertCondition, readCondition, recoveryCondition, conditionSymbols } from './conditions'
 import type { DeviceAlarmCondition } from './types'
 import { notificationDateVariables, notificationDateFormat } from './notificationMessageVariables'
 import { formatPropertyValue } from '../components/PropertyRules/values/metadata'
-import { formatPropertyUnit } from './hooks/usePropertyUnits'
 import { normalizeChannelRecipients, notificationRecipientGroups, groupHasChannel, groupHasRecipients, notificationIsConfigured, withNotificationRecipientGroups } from './notificationRecipients'
-export { formatPropertyUnit } from './hooks/usePropertyUnits'
+
+export type PropertyUnitSymbols = ReadonlyMap<string, string>
+
+/**
+ * 输入是单位 ID 或物模型值类型，输出仅用于展示，绝不缩放或舍入原值。0、false 和空白不能作为单位。
+ * 未加载时保留未知 ID，字典中的空符号表示明确无单位。调用方显式传入本次渲染的字典。
+ */
+export function formatPropertyUnit(value: unknown, symbols?: PropertyUnitSymbols): string | undefined {
+  if (!value) return undefined
+  if (typeof value === 'object' && !Array.isArray(value)) {
+    const unit = value as Record<string, unknown>
+    // 展示字段优先，即使与字典 ID 同名也不能再次映射。
+    for (const key of ['unitName', 'unitText', 'unitLabel', 'name', 'text', 'label', 'symbol']) {
+      if (typeof unit[key] === 'string' && unit[key].trim()) return unit[key].trim()
+    }
+    return formatPropertyUnit(unit.unit ?? unit.id, symbols)
+  }
+  const unit = String(value).trim()
+  return symbols?.get(unit) ?? (unit || undefined)
+}
 
 const DEVICE_ALARM_PROCESSOR = 'device-alarm'
 const DEVICE_ALARM_RELIEVE_PROCESSOR = 'device-alarm-relieve'
@@ -183,6 +201,7 @@ export function toDeviceAlarmRow(
   source: DeviceAlarmSource,
   targetName: string,
   property?: ThingModelProperty,
+  symbols?: PropertyUnitSymbols,
 ): DeviceAlarmRow | null {
   const alarmConfiguration = findAlarmConfiguration(row)
   if (!alarmConfiguration) return null
@@ -210,7 +229,7 @@ export function toDeviceAlarmRow(
     deviceId,
     property: propertyId,
     propertyName,
-    propertyUnit: formatPropertyUnit(property?.valueType),
+    propertyUnit: formatPropertyUnit(property?.valueType, symbols),
     level: normalizeLevel(processorConfig.alarmLevel),
     ...readCondition(alarmConfiguration.matcher)!,
     autoRelieve: Boolean(alarmConfiguration.relieveProcessor),
@@ -223,7 +242,7 @@ export function toDeviceAlarmRow(
   }
 }
 
-export function toDeviceAlarmPageRow(row: ThingPropertyPreprocess): DeviceAlarmRow | null {
+export function toDeviceAlarmPageRow(row: ThingPropertyPreprocess, symbols?: PropertyUnitSymbols): DeviceAlarmRow | null {
   const source = normalizeAlarmSource(row)
   const productId = String(row.productId ?? row.templateId ?? '')
   const thingId = String(row.deviceId ?? row.thingId ?? '')
@@ -242,8 +261,9 @@ export function toDeviceAlarmPageRow(row: ThingPropertyPreprocess): DeviceAlarmR
     source,
     targetName,
     row.propertyName || row.propertyUnit
-      ? { id: row.property, name: row.propertyName, valueType: { unit: formatPropertyUnit(row.propertyUnit) } }
+      ? { id: row.property, name: row.propertyName, valueType: { unit: row.propertyUnit } }
       : undefined,
+    symbols,
   )
 }
 
@@ -388,18 +408,18 @@ function supportedMatcher(value: unknown): Record<string, any> | undefined {
   return value as Record<string, any>
 }
 
-function areComplementaryMatchers(left: Record<string, any>, right: Record<string, any>): boolean {
+export function areComplementaryMatchers(left: Record<string, any>, right: Record<string, any>): boolean {
   const condition = readCondition(left), recovery = readCondition(right)
   return Boolean(condition && recovery && JSON.stringify(buildCondition(invertCondition(condition))) === JSON.stringify(buildCondition(recovery)))
 }
 
-export function formatRelieveText(row: DeviceAlarmCondition & { propertyName?: string; relieveCondition?: DeviceAlarmCondition }, property?: ThingModelProperty,
-  t: (key: string, values?: Record<string, string | number>) => string = i18n.global.t) {
+export function formatRelieveText(row: DeviceAlarmCondition & { propertyName?: string; relieveCondition?: DeviceAlarmCondition }, property: ThingModelProperty | undefined,
+  t: (key: string, values?: Record<string, string | number>) => string) {
   return formatTriggerText({ ...row, ...(row.relieveCondition ?? invertCondition(row)) }, property, t)
 }
 
-export function formatTriggerText(row: DeviceAlarmCondition & { propertyName?: string }, property?: ThingModelProperty,
-  t: (key: string, values?: Record<string, string | number>) => string = i18n.global.t) {
+export function formatTriggerText(row: DeviceAlarmCondition & { propertyName?: string }, property: ThingModelProperty | undefined,
+  t: (key: string, values?: Record<string, string | number>) => string) {
   const lower = row.limit.lower ?? '-'
   const upper = row.limit.upper ?? '-'
   const propertyName = row.propertyName ? `${row.propertyName}` : ''
@@ -531,7 +551,7 @@ function toOptionalNumber(value: unknown): number | undefined {
   return Number.isFinite(numberValue) ? numberValue : undefined
 }
 
-function buildNotifyConfig(form: DeviceAlarmFormModel) {
+export function buildNotifyConfig(form: DeviceAlarmFormModel) {
   const notification = normalizeNotification(form.notification)
   if (!isNotificationConfigured(notification)) {
     return undefined

@@ -42,17 +42,79 @@
         <a-tooltip v-if="hint"><template #title><RegisterHint :hint="hint" /></template><small class="mm-register-hint"><span>{{ hint.zoneName }} · {{ hint.fcCode }}</span><span>{{ t('ModbusMapping.ui.addressOffset', { offset: hint.modbusAddr }) }} · {{ hint.count }} {{ t(hint.addressing === 'bit' ? 'ModbusMapping.ui.bitsSuffix' : 'ModbusMapping.ui.wordsSuffix', hint.count) }}</span></small></a-tooltip>
         <small v-else class="mm-register-hint" :class="{ 'has-conflict': record.registerStr }"><span>{{ record.registerStr ? t('ModbusMapping.ui.invalidAddress') : t('ModbusMapping.ui.addressSingle') }}</span><span>{{ t('ModbusMapping.ui.addressPlaceholder') }}</span></small>
       </div>
-      <a-tooltip v-if="model.isHoldingWordBitSlice(record.registerStr)" :title="t('ModbusMapping.ui.maskHint')"><a-checkbox v-model:checked="record.useMaskWrite">{{ t('ModbusMapping.ui.maskWrite') }}</a-checkbox></a-tooltip>
+      <a-tooltip v-if="model.isHoldingWordBitSlice(record.registerStr)" :title="t('ModbusMapping.ui.maskHint')">
+        <a-checkbox :checked="record.useMaskWrite" @update:checked="model.updateField(record, { field: 'useMaskWrite', value: $event })">
+          {{ t('ModbusMapping.ui.maskWrite') }}
+        </a-checkbox>
+      </a-tooltip>
       <div class="mm-config-row mm-access-row">
         <span class="mm-config-label">{{ t('ModbusMapping.ui.access') }}</span>
-        <div class="mm-point-access"><a-tooltip :title="meta?.conflictRead ? t('ModbusMapping.ui.readUnsupported') : undefined"><a-checkbox v-model:checked="record.readable">{{ t('ModbusMapping.ui.readable') }}</a-checkbox></a-tooltip><a-tooltip :title="meta?.conflictWrite ? t('ModbusMapping.ui.writeUnsupported') : undefined"><a-checkbox v-model:checked="record.writable" :class="{ 'has-conflict': meta?.conflictWrite }">{{ t('ModbusMapping.ui.writable') }}</a-checkbox></a-tooltip></div>
+        <div class="mm-point-access">
+          <a-tooltip :title="meta?.conflictRead ? t('ModbusMapping.ui.readUnsupported') : undefined">
+            <a-checkbox :checked="record.readable" @update:checked="model.updateField(record, { field: 'readable', value: $event })">
+              {{ t('ModbusMapping.ui.readable') }}
+            </a-checkbox>
+          </a-tooltip>
+          <a-tooltip :title="meta?.conflictWrite ? t('ModbusMapping.ui.writeUnsupported') : undefined">
+            <a-checkbox
+              :checked="record.writable"
+              :class="{ 'has-conflict': meta?.conflictWrite }"
+              @update:checked="model.updateField(record, { field: 'writable', value: $event })"
+            >
+              {{ t('ModbusMapping.ui.writable') }}
+            </a-checkbox>
+          </a-tooltip>
+        </div>
       </div>
-      <CodecFields :model="model" :record="record" />
+      <div class="mm-codec-fields">
+        <div class="mm-codec-field">
+          <a-tooltip :title="model.getCodecFilterHint(record.registerStr)">
+            <span class="mm-codec-label"><AIcon type="CodeOutlined" aria-hidden="true" />{{ t('ModbusMapping.workspace.dataType') }}</span>
+          </a-tooltip>
+          <MappingCell :model="model" :record="record" field="codec" />
+        </div>
+        <div class="mm-codec-field">
+          <span class="mm-codec-label"><AIcon type="SwapOutlined" aria-hidden="true" />{{ t('ModbusMapping.workspace.byteOrder') }}</span>
+          <Editable
+            v-if="layoutOptions.length"
+            mode="form"
+            :value="record.layout"
+            type="select"
+            :component-props="{ options: layoutOptions, 'aria-label': t('ModbusMapping.workspace.byteOrder') }"
+            @update:value="model.updateField(record, { field: 'layout', value: String($event) })"
+          />
+          <small v-else class="mm-layout-reason">{{ t('ModbusMapping.layout.state.' + model.getLayoutState(record.registerStr)) }}</small>
+        </div>
+        <div v-if="record.codec && model.isNumericCodec(record.codec) && model.doParseRegisterStr(record.registerStr)" class="mm-numeric-fields">
+          <div class="mm-codec-field">
+            <a-tooltip :title="t('ModbusMapping.ui.scaleHint')"><span class="mm-codec-label">{{ t('ModbusMapping.ui.scale') }}</span></a-tooltip>
+            <Editable
+              mode="form"
+              :value="record.scaleFactor"
+              type="number"
+              :component-props="{ precision: 15, stringMode: true, formatter: formatFactor, step: 1e-12, placeholder: '1', 'aria-label': t('ModbusMapping.ui.scaleFactor') }"
+              @update:value="updateNumber('scaleFactor', $event)"
+            />
+          </div>
+          <div class="mm-codec-field">
+            <a-tooltip :title="t('ModbusMapping.ui.decimalHint')"><span class="mm-codec-label">{{ t('ModbusMapping.ui.decimals') }}</span></a-tooltip>
+            <Editable
+              mode="form"
+              :value="record.scale"
+              type="number"
+              :component-props="{ min: -1, precision: 0, placeholder: '-1', 'aria-label': t('ModbusMapping.ui.decimalPlaces') }"
+              @update:value="updateNumber('scale', $event)"
+            />
+          </div>
+        </div>
+      </div>
       <footer class="mm-point-editor-footer">{{ t('ModbusMapping.workspace.draftHint') }}</footer>
     </section>
   </InlineEditSurface>
 </template>
 <script setup lang="ts">
+// 卡片拥有展开和帮助浮层，点位及其编码共用页面草稿。复制和删除由列表定位行，字段修改交给编辑会话。
+// 面板首次展开后才存在，等待 DOM 就绪再登记焦点，避免切行时旧卡片抢走当前锚点。
 import { computed, nextTick, ref, watch } from 'vue'
 import { createReusableTemplate } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
@@ -60,12 +122,23 @@ import { InlineEditSurface, useEditorPopover } from '@jetlinks-web-core/componen
 import type { ModbusMappingView } from '../useModbusMapping'
 import type { ModbusSimpleMapping } from '../types'
 import MappingCell from './MappingCell.vue'
-import CodecFields from './CodecFields.vue'
+import Editable from '@jetlinks-web-core/components/Editable/index.vue'
 import RegisterHint from './RegisterHint.vue'
 import AddressGuide from './AddressGuide.vue'
-const props = defineProps<{ model: ModbusMappingView; record: ModbusSimpleMapping }>()
+const props = defineProps<{ model: ModbusMappingView; record: Readonly<ModbusSimpleMapping> }>()
 defineEmits<{ copy: []; remove: [] }>()
 const { t } = useI18n()
+const layoutOptions = computed(() => props.model.getLayoutOptions(props.record.registerStr).map(option => ({
+  value: option.value, label: props.model.layoutShortLabel(option.value), description: option.desc,
+})))
+const formatFactor = (value: string | number | undefined, info: { userTyping: boolean; input: string }) => info.userTyping ? info.input : value == null || value === '' ? '' : String(Number(value))
+// Editable 也支持非数值控件，先在输入边界收窄。缩放因子的 stringMode 保留原始精度到 Hook 再换算。
+function updateNumber(field: 'scaleFactor' | 'scale', value: unknown) {
+  if (value != null && typeof value !== 'string' && typeof value !== 'number') return
+  if (field === 'scaleFactor') props.model.updateField(props.record, { field, value: value ?? null })
+  else props.model.updateField(props.record, { field, value: value == null ? null : Number(value) })
+}
+
 const [DefineActions, Actions] = createReusableTemplate()
 const surface = ref<InstanceType<typeof InlineEditSurface>>(), trigger = ref<HTMLButtonElement>(), opened = ref(false)
 const { open: helpOpen, trigger: helpTrigger, close: closeHelp } = useEditorPopover()
@@ -78,7 +151,7 @@ watch(active, async value => {
   if (!value) { helpOpen.value = false; return }
   opened.value = true
   await nextTick()
-  if (active.value) { props.model.cellPanel = surface.value?.element; props.model.cellTrigger = trigger.value }
+  if (active.value) props.model.bindCell(props.record, surface.value?.element, trigger.value)
 }, { immediate: true, flush: 'post' })
 </script>
 <style scoped lang="less">
@@ -113,4 +186,9 @@ watch(active, async value => {
 .mm-point-access :deep(.ant-checkbox-wrapper) { margin: 0; font-size: var(--fs-12); }
 .mm-point-editor-footer { margin-top: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--line); color: var(--jet-theme-text-secondary); font-size: var(--fs-12); }
 @media (hover: hover) { .mm-point-card .mm-point-actions { opacity: 0; } .mm-point-card:is(:hover, :focus-within) .mm-point-actions { opacity: 1; } }
+.mm-codec-fields { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
+.mm-codec-field { display: grid; grid-template-columns: var(--mm-config-columns); align-items: center; gap: var(--space-2); min-width: 0; min-height: 32px; }
+.mm-codec-label { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--jet-theme-text-secondary); font-size: var(--fs-12); }
+.mm-layout-reason { padding-inline: 6px; color: var(--jet-theme-text-secondary); font-size: var(--fs-12); line-height: 1.6; overflow-wrap: anywhere; }
+.mm-numeric-fields { display: grid; gap: var(--space-2); }
 </style>

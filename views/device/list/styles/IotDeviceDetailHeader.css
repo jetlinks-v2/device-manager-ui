@@ -1,3 +1,11 @@
+/* 详情主图标与元数据链接统一对齐全站「澄净浮岛 · 深墨克制」规范，去除旧浅蓝装饰底块。 */
+:deep(.cloud-detail-header__icon) {
+  border-radius: var(--r-5, 12px);
+  border: 1px solid var(--shell-border, #f2f3f5);
+  background: var(--shell-surface-subtle, #f7f8fa);
+  color: var(--shell-active-bg, #282342);
+}
+
 .dd-summary-action.ant-btn {
   display: inline-flex;
   align-items: center;

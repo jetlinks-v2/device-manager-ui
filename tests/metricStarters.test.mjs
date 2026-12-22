@@ -9,16 +9,41 @@ const { captureTemplateExample, exampleFacts } = await loadMetricTestModule('../
 const { structureMetricTemplate } = await loadMetricTestModule('../../rule-engine-manager-ui/components/Metric/template/structureExpressions.ts')
 const { propertyMethod, sourceItems, sourceGroups } = await loadMetricTestModule('../../rule-engine-manager-ui/components/Metric/source-picker/sources/catalog.ts')
 
+test('periodic reporting shows health and two supporting counts with a configurable lookback', () => {
+  const { name, template, simulation } = starters.find(item => item.id === 'periodic-reporting-quality')
+  assert.equal(name, '属性周期上报质量')
+  assert.equal(template.version, '3')
+  assert.deepEqual(template.inputDefinitions.map(item => item.id), ['point'])
+  assert.deepEqual(simulation.configuration.inputMappings, { point: { kind: 'property', id: 'temperature' } })
+  assert.deepEqual(template.outputs.filter(item => item.publish).map(item => item.metricId), ['reportingStatus'])
+  assert.ok(!template.definitions.some(item => ['sampleShortage', 'reportingState', 'delayExceeded'].includes(item.id)))
+  const period = template.parameterDefinitions.find(item => item.name === '统计周期')
+  assert.equal(period.expands.defaultValue, 300_000)
+  assert.equal(template.inputDefinitions[0].lookbackParameter, period.id)
+  assert.deepEqual(template.options.presentation.settings, {
+    primaryOutput: 'healthScore', summaryOutputs: ['actualCount', 'missingRate'],
+  })
+  const output = key => template.outputs.find(item => item.metricId === key)
+  assert.equal(output('healthScore').label, '健康度评分')
+  assert.equal(output('healthScore').valueType, 'int')
+  assert.equal(output('healthScore').displayHint, undefined)
+  assert.equal(output('reportingStatus').label, '上报质量')
+  assert.equal(output('reportingStatus').publish, true)
+  const edge = starters.find(item => item.id === 'edge-gateway-operational-health').template
+  assert.deepEqual(output('healthScore').options.cardReading.levelHint,
+    edge.outputs.find(item => item.metricId === 'healthScore').options.cardReading.levelHint)
+})
+
 test('default references cover IoT capabilities with the scoped health examples and without retired references',()=>{
-  assert.deepEqual(starters.map(item=>item.id),['communication-observation','connection-duration','state-duration','sample-mean','counter-usage','persistent-limit','measurement-difference','scope-connectivity','edge-gateway-operational-health','collection-point-reporting-health','power-energy','time-weighted-temperature','pressure-variation','response-latency','rapid-temperature-rise','level-spike-filter','temperature-hysteresis','specific-energy-deviation','actuator-response-degradation'])
-  assert.deepEqual([...new Set(starters.map(item=>item.groupId))].sort(),['condition','connectivity','energy','scope','state','statistics'])
+  assert.deepEqual(starters.map(item=>item.id),['communication-observation','connection-duration','state-duration','sample-mean','counter-usage','persistent-limit','measurement-difference','scope-connectivity','edge-gateway-operational-health','periodic-reporting-quality','operating-exposure','manhole-level-trend','battery-endurance','power-energy','time-weighted-temperature','pressure-variation','response-latency','rapid-temperature-rise','level-spike-filter','temperature-hysteresis','specific-energy-deviation','actuator-response-degradation'])
+  assert.deepEqual([...new Set(starters.map(item=>item.groupId))].sort(),['condition','connectivity','energy','environment','maintenance','scope','state','statistics'])
   assert.ok(!JSON.stringify(starters).includes('linkQualityScore'))
   assert.ok(!JSON.stringify(starters).includes('fireReview'))
   for (const {template,simulation} of starters) {
     assert.ok(template.definitions.length && template.outputs.length)
     const structured=structureMetricTemplate(template)
     assert.equal(structured.converted,0,'default references must already use the structured contract')
-    // The latest-only gateway facts use a SpEL map; the structured AST has no object constructor.
+    // The structured AST has no object constructor.
     assert.deepEqual(structured.unsupported,template.id === 'iot-edge-gateway-operational-health' ? ['operationalResultFacts.expression'] : [])
     assert.ok(captureTemplateExample(template,simulation),'facts must remain editable and portable')
     assert.deepEqual(Object.keys(simulation.configuration.inputMappings).sort(),template.inputDefinitions.map(item=>item.id).sort())
@@ -91,6 +116,34 @@ test('communication state declares server intervals instead of drawing calculati
   assert.equal(template.outputs.find(item=>item.metricId==='windowOfflineSeconds').persist,false)
 })
 
+test('communication observation explains every business output and colors only enum states',()=>{
+  const {template}=starters.find(item=>item.id==='communication-observation')
+  assert.deepEqual(template.options.inputHints,{
+    connectionState:{recommendedPropertyId:'$online'},
+    lastCommunicationTime:{recommendedPropertyId:'$lastCommunicationTime'},
+  })
+  assert.equal(template.inputDefinitions.find(item=>item.id==='lastCommunicationTime').presence,'optional')
+  assert.deepEqual(template.outputs.map(item=>item.metricId),[
+    'communicationState','observedOnlineRatio','windowOfflineSeconds','windowDisconnectCount',
+    'currentConnection','windowUnknownSeconds','communicationAgeSeconds',
+  ])
+  const colors={
+    communicationState:[[0,'#52c41a'],[1,'#ff4d4f'],[3,'#fa8c16'],[4,'#1677ff'],[5,'#8c8c8c']],
+    currentConnection:[[0,'#ff4d4f'],[1,'#52c41a']],
+  }
+  for (const output of template.outputs) {
+    const schema=template.definitions.find(item=>item.id===output.metricId).resultType
+    for (const locale of ['zh','en','ja']) assert.ok(output.displayHint[locale].trim(),`${output.metricId}: ${locale}`)
+    if (Object.hasOwn(colors,output.metricId)) {
+      assert.equal(output.valueType,'enum')
+      assert.deepEqual(schema.elements.map(({value,icon})=>[value,icon]),colors[output.metricId].map(([value,color])=>[value,`color:${color}`]))
+    } else {
+      assert.ok(['double','int'].includes(output.valueType))
+      assert.equal(schema?.elements,undefined)
+    }
+  }
+})
+
 test('connection examples use platform state facts and scope summaries do not require a device target',()=>{
   const connection=starters.find(item=>item.id==='connection-duration')
   assert.equal(connection.simulation.configuration.inputMappings.connectionState.id,'$online')
@@ -126,7 +179,7 @@ test('默认参考不再依赖额外业务事实、标定曲线或原始波形�
 test('the legacy official gateway example is no longer offered for new templates', () => {
   assert.ok(!starters.some(item => item.id === 'official-edge-gateway-health'))
   assert.ok(starters.some(item => item.id === 'edge-gateway-operational-health'))
-  assert.ok(starters.some(item => item.id === 'collection-point-reporting-health'))
+  assert.ok(!starters.some(item => item.id === 'collection-point-reporting-health'))
 })
 
 test('edge node health names describe the combined score', () => {
@@ -155,22 +208,23 @@ test('gateway operational health only binds gateway resources and platform conne
   const starter = starters.find(item => item.id === 'edge-gateway-operational-health')
   const { template, simulation } = starter
   assert.equal(starter.setup, undefined)
-  assert.equal(template.version, '6')
+  assert.equal(template.version, '11')
+  assert.equal(simulation.configuration.templateVersion, template.version)
   assert.equal(template.thingType, 'device')
   assert.deepEqual(template.inputDefinitions.map(item => item.id), ['cpu','memory','capacity','busy','queue','drops','connectionState','ioWait','heap','receive','send'])
   assert.ok(template.definitions.every(rule => rule.window.emitPolicy === 'onSchedule' && rule.window.emitInterval === 'PT1M'))
   assert.deepEqual(template.options.presentation.settings, {primaryOutput:'healthScore',summaryOutputs:['connectionHealth','connectionDuration','monitoringState'],resultFactsOutput:'operationalResultFacts'})
   assert.ok(template.parameterDefinitions.every(item => item.id.length <= 3 && item.expands.editable && item.name.length > 3))
   assert.equal(simulation.configuration.enabledAt, simulation.samples[0].processTime)
-  const score = template.definitions.find(item => item.id === 'healthScore')
+  const score = template.definitions.find(item => item.id === 'rawHealthScore')
   assert.deepEqual(score.inputs.map(item => item.metricId), ['cpuAbnormalDeduction','memoryAbnormalDeduction','diskCapacityAbnormalDeduction','diskIoAbnormalDeduction','networkAbnormalDeduction','connectionDeduction'])
   assert.deepEqual(template.outputs.filter(item => item.publish).map(item => item.metricId), ['connectionHealth'])
   assert.equal(simulation.configuration.inputMappings.connectionState.id, '$online')
   assert.equal(template.definitions.filter(item => item.id.endsWith('Reporting')).length, 6, 'keep detailed monitoring as internal rules')
   assert.deepEqual(template.outputs.map(item => item.metricId), [
-    'healthScore','cpuState','memoryState','diskState','networkState','monitoringState','connectionHealth','connectionDuration','operationalResultFacts',
+    'healthScore','cpuState','memoryState','diskState','networkState','monitoringState','connectionHealth','connectionDuration','healthLevel','operationalResultFacts',
   ])
-  for (const key of ['cpuState','memoryState','diskState','networkState','monitoringState','connectionHealth']) {
+  for (const key of ['cpuState','memoryState','diskState','networkState','monitoringState','connectionHealth','healthLevel']) {
     assert.equal(template.outputs.find(item => item.metricId === key).valueType, 'enum')
   }
   const facts = template.outputs.find(item => item.metricId === 'operationalResultFacts')
@@ -215,10 +269,31 @@ test('gateway score keeps per-dimension deduction sources, weights and timing pa
   assert.equal(declarations.ft, undefined, 'first report and silence use the same configured periods')
   const rule = id => template.definitions.find(item => item.id === id)
   assert.deepEqual(rule('diskIoAbnormalDeduction').inputs.map(item => item.metricId), ['diskIoAbnormal','busyReporting','queueReporting'])
-  assert.deepEqual(rule('connectionDeduction').inputs.map(item => item.metricId), ['connection','connectionHealth'])
+  assert.deepEqual(rule('connectionDeduction').inputs.map(({metricId, presence}) => [metricId, presence]), [
+    ['connection','optional'], ['connectionHealth','optional'],
+  ])
+  const onlineRecovery = rule('connectionDeduction').expressionTree.root.whenTrue.whenFalse.condition.operands[1]
+  assert.equal(onlineRecovery.operator, 'ge')
+  assert.equal(Number(onlineRecovery.right.value), 180)
+  assert.equal(rule('connectionStatistics').calculator.parameters.duration, 'PT1H')
+  assert.deepEqual(rule('connectionHealth').resultType.elements.map(({value,text}) => [value,text]), [
+    [0,'离线'], [1,'稳定在线'], [2,'在线但有波动'], [3,'无法判定'], [4,'在线 · 观察中'], [5,'在线 · 恢复观察中'],
+  ])
+  const hourlyPenalty = rule('connectionDeduction').expressionTree.root.whenTrue.whenFalse.whenTrue
+  assert.equal(hourlyPenalty.whenTrue.path[0], 'pd')
+  assert.equal(hourlyPenalty.whenFalse.value, '0')
+  assert.match(JSON.stringify(hourlyPenalty.condition), /"connectionHealth","evaluationTime"/)
+  assert.match(JSON.stringify(rule('connectionHealth').expressionTree), /"connectionStatistics","evaluationTime"/)
   assert.deepEqual(rule('cpuReporting').inputs.map(item => item.metricId), ['cpu','offlineReportingAge'])
-  assert.ok(rule('healthScore').inputs.every(item => item.presence === 'required' && !item.maxAge))
-  assert.ok(JSON.stringify(rule('healthScore').expressionTree).includes('"connectionDeduction","evaluationTime"'))
+  assert.ok(rule('rawHealthScore').inputs.every(item => item.presence === 'required' && !item.maxAge))
+  assert.ok(JSON.stringify(rule('rawHealthScore').expressionTree).includes('"connectionDeduction","evaluationTime"'))
+  assert.equal(rule('rawHealthScore').resultType.type, 'double')
+  assert.equal(rule('healthScore').resultType.type, 'int')
+  assert.ok(!template.outputs.some(item => item.metricId === 'rawHealthScore'))
+  for (const key of ['healthScore', 'healthLevel']) {
+    assert.deepEqual(rule(key).inputs.map(item => [item.metricId, item.presence]), [['rawHealthScore', 'optional']])
+    assert.ok(JSON.stringify(rule(key).expressionTree).includes('"rawHealthScore","evaluationTime"'))
+  }
   assert.ok(JSON.stringify(rule('offlineReportingAge').expressionTree).includes('"connection","state","duration"'))
   assert.equal(simulation.samples.some(sample => sample.metricId === 'cpuSystemUsage' && sample.processTime === simulation.configuration.enabledAt + 20 * 60000), false)
   assert.ok(simulation.endAt > simulation.configuration.enabledAt + 20 * 60000)
@@ -234,41 +309,42 @@ test('gateway score keeps per-dimension deduction sources, weights and timing pa
   }
 })
 
-test('collection reporting health reuses one template for one local numeric property per configuration', () => {
-  const starter = starters.find(item => item.id === 'collection-point-reporting-health')
-  const { template, simulation } = starter
-  assert.equal(starter.setup, undefined)
-  assert.equal(template.thingType, 'device')
-  assert.deepEqual(template.inputDefinitions.map(({id,presence,valueType}) => [id,presence,valueType.type]), [['point','optional','double']])
-  assert.deepEqual(template.options.inputHints, {point:{sources:['property']}})
-  const { ownerId, targetId, inputMappings } = simulation.configuration
-  assert.equal(ownerId, targetId)
-  assert.deepEqual(inputMappings, {point:{kind:'property',id:'pressure'}})
-  assert.ok(simulation.samples.every(item => item.thingId === ownerId && item.metricId === inputMappings.point.id))
-  assert.ok(template.parameterDefinitions.every(item => item.expands.editable))
-  assert.deepEqual(template.parameterDefinitions.map(item => [item.id,item.expands.defaultValue]), [
-    ['silenceSeconds',3600],['minimumSamples',8],['delaySeconds',30],
+test('gateway health level uses stable codes and separate localized labels', () => {
+  const { template } = starters.find(item => item.id === 'edge-gateway-operational-health')
+  const output = template.outputs.find(item => item.metricId === 'healthLevel')
+  const schema = template.definitions.find(item => item.id === 'healthLevel').resultType
+  assert.equal(output.label, '健康等级')
+  assert.equal(output.persist, true)
+  assert.equal(output.publish, false)
+  assert.equal(schema.valueType.type, 'string')
+  assert.deepEqual(schema.elements.map(({value, text}) => [value, text]), [
+    ['healthy', '健康'], ['attention', '需关注'], ['abnormal', '异常'], ['critical', '严重异常'], ['unknown', '未评估'],
   ])
-  assert.equal(template.parameterDefinitions.find(item => item.id === 'minimumSamples').valueType.min, 0)
-  assert.deepEqual(template.outputs.map(item => item.metricId), ['reportingState','ageSeconds','sampleCount','sampleShortage','deliveryDelay','delayExceeded'])
-  assert.deepEqual(template.outputs.filter(item => item.publish).map(item => item.metricId), ['reportingState','sampleShortage','delayExceeded'])
-  assert.equal(template.options.presentation.settings.primaryOutput, 'reportingState')
-  const countRule = template.definitions.find(rule => rule.id === 'countAtReport')
-  assert.equal(countRule.aggregation, 'count')
-  assert.equal(countRule.window.size, 'PT10M')
-  assert.equal(countRule.window.emitPolicy, 'onEvent')
-  const delay = JSON.stringify(template.definitions.find(rule => rule.id === 'delayAtReport').expressionTree)
-  assert.ok(delay.includes('"point","tags","sourceTime"') && delay.includes('"point","ingestTime"'))
-  const saved = captureTemplateExample(template, simulation)
-  assert.ok(saved)
-  assert.doesNotMatch(JSON.stringify(saved), /example-collection-device/)
-  const restored = exampleFacts(template, saved)
-  assert.equal(restored.configuration.enabledAt, simulation.configuration.enabledAt)
-  const [clockStart,...reports] = restored.samples
-  assert.equal(clockStart.eventTime, restored.configuration.enabledAt)
-  assert.equal(clockStart.quality.valid, false, 'clock start must not count as a report')
-  assert.equal(clockStart.value, null)
-  assert.ok(restored.configuration.enabledAt < reports[0].eventTime, 'preserve the empty period before the first report')
-  assert.ok(reports.every(sample => sample.tags?.sourceTime === sample.eventTime))
-  assert.ok(restored.samples.some(sample => sample.ingestTime - sample.eventTime === 30_500))
+  for (const locale of ['en', 'ja']) {
+    const localized = localizedTemplate(template, locale).definitions.find(item => item.id === 'healthLevel').resultType
+    assert.deepEqual(localized.elements.map(({value, text}) => [value, text]), schema.elements.map(item => [item.value, item.textI18n[locale]]))
+  }
+})
+
+test('gateway states use explicit colors without inferring them from numeric values', () => {
+  const { template, simulation } = starters.find(item => item.id === 'edge-gateway-operational-health')
+  assert.equal(simulation.configuration.templateVersion, template.version)
+  const [green, amber, orange, red, blue, gray] = ['#52c41a', '#faad14', '#fa8c16', '#ff4d4f', '#1677ff', '#8c8c8c'].map(color => `color:${color}`)
+  const declared = Object.fromEntries(template.definitions.filter(rule => rule.resultType?.type === 'enum')
+    .map(rule => [rule.id, rule.resultType.elements.map(item => item.icon)]))
+  assert.deepEqual(declared, {
+    cpuState: [green, orange, gray], memoryState: [green, orange, gray],
+    diskState: [green, orange, orange, red, gray], networkState: [green, orange, gray],
+    ...Object.fromEntries(['cpu', 'memory', 'capacity', 'busy', 'queue', 'drops']
+      .map(id => [`${id}Reporting`, [gray, green, amber, red, gray, orange, red]])),
+    reportingAvailability: [gray, green, amber, red, gray], monitoringState: [gray, green, amber, red, gray],
+    connection: [red, green], connectionHealth: [red, green, amber, gray, blue, blue],
+    healthLevel: [green, amber, orange, red, gray],
+  })
+  const localized = localizedTemplate(template, 'en')
+  assert.equal(localized.definitions.find(rule => rule.id === 'healthLevel').resultType.elements[1].icon, amber)
+  const scoreReading = template.outputs.find(output => output.metricId === 'healthScore').options.cardReading
+  assert.equal(scoreReading.levelOutput, 'healthLevel')
+  assert.equal(scoreReading.levelFirst, true)
+  assert.equal(template.outputs.find(output => output.metricId === 'connectionDuration').options.resultSummary.stateOutput, 'connection')
 })

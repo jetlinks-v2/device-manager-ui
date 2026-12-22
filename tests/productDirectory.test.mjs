@@ -3,6 +3,124 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { transformSync } from 'esbuild'
 import { effectScope, ref, shallowRef, watch, nextTick } from 'vue'
+import { compileStyle, parse } from 'vue/compiler-sfc'
+
+function compileProductStyle(filename) {
+  const file = new URL('../views/device/Product/' + filename, import.meta.url)
+  const source = readFileSync(file, 'utf8')
+  const { descriptor, errors } = parse(source, { filename })
+  assert.deepEqual(errors, [])
+  const [style] = descriptor.styles
+  const styleSource = style.src ? readFileSync(new URL(style.src, file), 'utf8') : style.content
+  const css = compileStyle({ source: styleSource, filename, id: 'data-v-products', scoped: style.scoped })
+  assert.deepEqual(css.errors, [])
+  return css
+}
+
+test('product toolbar and virtual grid share outer spacing without footer dividers', () => {
+  const toolbar = compileProductStyle('index.vue').code
+  const results = compileProductStyle('components/ProductDirectoryResults.vue').code
+  assert.match(toolbar, /\.product-page__toolbar\[[^\]]+\]\s*\{[^}]*padding:\s*18px 24px 12px/)
+  assert.doesNotMatch(toolbar, /\.product-page__toolbar\[[^\]]+\]\s*\{[^}]*border-bottom/)
+  assert.match(results, /\.product-results\[[^\]]+\]\s*\{[^}]*padding-inline:\s*24px/)
+  assert.match(results, /\.product-results__scroll[^{]*:not\(:last-child\)[^{]*\{[^}]*border-bottom:\s*0;/)
+  assert.doesNotMatch(results, /\.product-results__footer[^{]*\{[^}]*border-top/)
+})
+
+test('product list table headers stay transparent without vertical dividers or footer top borders', () => {
+  const results = compileProductStyle('components/ProductDirectoryResults.vue').code
+  assert.match(results, /\.product-results\[[^\]]+\]\s+\.ant-table-thead > tr > th[^{]*\{[^}]*background:\s*var\(--shell-table-head-bg,\s*transparent\)/)
+  assert.match(results, /\.product-results\[[^\]]+\]\s+\.ant-table-thead > tr > th::before\s*\{[^}]*display:\s*none/)
+  assert.doesNotMatch(results, /\.product-results__footer[^{]*\{[^}]*border-top/)
+  assert.match(results, /\.product-results__field\[[^\]]+\]\s*\{[^}]*display:\s*inline-block;[^}]*max-width:\s*100%/)
+  assert.match(results, /\.product-results\s+small\[[^\]]+\]\s*\{[^}]*display:\s*inline-block;[^}]*max-width:\s*100%/)
+})
+
+test('product directory columns split progressively as available width grows', () => {
+  const presentationCode = transformSync(
+    readFileSync(new URL('../views/device/Product/components/productDirectoryPresentation.ts', import.meta.url), 'utf8'),
+    { loader: 'ts', format: 'cjs' }
+  ).code
+  const mod = { exports: {} }
+  new Function('require', 'module', 'exports', presentationCode)(
+    () => ({ getI18nText: (obj, key) => obj?.[key] || '' }),
+    mod,
+    mod.exports
+  )
+  const { productDirectoryColumns, productDirectoryTableWidth } = mod.exports
+  const t = (key) => key
+  const compactTable = productDirectoryColumns(t, 960)
+  assert.deepEqual(compactTable.map(col => col.key), ['name', 'state', 'access', 'attributes', 'devices', 'action'])
+  assert.ok(productDirectoryTableWidth(compactTable) <= 960)
+
+  const mediumTable = productDirectoryColumns(t, 1100)
+  assert.deepEqual(mediumTable.map(col => col.key), ['name', 'state', 'deviceType', 'access', 'attributes', 'devices', 'action'])
+  assert.ok(productDirectoryTableWidth(mediumTable) <= 1100)
+
+  const desktopTable = productDirectoryColumns(t, 1240)
+  assert.deepEqual(desktopTable.map(col => col.key), ['name', 'state', 'deviceType', 'access', 'brandModel', 'classification', 'devices', 'action'])
+  assert.ok(productDirectoryTableWidth(desktopTable) <= 1240)
+
+  const wideTable = productDirectoryColumns(t, 1360)
+  assert.deepEqual(wideTable.map(col => col.key), ['name', 'state', 'deviceType', 'access', 'manufacturer', 'model', 'classification', 'devices', 'action'])
+  assert.ok(productDirectoryTableWidth(wideTable) <= 1360)
+})
+
+test('product workspace, compact cards and action menus use concentric radii', () => {
+  const page = compileProductStyle('index.vue')
+  const card = compileProductStyle('components/ProductDirectoryCard.vue')
+  function declarations(css, selector) {
+    const rule = css.rawResult.root.nodes.find(node => node.selectors?.includes(selector))
+    assert.ok(rule, `Missing compiled selector: ${selector}`)
+    return Object.fromEntries(rule.nodes.map(node => [node.prop, node.value]))
+  }
+
+  const panel = declarations(card, '.product-directory-card[data-v-products]')
+  const workspace = declarations(page, '.product-page__workspace[data-v-products]')
+  const menu = declarations(card, '.product-action-menu[data-v-products]')
+  for (const surface of [panel, workspace, menu]) {
+    assert.equal(surface['border-radius'], 'var(--r-6, 16px)')
+  }
+  for (const surface of [panel, workspace]) {
+    assert.equal(surface.background, 'var(--shell-surface-solid, var(--bg-solid))')
+  }
+  assert.equal(menu.background, 'var(--shell-surface-solid, var(--bg-elev))')
+  assert.equal(panel['--panel-radius'], panel['border-radius'])
+  assert.equal(panel['--card-shell-shadow'], 'none')
+  const avatar = declarations(card, '.product-directory-card__avatar.ant-avatar[data-v-products]')
+  assert.equal(avatar['border-radius'], 'var(--r-5, 12px)')
+  assert.equal(avatar.overflow, 'hidden')
+  assert.equal(menu.padding, '6px')
+  const item = declarations(card, '.product-action-menu[data-v-products] .ant-btn')
+  assert.equal(item['border-radius'], 'var(--r-4, 10px)')
+  const sizedItem = declarations(card, '.product-action-menu[data-v-products] .ant-btn:is(.ant-btn-sm, .ant-btn-lg)')
+  assert.equal(sizedItem['border-radius'], item['border-radius'])
+
+  const icon = declarations(card, '.product-directory-card__icon-btn.ant-btn[data-v-products]')
+  assert.equal(icon.width, '28px')
+  assert.equal(icon['min-width'], '28px')
+  assert.equal(icon.height, '28px')
+  assert.equal(icon.padding, '0')
+  assert.equal(icon['border-radius'], 'var(--r-pill, 999px)')
+  const count = declarations(card, '.product-device-count.ant-btn[data-v-products]')
+  assert.equal(count.height, '28px')
+  assert.equal(count.padding, '0 8px')
+  assert.equal(count['margin-inline-start'], '-8px')
+  assert.equal(count['border-radius'], 'var(--r-pill, 999px)')
+  const countFocus = declarations(card, '.product-device-count.ant-btn[data-v-products]:focus-visible')
+  assert.equal(countFocus['border-radius'], count['border-radius'])
+})
+
+test('all three product card icon buttons keep their icons in the default slot', () => {
+  const source = readFileSync(new URL('../views/device/Product/components/ProductDirectoryCard.vue', import.meta.url), 'utf8')
+  const buttons = [...source.matchAll(/<a-button\b([^>]*)>\s*<AIcon :?type="([^"]+)"\s*\/>\s*<\/a-button\s*>/g)]
+  assert.deepEqual(buttons.map(([, , icon]) => icon).sort(), ['ApartmentOutlined', 'EllipsisOutlined', 'detailMetaIcons.access'])
+  for (const [, attrs] of buttons) {
+    assert.match(attrs, /class="product-directory-card__icon-btn"/)
+    assert.match(attrs, /type="text"/)
+    assert.match(attrs, /size="small"/)
+  }
+})
 
 const code = transformSync(
   readFileSync(new URL('../views/device/Product/hooks/useProductDirectory.ts', import.meta.url), 'utf8'),

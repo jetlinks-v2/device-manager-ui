@@ -1,5 +1,5 @@
 import { shallowRef, type InjectionKey } from 'vue'
-import { queryDeviceAlarmNotifyUsers } from '../api'
+import { queryDeviceAlarmNotifyUsers } from '../service'
 
 export interface AlarmRecipientOption {
   value: string
@@ -9,7 +9,10 @@ export interface AlarmRecipientOption {
   unavailable?: boolean
 }
 
-/** Page-local selected-name cache; never stores contacts or account bindings. */
+/**
+ * 卡片组或弹窗持有的选中项缓存。按用户 ID 合并重叠请求，只保存展示信息，不缓存联系方式。
+ * 作用域所有者在换对象、授权变化或卸载时 reset，旧代不能写回或删除新代同 ID 的在途请求。
+ */
 export function createAlarmRecipientCache() {
   const options = shallowRef(new Map<string, AlarmRecipientOption>())
   const revision = shallowRef(0)
@@ -35,7 +38,7 @@ export function createAlarmRecipientCache() {
             : { value: id, label: id, unavailable: true }
         }))
       }).finally(() => {
-        // A response from the old scope must not remove the new scope's in-flight query.
+        // 比较 Promise 身份，避免旧请求的 finally 删除同一用户的新请求。
         missing.forEach(id => { if (pending.get(id) === request) pending.delete(id) })
       })
       missing.forEach(id => pending.set(id, request))

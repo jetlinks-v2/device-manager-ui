@@ -1,8 +1,9 @@
+import type { ProductListQuery } from '../services/productListRequest'
 import { onActivated, onDeactivated, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { getProductCount } from '../../../../api/product'
 
 /** 数量沿基础搜索范围统计，不随快捷状态或已加载批次缩小。 */
-export function useProductStateCounts(params: () => Record<string, any>) {
+export function useProductStateCounts(params: () => ProductListQuery) {
   const counts = shallowRef<Partial<Record<string | number, number>>>({})
   const loading = ref(false)
   let generation = 0, active = true, dirty = false

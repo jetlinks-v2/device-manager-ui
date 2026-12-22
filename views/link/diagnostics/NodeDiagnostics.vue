@@ -20,10 +20,7 @@
       </span>
     </header>
     <a-tabs :active-key="tab" @change="value => emit('tab', String(value))">
-      <a-tab-pane key="overview" :tab="t('runtimeDiagnostics.overview')" />
-      <a-tab-pane v-if="access.threads || access.jfr || access.heap" key="jvm" :tab="t('runtimeDiagnostics.performance')" />
-      <a-tab-pane v-if="access.monitor" key="mbean" tab="MBean" />
-      <a-tab-pane v-if="access.logs" key="logs" :tab="t('runtimeDiagnostics.logs')" />
+      <a-tab-pane v-for="item in tabs" :key="item.code" :tab="item.labelKey ? t(item.labelKey) : item.label" />
     </a-tabs>
     <NodeOverview v-if="visitedTools.has('overview')" v-show="tab === 'overview'" :node-id="nodeId" :active="active && tab === 'overview'" :scope-key="scopeKey" :live="live" :stale="stale" :bottlenecks="bottlenecks.issues.value" @diagnose="openDiagnosis" @inspect="openBean" @settings="emit('settings')" @session="openSessions" />
     <div v-if="visitedTools.has('jvm')" v-show="tab === 'jvm'" class="node-jvm-canvas">
@@ -35,6 +32,8 @@
       <MBeanBrowser :active="active && tab === 'mbean'" :beans="view.beans.value" :state="view.beanState.value" :detail-state="view.detailState.value" :result-state="view.invocation.state.value" :config="view.config.value" :invoke-access="{ allowed: access.invoke }" :busy="view.invocation.state.value.status === 'loading'" :result="view.invocation.data.value" :execute-invocation="view.invoke" :target="nodeId" :selected-object="view.selectedBean.value" @refresh="view.loadBeans" @invoke="view.invoke" @select="view.selectBean" @update:config="view.configure" />
     </div>
     <NodeLogPanel v-if="visitedTools.has('logs') && access.logs" v-show="tab === 'logs'" :node-id="nodeId" :trace-id="traceId" :active="active && tab === 'logs'" />
+    <component v-if="active && extensionTab?.component" :is="extensionTab.component" :key="extensionTab.code"
+      :node-id="nodeId" :scope-key="scopeKey" :preference-key="preferenceKey" :active="active" />
   </section>
 </template>
 <script setup lang="ts">
@@ -54,12 +53,15 @@ import { useRuntimeWorkspaceNavigation } from '../useRuntimeWorkspace'
 import { useNodeBottlenecks } from './diagnosis/useNodeBottlenecks'
 import { nodeAttentionStatus, type Bottleneck } from './diagnosis/bottleneckRules'
 import type { HeapEvidenceSnapshot, PropertyCacheSnapshot } from './useNodeOperationalSignals'
+import type { DiagnosticTab } from '../../../runtimeDiagnosticTabs'
+import { useDiagnosticPreferences } from './useDiagnosticPreferences'
 const NodeOverview = defineAsyncComponent(() => import('./NodeOverview.vue'))
 const NodeLogPanel = defineAsyncComponent(() => import('./NodeLogPanel.vue'))
 const props = defineProps({
   nodeId: { type: String, required: true }, scopeKey: { type: String, default: '' },
   propertyCache: { type: Object as PropType<PropertyCacheSnapshot>, default: undefined },
   heapEvidence: { type: Object as PropType<HeapEvidenceSnapshot>, default: undefined },
+  tabs: { type: Array as PropType<readonly DiagnosticTab[]>, default: () => [] },
   tab: { type: String, default: 'overview' }, live: { type: Object as PropType<RealtimeNode>, default: undefined },
   stale: { type: Boolean, default: false }, active: { type: Boolean, default: true }, reloaded: { type: Boolean, default: false },
   metrics: { type: Array as PropType<MetricValue[]>, default: () => [] }, sampledAt: { type: String, default: '' }, traceId: { type: String, default: '' },
@@ -67,6 +69,8 @@ const props = defineProps({
 const emit = defineEmits<{ (event: 'tab', value: string): void; (event: 'settings'): void }>()
 const { t } = useI18n()
 const access = useDiagnosticsAccess()
+const extensionTab = computed(() => props.tabs.find(item => item.code === props.tab && item.component))
+const preferenceKey = useDiagnosticPreferences()?.key
 const bottlenecks = useNodeBottlenecks(toRef(props, 'nodeId'), toRef(props, 'live'), toRef(props, 'active'), toRef(props, 'stale'), toRef(props, 'scopeKey'), toRef(props, 'propertyCache'), toRef(props, 'heapEvidence'))
 const sessionContext = useClusterSessionContext()
 const navigateWorkspace = useRuntimeWorkspaceNavigation()

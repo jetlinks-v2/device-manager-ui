@@ -1,9 +1,9 @@
 /* 摘要、导航与正文共用路由面板，业务内容仍由各 Provider 决定。 */
 .iot-device-detail {
-  --detail-workspace-gutter:var(--space-4);
-  display:flex;
-  flex:1 1 auto;
-  flex-direction:column;
+  --detail-workspace-gutter: 24px;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
   min-width: 0;
   min-height: 0;
 }
@@ -12,27 +12,28 @@
   display: grid;
   align-content: start;
   min-width: 0;
-  width:100%;
-  flex:1 1 auto;
+  width: 100%;
+  flex: 1 1 auto;
   min-height: 0;
   gap: 0;
 }
 
 .iot-device-detail__summary-card {
-  position:relative;
-  z-index:2;
-  min-width:0;
-  padding:12px var(--detail-workspace-gutter);
+  position: relative;
+  z-index: 2;
+  min-width: 0;
+  padding: 16px var(--detail-workspace-gutter) 12px;
 }
 
 .iot-device-detail__tabs {
-  --slanted-tabs-padding-inline:var(--detail-workspace-gutter);
-  --slanted-tabs-active-color:var(--jet-theme-primary);
-  --slanted-tabs-top-line-color:var(--line);
-  --slanted-tabs-border-color:var(--line);
-  --slanted-tabs-background:color-mix(in srgb, var(--bg-sunken) 65%, var(--jet-theme-bg-container));
-  --slanted-tabs-inactive-bg:transparent;
-  --slanted-tabs-active-bg:var(--jet-theme-bg-container);
+  --slanted-tabs-padding-inline: var(--detail-workspace-gutter);
+  --slanted-tabs-active-color: var(--shell-ink-1, #1f2329);
+  --slanted-tabs-indicator-color: var(--shell-tab-indicator, #282342);
+  --slanted-tabs-top-line-color: transparent;
+  --slanted-tabs-border-color: var(--shell-border, #f2f3f5);
+  --slanted-tabs-background: transparent;
+  --slanted-tabs-inactive-bg: transparent;
+  --slanted-tabs-active-bg: transparent;
 }
 
 .iot-device-detail__content-card {
@@ -100,10 +101,6 @@
 
 .dd-tab-content {
   padding: var(--space-4) 0;
-}
-
-.dd-hidden-access {
-  display: none;
 }
 
 .dd-inline-shell {
@@ -283,5 +280,81 @@
 
   .dd-tab-content {
     padding: var(--space-4) 0;
+  }
+}
+
+/* 嵌入时沿用网关的布局上下文，三个独立页容器均不生成布局盒。 */
+.dd-embedded,
+.dd-embedded > div,
+.dd-embedded > div > div {
+  display: contents;
+}
+
+/* 规则详情抽屉 */
+.dd-empty {
+  margin: 0.25rem 0;
+  color: var(--jet-theme-text-disabled);
+  font-size: var(--fs-14);
+  font-style: italic;
+}
+
+.dd-rule-panel {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.dd-rule-panel__summary {
+  margin: 0;
+  color: var(--jet-theme-text-disabled);
+  font-size: var(--fs-14);
+  line-height: 1.6;
+}
+
+.dd-rules {
+  display: grid;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 0.0625rem solid var(--jet-theme-border);
+}
+
+.dd-rules li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  row-gap: var(--space-1);
+  column-gap: var(--space-3);
+  align-items: center;
+  padding: 0.75rem 0;
+  border-bottom: 0.0625rem solid var(--jet-theme-border);
+}
+
+.dd-rules li > div {
+  display: grid;
+  gap: 0.125rem;
+}
+
+.dd-rules li strong {
+  color: var(--jet-theme-text);
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+
+.dd-rules li small,
+.dd-rules li p {
+  color: var(--jet-theme-text-disabled);
+  font-size: var(--fs-14);
+}
+
+.dd-rules li p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--jet-theme-text-secondary);
+  line-height: 1.55;
+}
+
+@media (max-width: 53.75rem) {
+
+  .dd-rules li {
+    grid-template-columns: 1fr;
   }
 }

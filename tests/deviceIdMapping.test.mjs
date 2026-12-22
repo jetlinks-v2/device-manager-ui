@@ -198,7 +198,7 @@ test('current device header places the mapping icon beside ID and keeps it out o
   assert.match(html, /data-mapping-device="new"/)
   assert.ok(html.indexOf('data-copy-id') < html.indexOf('data-mapping-device'))
   assert.match(html, /data-icon-only="true"/)
-  assert.match(read(headerFile), /@saved="onDetailContentChanged"/)
+  // 保存后重读当前设备由 deviceDetailHost 在生产宿主上触发 saved 事件验证。
 })
 
 test('changed mapping components compile using their real imported prop types', () => {
@@ -223,7 +223,7 @@ test('mapping dialog keeps both string IDs visible and disables confirmation unt
 
 test('device adapter carries the real access ID and does not reuse a stale fallback gateway', () => {
   const { mapApiDevice } = load('views/device/list/services/adapters/iotDeviceApiAdapter.ts', {
-    '@jetlinks-web/core': { request: {} },
+    '@device-manager-ui/api/deviceDetail': { iotDeviceDetailRealApi: {} }, '@device-manager-ui/api/instance': {},
     '@jetlinks-web-core/locales': { global: { t: key => key } },
     '@device-manager-ui/api/deviceGroup': {},
     '@device-manager-ui/api/deviceListDefaultTerms': {},

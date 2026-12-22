@@ -1,4 +1,3 @@
-import { request } from '@jetlinks-web/core'
 import type { DeviceAlarmChannelRecipients, DeviceAlarmDimensionKind, DeviceAlarmNotifyMethod } from './types'
 
 export type AlarmRecipientKind = 'people' | DeviceAlarmDimensionKind
@@ -51,10 +50,8 @@ export function alarmRecipientKinds(channels: Row[], notifiers: ReadonlyMap<stri
   return kinds.length && kinds.every(value => value?.join() === kinds[0]?.join()) ? kinds[0] : undefined
 }
 
-/** Read accessible platform references; neither persist names nor expand dimensions into people. */
-export async function queryAlarmRecipientDimensions(kind: DeviceAlarmDimensionKind): Promise<Array<{ value: string; label: string }>> {
-  const response: unknown = kind === 'org' ? await request.post('/organization/_all/tree', {})
-    : await request.get('/role/_query/no-paging?paging=false')
+// 部门树保留父级名称，角色沿用扁平列表。无权限或响应损坏时交给会话展示重试，不能当作有效空目录。
+export function recipientDirectoryOptions(kind: DeviceAlarmDimensionKind, response: unknown): AlarmRecipientDirectory['options'] {
   const result = record(response) ? response.result ?? response.data : response
   const rows = Array.isArray(result) ? result : record(result) ? result.data : undefined
   if (record(response) && (response.success === false || Number(response.status) >= 400) || !Array.isArray(rows)) throw new Error('Invalid recipient directory')

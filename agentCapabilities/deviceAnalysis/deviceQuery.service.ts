@@ -13,6 +13,7 @@ import {
 } from './deviceAnalysis.shared'
 import { buildDeviceAnalysisSearchTerms } from './deviceAnalysisScope'
 import type { GeneralAgentContext } from '@jetlinks-web-core/layout/components/AiChat/generalAgentRuntime'
+import { withDeviceDisplayValues } from '../deviceSearchResult'
 import { findDeviceAgentMenu } from '../deviceMenus'
 import { resolveDeviceAgentDetailNavigation } from '../deviceAgentNavigation'
 
@@ -29,7 +30,7 @@ export const deviceQueryService = {
       terms,
       sorts: [{ name: 'createTime', order: 'desc' }],
     })
-    const mapped = page.data.map(device => mapDevice(device, context))
+    const mapped = page.data.map(device => withDeviceDisplayValues(mapDevice(device, context)))
     const singleResult = page.total === 1 && mapped.length === 1 ? mapped[0] : undefined
     const singleNavigation = singleResult ? resolveDeviceAgentDetailNavigation(context, page.data[0]) : undefined
     return createDomainAgentToolResult({

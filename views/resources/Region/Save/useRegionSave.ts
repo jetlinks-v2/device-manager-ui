@@ -140,6 +140,7 @@ export function useRegionSave(props: { data: Record<string, any>; treeData: any[
             key: item.id,
             title: i18nText(item.name, item.i18nMessages?.name, locale.value),
             value: item.id,
+            disabled: item.state?.value === 'disabled',
             isLeaf: false, // 默认都不是叶子节点，允许展开查询
             children: undefined, // 设置为 undefined，表示可以异步加载
           }));
@@ -174,7 +175,7 @@ export function useRegionSave(props: { data: Record<string, any>; treeData: any[
       resolve();
     });
   };
-  const treeSelect = (id: string, label: string, extra: any) => {
+  const treeSelect = (id: string, label: unknown[], extra: any) => {
     let children: any[]
     if (extra) {
       children = extra?.triggerNode?.props.children || []
@@ -190,8 +191,8 @@ export function useRegionSave(props: { data: Record<string, any>; treeData: any[
       .validate()
       .then(async (_data: any) => {
         const newData: any = {
-          ...omit(props.data, ['parentFullName', 'parentId']),
-          ...modelRef,
+          ...omit(props.data, ['parentFullName', 'parentId', 'state']),
+          ...omit(modelRef, ['state']),
         }
         newData.fullName = props.data.parentFullName ? props.data.parentFullName + modelRef.name : modelRef.name
         newData.parentId = newData.parentId || ''
@@ -230,7 +231,7 @@ export function useRegionSave(props: { data: Record<string, any>; treeData: any[
           })
 
           const fromCatalog = (item: Record<string, any>): Record<string, any> => {
-            const { id, children, ...extra } = item
+            const { id, children, state, ...extra } = item
             return { ...extra, properties: { ...item.properties, type: 'builtin', catalogLevel: item.level },
               children: children?.map(fromCatalog) }
           }
@@ -309,6 +310,7 @@ export function useRegionSave(props: { data: Record<string, any>; treeData: any[
       key: item.id,
       title: i18nText(item.name, item.i18nMessages?.name, locale.value),
       value: item.id,
+      disabled: item.state?.value === 'disabled',
       isLeaf: false, // 默认都不是叶子节点，允许展开查询
       children: item.children && item.children.length > 0 ? processTreeData(item.children) : undefined, // 如果有子节点则递归处理，否则设为 undefined 以触发异步加载
     }));

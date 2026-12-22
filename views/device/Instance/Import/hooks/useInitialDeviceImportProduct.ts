@@ -1,42 +1,26 @@
-import { watch } from 'vue'
+import { onScopeDispose, watch } from 'vue'
 import { detail as queryProductDetail } from '../../../../../api/product'
+type DeviceImportProduct = { id?: string; accessProvider?: string; accessId?: string }
 
-type DeviceImportProduct = { id?: string }
-
-/** Restores a guided product and, when requested, advances after its selected state is perceptible. */
-export function useInitialDeviceImportProduct(
-  initialProductId: () => string,
-  selectProduct: (product: DeviceImportProduct) => void,
-  advance?: () => void,
-) {
-  let requestVersion = 0
-
+/** 恢复引导产品并保留原可见停顿；销毁时取消等待任务，旧请求不得推进新向导。 */
+export function useInitialDeviceImportProduct(initialProductId: () => string, selectProduct: (product: DeviceImportProduct) => void, advance?: () => void) {
+  let requestVersion = 0, disposed = false
+  const timers = new Map<ReturnType<typeof setTimeout>, () => void>()
+  const pause = (duration: number) => new Promise<void>(resolve => {
+    const timer = setTimeout(() => { timers.delete(timer); resolve() }, duration)
+    timers.set(timer, resolve)
+  })
+  const current = (version: number, id: string) => !disposed && version === requestVersion && id === initialProductId()
   async function load(productId: string) {
+    const version = ++requestVersion
     if (!productId) return
-    const currentRequestVersion = ++requestVersion
-    // 先展示产品选择页，再高亮引导产品，避免列表和导入弹窗连续跳转造成突兀感。
-    await new Promise<void>((resolve) => window.setTimeout(resolve, 250))
+    await pause(250)
+    if (!current(version, productId)) return
     const response = await queryProductDetail(productId).catch(() => undefined)
-    if (currentRequestVersion !== requestVersion || productId !== initialProductId()) {
-      return
-    }
-    const product = response?.result as DeviceImportProduct | undefined
-    if (!product?.id) {
-      return
-    }
-    selectProduct(product)
-    if (advance) {
-      // 保留产品已选中的可见停顿，再进入导入方式或文件配置步骤。
-      await new Promise<void>((resolve) => window.setTimeout(resolve, 450))
-      if (currentRequestVersion !== requestVersion || productId !== initialProductId()) {
-        return
-      }
-      advance()
-    }
+    if (!current(version, productId) || !response?.result?.id) return
+    selectProduct(response.result)
+    if (advance) { await pause(450); if (current(version, productId)) advance() }
   }
-
-  // 产品 ID 由列表跳转异步注入；立即监听可同时覆盖首屏和后续更新，避免错过自动推进。
-  watch(initialProductId, (productId) => {
-    void load(productId)
-  }, { immediate: true })
+  watch(initialProductId, id => { void load(id) }, { immediate: true })
+  onScopeDispose(() => { disposed = true; requestVersion++; for (const [timer, resolve] of timers) { clearTimeout(timer); resolve() }; timers.clear() })
 }

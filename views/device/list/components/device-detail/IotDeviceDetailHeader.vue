@@ -26,8 +26,8 @@
         <a-button type="link" class="dd-summary-action" @click="openParentDevice">{{ parentDeviceName }}</a-button>
       </DetailMetaItem>
     </template>
-    <template v-if="thingModelTags.length" #auxiliary="{ inline }">
-      <DeviceDetailTags :key="device.id" :state="state" :trigger="!inline" />
+    <template v-if="$slots.tags" #auxiliary="{ inline }">
+      <slot name="tags" :inline="inline" />
     </template>
     <template #actions>
       <DeviceDetailActions
@@ -59,46 +59,19 @@ import { useDeviceConnectionHeader } from '../../../../../deviceDetailConnection
 import { useIotDeviceMeta, getIotDeviceTypeIcon } from '../../hooks/useIotDeviceMeta'
 import DeviceDetailActions from './DeviceDetailActions.vue'
 import DeviceIdMapping from '../../../Instance/Detail/components/DeviceIdMapping.vue'
-import DeviceDetailTags from './tags/DeviceDetailTags.vue'
 import type { IotDeviceDetailViewState } from '../../hooks/useIotDeviceDetailView'
 
-/** 设备标识、范围、标签与快捷操作摘要。 */
-type ViewState = Pick<IotDeviceDetailViewState,
-  'canDeviceAction' |
-  'canInlineEditDeviceMetadata' |
-  'projectId' |
-  'onDetailContentChanged' |
-  '$t' |
-  'device' |
-  'savingTags' |
-  'saveTags' |
-  'removeTag' |
-  'canRemoveTag' |
-  'tagEditorOpen' |
-  'tagsListRef' |
-  'tagsExpanded' |
-  'tagsOverflow' |
-  'actionBusyId' |
-  'actionKind' |
-  'canOpenProductDetail' |
-  'copyDeviceId' |
-  'openEditDrawer' |
-  'openProductDetail' |
-  'parentDeviceId' |
-  'parentDeviceName' |
-  'openParentDevice' |
-  'toggleDeviceEnabled' |
-  'confirmDeleteDevice' |
-  'deviceNameText' |
-  'deviceSnText' |
-  'productNameText' |
-  'deviceTypeText' |
-  'isDeviceDisabled' |
-  'thingModelTags' |
-  'formatTagTooltipValueOnly' |
-  'toggleTagsExpanded'
+// 头部只观察摘要字段与授权动作，连接指标由自身订阅。标签通过插槽接入，不经头部转发编辑状态。
+type HeaderSummary = Pick<IotDeviceDetailViewState,
+  | '$t' | 'projectId' | 'device' | 'deviceNameText'
+  | 'deviceSnText' | 'deviceTypeText' | 'productNameText' | 'actionBusyId'
+  | 'actionKind' | 'isDeviceDisabled' | 'canDeviceAction' | 'canInlineEditDeviceMetadata'
+  | 'canOpenProductDetail' | 'parentDeviceId' | 'parentDeviceName' | 'openParentDevice'
+  | 'openProductDetail' | 'copyDeviceId' | 'openEditDrawer' | 'toggleDeviceEnabled'
+  | 'confirmDeleteDevice' | 'onDetailContentChanged'
 >
-const props = defineProps({ state: { type: Object as PropType<ViewState>, required: true } })
+const props = defineProps({ summary: { type: Object as PropType<HeaderSummary>, required: true } })
+defineSlots<{ tags?(scope: { inline: boolean }): unknown }>()
 const {
   $t,
   device,
@@ -118,12 +91,11 @@ const {
   productNameText,
   deviceTypeText,
   isDeviceDisabled,
-  thingModelTags,
   canDeviceAction,
   canInlineEditDeviceMetadata,
   projectId,
   onDetailContentChanged,
-} = toRefs(props.state)
+} = toRefs(props.summary)
 const { statusMeta } = useIotDeviceMeta()
 const deviceStatus = computed(() => device.value ? statusMeta(device.value.connectionStatus || device.value.status) : undefined)
 const observation = useDeviceConnectionHeader({ get deviceId() { return device.value?.id || '' }, get projectId() { return projectId.value }, get status() { return device.value?.connectionStatus || device.value?.status || 'disabled' } })

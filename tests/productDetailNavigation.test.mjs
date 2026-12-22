@@ -18,35 +18,63 @@ function load(file, mocks = {}) {
 }
 const detail = load('detailTabs.ts', { '@jetlinks-web-core/components/DetailMetaItem': { detailMetaIcons: { access: 'ApiOutlined' } } })
 const product = { id: 'p', features: ['transparentCodec', 'diffMetadataSameProduct', 'supportFirmware'].map(id => ({ id })) }
-const flags = { showRules: true, showAlarm: true, showFirmware: true, showDashboard: true, isNoCommunity: true }
-function navigation(store, routerModule, system = { showThreshold: true }) {
+const flags = { showMetrics: true, showRules: true, showAlarm: true, showFirmware: true, showDashboard: true, isNoCommunity: true }
+function navigation(store, routerModule, system = { showThreshold: true }, metricSupported = vue.ref(true)) {
   return load('hooks/useProductDetailNavigation.ts', {
     'vue-router': routerModule, 'vue-i18n': { useI18n: () => ({ t: key => key }) },
     '@jetlinks-web-core/store': { useAuthStore: () => ({ hasPermission: () => true }), useSystemStore: () => system },
+    '@device-manager-ui/hooks/useMetricSupport': { useMetricSupport: () => metricSupported },
     '@jetlinks-web-core/utils/utils': { isNoCommunity: true },
     '../../../../../utils/dashboardProject': { isApplyDashboard: () => true },
     '../../../../../store/product': { useProductStore: () => store }, '../detailTabs': detail,
   })
 }
 
-test('four groups cover every existing leaf exactly once, including optional capabilities', () => {
+test('each leaf belongs to one group, with documents as a first-level tab', () => {
   const tabs = detail.buildProductDetailTabs(product, flags)
-  assert.deepEqual(detail.buildProductDetailGroups(tabs).map(group => group.key), ['Access', 'Model', 'Processing', 'Operations'])
+  assert.deepEqual(detail.buildProductDetailGroups(tabs).map(group => group.key), ['Access', 'Model', 'Processing', 'Operations', 'Documents'])
   const keys = group => tabs.filter(tab => tab.group === group).map(tab => tab.key)
   assert.deepEqual(keys('Access'), ['Device', 'DataAnalysis'])
   assert.deepEqual(keys('Model'), ['Metadata', 'MetadataMap'])
   assert.deepEqual(keys('Processing'), ['AlarmConfig', 'Metrics'])
   assert.deepEqual(keys('Operations'), ['Dashboard', 'AlarmRecord', 'Invalid', 'Firmware'])
-  assert.equal(new Set(tabs.map(tab => tab.key)).size, 10)
+  assert.deepEqual(keys('Documents'), ['Documents'])
+  assert.equal(detail.buildProductDetailGroups(tabs).at(-1).labelKey, 'DeviceDocuments.tab')
+  assert.equal(new Set(tabs.map(tab => tab.key)).size, 11)
 })
 
-test('unsupported capabilities and unavailable operations leave no empty group', () => {
-  const tabs = detail.buildProductDetailTabs({}, { showRules: false, showAlarm: false, showFirmware: false, showDashboard: false, isNoCommunity: false })
-  assert.deepEqual(tabs.map(tab => tab.key), ['Device', 'Metadata', 'Metrics'])
-  assert.deepEqual(detail.buildProductDetailGroups(tabs).map(group => group.key), ['Access', 'Model', 'Processing'])
+test('documents remain available while empty operations and processing groups are hidden', () => {
+  const tabs = detail.buildProductDetailTabs({}, { showMetrics: false, showRules: false, showAlarm: false, showFirmware: false, showDashboard: false, isNoCommunity: false })
+  assert.deepEqual(tabs.map(tab => tab.key), ['Device', 'Metadata', 'Documents'])
+  assert.deepEqual(detail.buildProductDetailGroups(tabs).map(group => group.key), ['Access', 'Model', 'Documents'])
   assert.equal(detail.resolveProductDetailTab('DataAnalysis', tabs), 'Device')
   assert.equal(detail.resolveProductDetailTab('MetadataMap', tabs), 'Device')
   assert.equal(detail.resolveProductDetailTab('Firmware', tabs), 'Device')
+})
+
+test('selecting the documents group keeps the existing route and resolves its only pane', () => {
+  const requests = [], store = vue.reactive({ current: structuredClone(product) })
+  const route = { query: { tab: 'Device', q: 'keep' } }
+  const { useProductDetailNavigation } = navigation(store, { useRoute: () => route, useRouter: () => ({ replace: value => requests.push(value) }) })
+  const state = useProductDetailNavigation()
+  state.handleGroupChange('Documents')
+  assert.deepEqual(requests[0].query, { tab: 'Documents', q: 'keep', ruleProperty: undefined, modelTab: undefined })
+  state.syncActiveTab(requests[0].query.tab)
+  assert.equal(state.activeGroup.value, 'Documents')
+  assert.deepEqual(state.sectionTabs.value.map(tab => tab.key), ['Documents'])
+})
+
+test('a product metric deep link falls back while unsupported and resolves when supported', () => {
+  const supported = vue.ref(false), store = vue.reactive({ current: structuredClone(product) })
+  const route = { query: { tab: 'Metrics' } }
+  const { useProductDetailNavigation } = navigation(store, { useRoute: () => route, useRouter: () => ({}) }, undefined, supported)
+  const state = useProductDetailNavigation()
+  state.syncActiveTab(route.query.tab)
+  assert.equal(state.activeTab.value, 'Device')
+  assert.equal(state.visibleTabs.value.some(tab => tab.key === 'Metrics'), false)
+  supported.value = true
+  state.syncActiveTab(route.query.tab)
+  assert.equal(state.activeTab.value, 'Metrics')
 })
 
 test('the parsing entry is hidden when the backend has no registered providers', () => {
@@ -60,6 +88,7 @@ test('all existing deep links retain their actual function and legacy aliases re
   for (const tab of tabs) assert.equal(detail.resolveProductDetailTab(tab.key, tabs), tab.key)
   assert.equal(detail.resolveProductDetailTab('Info', tabs), 'Device')
   assert.equal(detail.resolveProductDetailTab('Threshold', tabs), 'AlarmConfig')
+  assert.equal(detail.resolveProductDetailTab('documents', tabs), 'Documents')
   assert.equal(detail.resolveProductDetailTab('unknown', tabs), 'Device')
 })
 
@@ -152,9 +181,14 @@ test('group and leaf transitions use real router guards; cancellation and failed
 })
 
 test('controlled model changes leave selection to the route; existing uncontrolled pages keep their confirmation event', () => {
-  const source = readFileSync(new URL('../../components/Metadata/index.vue', root), 'utf8').split('<script setup lang="ts">')[1].split('</script>')[0]
+  const source = readFileSync(new URL('../../components/Metadata/useMetadataNavigation.ts', root), 'utf8')
   const ast = ts.createSourceFile('metadata.ts', source, ts.ScriptTarget.Latest, true)
-  const statement = ast.statements.find(node => ts.isVariableStatement(node) && node.declarationList.declarations.some(declaration => declaration.name.getText(ast) === 'tabsChange'))
+  let statement
+  function find(node) {
+    if (ts.isVariableStatement(node) && node.declarationList.declarations.some(declaration => declaration.name.getText(ast) === 'tabsChange')) statement = node
+    ts.forEachChild(node, find)
+  }
+  find(ast)
   const code = ts.transpileModule(statement.getText(ast), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
   function mount(activeKey) {
     const localTabKey = { value: 'properties' }, events = [], updates = []

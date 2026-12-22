@@ -42,16 +42,18 @@
           @drop="handleGroupDrop"
         >
           <template #node-meta="node">
-            <span class="iot-device-scope__meta" :class="{ 'iot-device-scope__meta--actionable': node.group && canManageGroups }">
+            <span class="iot-device-scope__meta">
               <span class="iot-device-scope__count"><SkeletonText v-if="countsLoading" :width="24" /><AIcon v-else-if="countsError" type="ExclamationCircleOutlined" /><template v-else><span v-if="node.isRoot || countValue(node.count) > 0" aria-hidden="true">{{ $t('IotDeviceList.scope.deviceCountShort', { count: countValue(node.count) }) }}</span><span class="iot-device-scope__count-label">{{ $t('IotDeviceList.scope.deviceCountTip', { count: countValue(node.count) }) }}</span></template></span>
-              <a-dropdown v-if="node.group && canManageGroups" :trigger="['click']">
-                <a-button type="text" size="small" class="iot-device-scope__action" :disabled="actionBusy" :aria-label="$t('IotDeviceList.scope.groupActions', { name: node.group.name })" @click.stop><AIcon type="EllipsisOutlined" aria-hidden="true" /></a-button>
-                <template #overlay><IotDeviceGroupNodeMenu :group="node.group" :disabled="actionBusy" @action="action => handleGroupAction(action, node.group)" /></template>
-              </a-dropdown>
             </span>
           </template>
-          <template v-if="scopeType === 'group' && canManageGroups" #node-menu="node"><IotDeviceGroupNodeMenu :group="node.group" :disabled="actionBusy" @action="action => handleGroupAction(action, node.group)" /></template>
-          <template v-if="scopeType === 'group' && canManageGroups" #root-menu><IotDeviceGroupNodeMenu :disabled="actionBusy" @action="handleGroupAction" /></template>
+          <template v-if="scopeType === 'group' && canManageGroups" #node-suffix="node">
+            <a-dropdown v-if="node.group" :trigger="['click']">
+              <a-button type="text" size="small" class="iot-device-scope__action" :disabled="actionBusy" :aria-label="$t('IotDeviceList.scope.groupActions', { name: node.group.name })" @click.stop><AIcon type="EllipsisOutlined" aria-hidden="true" /></a-button>
+              <template #overlay><IotDeviceGroupNodeMenu :group="node.group" :disabled="actionBusy" :permissions="groupPermissions" @action="action => handleGroupAction(action, node.group)" /></template>
+            </a-dropdown>
+          </template>
+          <template v-if="scopeType === 'group' && canManageGroups" #node-menu="node"><IotDeviceGroupNodeMenu :group="node.group" :disabled="actionBusy" :permissions="groupPermissions" @action="action => handleGroupAction(action, node.group)" /></template>
+          <template v-if="scopeType === 'group' && groupPermissions.add" #root-menu><IotDeviceGroupNodeMenu :disabled="actionBusy" :permissions="groupPermissions" @action="handleGroupAction" /></template>
           <template #empty><CloudEmpty :description="$t('IotDeviceList.scope.noMatches')" /></template>
         </NavigationTree>
       <div v-else-if="!loading && !loadError" class="iot-device-scope__empty">
@@ -60,14 +62,14 @@
             <p class="iot-device-scope__empty-hint">{{ $t('IotDeviceList.scope.areaManagementHint') }}</p>
             <a-button type="link" @click="openAreaManagement">{{ $t('IotDeviceList.scope.goAreaManagement') }}<AIcon type="ArrowRightOutlined" aria-hidden="true" /></a-button>
           </template>
-          <template v-else-if="scopeType === 'group' && canManageGroups">
+          <template v-else-if="scopeType === 'group' && groupPermissions.add">
             <p class="iot-device-scope__empty-hint">{{ $t('IotDeviceList.scope.groupCreateHint') }}</p>
             <a-button type="link" :disabled="actionBusy" @click="$emit('create-group')">{{ $t('IotDeviceList.scope.createRootGroup') }}</a-button>
           </template>
         </CloudEmpty>
       </div>
     </div>
-    <template v-if="hasData && scopeType === 'group' && canManageGroups" #footer>
+    <template v-if="hasData && scopeType === 'group' && groupPermissions.add" #footer>
       <a-button class="iot-device-scope__create-group" :disabled="actionBusy" block @click="$emit('create-group')">
         <template #icon><AIcon type="PlusOutlined" /></template>
         <AutoFitText :text="$t('IotDeviceList.scope.createRootGroup')" />
@@ -88,11 +90,13 @@ import IotTreeNodeRow from '@device-manager-ui/components/IotTreeNodeRow.vue'
 import IotDeviceGroupNodeMenu from './IotDeviceGroupNodeMenu.vue'
 import { resolveGroupDrop, type GroupMoveIntent, type GroupTreeAction } from '../hooks/iotDeviceGroupTreeInteractions'
 import { useIotDeviceScopeSidebar } from '../hooks/useIotDeviceScopeSidebar'
-import { getIotDeviceListMenuCode } from '../hooks/useIotDeviceRouting'
 
 interface IotDeviceScopeSidebarProps {
   // 仅消费范围筛选的页面可关闭管理入口；设备页默认保留分组操作。
   showGroupActions?: boolean
+  canAddGroup?: boolean
+  canUpdateGroup?: boolean
+  canDeleteGroup?: boolean
   // 未装配空间服务时隐藏区域范围，避免生成依赖 space-bind term 的查询。
   showArea?: boolean
   loading?: boolean
@@ -115,6 +119,9 @@ interface IotDeviceScopeSidebarProps {
 
 const props = withDefaults(defineProps<IotDeviceScopeSidebarProps>(), {
   showGroupActions: true,
+  canAddGroup: false,
+  canUpdateGroup: false,
+  canDeleteGroup: false,
   showArea: true,
 })
 const emit = defineEmits<{
@@ -131,8 +138,13 @@ const { scopeType, scopeOptions, searchPlaceholder, rootId, hasData, quickScopes
 const route = useRoute()
 const menu = useMenuStore()
 const auth = useAuthStore()
-const canManageGroups = computed(() => props.showGroupActions !== false && auth.hasPermission(`${getIotDeviceListMenuCode(route)}:update`))
-const canDragGroups = computed(() => scopeType.value === 'group' && canManageGroups.value && !props.actionBusy)
+const groupPermissions = computed(() => ({
+  add: props.showGroupActions !== false && props.canAddGroup,
+  update: props.showGroupActions !== false && props.canUpdateGroup,
+  delete: props.showGroupActions !== false && props.canDeleteGroup,
+}))
+const canManageGroups = computed(() => Object.values(groupPermissions.value).some(Boolean))
+const canDragGroups = computed(() => scopeType.value === 'group' && groupPermissions.value.update && !props.actionBusy)
 const canDragGroupNode = (node: NonNullable<TreeProps['treeData']>[number]) => Boolean(node.group)
 const allowGroupDrop: NonNullable<TreeProps['allowDrop']> = ({ dragNode, dropNode, dropPosition }) => canDragGroups.value && Boolean(resolveGroupDrop(props.groups, String(dragNode.key), dropNode.isRoot ? undefined : String(dropNode.key), dropPosition, Boolean(dropNode.expanded)))
 const handleGroupDrop: NonNullable<TreeProps['onDrop']> = (info) => {
@@ -143,15 +155,15 @@ const handleGroupDrop: NonNullable<TreeProps['onDrop']> = (info) => {
 }
 function handleGroupAction(action: GroupTreeAction, group?: DeviceGroup) {
   if (props.actionBusy) return
-  if (action === 'create-root') emit('create-group')
-  else if (group && action === 'create-child') emit('create-child-group', group)
-  else if (group && action === 'edit') emit('edit-group', group)
-  else if (group && action === 'delete') emit('delete-group', group)
+  if (action === 'create-root' && groupPermissions.value.add) emit('create-group')
+  else if (group && action === 'create-child' && groupPermissions.value.add) emit('create-child-group', group)
+  else if (group && action === 'edit' && groupPermissions.value.update) emit('edit-group', group)
+  else if (group && action === 'delete' && groupPermissions.value.delete) emit('delete-group', group)
 }
 const areaManagementCode = computed(() => {
   const codes = route.params.projectId
-    ? ['project/space/AreaManagement', 'space/AreaManagement']
-    : ['space/AreaManagement', 'project/space/AreaManagement']
+    ? ['project/space/Situation', 'space/Situation', 'project/space/AreaManagement', 'space/AreaManagement']
+    : ['space/Situation', 'project/space/Situation', 'space/AreaManagement', 'project/space/AreaManagement']
   return codes.find(code => menu.hasMenu(code) && auth.hasPermission(`${code}:view`))
 })
 function openAreaManagement() { if (areaManagementCode.value) void menu.jumpPage(areaManagementCode.value) }
@@ -159,10 +171,19 @@ function openAreaManagement() { if (areaManagementCode.value) void menu.jumpPage
 
 <style scoped>
 .iot-device-scope {
+  --iot-device-scope-pad-start: 12px;
+  --iot-device-scope-pad-end: 12px;
+  --splitter-pane-header-padding: 0 var(--iot-device-scope-pad-end) 12px var(--iot-device-scope-pad-start);
+  --splitter-pane-footer-padding: 12px var(--iot-device-scope-pad-end) 0 var(--iot-device-scope-pad-start);
   --iot-device-scope-row-height: 32px;
   min-height: 0;
   height: 100%;
   overflow: hidden;
+}
+
+.iot-device-scope :deep(header.splitter-pane__row .splitter-pane__row-content) {
+  flex-wrap: nowrap;
+  gap: 6px;
 }
 
 .iot-device-scope__body {
@@ -171,53 +192,52 @@ function openAreaManagement() { if (areaManagementCode.value) void menu.jumpPage
   gap: var(--space-1);
   min-height: 0;
   flex: 1;
-  padding-bottom: var(--space-4);
 }
 
-.iot-device-scope__tabs { flex:1; min-width:0; }
+.iot-device-scope__tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+}
 
 .iot-device-scope__shortcuts {
   display: grid;
   width: 100%;
   gap: 2px;
   flex-shrink: 0;
-  padding: var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--line);
+  box-sizing: border-box;
+  padding: 0 var(--iot-device-scope-pad-end) 8px var(--iot-device-scope-pad-start);
 }
 
-.iot-device-scope__shortcut {
+.iot-device-scope__shortcut.ant-btn.ant-btn-text.ant-btn-block {
   display: block;
   height: var(--iot-device-scope-row-height);
-  padding-inline: var(--space-2);
+  padding-inline: var(--space-3, 12px);
+  border-radius: var(--r-pill, 999px);
   text-align: start;
 }
 
-.iot-device-scope__shortcut.is-selected {
-  color: var(--primary-color);
-  background: var(--jet-theme-color-primary-bg, var(--info-bg));
+.iot-device-scope__shortcut.is-selected,
+.iot-device-scope .iot-device-scope__shortcuts .iot-device-scope__shortcut.ant-btn.ant-btn-text.ant-btn-block.is-selected:is(:hover, :active) {
+  color: var(--shell-ink-1, #1f2329);
+  font-weight: 600;
+  background: var(--shell-tree-selected-bg, #eff0f1);
 }
 
-.iot-device-scope__shortcut :deep(.iot-tree-node-row) { width: 100%; }
+.iot-device-scope__shortcut.is-selected :deep(.iot-tree-node-row__icon),
+.iot-device-scope__shortcut.is-selected :deep(.iot-tree-node-row__count) {
+  color: var(--shell-ink-2, #4e5969);
+}
+
+.iot-device-scope__shortcut :deep(.iot-tree-node-row) { width: 100%; font-variant-numeric: tabular-nums; }
 .iot-device-scope__shortcut:not(.is-selected) :deep(.iot-tree-node-row__icon) { color: var(--jet-theme-text-secondary); }
 
-.iot-device-scope__tree, .iot-device-scope__empty { margin-inline: var(--space-4); }
+.iot-device-scope__tree, .iot-device-scope__empty { margin-inline: var(--iot-device-scope-pad-start) var(--iot-device-scope-pad-end); }
 .iot-device-scope__empty { display: flex; flex: 1; min-height: 0; align-items: center; }
 .iot-device-scope__empty-hint { margin: var(--space-2) 0; color: var(--jet-theme-text-secondary); font-size: var(--fs-12); }
-.iot-device-scope__meta { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 1.5rem; height: 1.5rem; }
-.iot-device-scope__count { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 1.25rem; color: var(--jet-theme-text-secondary); font-size: var(--fs-12); line-height: 1; font-variant-numeric: tabular-nums; }
-.iot-device-scope__skeleton { padding:16px; }
+.iot-device-scope__meta, .iot-device-scope__count { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; }
+.iot-device-scope__skeleton { padding-inline: var(--iot-device-scope-pad-start) var(--iot-device-scope-pad-end); }
 .iot-device-scope__count-label { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.iot-device-scope__action { position: absolute; inset: 0; display: inline-flex; align-items: center; justify-content: center; width: 100%; min-width: 0; height: 100%; padding: 0; opacity: 0; }
-.iot-device-scope__action.ant-btn-text,
-.iot-device-scope__action.ant-btn-text:hover,
-.iot-device-scope__action.ant-btn-text:active { background: transparent; border-color: transparent; box-shadow: none; color: var(--jet-theme-text-secondary); }
-.iot-device-scope__action.ant-btn-text:focus-visible { color: var(--primary-color); }
-.iot-device-scope :deep(.navigation-tree__row:hover) .iot-device-scope__action,
-.iot-device-scope__meta:focus-within .iot-device-scope__action,
-.iot-device-scope__action.ant-dropdown-open { opacity: 1; }
-.iot-device-scope :deep(.navigation-tree__row:hover) .iot-device-scope__meta--actionable .iot-device-scope__count,
-.iot-device-scope__meta--actionable:focus-within .iot-device-scope__count,
-.iot-device-scope__meta--actionable:has(.ant-dropdown-open) .iot-device-scope__count { opacity: 0; }
+.iot-device-scope__action { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; }
 
 @media (pointer: coarse) {
   .iot-device-scope { --iot-device-scope-row-height: 44px; }

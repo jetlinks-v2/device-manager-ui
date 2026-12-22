@@ -323,7 +323,7 @@ const columns = [
         dataIndex: 'state',
         key: 'state',
         ellipsis: true,
-        width: 80,
+        width: 130,
         search: {
             type: 'select',
             options: [

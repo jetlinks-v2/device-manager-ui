@@ -1,5 +1,8 @@
 <template>
   <section class="product-invalid-data" :aria-label="$t('IotDeviceDetail.invalidData.aria')">
+    <a-alert v-if="failed" type="error" show-icon :message="$t('Product.directory.loadFailed')">
+      <template #action><a-button size="small" @click="loadRows">{{ $t('Product.directory.retry') }}</a-button></template>
+    </a-alert>
     <div class="product-invalid-data__filters">
       <a-range-picker
         v-model:value="filters.createTime"
@@ -63,124 +66,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { useI18n } from 'vue-i18n'
-import { queryInvalidData } from '@device-manager-ui/api/rule-engine/log'
-import { invalidRecordDescription } from '../../../components/PropertyRules/invalidRecord'
-import { useProductStore } from '@device-manager-ui/store/product'
-import { extractRows, formatApiTime } from '@device-manager-ui/views/device/list/services/iotDeviceDetailReal.service'
 
-interface ProductInvalidDataRow {
-  id: string
-  createTime: string
-  thingName: string
-  description: string
-  value: string
-}
-
-const { t: $t } = useI18n()
-const productStore = useProductStore()
-const loading = ref(false)
-const rows = ref<ProductInvalidDataRow[]>([])
-const total = ref(0)
-const pageCurrent = ref(1)
-const pageSize = ref(10)
-const filters = ref<{
-  createTime?: [string, string]
-  thingName?: string
-  value?: string
-}>({})
-
-const columns = computed(() => [
-  { title: $t('Invalid.index.031367-1'), dataIndex: 'createTime', key: 'createTime', width: 190 },
-  { title: $t('Invalid.index.031367-4'), dataIndex: 'thingName', key: 'thingName', ellipsis: true, width: 180 },
-  { title: $t('Invalid.index.031367-2'), dataIndex: 'description', key: 'description', ellipsis: true },
-  { title: $t('Invalid.index.031367-3'), dataIndex: 'value', key: 'value', ellipsis: true },
-])
-
-const pagination = computed(() => ({
-  current: pageCurrent.value,
-  pageSize: pageSize.value,
-  total: total.value,
-  showSizeChanger: true,
-  showTotal: (value: number) => $t('IotDeviceDetail.common.count.item', { count: value }),
-}))
-
-/** Queries invalid payloads under the current product and retains the original product-wide device name filter. */
-async function loadRows() {
-  const productId = productStore.current?.id
-  if (!productId) {
-    rows.value = []
-    total.value = 0
-    return
-  }
-  loading.value = true
-  try {
-    const resp: any = await queryInvalidData({
-      pageIndex: pageCurrent.value - 1,
-      pageSize: pageSize.value,
-      sorts: [{ name: 'createTime', order: 'desc' }],
-      terms: buildTerms(productId),
-    })
-    const result = resp?.result ?? resp
-    const nextRows = extractRows(result).map((item: any, index) => ({
-      id: item.id || `${item.createTime || index}-${item.thingId || productId}`,
-      createTime: formatApiTime(item.createTime),
-      thingName: item.thingName || item.thingId || '--',
-      description: invalidRecordDescription(item, $t),
-      value: item.value == null || item.value === '' ? '--' : String(item.value),
-    }))
-    rows.value = nextRows
-    total.value = Number(result?.total ?? result?.page?.total ?? nextRows.length)
-  } finally {
-    loading.value = false
-  }
-}
-
-function buildTerms(productId: string) {
-  const terms: any[] = [{
-    terms: [{ column: 'templateId', value: productId, termType: 'eq' }],
-    type: 'and',
-  }]
-  const keywordFields = ['thingName', 'value'] as const
-  keywordFields.forEach((field) => {
-    const keyword = filters.value[field]?.trim()
-    if (keyword) terms.push({ column: field, value: keyword, termType: 'like' })
-  })
-  if (filters.value.createTime?.length) {
-    const [from, to] = filters.value.createTime
-    terms.push({ column: 'createTime', value: from, termType: 'gte' })
-    terms.push({ column: 'createTime', value: to, termType: 'lte' })
-  }
-  return terms
-}
-
-function onTableChange(nextPagination: any) {
-  pageCurrent.value = Number(nextPagination?.current ?? 1)
-  pageSize.value = Number(nextPagination?.pageSize ?? pageSize.value)
-  void loadRows()
-}
-
-function search() {
-  pageCurrent.value = 1
-  void loadRows()
-}
-
-function resetSearch() {
-  filters.value = {}
-  search()
-}
-
-watch(
-  () => productStore.current?.id,
-  () => {
-    pageCurrent.value = 1
-    rows.value = []
-    total.value = 0
-    void loadRows()
-  },
-  { immediate: true },
-)
+import { useProductInvalidData } from '../hooks/useProductInvalidData'
+const { $t, failed, loading, rows, columns, pagination, filters, search, resetSearch, onTableChange, loadRows } = useProductInvalidData()
 </script>
 
 <style scoped>

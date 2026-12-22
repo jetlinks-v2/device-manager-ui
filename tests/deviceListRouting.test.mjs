@@ -13,7 +13,7 @@ const { code } = await transform(source, { loader: 'ts', format: 'cjs' })
 const module = { exports: {} }
 vm.runInNewContext(code, { module, exports: module.exports, URLSearchParams })
 
-const { buildIotDeviceDetailPath } = module.exports
+const { buildIotDeviceDetailPath, currentDeviceDocumentsTab } = module.exports
 
 test('keeps the resource-center device-list entry when opening a detail page', () => {
   assert.equal(
@@ -27,4 +27,15 @@ test('keeps the hidden device submenu when it is the active entry', () => {
     buildIotDeviceDetailPath('project-1', 'device-1', undefined, { path: '/resources/devices/list/device' }),
     '/resources/devices/list/device/Detail/device-1',
   )
+})
+
+test('switches to documents inside the same gateway or device detail, not another device', () => {
+  const gateway = { name: 'iot-user-device-list/GatewayDetail', params: { gatewayId: 'gateway-1' } }
+  assert.equal(currentDeviceDocumentsTab(gateway, 'gateway-1'), 'documents')
+  assert.equal(currentDeviceDocumentsTab(gateway, 'device-1'), undefined)
+  for (const name of ['iot-user-device-list/Detail', 'iot-user/device/list/Detail']) {
+    assert.equal(currentDeviceDocumentsTab({ name, params: { id: 'device-1' } }, 'device-1'), 'documents')
+  }
+  assert.equal(currentDeviceDocumentsTab({ path: '/device/instance/detail/device-1', params: { id: 'device-1' } }, 'device-1'), 'DeviceDocument')
+  assert.equal(currentDeviceDocumentsTab({ name: 'iot-user-device-list', params: { id: 'device-1' } }, 'device-1'), undefined)
 })

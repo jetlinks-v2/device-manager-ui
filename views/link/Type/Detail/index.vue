@@ -1,14 +1,7 @@
 <template>
 	<!-- 返回入口属于「面板外页面头部」，由布局壳层预留的插槽位承载。 -->
 	<PageChrome>
-		<a-button
-			class="router-detail-back"
-			type="text"
-			@click="menuStore.jumpPage('link/Type')"
-		>
-			<template #icon><AIcon type="LeftOutlined" /></template>
-			{{ $t('Network.detail.backToList') }}
-		</a-button>
+		<PageBack :label="$t('Network.detail.backToList')" @back="menuStore.jumpPage('link/Type')" />
 	</PageChrome>
   <j-page-container>
     <FullPage :fixed="false">
@@ -853,7 +846,7 @@ import { storeToRefs } from "pinia";
 import NodeSelect from "./NodeSelect.vue";
 import { useI18n } from "vue-i18n";
 import { useTabSaveSuccessBack } from '@jetlinks-web-core/hooks'
-import { I18nTextField } from '@jetlinks-web-core/components'
+import { PageBack, I18nTextField } from '@jetlinks-web-core/components'
 import { useMenuStore } from '@jetlinks-web-core/store'
 
 defineOptions({ name: 'AccessNetwork' })

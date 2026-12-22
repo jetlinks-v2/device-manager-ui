@@ -29,11 +29,13 @@ import {
 } from './constants'
 import {
   aggregateIotDeviceGeoPointHistory,
+  assertPropertyQuerySuccess,
   collectBoundedIotDevicePropertyHistory,
   createIotDevicePropertyAggregateFields,
   createIotDevicePropertyAggregatePlan,
   createIotDevicePropertyAggregateTransport,
   exceedsIotDevicePropertyAggregatePointBudget,
+  GEO_POINT_HISTORY_RECORD_LIMIT,
   IOT_DEVICE_PROPERTY_AGGREGATE_POINT_LIMIT,
   mergeIotDevicePropertyAggregateRows,
   normalizeIotDevicePropertyAggregate,
@@ -62,9 +64,6 @@ import {
 } from './deviceAnalysis.shared'
 
 type Aggregate = typeof IOT_DEVICE_PROPERTY_AGGREGATES[number]
-
-const GEO_POINT_HISTORY_PAGE_SIZE = 1000
-const GEO_POINT_HISTORY_RECORD_LIMIT = 10_000
 
 const aggregateText = (key: string, params?: Record<string, unknown>) => (
   i18n.global.t(`IotGeneralAgent.propertyAggregate.${key}`, params || {})
@@ -236,6 +235,8 @@ export const devicePropertyService = {
     })
   }),
 
+  // 详情注入当前设备的模型，通用入口按获准的设备 ID 读取。先校验模式和点数，再查标量、
+  // 分配轨迹预算。拒绝回执交给 runDeviceTool，缺页则保留已读桶并禁止据此作出无数据结论。
   propertyAggregate: (args: Record<string, unknown>, resolveMetadata: DeviceMetadataResolver = getMetadata) => runDeviceTool<Array<Record<string, unknown>>>([], async () => {
     const deviceId = normalizeText(args.deviceId)
     const propertyIds = resolveDomainAgentStringList(normalizeIotDevicePropertyIds(args), {
@@ -305,10 +306,13 @@ export const devicePropertyService = {
             from: range.start,
             to: range.end,
           },
-        }).then((response: unknown) => normalizeIotDevicePropertyAggregateRows(
-          extractRows(unwrapResult<unknown>(response)) as unknown[],
-          scalarColumns,
-        ))
+        }).then((response: unknown) => {
+          assertPropertyQuerySuccess(response)
+          return normalizeIotDevicePropertyAggregateRows(
+            extractRows(unwrapResult<unknown>(response)),
+            scalarColumns,
+          )
+        })
       : []
     const geoPointPropertyIds = Array.from(new Set(geoPointColumns.map(column => column.property)))
     const geoPointRecords: Record<string, readonly unknown[]> = {}
@@ -328,7 +332,6 @@ export const devicePropertyService = {
           terms: [{ terms: [{ column: 'timestamp', termType: 'btw', value: [range.start, range.end] }] }],
         }),
         propertyLimit,
-        GEO_POINT_HISTORY_PAGE_SIZE,
       )
       geoPointRecords[propertyId] = history.records
       rawRecordCount += history.records.length

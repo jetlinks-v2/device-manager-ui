@@ -8,7 +8,9 @@ import { formatPropertyUnit, formatTriggerText, getAlarmProcessor, getNotifyProc
 import { isEmptyRule, parseRule, type RuleNode, type RulePart } from '../../../views/device/components/PropertyRules/codec'
 import { summarizeRuleRows, type RuleTranslator } from '../../../views/device/components/PropertyRules/summary'
 
+// 按页显式传入只读资源，未取得单位字典时保留原始 ID，不能依赖此前是否打开过告警页面。
 export interface RuleResources {
+  units?: ReadonlyMap<string, string>
   methods?: DeviceAlarmNotifyMethod[]
   users?: Pick<DeviceAlarmNotifyUser, 'id' | 'name'>[]
   levels?: AlarmLevelOption[]
@@ -56,13 +58,13 @@ export function readRuleAlarm(input: EffectivePropertyRule) {
 }
 
 /** Preserve operators and typed values alongside a localized sentence; units never alter thresholds. */
-function explainCondition(condition: DeviceAlarmCondition, property: ThingModelProperty, t: RuleTranslator) {
+function explainCondition(condition: DeviceAlarmCondition, property: ThingModelProperty, t: RuleTranslator, units?: RuleResources['units']) {
   return {
     operator: condition.trigger,
     ...(['inside', 'outside'].includes(condition.trigger)
       ? { lower: condition.limit.lower, upper: condition.limit.upper, inclusive: true }
       : ['in', 'nin'].includes(condition.trigger) ? { values: condition.values } : { value: condition.value }),
-    unit: formatPropertyUnit(property.valueType?.unit),
+    unit: formatPropertyUnit(property.valueType, units),
     description: formatTriggerText(condition, property, t),
   }
 }
@@ -142,9 +144,9 @@ export function explainPropertyRule(input: EffectivePropertyRule, resources: Rul
     name: getAlarmProcessor(parsed.nodes.alarm)?.configuration.alarmName == null
       ? text('defaultAlarmName', { name: propertyNameOf(property) }) : row.name,
     level: { value: row.level, label: resources.levels?.find(level => level.value === row.level)?.label },
-    trigger: explainCondition(row, property, t),
+    trigger: explainCondition(row, property, t, resources.units),
     recovery: { enabled: row.autoRelieve, mode: row.relieveCondition ? 'custom' : 'complement',
-      condition: row.autoRelieve ? explainCondition(recoveryCondition(row), property, t) : undefined },
+      condition: row.autoRelieve ? explainCondition(recoveryCondition(row), property, t, resources.units) : undefined },
     actions: (parsed.nodes.alarm!.provider === 'composite'
       ? parsed.nodes.alarm!.configuration.processors as RuleNode[] : [parsed.nodes.alarm!]).map(branch => ({
       event: (branch.configuration.processors as RuleNode[]).some(action => action.provider === 'device-alarm') ? 'trigger' : 'relieve',
@@ -153,7 +155,7 @@ export function explainPropertyRule(input: EffectivePropertyRule, resources: Rul
     })),
     notification,
   } : undefined
-  const rows = complete ? summarizeRuleRows(parsed, property, t) : []
+  const rows = complete ? summarizeRuleRows(parsed, property, t, resources.units) : []
   const recordInvalid = complete ? rows.some(step => step.recordInvalid) : null
   const steps = rows.map((step, index) => {
     const node = parsed.nodes[step.key]!
@@ -179,7 +181,7 @@ export function explainPropertyRule(input: EffectivePropertyRule, resources: Rul
   return {
     property: { id: propertyIdOf(property), name: propertyNameOf(property),
       type: property.valueType?.type ?? property.type ?? property.dataType,
-      unit: formatPropertyUnit(property.valueType?.unit),
+      unit: formatPropertyUnit(property.valueType, resources.units),
       group: property.expands?.groupName },
     source: { kind: source, configId: raw?.id, inherited: source === 'product', overridesProduct: Boolean(input.device && input.product) },
     status, interpretation: complete ? 'complete' : 'unsupported', summary, steps, alarm,

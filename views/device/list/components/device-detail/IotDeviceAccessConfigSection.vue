@@ -8,8 +8,8 @@
             <span class="plain-item-title">{{ $t('IotDeviceDetail.accessConfig.config') }}</span>
           </div>
           <a-button
-            type="link"
-            size="small"
+            type="default"
+            size="small" class="shell-compact-action"
             @click="$emit('edit')"
           >
             <AIcon type="EditOutlined" />
@@ -49,22 +49,24 @@
               <template v-if="isSensitiveConfig(item) && hasConfigValue(item)">
                 <a-tooltip :title="isConfigRevealed(item) ? $t('IotDeviceDetail.accessConfig.hide') : $t('IotDeviceDetail.accessConfig.show')">
                   <a-button
-                    type="text"
+                    type="default"
                     size="small"
-                    class="config-value__action"
+                    class="config-value__action shell-compact-action"
+                    :aria-label="isConfigRevealed(item) ? $t('IotDeviceDetail.accessConfig.hide') : $t('IotDeviceDetail.accessConfig.show')"
                     @click="toggleConfigReveal(item)"
                   >
-                    <AIcon :type="isConfigRevealed(item) ? 'EyeInvisibleOutlined' : 'EyeOutlined'" />
+                    <template #icon><AIcon :type="isConfigRevealed(item) ? 'EyeInvisibleOutlined' : 'EyeOutlined'" /></template>
                   </a-button>
                 </a-tooltip>
                 <a-tooltip :title="$t('IotDeviceDetail.accessConfig.copy')">
                   <a-button
-                    type="text"
+                    type="default"
                     size="small"
-                    class="config-value__action"
+                    class="config-value__action shell-compact-action"
+                    :aria-label="$t('IotDeviceDetail.accessConfig.copy')"
                     @click="$emit('copy', String(getConfigValue(item)))"
                   >
-                    <AIcon type="CopyOutlined" />
+                    <template #icon><AIcon type="CopyOutlined" /></template>
                   </a-button>
                 </a-tooltip>
               </template>
@@ -190,9 +192,5 @@ function toggleConfigReveal(item: ConfigProperty) {
 
 .config-value__action {
   flex: 0 0 auto;
-  width: 1.5rem;
-  height: 1.5rem;
-  padding: 0;
-  color: var(--jet-theme-primary);
 }
 </style>

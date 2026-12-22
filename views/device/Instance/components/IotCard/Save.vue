@@ -10,6 +10,7 @@
         @cancel="handleCancel"
         :confirmLoading="btnLoading"
     >
+        <a-alert v-if="failed" type="error" show-icon :message="$t('Save.index.912481-23')"><template #action><a-button size="small" @click="loadPlatforms">{{ $t('Product.directory.retry') }}</a-button></template></a-alert>
         <div style="margin-top: 10px">
             <a-form
                 :layout="'vertical'"
@@ -96,163 +97,11 @@
     </a-modal>
 </template>
 
-<script lang="ts" setup>
-import {
-    queryPlatformNoPage,
-    validateId,
-    add,
-    edit,
-} from '../../../../../api/iot-card/cardManagement';
-import { onlyMessage } from '@jetlinks-web-core/utils/comm';
-import { OperatorList, TypeList } from './data';
-import { useI18n } from 'vue-i18n';
+<script setup lang="ts">
 
-const { t: $t } = useI18n();
-const emit = defineEmits(['change']);
-const props = defineProps({
-    type: {
-        type: String,
-    },
-    data: {
-        type: Object,
-        default: undefined,
-    },
-});
+import { useIotCardEditor, IotCardEditorProps, type IotCardEditorEvents } from './useIotCardEditor'
+const props = defineProps(IotCardEditorProps)
+const emit = defineEmits(['change'])
+const { failed, platformsLoading, loadPlatforms, OperatorList, TypeList, $t, btnLoading, formRef, modelRef, rules, filterOption, platformConfigList, handleCancel, handleOk } = useIotCardEditor(props, emit)
 
-const btnLoading = ref<boolean>(false);
-const platformConfigCacheList = ref<Record<string, any>[]>([]);
-
-const formRef = ref();
-
-const modelRef = reactive({
-    id: '',
-    iccId: '',
-    platformConfigId: undefined,
-    operatorName: undefined,
-    cardType: undefined,
-    describe: '',
-});
-
-const isValidateId = async (id: string) => {
-    const res: any = await validateId(id);
-    if (res.status === 200) {
-        if (res.result?.passed) {
-            return '';
-        } else {
-            return res.result.reason;
-        }
-    } else {
-        return $t('IotCard.Save.570033-16');
-    }
-};
-
-const vailIccId = async (_: Record<string, any>, value: string) => {
-    if (value) {
-        const validateId =
-            props.type === 'add' ? await isValidateId(value) : '';
-        if (validateId === '') {
-            return Promise.resolve();
-        } else {
-            return Promise.reject(new Error(`${validateId}`));
-        }
-        // } else {
-        //     return Promise.reject(new Error($t('IotCard.Save.570033-5')));
-    }
-};
-
-const rules = {
-    id: [
-        {
-            required: true,
-            message: $t('IotCard.Save.570033-5'),
-        },
-        {
-            max: 64,
-            message: $t('IotCard.Save.570033-17'),
-        },
-        {
-            validator: vailIccId,
-            trigger: 'blur',
-        },
-    ],
-    iccId: [
-        {
-            required: true,
-            message: $t('IotCard.Save.570033-7'),
-        },
-        {
-            max: 64,
-            message: $t('IotCard.Save.570033-17'),
-        },
-    ],
-    platformConfigId: [
-        {
-            required: true,
-            message: $t('IotCard.Save.570033-11'),
-        },
-    ],
-    operatorName: [
-      {
-        required: true,
-        message: $t('IotCard.Save.570033-9'),
-      },
-    ],
-    cardType: [
-        {
-            required: true,
-            message: $t('IotCard.Save.570033-13'),
-        },
-    ],
-};
-
-const filterOption = (input: string, option: any) => {
-    return option.label.toLowerCase().indexOf(input.toLowerCase()) >= 0;
-};
-
-const platformConfigList = computed(() => {
-  return platformConfigCacheList.value.filter(item => item.operatorName === modelRef.operatorName).map(item => ({ label: item.name, value: item.id }))
-})
-
-watch(
-    () => props.data,
-    (newValue) => {
-        queryPlatformNoPage({
-            paging: false,
-            sorts: [{ name: 'createTime', order: 'desc' }],
-            terms: [{ column: 'state', value: 'enabled' }],
-        }).then((resp: any) => {
-            if (resp.status === 200) {
-              platformConfigCacheList.value = resp.result
-            }
-        });
-        Object.assign(modelRef, newValue);
-    },
-    { immediate: true, deep: true },
-);
-
-const handleCancel = () => {
-    emit('change', false);
-    formRef.value.resetFields();
-};
-
-const handleOk = () => {
-    formRef.value
-        .validate()
-        .then(async () => {
-            btnLoading.value = true;
-            const resp =
-                props.type === 'add'
-                    ? await add(toRaw(modelRef)).catch(err => err)
-                    : await edit(toRaw(modelRef)).catch(err => err);
-            btnLoading.value = false;
-            if (resp.status === 200) {
-                onlyMessage($t('IotCard.Save.570033-18'))
-                emit('change', true);
-                formRef.value.resetFields();
-            }
-        })
-        .catch((err: any) => {
-            console.log('error', err);
-        });
-};
 </script>

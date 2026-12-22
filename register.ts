@@ -3,6 +3,7 @@ import dataCapabilityProviders from './dataCapabilities'
 import { deviceMetricsSupported, deviceMetricsAggregate, deviceOverviewSummary } from './runtimeMetrics'
 import { defineAsyncComponent } from 'vue'
 import objectPresentations from './objectPresentations'
+import objectPages from './objectPages'
 import { deviceAssetRelationBindings } from './assetRelationBindings'
 import metricDimensions from './metricDimensions'
 import { iotMetricStarters } from './views/metric/Template/starters'
@@ -71,13 +72,25 @@ export default {
     'product': defineAsyncComponent(() => import('./views/device/list/components/ProductCatalogSourceHelp.vue')),
   },
   objectPresentations,
+  objectPages,
   metricDimensions,
   metricTemplateStarters: { iot: () => iotMetricStarters },
   dataCapabilityProviders,
   deviceDetailTabs: {
+    agentChildMapping: {
+      key: 'metadata-mapping',
+      label: () => i18n.global.t('Detail.index.957187-25'),
+      icon: 'NodeIndexOutlined',
+      order: 65,
+      matches: (device) =>
+        device.accessProvider === 'edge-child-device' &&
+        !!device.features?.some((feature) => feature.id === 'collectorReportMapping'),
+      component: defineAsyncComponent(() => import('./views/device/AgentChildMapping/AgentChildMappingTab.vue')),
+      props: (device) => ({ device })
+    } satisfies DeviceDetailTabProvider,
     metrics: { key: 'metrics', label: () => i18n.global.t('DeviceMetrics.title'), icon: 'LineChartOutlined', order: 60,
       matches: () => true, component: defineAsyncComponent(() => import('./views/device/metrics/DeviceMetricsTab.vue')),
-      props: (device: { id: string }) => ({ deviceId: device.id }) },
+      props: (device: { id: string; name?: string; productId?: string }) => ({ deviceId: device.id, deviceName: device.name, productId: device.productId }) },
     // 复用设备级映射页面，显示条件与 2.12 详情及产品的协议能力判断保持一致。
     MetadataMap: {
       key: 'MetadataMap',
@@ -92,8 +105,10 @@ export default {
       label: () => i18n.global.t('Detail.index.957187-22'),
       icon: 'DeploymentUnitOutlined',
       order: 30,
-      matches: device => device.protocol === 'collector-gateway',
-      component: defineAsyncComponent(() => import('./views/device/Instance/Detail/GateWay/index.vue')),
+      matches: device => device.protocol === 'collector-gateway' &&
+        !!device.features?.some(feature => feature.id === 'collectorReportMapping'),
+      component: defineAsyncComponent(() => import('./views/device/AgentChildMapping/AgentChildMappingTab.vue')),
+      props: (device) => ({ device, local: true }),
     } satisfies DeviceDetailTabProvider,
   },
   apis: {
@@ -110,6 +125,10 @@ export default {
     instancePage: query
   },
   components: {
+    DeviceCommunicationEvidence: defineAsyncComponent(() => import('./components/DeviceCommunicationEvidence/index.vue')),
+    DeviceCommunicationMessage: defineAsyncComponent(() => import('./components/DeviceCommunicationMessage.vue')),
+    MetadataValueTypeEditor: defineAsyncComponent(() => import('./components/Metadata/ValueTypeEditor.vue')),
+    MetadataObjectParams: defineAsyncComponent(() => import('./components/Metadata/components/Object/index.vue')),
     DeviceDetailName: defineAsyncComponent(() => import('./components/device-detail/DeviceDetailName.vue')),
     DeviceDetailDescription: defineAsyncComponent(() => import('./components/device-detail/DeviceDetailDescription.vue')),
     DeviceDetailIcon: defineAsyncComponent(() => import('./components/device-detail/DeviceDetailIcon.vue')),
@@ -123,6 +142,8 @@ export default {
     DeviceDetailActions: defineAsyncComponent(() => import('./views/device/list/components/device-detail/DeviceDetailActions.vue')),
     MetricObjectNavigator: defineAsyncComponent(() => import('./views/device/metrics/navigation/MetricObjectNavigator.vue')),
     ObjectMetrics: defineAsyncComponent(() => import('./views/device/metrics/ObjectMetrics.vue')),
+    DeviceOverviewMetrics: defineAsyncComponent(() => import('./components/DeviceOverview/DeviceOverviewMetrics.vue')),
+    DeviceProcessingTabs: defineAsyncComponent(() => import('./views/device/components/DeviceProcessingTabs.vue')),
     IotDeviceDetailView: defineAsyncComponent(() => import('./views/device/list/components/IotDeviceDetailView.vue')),
     IotCardDetail: defineAsyncComponent(() => import('./views/device/Instance/components/IotCard/index.vue')),
     DeviceDetailAgentHost: defineAsyncComponent(() => import('./views/device/list/agent/DeviceDetailAgentHost.vue')),

@@ -1,5 +1,7 @@
-import { request } from '@jetlinks-web/core'
+// 工作区按产品或设备组装记录查询与聚合条件，仅当前记录批次可提交处理。
+import { deviceAlarmApi } from '../../../api/deviceAlarm'
 import { handlePreconditioning, queryByDevice, queryLogList, queryPreHandleHistory } from '../../../api/rule-engine/log'
+import { METRIC_ALARM_SOURCE } from './metricAlarm'
 import type { DeviceAlarmEvent, HistoryTab } from './workspaceTypes'
 
 export interface AlarmQuery {
@@ -8,6 +10,9 @@ export interface AlarmQuery {
   terms?: Record<string, unknown>[]
   sorts?: { name: string; order: string }[]
 }
+
+const iotRuleSource = () => ({ column: 'alarmConfigSource', termType: 'in',
+  value: ['device-property-preprocessor', METRIC_ALARM_SOURCE] })
 
 function unwrap(response: unknown): unknown {
   return response && typeof response === 'object' && 'result' in response ? response.result : response
@@ -27,7 +32,7 @@ export async function queryRuleRecords(ruleId: string | undefined, query: AlarmQ
     ...(deviceId ? [
       { column: 'sourceId', termType: 'eq', value: deviceId },
       { column: 'targetType', termType: 'eq', value: 'device' },
-    ] : [{ column: 'alarmConfigSource', termType: 'eq', value: 'device-property-preprocessor' }]),
+    ] : [iotRuleSource()]),
     { terms: query.terms || [] },
   ] }))
 }
@@ -41,14 +46,14 @@ export async function queryRecordHistory(recordId: string, tab: HistoryTab, quer
 /** 只聚合当前页规则，COUNT 为各规则仍在告警的设备记录数，不受右侧搜索影响。 */
 export async function queryActiveRuleCounts(ruleIds: string[], deviceId?: string): Promise<Record<string, number>> {
   if (!ruleIds.length) return {}
-  const value = unwrap(await request.post('/alarm/record/device/_aggregation', {
+  const value = unwrap(await deviceAlarmApi.aggregateRecords({
     columns: [{ column: 'id', alias: 'count', aggregation: 'COUNT' }],
     groupBy: [{ column: 'alarmConfigId', alias: 'alarmConfigId' }],
     limit: ruleIds.length,
     filter: { terms: [
       { column: 'state', termType: 'eq', value: 'warning' },
       ...(deviceId ? [{ column: 'sourceId', termType: 'eq', value: deviceId }, { column: 'targetType', termType: 'eq', value: 'device' }] : []),
-      { column: 'alarmConfigSource', termType: 'eq', value: 'device-property-preprocessor' },
+      iotRuleSource(),
       { column: 'alarmConfigId', termType: 'in', value: ruleIds },
     ] },
   }))

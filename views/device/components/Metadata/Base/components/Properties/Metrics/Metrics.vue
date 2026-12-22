@@ -1,6 +1,6 @@
 <template>
   <a-form ref="form" :model="draft" class="property-condition-values" :class="{'is-readonly':readonly}" :colon="false">
-    <header class="condition-heading"><h4>{{ $t('ThingModelEditor.conditionValues') }}<a-tooltip :title="$t('ThingModelEditor.conditionValuesHelp')" :trigger="['hover','focus']"><AIcon type="InfoCircleOutlined" tabindex="0" :aria-label="$t('ThingModelEditor.conditionValuesHelp')" /></a-tooltip></h4><slot name="actions" /><a-tooltip v-if="!readonly" :title="$t('ThingModelEditor.addConditionValue')"><a-button type="text" class="condition-add" :aria-label="$t('ThingModelEditor.addConditionValue')" @click="addValue"><template #icon><AIcon type="PlusOutlined" /></template></a-button></a-tooltip></header>
+    <header class="condition-heading"><h4>{{ $t('ThingModelEditor.conditionValues') }}<a-tooltip :title="$t('ThingModelEditor.conditionValuesHelp')" :trigger="['hover','focus']"><AIcon type="InfoCircleOutlined" tabindex="0" :aria-label="$t('ThingModelEditor.conditionValuesHelp')" /></a-tooltip></h4><slot name="actions" /><a-tooltip v-if="!readonly" :title="$t('ThingModelEditor.addConditionValue')"><a-button type="default" size="small" class="condition-add shell-compact-action" :aria-label="$t('ThingModelEditor.addConditionValue')" @click="addValue"><template #icon><AIcon type="PlusOutlined" /></template></a-button></a-tooltip></header>
     <div v-if="!draft.items.length" class="condition-empty">{{ $t(emptyMessage) }}</div>
     <article v-for="(item,index) in draft.items" :key="keyFor(item)" class="condition-value">
       <div class="condition-body"><header class="condition-identity">
@@ -31,7 +31,7 @@
           <span v-else class="condition-current">{{ displayValue(item.value) }}</span>
         </div>
       </a-form-item></div>
-      <a-tooltip v-if="!readonly" :title="$t('ThingModelEditor.removeCondition')"><a-button class="condition-remove" type="text" :aria-label="$t('ThingModelEditor.removeCondition')" @click="draft.items.splice(index,1)"><template #icon><AIcon type="DeleteOutlined" /></template></a-button></a-tooltip>
+      <a-tooltip v-if="!readonly" :title="$t('ThingModelEditor.removeCondition')"><a-button class="condition-remove shell-compact-action" type="default" size="small" danger :aria-label="$t('ThingModelEditor.removeCondition')" @click="draft.items.splice(index,1)"><template #icon><AIcon type="DeleteOutlined" /></template></a-button></a-tooltip>
     </article>
   </a-form>
 </template>

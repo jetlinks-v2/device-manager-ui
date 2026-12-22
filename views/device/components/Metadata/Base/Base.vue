@@ -1,7 +1,7 @@
 <template>
   <div class="metadata-base">
     <a-alert v-if="saveError" type="error" show-icon :message="saveError" class="metadata-save-error" />
-    <a-alert v-if="!context.readonly && !context.canAdd && target==='device'" type="info" show-icon :message="$t('Base.Base.640395-7')"><template #action><a-button type="link" @click="jumpProduct">{{ $t('Base.Base.640395-8') }}</a-button></template></a-alert>
+    <a-alert v-if="!context.readonly && !context.canAdd && target==='device'" type="info" show-icon :message="$t('Base.Base.640395-7')"><template #action><a-button type="default" size="small" class="shell-compact-action" @click="jumpProduct">{{ $t('Base.Base.640395-8') }}</a-button></template></a-alert>
     <ThingModelEditor ref="editor" v-model:data-source="dataSource" :columns="columns" :context="context" @save="save()">
       <template v-if="!context.readonly && (context.canAdd && type==='properties' || $slots['import-options'])" #import-options>
         <Import v-if="context.canAdd && type==='properties'" :target="target" :metadata="dataSource" :permission="permission" @ok="importMetadata">

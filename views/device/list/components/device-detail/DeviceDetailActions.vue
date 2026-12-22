@@ -80,14 +80,41 @@ const [DefineEditAction, EditAction] = createReusableTemplate()
   align-items: center;
   gap: var(--space-2);
 }
-.device-detail-actions__trigger { display:inline-flex; align-items:center; gap:5px; color:var(--jet-theme-text-secondary); transition-property:color, background-color, border-color, box-shadow; }
-.device-detail-actions__trigger > .anticon { margin-inline-start:0; }
-.device-detail-actions__trigger > .anticon + span { margin-inline-start:0; }
-.device-detail-actions__icon { flex:none; font-size:14px; }
-.device-detail-actions__overflow { display:none; }
-@container detail-header (max-width:400px) {
-  .device-detail-actions__trigger { gap:0; }
-  .device-detail-actions__icon,.device-detail-actions__label { display:none; }
-  .device-detail-actions__overflow { display:inline-flex; }
+.device-detail-actions__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-pill, 999px);
+  background: var(--shell-control-bg, #f2f3f5);
+  color: var(--shell-ink-1, var(--jet-theme-text));
+  font-size: 13px;
+  font-weight: 500;
+  transition: background-color 160ms cubic-bezier(0.23, 1, 0.32, 1), color 160ms cubic-bezier(0.23, 1, 0.32, 1), transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.device-detail-actions__trigger:hover:not(:disabled) {
+  background: var(--shell-control-hover, #e5e6eb);
+  color: var(--shell-ink-1, var(--jet-theme-text));
+}
+.device-detail-actions__trigger:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.device-detail-actions__trigger:focus-visible {
+  outline: 2px solid var(--shell-input-focus-border, #1677ff);
+  outline-offset: 2px;
+}
+.device-detail-actions__trigger > .anticon { margin-inline-start: 0; }
+.device-detail-actions__trigger > .anticon + span { margin-inline-start: 0; }
+.device-detail-actions__icon { flex: none; font-size: 14px; }
+.device-detail-actions__overflow { display: none; }
+@container detail-header (max-width: 400px) {
+  .device-detail-actions__trigger { width: 32px; padding: 0; justify-content: center; gap: 0; }
+  .device-detail-actions__icon, .device-detail-actions__label { display: none; }
+  .device-detail-actions__overflow { display: inline-flex; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .device-detail-actions__trigger { transition: none; }
 }
 </style>

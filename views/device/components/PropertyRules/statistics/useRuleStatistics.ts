@@ -1,11 +1,11 @@
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowReactive, watch } from 'vue'
 import type { RuleScope } from '../service'
-import { queryRuleStatistics, StatisticsQueryError } from './api'
+import { queryRuleStatistics, StatisticsQueryError } from '../../../../../api/propertyRuleStatistics'
 import { inputRate, type StatisticsEntry, type StatisticsTarget } from './model'
 
 interface StatisticsProps { scope: RuleScope; targets: StatisticsTarget[] }
 
-/** One visible-category cache and one completion-based poller for the whole panel. */
+/** 面板按可见分类维护统计缓存，完成后再轮询。换对象、停用和卸载作废在途批次并清理计时器。 */
 export function useRuleStatistics(props: StatisticsProps) {
   const entries = shallowReactive<Record<string, StatisticsEntry>>({})
   const openProperty = ref<string>()

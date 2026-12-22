@@ -1,7 +1,7 @@
-import type { ModbusSimpleMapping, ThingMetadataProperty, ModbusMappingProps, ModbusTranslate } from '../types'
+import type { DeviceCodecSnapshot, ModbusSimpleMapping, ThingMetadataProperty, ModbusMappingProps, ModbusTranslate } from '../types'
 import { useInstanceStore } from '@device-manager-ui/store/instance'
 import { useProductStore } from '@device-manager-ui/store/product'
-import { ref, computed, onScopeDispose } from 'vue'
+import { ref, computed, watch, onScopeDispose } from 'vue'
 import { deviceCode, saveDeviceCode, productCode, saveProductCode } from '@device-manager-ui/api/instance'
 import { message } from 'ant-design-vue'
 import type { AddressHelpers } from '../protocol/address'
@@ -9,7 +9,11 @@ import type { LayoutHelpers } from '../protocol/layout'
 import type { CodecHelpers } from '../protocol/codecs'
 import type { MappingRules } from '../protocol/mapping'
 
-/** 从原组件搬迁 MappingConfiguration，保持原有业务规则与执行逻辑。 */
+/**
+ * 配置会话持有当前映射和已保存快照。工作区挂载、切换目标或重试时读配置，只有明确保存才提交。
+ * 停用只取消未完成的读取。已发送的保存仍锁定同一目标，切换目标或卸载才作废，A → B → A 也不例外。
+ * 保存只确认发出时的副本，等待期间的后续编辑仍属未保存草稿。
+ */
 export function useMappingConfiguration(
   translate: ModbusTranslate,
   props: ModbusMappingProps,
@@ -34,7 +38,7 @@ export function useMappingConfiguration(
   const thingId = computed(() => productTarget.value ? productId.value : props.thingId || instanceStore.current?.id)
   const scopeKey = computed(() => `${props.target || 'device'}:${productId.value}:${thingId.value}`)
   let loadRequest = 0
-  onScopeDispose(() => { loadRequest++ })
+  let saveRequest = 0
 
   // ==================== State ====================
   /** 与后端 ModbusThingsMapping.modbusLinkType 一致 */
@@ -49,6 +53,21 @@ export function useMappingConfiguration(
   const saving = ref(false)
   const snapshot = () => JSON.stringify({ mappings: mappings.value, modbusLinkType: modbusLinkType.value })
   const savedSnapshot = ref(snapshot())
+  function invalidate() {
+    cancelLoad()
+    saveRequest++
+    saving.value = false
+  }
+  watch(scopeKey, () => {
+    invalidate()
+    acceptedCodec.value = undefined
+    failed.value = false
+    mappings.value = []
+    modbusLinkType.value = 'PDU'
+    savedSnapshot.value = snapshot()
+  }, { flush: 'sync' })
+  onScopeDispose(invalidate)
+
   const isDirty = computed(() => !loading.value && snapshot() !== savedSnapshot.value)
   function discardChanges() {
     const saved = JSON.parse(savedSnapshot.value)
@@ -183,31 +202,42 @@ export function useMappingConfiguration(
     })
   }
 
-  const loadConfig = async () => {
+  function cancelLoad() {
+    loadRequest++
+    loading.value = false
+  }
+
+  const loadConfig = async (source?: DeviceCodecSnapshot) => {
     const pId = productId.value
     const dId = thingId.value
-    if (!pId || !dId) return
+    if (!pId || !dId || saving.value) return false
     const request = ++loadRequest
     const key = scopeKey.value
     loading.value = true
     failed.value = false
     try {
-      const res: any = await (productTarget.value ? productCode(pId) : deviceCode(pId, dId))
-      if (request !== loadRequest || key !== scopeKey.value) return
-      if (res.status !== 200) throw new Error('Failed to load Modbus mapping')
-      mappings.value = []
-      modbusLinkType.value = 'PDU'
-      if (res.status === 200 && res.result?.provider === 'modbus') {
-        const mMapping = res.result.configuration?.mapping
-        if (mMapping) {
-          modbusLinkType.value = normalizeModbusLinkType(mMapping.modbusLinkType)
-          mappings.value = reconstructMappings(mMapping)
-          mappings.value.forEach((row) => autoFillLayout(row))
-        }
+      // 接入页选解析器时已读过同一接口。产品页、历史详情和手动切回编辑器仍需自行读取。
+      let codec: DeviceCodecSnapshot['codec']
+      if (!productTarget.value && source?.thingId === dId && source.productId === pId) {
+        codec = source.codec
+      } else {
+        const res = await (productTarget.value ? productCode(pId) : deviceCode(pId, dId))
+        if (request !== loadRequest || key !== scopeKey.value) return false
+        if (res.status !== 200) throw new Error('Failed to load Modbus mapping')
+        codec = res.result ?? null
       }
+      const mapping = codec?.provider === 'modbus' ? codec.configuration?.mapping : undefined
+      const rows = mapping ? reconstructMappings(mapping) : []
+      rows.forEach(row => autoFillLayout(row))
+      modbusLinkType.value = normalizeModbusLinkType(
+        mapping && typeof mapping === 'object' && 'modbusLinkType' in mapping ? mapping.modbusLinkType : undefined
+      )
+      mappings.value = rows
       savedSnapshot.value = snapshot()
+      return true
     } catch {
       if (request === loadRequest && key === scopeKey.value) failed.value = true
+      return false
     } finally {
       if (request === loadRequest) loading.value = false
     }
@@ -225,13 +255,14 @@ export function useMappingConfiguration(
       message.warning(translate('ModbusMapping.feedback.mappingRequired'))
       return false
     }
+    const request = ++saveRequest
     saving.value = true
     const submittedSnapshot = snapshot()
     const key = scopeKey.value
     const payload = JSON.parse(JSON.stringify({ provider: 'modbus', configuration: { mapping: configObject.value } }))
     try {
       const res: any = await (productTarget.value ? saveProductCode(pId, payload) : saveDeviceCode(pId, dId, payload))
-      if (res.status === 200 && key === scopeKey.value) {
+      if (res.status === 200 && request === saveRequest && key === scopeKey.value) {
         savedSnapshot.value = submittedSnapshot
         acceptedCodec.value = payload
         message.success(translate('ModbusMapping.feedback.saved'))
@@ -241,7 +272,7 @@ export function useMappingConfiguration(
     } catch {
       return false
     } finally {
-      saving.value = false
+      if (request === saveRequest) saving.value = false
     }
   }
   return {
@@ -258,6 +289,7 @@ export function useMappingConfiguration(
     configObject,
     normalizeModbusLinkType,
     reconstructMappings,
+    cancelLoad,
     loadConfig,
     saveConfig,
     isDirty,

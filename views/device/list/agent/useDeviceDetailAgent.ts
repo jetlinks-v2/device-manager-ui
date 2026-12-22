@@ -1,4 +1,4 @@
-import { onBeforeUnmount, toValue, watch, type MaybeRefOrGetter } from 'vue'
+import { onActivated, onBeforeUnmount, onDeactivated, toValue, watch, type MaybeRefOrGetter } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import i18n from '@jetlinks-web-core/locales'
 import { useAIStore } from '@jetlinks-web-core/store/ai'
@@ -59,12 +59,20 @@ const resolveMarkdownTab = (href: unknown) => {
   return ''
 }
 
+/**
+ * 独立页或嵌入方的页面宿主持有本地服务和运行时，AI Store 只保存当前所有者发布的参数。
+ * 设备、项目或页签变化触发准备，只有未提供页面设备时才补查。版本与参数归属共同隔离旧返回。
+ * 缓存停用时暂停发布，恢复时核对最新主体；切换和卸载清理本地资源，禁用的嵌入子页不释放外层助手。
+ */
 export function useDeviceDetailAgent(options?: UseDeviceDetailAgentOptions) {
   const route = useRoute()
   const router = useRouter()
   const aiStore = useAIStore()
   let requestVersion = 0
+  let suspended = false
+  let pendingParameters: object | undefined
   let activeDeviceId = ''
+  let activeProjectId = ''
   let activeTabsKey = ''
   let activeService: ReturnType<typeof createDeviceDetailAgentService> | undefined
   let activeRuntime: AiClientToolRuntime | undefined
@@ -78,12 +86,21 @@ export function useDeviceDetailAgent(options?: UseDeviceDetailAgentOptions) {
     activeService?.dispose()
     activeService = undefined
     activeDeviceId = ''
+    activeProjectId = ''
     activeTabsKey = ''
   }
 
+  // 同一设备的旧页、网关和新页可以短暂并存。准备期比对 Store 占位对象，就绪后比对
+  // 本实例的链接处理器，不能只按共用的 clientId 或 deviceId 判断更新和释放权限。
+  const ownsConversation = () => (
+    (pendingParameters !== undefined && pendingParameters === aiStore.parameters)
+    || aiStore.parameters?.markdownLinkHandler === handleMarkdownLink
+  )
+
   const release = () => {
     disposeLocal()
-    aiStore.releaseAgentConversation(DEVICE_DETAIL_AGENT_CLIENT_ID)
+    if (ownsConversation()) aiStore.releaseAgentConversation(DEVICE_DETAIL_AGENT_CLIENT_ID)
+    pendingParameters = undefined
   }
 
   const prepare = (deviceId: string) => {
@@ -94,6 +111,7 @@ export function useDeviceDetailAgent(options?: UseDeviceDetailAgentOptions) {
           subjectId: deviceId,
         }
       : {})
+    pendingParameters = aiStore.parameters
   }
 
   const isEnabled = () => {
@@ -127,10 +145,19 @@ export function useDeviceDetailAgent(options?: UseDeviceDetailAgentOptions) {
     return true
   }
 
-  const queryWithDevice = async (projectId: string, device: IotDevice, version: number) => {
-    if (activeDeviceId === device.id && activeTabsKey === tabsKey() && activeRuntime) return
+  const publishTools = (runtime: AiClientToolRuntime) => {
+    // queryAgent 可能尚未把页面参数写回。不能替换它的空占位对象，版本变化在查询结束后补发。
+    if (suspended || runtime !== activeRuntime || aiStore.parameters?.markdownLinkHandler !== handleMarkdownLink) return
+    if (aiStore.activeClientId !== DEVICE_DETAIL_AGENT_CLIENT_ID
+      && aiStore.pendingClientId !== DEVICE_DETAIL_AGENT_CLIENT_ID) return
+    aiStore.parameters = {
+      ...aiStore.parameters,
+      clientTools: runtime.clientTools,
+      clientToolsVersion: runtime.clientToolsVersion,
+    }
+  }
 
-    disposeLocal()
+  const queryWithDevice = async (projectId: string, device: IotDevice, version: number) => {
     const tabs = [...resolveTabs()]
     const includeEdge = isEdgeDiagnosisAccessProvider(device.accessProvider)
     const service = createDeviceDetailAgentService(device, {
@@ -148,6 +175,7 @@ export function useDeviceDetailAgent(options?: UseDeviceDetailAgentOptions) {
     })
     activeService = service
     activeDeviceId = device.id
+    activeProjectId = projectId
     activeTabsKey = tabsKey()
     const tools = createDeviceDetailAgentTools(service, {
       accessProvider: device.accessProvider,
@@ -202,7 +230,6 @@ export function useDeviceDetailAgent(options?: UseDeviceDetailAgentOptions) {
         t('systemPrompt.subject', { device: device.name }),
         t('systemPrompt.readonly'),
         t('systemPrompt.evidence'),
-        t('systemPrompt.delivery'),
         t('systemPrompt.internal'),
         t('systemPrompt.navigation'),
         t('systemPrompt.tabs', { links: tabLinks }),
@@ -217,28 +244,21 @@ export function useDeviceDetailAgent(options?: UseDeviceDetailAgentOptions) {
       bubbleTooltip: t('bubbleTooltip', { device: device.name }),
     }
 
-    // Late registry updates refresh the active page-agent snapshot without rebuilding its business service.
-    unsubscribeRuntime = runtime.subscribeClientTools(() => {
-      if (runtime !== activeRuntime) return
-      const active = aiStore.activeClientId === DEVICE_DETAIL_AGENT_CLIENT_ID
-        || aiStore.pendingClientId === DEVICE_DETAIL_AGENT_CLIENT_ID
-      if (!active) return
-      aiStore.parameters = {
-        ...aiStore.parameters,
-        clientTools: runtime.clientTools,
-        clientToolsVersion: runtime.clientToolsVersion,
-      }
-    })
+    unsubscribeRuntime = runtime.subscribeClientTools(() => publishTools(runtime))
 
-    await aiStore.queryAgent(DEVICE_DETAIL_AGENT_CLIENT_ID, parameters)
-    // Store-side queryVersion prevents stale requests from overwriting the new device; only dispose this closure here.
-    if (version !== requestVersion) {
+    // 新查询会同步清空 Store 参数。记录新的占位引用，便于查询完成前卸载时只取消自己的请求。
+    const query = aiStore.queryAgent(DEVICE_DETAIL_AGENT_CLIENT_ID, parameters)
+    pendingParameters = aiStore.parameters
+    await query
+    if (version !== requestVersion || !ownsConversation()) {
       if (activeService === service) disposeLocal()
-      else service.dispose()
+      return
     }
+    if (parameters.clientToolsVersion !== runtime.clientToolsVersion) publishTools(runtime)
   }
 
   const sync = async () => {
+    if (suspended) return
     if (!isEnabled()) {
       requestVersion += 1
       disposeLocal()
@@ -253,9 +273,13 @@ export function useDeviceDetailAgent(options?: UseDeviceDetailAgentOptions) {
       return
     }
 
-    if (activeDeviceId === deviceId && activeTabsKey === tabsKey() && activeRuntime) return
+    if (activeRuntime && activeProjectId === projectId && activeDeviceId === deviceId && activeTabsKey === tabsKey()) {
+      if (ownsConversation()) publishTools(activeRuntime)
+      return
+    }
 
     const version = ++requestVersion
+    disposeLocal()
     prepare(deviceId)
     if (!projectId) return
 
@@ -268,7 +292,7 @@ export function useDeviceDetailAgent(options?: UseDeviceDetailAgentOptions) {
     if (options && 'device' in options) return
 
     const result = await iotDeviceService.getDevice(projectId, deviceId).catch(() => null)
-    if (version !== requestVersion || !result?.ok || !result.data) return
+    if (version !== requestVersion || !ownsConversation() || !result?.ok || !result.data) return
     await queryWithDevice(projectId, result.data, version)
   }
 
@@ -283,6 +307,19 @@ export function useDeviceDetailAgent(options?: UseDeviceDetailAgentOptions) {
     () => void sync(),
     { immediate: true },
   )
+
+  onDeactivated(() => {
+    suspended = true
+    // 仅作废尚未绑定运行时的设备补查，缓存中的已注册实例在恢复时复用。
+    if (!activeRuntime) requestVersion += 1
+  })
+
+  onActivated(() => {
+    if (!suspended) return
+    suspended = false
+    if (!ownsConversation()) disposeLocal()
+    void sync()
+  })
 
   onBeforeUnmount(() => {
     requestVersion += 1

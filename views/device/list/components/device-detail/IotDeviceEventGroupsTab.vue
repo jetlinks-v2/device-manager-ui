@@ -50,7 +50,7 @@
           </template>
           <template v-else-if="column.key === 'action'">
             <a-tooltip :title="$t('IotDeviceDetail.eventGroups.viewDetail')">
-              <a-button type="text" class="event-table__action" @click="openDetail(record)">
+              <a-button type="default" size="small" class="event-table__action shell-compact-action" :aria-label="$t('IotDeviceDetail.eventGroups.viewDetail')" @click="openDetail(record)">
                 <template #icon>
                   <AIcon type="SearchOutlined" aria-hidden="true" />
                 </template>

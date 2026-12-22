@@ -24,7 +24,7 @@ function setup(t, initial) {
   const provider = vue.shallowRef(initial), scope = vue.effectScope()
   const supported = scope.run(() => useDeviceListChannelSupport(provider))
   const activeType = vue.computed(() => provider.value?.id || 'all')
-  const columns = vue.computed(() => deviceListColumns({ activeType: activeType.value, showChannel: supported.value, showArea: true, monitorCell: {} }, key => key === 'UnifiedDeviceList.channel' ? '接入通道' : key))
+  const columns = vue.computed(() => deviceListColumns({ rows: [], activeType: activeType.value, showChannel: supported.value, showArea: true, monitorCell: {} }, key => key === 'UnifiedDeviceList.channel' ? '接入通道' : key))
   const render = () => renderToString(vue.createSSRApp({ render: () => vue.h(Table, { columns: columns.value, dataSource: [], pagination: false }) }))
   t.after(() => scope.stop())
   return { provider, scope, supported, columns, render }

@@ -42,7 +42,7 @@
           </a-tooltip>
           <span class="event-history__action">
             <a-tooltip :title="$t('IotDeviceDetail.eventGroups.viewDetail')">
-              <a-button type="text" size="small" :aria-label="$t('IotDeviceDetail.eventGroups.viewDetail')" @click="openEventDetail(row)">
+              <a-button type="default" size="small" class="shell-compact-action" :aria-label="$t('IotDeviceDetail.eventGroups.viewDetail')" @click="openEventDetail(row)">
                 <template #icon><AIcon type="SearchOutlined" /></template>
               </a-button>
             </a-tooltip>

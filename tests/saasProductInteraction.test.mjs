@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { createComponentLoader, createComponentRenderer, flush } from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
 import { createRequire } from 'node:module'
 import test from 'node:test'
 import ts from 'typescript'
@@ -8,15 +10,19 @@ import { parse, compileScript, compileTemplate } from 'vue/compiler-sfc'
 import { renderToString } from 'vue/server-renderer'
 import { createReusableTemplate } from '@vueuse/core'
 import { cloneDeep, omit } from 'lodash-es'
+import { runtimeModules } from './helpers/runtimeModules.mjs'
 import { canManageMetadataGroup, isInheritedMetadataGroup, renameMetadataGroup, removeMetadataGroup } from '../components/Metadata/groupPolicy.ts'
 
 const require = createRequire(import.meta.url)
 const root = new URL('../', import.meta.url)
 const productFile = 'views/device/Product/index.vue'
+const productHook = 'views/device/Product/hooks/useProductPage.ts'
+const productActionHook = 'views/device/Product/hooks/useProductListActions.ts'
+const metadataHook = 'views/device/components/Metadata/useMetadataNavigation.ts'
 const metadataFile = 'views/device/components/Metadata/index.vue'
 const baseFile = 'views/device/components/Metadata/Base/Base.vue'
 const read = file => readFileSync(new URL(file, root), 'utf8')
-const descriptor = file => parse(read(file), { filename: file }).descriptor
+const descriptor = file => parse(read(file), { filename: fileURLToPath(new URL(file, root)) }).descriptor
 const t = key => key
 
 // 从真实页面读取环境判断和操作集合；渲染模板时只替换网络、路由和外围组件。
@@ -74,7 +80,7 @@ async function render(file, context, components = {}, slots) {
 
 function productState(isProject) {
   const scope = { isProject, computed: vue.computed, authStore: { hasPermission: () => true } }
-  const getActions = binding(productFile, 'getActions', { isProject, parentGetActions: undefined, $t: t })
+  const getActions = binding(productActionHook, 'getActions', { isProject, parentGetActions: undefined, $t: t })
   const state = { isProject, getActions, showEmptyCreate: true, hasSearch: false, batchActions: [],
     columns: [], columnLayout: { tableWidth: 1340 }, queryProductList: async () => ({}), tableParams: {}, categoryTree: [], categoryLoading: false, totalProductCount: 1,
     unclassifiedProductCount: 1, selectedCategoryId: undefined, filterFields: [], commonFilterFields: [], filterTerms: [],
@@ -82,7 +88,7 @@ function productState(isProject) {
     exportVisible: false, exporting: false, canViewDevices: true, getI18nText: item => item.name,
   }
   for (const name of ['canAddCategory', 'canUpdateCategory', 'canDeleteCategory', 'canImportBasic', 'canImportResourcePackage']) {
-    state[name] = binding(productFile, name, scope).value
+    state[name] = binding(productHook, name, scope).value
   }
   return state
 }
@@ -136,6 +142,30 @@ test('project product list hides creation and transfer while keeping editing, li
   assert.match(html, /Temperature/)
 })
 
+test('product state pills distinguish zero from unavailable counts and repeated activation clears the filter', async () => {
+  const stateFilter = vue.ref()
+  const selectState = binding(productHook, 'selectState', { stateFilter })
+  const stateOptions = binding(productHook, 'stateOptions', {})
+  selectState(0)
+  assert.equal(stateFilter.value, 0)
+  const html = await render(productFile, {
+    ...productState(true), stateOptions, stateFilter, selectState, number: String,
+    stateCounts: { all: 8, 0: 0 }, stateCountsLoading: false,
+  }, {
+    ResponsiveToolbar: { setup: (_, { slots }) => () => vue.h('div', slots.leading()) },
+    DefineEmptyCreate: { render: () => null },
+  })
+  assert.match(html, /class="product-page__state-count is-zero"[^>]*>0<\/span>/)
+  assert.match(html, /class="product-page__state-count"[^>]*>8<\/span>/)
+  assert.equal((html.match(/product-page__state-count/g) || []).length, 2)
+  assert.match(html, /class="selected"[^>]*aria-pressed="true"/)
+  selectState(0)
+  assert.equal(stateFilter.value, undefined)
+  selectState(1)
+  selectState('all')
+  assert.equal(stateFilter.value, undefined)
+})
+
 test('private product list retains its editing, transfer, lifecycle and category permissions', () => {
   const state = productState(false)
   assert.deepEqual(state.getActions(row).map(action => action.key), ['update', 'export', 'action', 'delete'])
@@ -146,7 +176,7 @@ test('private product list retains its editing, transfer, lifecycle and category
 
 test('product entry policy distinguishes admin, project and private deployment', () => {
   for (const [projectRuntime, privateDeployment, expected] of [[false, false, false], [true, false, true], [true, true, false]]) {
-    for (const file of [productFile, 'views/device/Product/Save/index.vue']) {
+    for (const file of [productHook, 'views/device/Product/Save/useProductSave.ts']) {
       const isProject = binding(file, 'isProject', { isProjectRuntime: () => projectRuntime, isPrivateDeployment: () => privateDeployment })
       assert.equal(isProject, expected, file)
     }
@@ -157,45 +187,47 @@ test('restored product editing still respects existing permissions', () => {
   for (const isProject of [true, false]) {
     const scope = { isProject, computed: vue.computed, authStore: { hasPermission: () => false } }
     for (const name of ['canAddCategory', 'canUpdateCategory', 'canDeleteCategory', 'canImportBasic', 'canImportResourcePackage']) {
-      assert.equal(binding(productFile, name, scope).value, false)
+      assert.equal(binding(productHook, name, scope).value, false)
     }
-    const updatePermission = binding(metadataFile, 'updatePermission', { props: { type: 'product' }, permission: vue.ref('device/Product'), ...scope })
+    const updatePermission = binding(metadataHook, 'updatePermission', { props: { type: 'product' }, permission: vue.ref('device/Product'), ...scope })
     assert.equal(updatePermission.value, false)
-    assert.equal(binding(metadataFile, 'readonly', { updatePermission, computed: vue.computed }).value, true)
+    assert.equal(binding(metadataHook, 'readonly', { updatePermission, computed: vue.computed }).value, true)
     assert.equal(binding('views/device/Product/Detail/DataAnalysis/useProductDataAnalysis.ts', 'canUpdate', {
       computed: vue.computed, permissionStore: { hasPermission: () => false },
     }).value, false)
   }
 })
 
-test('metadata editing follows permission for products and devices in both project and admin', async () => {
-  for (const [isProject, type, expected] of [[true, 'product', false], [true, 'device', false], [false, 'product', false]]) {
-    const readonly = binding(metadataFile, 'readonly', { updatePermission: vue.ref(true), computed: vue.computed }).value
-    assert.equal(readonly, expected)
-    const html = await render(metadataFile, { type, readonly, tabActiveKey: 'properties', updatePermission: true, showReset: type === 'device',
-      visible: false, cat: false, content: null,
-    }, {
-      DeviceDetailTabs: { setup: (_, { slots }) => () => vue.h('div', [slots.rightExtra?.(), slots.default?.()]) },
-      BaseMetadata: { props: ['readonly'], setup: props => () => vue.h('span', { 'data-readonly': String(props.readonly) }) },
-    })
-    assert.equal(html.includes('Metadata.index.838029-3'), !readonly && type === 'product')
-    assert.equal(html.includes('Metadata.index.838029-4'), !readonly)
-    assert.equal((html.match(/data-readonly="true"/g) || []).length, readonly ? 4 : 0)
+test('metadata editing follows permission for all four partitions in project and admin', async () => {
+  for (const [isProject, type] of [[true, 'product'], [true, 'device'], [false, 'product'], [false, 'device']]) {
+    for (const permission of [true, false]) for (const kind of ['properties', 'functions', 'events', 'tags']) {
+      const readonly = binding(metadataHook, 'readonly', { updatePermission: vue.ref(permission), computed: vue.computed }).value
+      assert.equal(readonly, !permission)
+      const html = await render(metadataFile, { type, readonly, tabActiveKey: kind, updatePermission: permission, showReset: type === 'device',
+        visible: false, cat: false, sections: binding(metadataHook, 'sections', {}),
+      }, {
+        DeviceDetailTabs: { setup: (_, { slots }) => () => vue.h('div', slots.default?.()) },
+        BaseMetadata: { props: ['readonly', 'type'], setup: (props, { slots }) => () => vue.h('div', [vue.h('span', { 'data-readonly': String(props.readonly), 'data-kind': props.type }), slots['import-options']?.(), slots['more-options']?.()]) },
+      })
+      assert.equal(html.includes('ThingModelEditor.importModel'), permission && type === 'product')
+      assert.equal(html.includes('Metadata.index.838029-4'), permission)
+      assert.equal((html.match(/data-readonly="true"/g) || []).length, readonly ? 1 : 0)
+      assert.equal((html.match(/data-kind=/g) || []).length, 1, 'only the confirmed partition owns an editor')
+      assert.match(html, new RegExp(`data-kind="${kind}"`))
+    }
   }
 })
 
 test('readonly metadata reuses the configuration cell without editable fields, save or import buttons', async () => {
-  const [DefineOtherSetting, OtherSettingCell] = createReusableTemplate()
-  const editTable = { props: ['readonly'], setup: (props, { slots }) => () => vue.h('div', [
-    slots.extra?.({ isFullscreen: false, fullScreenToggle() {} }),
-    ...columns.map(column => props.readonly ? slots.readonly?.({ record: row, column }) : slots[column.dataIndex]?.({ record: row, index: 0 })),
-  ]) }
   const html = await render(baseFile, {
-    readonly: true, heavyLoad: false, dataSource: [row], columns, type: 'properties', target: 'product', _target: 'product',
-    selectedRowKeys: [], hasOperate: () => false, searchData: { show: false }, copyDetail: {}, permission: false,
-    loading: false, detailData: { visible: false }, effectiveDataLength: 1, props: { type: 'properties', target: 'product' },
-    readonlyValue: (record, field) => field === 'valueType' ? record.valueType.type : record[field],
-  }, { EditTable: editTable, Import: marker('import'), EditTableFormItem: pass, DefineOtherSetting, OtherSettingCell,
+    dataSource: [row], columns, type: 'properties', target: 'product', context: { readonly: true, canAdd: false },
+    permission: false, loading: false, saveError: '', authorized: false,
+  }, {
+    ThingModelEditor: { props: ['dataSource', 'context'], setup: (props, {slots}) => () => vue.h('section', [
+      ...props.dataSource.map(record => [vue.h('span', record.name), vue.h('span', record.valueType.type), slots['extension-settings']?.({ record, editable: false })]),
+      slots['primary-action']?.(), slots['import-options']?.(),
+    ]) },
+    Import: marker('import'),
     OtherSetting: { props: ['readonly', 'disabled'], setup: props => () => vue.h('button', { 'data-readonly': String(props.readonly), disabled: props.disabled }, 'Properties.OtherSetting.237457-18') },
   })
   assert.match(html, /Temperature/)
@@ -209,7 +241,7 @@ test('readonly metadata reuses the configuration cell without editable fields, s
 test('readonly body slots replace input cells and readonly groups hide action dropdowns', async () => {
   const state = {
     dataSource: [row], virtualData: [row], columns, readonly: true, height: 300, cellHeight: 50,
-    style: {}, tableStyle: {}, containerStyle: {}, virtualRang: { start: 0 }, selectedRowKeys: [], rowKey: 'id',
+    style: {}, tableStyle: {}, containerStyle: {}, centerStyle: {}, rowIdentity: record => record.id, virtualRang: { start: 0 }, selectedRowKeys: [], rowKey: 'id',
   }
   const html = await render('components/Metadata/body.vue', state)
   assert.match(html, /readonly-mask/)
@@ -231,29 +263,35 @@ test('readonly body slots replace input cells and readonly groups hide action dr
   assert.doesNotMatch(groups, /data-component="group-actions"/)
 })
 
-test('device metadata group commands preserve inherited definitions and mark local group changes unsaved', () => {
-  const dataSource = vue.ref([
+test('device metadata group commands preserve inherited definitions and mark local group changes unsaved', async () => {
+  const load = createComponentLoader({
+    'vue-i18n': { useI18n: () => ({ t }) },
+    '@vueuse/core': { useElementSize: () => ({ width: vue.ref(1200) }), useFullscreen: () => ({ isFullscreen: vue.ref(false), toggle() {} }) },
+  })
+  const { useThingModelEditor } = load(fileURLToPath(new URL('../../../jetlinks-web-core/src/components/Metadata/SectionEditor/useThingModelEditor.ts', import.meta.url)))
+  const rows = [
     { id: 'product', expands: { groupId: 'product-group', groupName: 'Product', isProduct: true } },
     { id: 'device', expands: { groupId: 'device-group', groupName: 'Device' } },
-  ])
-  const editStatus = vue.ref(false)
-  const context = { props: { readonly: false }, hasMetadataUpdatePermission: () => true, dataSource, editStatus,
-    _target: 'device', $t: t, isInheritedMetadataGroup, renameMetadataGroup, removeMetadataGroup }
-  const rename = binding(baseFile, 'groupEdit', context)
-  const remove = binding(baseFile, 'groupDelete', context)
-  const inherited = structuredClone(vue.toRaw(dataSource.value[0]))
-  rename({ oldValue: 'product-group', value: 'product-group', label: 'Changed' })
-  remove('product-group')
-  assert.deepEqual(vue.toRaw(dataSource.value[0]), inherited)
-  assert.equal(editStatus.value, false)
-  rename({ oldValue: 'device-group', value: 'device-group', label: 'Custom' })
-  assert.equal(dataSource.value[1].expands.groupName, 'Custom')
-  assert.equal(editStatus.value, true)
-  editStatus.value = false
-  remove('device-group')
-  assert.equal(dataSource.value.length, 1)
-  assert.equal(dataSource.value[0].id, 'product')
-  assert.equal(editStatus.value, true)
+  ]
+  const props = vue.reactive({ dataSource: rows, context: { kind: 'properties', scope: 'device:test', readonly: false, canAdd: true, canEditExisting: true, immutableIds: ['product', 'device'], isInherited: item => !!item.expands?.isProduct } })
+  let editor
+  const view = createComponentRenderer(), app = view.renderer.createApp({ setup() { editor = useThingModelEditor(props, { update: value => { props.dataSource = value }, change() {} }); return () => vue.h('div') } })
+  app.mount(view.root)
+  try {
+    const inherited = structuredClone(rows[0]), group = id => editor.groups.value.find(item => item.id === id)
+    editor.renameGroup(group('product-group'), 'Changed', {})
+    editor.removeGroup(group('product-group'))
+    assert.deepEqual(vue.toRaw(editor.rows.value[0]), inherited)
+    assert.equal(editor.dirty.value, false)
+    editor.renameGroup(group('device-group'), 'Custom', {})
+    assert.equal(editor.rows.value[1].expands.groupName, 'Custom')
+    assert.equal(editor.dirty.value, true)
+    editor.accept(); assert.equal(editor.dirty.value, false)
+    editor.removeGroup(group('device-group')); await flush()
+    assert.equal(editor.rows.value.length, 1)
+    assert.equal(editor.rows.value[0].id, 'product')
+    assert.equal(editor.dirty.value, true)
+  } finally { app.unmount() }
 })
 
 test('project and admin detail keep basic editing, deletion and lifecycle controls', async () => {
@@ -357,10 +395,29 @@ test('readonly metadata configuration cannot emit changes or save metrics, and o
   calls.length = 0
   const deviceSettings = scope.run(() => usePropertyOtherSettings({ readonly: true, target: 'device', id: 'temperature', type: 'float',
     metadataType: 'properties', value: original, record: row }, (...args) => calls.push(args)))
+  deviceSettings.metricsRef.value = { getData: () => { calls.push('device-validate'); return [{ id: 'unsaved' }] } }
   deviceSettings.modalVisible.value = true
-  await vue.nextTick()
-  assert.equal(deviceSettings.showMetrics.value, false)
+  await flush()
+  assert.equal(deviceSettings.ready.value, true)
+  assert.equal(deviceSettings.showMetrics.value, true)
   assert.equal(deviceSettings.showKeyProperty.value, true)
+  assert.deepEqual(calls, ['query'])
+  assert.equal(await deviceSettings.confirm(), false)
+  assert.equal(await deviceSettings.apply(), false)
+  assert.deepEqual(calls, ['query'], 'opening may read device metrics, while readonly confirmation cannot validate, write or emit')
+  assert.equal(deviceSettings.modalVisible.value, true)
+
+  calls.length = 0
+  const objectSettings = scope.run(() => usePropertyOtherSettings({ readonly: true, target: 'device', id: 'payload', type: 'object',
+    metadataType: 'properties', value: original, record: { ...row, id: 'payload', valueType: { type: 'object' } } }, (...args) => calls.push(args)))
+  objectSettings.metricsRef.value = { getData: () => { calls.push('object-validate'); return [] } }
+  objectSettings.modalVisible.value = true
+  await flush()
+  assert.equal(objectSettings.ready.value, true)
+  assert.equal(objectSettings.showMetrics.value, false)
+  assert.deepEqual(calls, [], 'object properties do not query unsupported metrics')
+  assert.equal(await objectSettings.confirm(), false)
+  assert.equal(await objectSettings.apply(), false)
   assert.deepEqual(calls, [])
   scope.stop()
 })
@@ -368,7 +425,7 @@ test('readonly metadata configuration cannot emit changes or save metrics, and o
 test('metadata configuration popup keeps the existing button and hides confirmation and editable content in readonly mode', async () => {
   const file = 'views/device/components/Metadata/Base/components/Properties/OtherSetting.vue'
   for (const readonly of [true, false]) {
-    const html = await render(file, { readonly, disabled: false, props: { isProduct: false }, target: 'product',
+    const html = await render(file, { readonly, inline: false, Modal: { setup: (_, { slots }) => () => vue.h('div', [slots.default?.(), slots.footer ? slots.footer() : [vue.h('button', { 'data-confirm': true }), vue.h('button', { 'data-cancel': true }, 'Popover.index.047673-0')]]) }, disabled: false, props: { isProduct: false }, target: 'product',
       modalVisible: true, showContent: true, visible: true, activeKey: [], config: [{ properties: [{ property: 'precision', type: { type: 'int' } }] }],
       columns: [], configValue: { precision: 2, isKeyMetric: true }, showMetrics: true, metrics: [], booleanOptions: [], showKeyProperty: true,
       _disabled: () => false, getOptions: () => [], settingValue: () => '2',
@@ -419,7 +476,7 @@ test('product parsing navigation follows shared backend capabilities without cla
     '@jetlinks-web-core/components/DetailMetaItem': { detailMetaIcons: { access: 'ApiOutlined' } },
   })
   const support = createProductCodecSupport(), product = { features: [{ id: 'transparentCodec' }] }
-  const tabs = () => buildProductDetailTabs(product, { hasProductCodecProvider: Boolean(support.providers.value?.length), showAlarm: false, showFirmware: false, showDashboard: false, isNoCommunity: true })
+  const tabs = () => buildProductDetailTabs(product, { hasProductCodecProvider: Boolean(support.providers.value?.length), showMetrics: false, showAlarm: false, showFirmware: false, showDashboard: false, isNoCommunity: true })
   assert.equal(tabs().some(tab => tab.key === 'DataAnalysis'), false)
   await support.load()
   assert.equal(tabs().some(tab => tab.key === 'DataAnalysis'), true)
@@ -527,35 +584,37 @@ test('SaaS and private product rules use product edit permission and retain prod
 
 
 test('SaaS mapping inspection neither saves changes nor auto-saves defaults when leaving', async () => {
-  const file = 'views/device/Product/Detail/MetadataMap/index.vue'
-  const source = descriptor(file).scriptSetup.content
-  const ast = ts.createSourceFile('map.ts', source, ts.ScriptTarget.Latest, true)
-  const unmount = ast.statements.find(node => ts.isExpressionStatement(node) && ts.isCallExpression(node.expression) && node.expression.expression.getText(ast) === 'onUnmounted')
-  const code = ts.transpileModule(unmount.getText(ast), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
   for (const isProject of [true, false]) {
     const writes = []
-    const onMapData = binding(file, 'onMapData', { isProject, productDetail: { value: { id: 'product' } },
-      metadataMapById: async (...args) => { writes.push(args); return { success: true } },
+    const modules = runtimeModules({
+      '../../../../../store/product': { useProductStore: () => ({ current: { id: 'product', messageProtocol: 'protocol', transportProtocol: 'MQTT', metadata: JSON.stringify({ properties: [{ id: 'temperature', name: 'Temperature' }] }) } }) },
+      '@jetlinks-web-core/utils/project-runtime': { isProjectRuntime: () => isProject },
+      '@jetlinks-web-core/utils/deployment': { isPrivateDeployment: () => false },
+      '@jetlinks-web-core/utils/comm': { onlyMessage() {} },
+      '../../../../api/instance': {
+        getMetadataMapById: async () => ({ success: true, result: [] }),
+        getProtocolMetadata: async () => ({ success: true, result: JSON.stringify({ properties: [{ id: 'temperature' }] }) }),
+        metadataMapById: async (...args) => { writes.push(args); return { success: true } },
+      },
     })
-    await onMapData([{ metadataId: 'temperature' }])
+    const scope = vue.effectScope()
+    const state = scope.run(() => modules.load('views/device/Product/Detail/MetadataMap/useProductMetadataMap.ts').useProductMetadataMap())
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(state.dataSourceCache.value.length, 1)
+    await state.pluginChange(state.dataSourceCache.value[0], 'original-temperature')
     assert.equal(writes.length, isProject ? 0 : 1)
-    let leave
-    new Function('isProject', 'onUnmounted', '_delTag', 'dataSourceCache', 'onMapData', code)(isProject, fn => { leave = fn },
-      { value: true }, { value: [{ id: 'temperature', plugin: 'original-temperature' }] }, onMapData)
-    await leave()
+    scope.stop()
     assert.equal(writes.length, isProject ? 0 : 2)
+    if (!isProject) assert.equal(writes[1][2][0].originalId, 'original-temperature')
   }
 })
 
 test('readonly metric rows hide add/delete and render values without editors', async () => {
   const file = 'views/device/components/Metadata/Base/components/Properties/Metrics/Metrics.vue'
-  const newColumns = binding(file, 'newColumns', { props: { readonly: true, type: 'boolean' }, computed: vue.computed,
-    columns: [{ dataIndex: 'id' }, { dataIndex: 'value' }, { dataIndex: 'action' }],
-  }).value
-  assert.deepEqual(newColumns.map(column => column.dataIndex), ['id', 'value'])
-  const html = await render(file, { readonly: true, newColumns, dataSource: [] }, {
-    EditTable: { props: ['readonly', 'columns'], setup: (props, { slots }) => () => vue.h('div',
-      props.columns.map(column => slots.readonly?.({ record: { id: 'normal', value: 0 }, column }))) },
+  const html = await render(file, {
+    readonly: true, draft: { items: [{ id: 'normal', name: 'Normal', range: false, value: 0 }] },
+    keyFor: item => item.id, nameRules: [], idRules: () => [], validateValue() {}, numeric: true,
+    displayValue: value => String(value), emptyMessage: 'empty',
   })
   assert.match(html, /normal/)
   assert.match(html, /0/)
@@ -598,7 +657,7 @@ test('readonly configuration close button invokes the existing cancel path and h
   const file = 'components/Metadata/components/Popover/index.vue'
   const events = [], visibility = [], clicks = []
   const state = { visible: true, showCancel: true, showOk: false, cancelText: 'Close', placement: 'bottomRight', warpClassNames: 'test' }
-  state.cancel = binding(file, 'cancel', { emit: event => events.push(event), visibleChange: visible => { visibility.push(visible); state.visible = visible } })
+  state.cancel = binding('components/Metadata/components/Popover/useMetadataPopover.ts', 'cancel', { emit: event => events.push(event), visibleChange: visible => { visibility.push(visible); state.visible = visible } })
   state.submit = () => events.push('ok')
   const html = await render(file, state, {
     'a-popover': { setup: (_, { slots }) => () => vue.h('section', slots.content?.()) },

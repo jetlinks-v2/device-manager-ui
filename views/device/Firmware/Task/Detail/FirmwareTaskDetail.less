@@ -1,0 +1,55 @@
+.generalInfo {
+  margin-bottom: 30px;
+  .progress {
+    width: 100%;
+    line-height: 32px;
+    display: flex;
+  }
+  .allOperation {
+    margin-bottom: 20px;
+  }
+}
+.tip {
+  color: rgb(170, 170, 170);
+  margin-right: 10px;
+}
+.state {
+  display: flex;
+}
+.progress--warp {
+  height: 6px;
+  border-radius: 3px;
+  position: relative;
+  margin: 16px 0;
+}
+.body-header {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 16px;
+  align-items: center;
+  justify-content: space-between;
+  .header-title {
+    font-size: 16px;
+    color: @font-gray-900;
+    font-weight: 500;
+    max-width: 300px;
+  }
+
+  .header-status {
+    padding: 2px 8px;
+    border-radius: 4px;
+  }
+
+  .header-action {
+    margin-left: auto;
+  }
+  .body-count {
+    display: flex;
+    padding: 8px 24px;
+    border-radius: 6px;
+    > div {
+      flex: 1;
+      min-width: 0;
+    }
+  }
+}

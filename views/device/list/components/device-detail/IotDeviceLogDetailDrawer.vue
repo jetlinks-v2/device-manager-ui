@@ -13,7 +13,7 @@
   >
     <section class="log-detail-panel">
       <header class="log-detail-head">
-        <a-button type="text" class="log-detail-close" :aria-label="$t('IotDeviceDetail.logDetail.ariaClose')" @click="emit('update:open', false)">
+        <a-button type="default" size="small" class="log-detail-close shell-compact-action" :aria-label="$t('IotDeviceDetail.logDetail.ariaClose')" @click="emit('update:open', false)">
           <template #icon>
             <AIcon type="CloseOutlined" />
           </template>
