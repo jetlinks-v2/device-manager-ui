@@ -179,7 +179,7 @@ export function useProductDeviceAccess() {
       .then((response: { success: boolean; result?: Record<string, any> }): Record<string, any> => {
         if (!response.success) throw new Error('接入方式加载失败')
         const detail = response.result || {}
-        // The business summary contains only child summaries, not the gateway configuration itself.
+        // 接入摘要只包含子网关摘要，不返回网关配置。
         return { ...detail, protocol: detail.protocolId, configuration: { gateways: detail.gateways || [] } }
       }) : Promise.resolve({} as Record<string, any>)
     configurationLoad = Promise.all([getConfigMetadata(product.id), gatewayLoad]).then(([response, gateway]) => {

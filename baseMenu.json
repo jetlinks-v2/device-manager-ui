@@ -348,12 +348,6 @@
                   },
                   "permissions": [
                     {
-                      "permission": "protocol-supports",
-                      "actions": [
-                        "query"
-                      ]
-                    },
-                    {
                       "permission": "file",
                       "actions": [
                         "upload-static"
@@ -364,12 +358,6 @@
                       "actions": [
                         "query",
                         "save"
-                      ]
-                    },
-                    {
-                      "permission": "device-gateway",
-                      "actions": [
-                        "query"
                       ]
                     }
                   ]

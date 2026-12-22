@@ -264,7 +264,7 @@ const loadAccessInfo = async (
       : 'DeviceDetail.agentTools.accessSummary.reason.noAccess') }
   }
 
-  // Use the device-scoped summary, including children of its stored composite gateway.
+  // 读取设备关联的接入摘要，包括已保存的复合网关中的子网关摘要。
   const access: Record<string, any> = { ...detail, protocol: detail.protocolId }
   const providers = providersResp.ok ? asArray<Record<string, any>>(providersResp.data?.result) : []
   const provider = providers.find((item) => item.id === access.provider)

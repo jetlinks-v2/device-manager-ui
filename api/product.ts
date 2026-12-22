@@ -205,7 +205,7 @@ export const getProtocolDetail = (id:string) => request.post(`/protocol/${id}/de
  */
 export const queryList = (data: any) => request.post(`/gateway/device/detail/_query`, data)
 
-/** Product-scoped summary; callers do not need access gateway management permissions. */
+/** 查询产品关联的接入摘要，不要求接入网关管理权限。 */
 export const queryProductAccessProviders = () => request.get(`/device/product/access/providers`)
 
 export const queryProductAccessDetail = (productId: string) => request.get(

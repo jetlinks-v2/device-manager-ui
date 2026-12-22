@@ -40,10 +40,20 @@ test('initialized import grants product actions without granting access resource
   }
 })
 
-test('menu initialization preserves parent and unrelated button permission boundaries', () => {
+test('menu initialization preserves parent and unrelated button permissions besides the metric extension', () => {
   assert.deepEqual(product.permissions, originalProduct.permissions)
   for (const button of product.buttons.filter(button => button.id !== 'resource-package-import')) {
-    assert.deepEqual(button.permissions, originalProduct.buttons.find(original => original.id === button.id).permissions)
+    const metrics = button.id === 'view' ? [
+      { permission: 'metric-config', actions: ['query'] },
+      { permission: 'metric-template', actions: ['query'] },
+    ] : button.id === 'update' ? [
+      { permission: 'metric-config', actions: ['save', 'delete'] },
+      { permission: 'metric-template', actions: ['query'] },
+    ] : []
+    const declared = originalProduct.buttons.find(original => original.id === button.id).permissions
+    const additional = metrics.filter(grant => !declared.some(existing =>
+      existing.permission === grant.permission && JSON.stringify(existing.actions) === JSON.stringify(grant.actions)))
+    assert.deepEqual(button.permissions, [...declared, ...additional], button.id)
   }
 })
 
@@ -54,8 +64,8 @@ test('initialized product view does not add back access maintenance permissions'
   assert.ok(!view.permissions.some(item => ['device-gateway', 'protocol-supports', 'network-config', 'certificate', 'plugin-driver'].includes(item.permission)))
 })
 
-test('product lifecycle buttons do not acquire access resource permissions during initialization', () => {
-  for (const id of ['action', 'delete']) {
+test('product lifecycle buttons and basic import do not acquire access resource permissions', () => {
+  for (const id of ['action', 'delete', 'import']) {
     const button = product.buttons.find(button => button.id === id)
     assert.ok(!button.permissions.some(item => ['device-gateway', 'protocol-supports', 'network-config', 'certificate', 'plugin-driver'].includes(item.permission)), id)
   }

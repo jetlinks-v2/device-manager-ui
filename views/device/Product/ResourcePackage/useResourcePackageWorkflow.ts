@@ -167,9 +167,8 @@ const validate = () => {
   if (isLocalGateway.value) {
     return preflight.validate(product)
   }
-  const selectedNetwork = resourceSelections.network
-  const network = selectedNetwork
-    ? selectedNetwork.source === 'PACKAGE' ? selectedNetwork : undefined
+  const network = resourceSelections.network?.source === 'LOCAL'
+    ? undefined
     : manifest.value?.accessResources?.network
   return preflight.validate(product, network, localNetworks.value)
 }
