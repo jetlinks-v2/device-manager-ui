@@ -1,3 +1,7 @@
+/**
+ * 工作台告警读取沿用当前请求身份，独立查询配置外的记录、活跃统计及聚合，无写入或回滚。
+ * 保留旧响应的数组、result 和分页包裹兼容，以及 HTTP 拒绝时的空结果；不改变请求范围或排序。
+ */
 import { request } from '@jetlinks-web/core'
 import i18n from '@jetlinks-web-core/locales'
 
@@ -5,7 +9,7 @@ import type { DeviceGroupTrendRange } from '../api/deviceGroup'
 
 const t = (key: string, params?: Record<string, unknown>) => i18n.global.t(key, params || {})
 
-export type AlarmRecordRow = Record<string, any>
+export type AlarmRecordRow = Record<string, unknown> & { alarmTime?: string | number }
 
 export interface AlarmTrendPoint {
   label: string
@@ -44,27 +48,28 @@ export type DeviceAlarmOverviewRange = DeviceGroupTrendRange | 'month'
 
 interface DashboardItem {
   group: string
-  data?: Record<string, any>
+  data?: Record<string, unknown>
 }
 
 const USE_LATEST_ALARM_MOCK = false
 
 export async function queryDeviceAlarmRecords(range?: DeviceGroupTrendRange): Promise<AlarmRecordRow[]> {
-  const response: any = await request.post('/alarm/record/device/_query', {
+  const response: unknown = await request.post('/alarm/record/device/_query', {
     paging: false,
     sorts: [{ name: 'alarmTime', order: 'desc' }],
     terms: buildRecordTerms(range),
   }).catch(() => ({ result: { data: [] } }))
-  const result = response?.result ?? response
+  const result = isRecord(response) ? response.result ?? response : response
   if (Array.isArray(result)) return result
-  if (Array.isArray(result?.data)) return result.data
-  if (Array.isArray(result?.records)) return result.records
+  if (!isRecord(result)) return []
+  if (Array.isArray(result.data)) return result.data
+  if (Array.isArray(result.records)) return result.records
   return []
 }
 
 export async function queryDeviceAlarmRecordPage(pageIndex: number, pageSize: number): Promise<AlarmRecordPage> {
   if (USE_LATEST_ALARM_MOCK) return mockAlarmRecordPage(pageIndex, pageSize)
-  const response: any = await request.post('/alarm/record/device/_query', {
+  const response: unknown = await request.post('/alarm/record/device/_query', {
     paging: true,
     pageIndex,
     pageSize,
@@ -75,7 +80,7 @@ export async function queryDeviceAlarmRecordPage(pageIndex: number, pageSize: nu
 }
 
 export async function queryActiveDeviceAlarmStats(): Promise<ActiveDeviceAlarmStat[]> {
-  const response: any = await request.post('/alarm/record/device/_aggregation', {
+  const response: unknown = await request.post('/alarm/record/device/_aggregation', {
     columns: [{ column: 'id', alias: 'alarmCount', aggregation: 'COUNT' }],
     groupBy: [{ column: 'targetId', alias: 'targetId' }],
     filter: {
@@ -84,9 +89,9 @@ export async function queryActiveDeviceAlarmStats(): Promise<ActiveDeviceAlarmSt
       ],
     },
   }).catch(() => ({ result: [] }))
-  const rows = Array.isArray(response?.result) ? response.result : Array.isArray(response) ? response : []
+  const rows = isRecord(response) && Array.isArray(response.result) ? response.result : Array.isArray(response) ? response : []
   return rows
-    .map((item: any) => ({
+    .map((item: Record<string, unknown> | null) => ({
       deviceId: String(item?.targetId ?? item?.deviceId ?? '').trim(),
       count: Number(item?.alarmCount ?? item?.count ?? 0),
     }))
@@ -131,7 +136,7 @@ export async function queryDeviceAlarmRank(range: DeviceAlarmOverviewRange, limi
   const query = buildAlarmDashboardQuery('alarmRank', 'rank', range, limit)
   const rows = await queryDashboard([query])
   return rows
-    .filter((item) => item.group === 'alarmRank' && Number(item.data?.value?.count ?? 0) > 0)
+    .filter((item) => item.group === 'alarmRank' && isRecord(item.data?.value) && Number(item.data.value.count ?? 0) > 0)
     .map((item) => toRankRow(item.data?.value))
     .filter((item): item is DeviceAlarmRankRow => Boolean(item))
     .sort((left, right) => right.count - left.count)
@@ -192,8 +197,8 @@ function dashboardBucket(duration: number) {
 }
 
 async function queryDashboard(queries: ReturnType<typeof buildAlarmDashboardQuery>[]): Promise<DashboardItem[]> {
-  const response: any = await request.post('/dashboard/_multi', queries).catch(() => ({ result: [] }))
-  return Array.isArray(response?.result) ? response.result : []
+  const response: unknown = await request.post('/dashboard/_multi', queries).catch(() => ({ result: [] }))
+  return isRecord(response) && Array.isArray(response.result) ? response.result : []
 }
 
 function unwrapPage(payload: unknown, fallbackPageIndex: number, fallbackPageSize: number): AlarmRecordPage {
@@ -229,7 +234,7 @@ function unwrapPage(payload: unknown, fallbackPageIndex: number, fallbackPageSiz
   return { data: [], total: 0, pageIndex: fallbackPageIndex, pageSize: fallbackPageSize }
 }
 
-function isRecord(value: unknown): value is Record<string, any> {
+function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object'
 }
 
@@ -333,7 +338,8 @@ function parseTrendTimeString(value: string): number {
   return Number.isFinite(direct) ? direct : 0
 }
 
-function toRankRow(value: any): DeviceAlarmRankRow | undefined {
+function toRankRow(value: unknown): DeviceAlarmRankRow | undefined {
+  if (!isRecord(value)) return undefined
   const deviceId = String(value?.targetId ?? value?.deviceId ?? '').trim()
   if (!deviceId) return undefined
   return {

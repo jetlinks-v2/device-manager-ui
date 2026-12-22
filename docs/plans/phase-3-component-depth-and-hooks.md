@@ -570,6 +570,64 @@ C 从真实业务组件入口计层数，纯工具记 —。F 从指定业务回
 
 - **Wave 3C 衔接事项**：Wave 3B 至此完整收口，保持 `Wave 3A–3D` 整体复选框未勾选。下一批进入 Wave 3C（设备工作台 `useIotDeviceWorkbench` 真实/Mock 清单梳理与 14 个未消费返回字段收敛）前，基于届时工作区重新冻结基线；继续保留范围外既有限制（只读网关 `tabs` 单项、core `ObjectMemberViewProps.context` 既有报错、3 项中文路径历史失败及管理页浏览器夹具既有问题）。
 
+### Wave 3C 完成记录（2026-12-22）
+
+**实际起点与证据**
+
+- 证据目录为 `VALIDATION_OUTPUT=/Volumes/SSD/work/jetlinks/.validation/phase3-wave3c-20261222-201748-BUBNTL`。以下证据文件名均相对此目录。以完整工作区冻结 `BASELINE_WORKSPACE` 和 `原型/saas-runtime-ui`，改后冻结 `AFTER_WORKSPACE` 和 `after/原型/saas-runtime-ui`，另设 `BUILD_WORKSPACE`。五份副本各核验六项依赖，均在副本内解析，未回指宿主。
+- 开工时四仓均在 `2.21`。宿主 `dbc2431` 有 21 项子模块指针变更，设备 `58d6a438` 已合并且干净，无未合并文件。core `44700976` 有 8 个既有未跟踪文件，网关 `aaadce8` 干净。期间外部新增设备 [baseMenu.json](../../baseMenu.json) 的两处告警菜单归属修改，以及宿主菜单和 5 个子模块的工作区变更。全部保留，四仓 HEAD 未变。
+- 使用 Node `22.23.3`、pnpm `12.11.2`、TypeScript `5.8.3`、vue-tsc `3.1.5` 和 Vite `8.4.4`。扫描器入口 SHA-256 前缀 `a42c69d2`，`before.json` 为 `77d9f684`，`after.json` 为 `24324b9c`。完整哈希、命令、原始输出和退出码见 `hashes-*.txt`、`env.txt`、`run-baseline.sh`、`accept.sh`、`pair.sh`、`accept-remaining.sh` 与同目录日志。
+
+**数据来源与消费边界**
+
+- `workbench-data-inventory.md` 逐项列出卡片、列表、图表、控件及 14 个删除键。全仓核对注册、动态加载、网关、测试和真实 [View](../../components/IotDeviceWorkbenchView.vue) 后确认，工作台只展示设备计数、摘要、消息与在线率趋势，以及告警配置、活跃统计、趋势、排行和最新记录。移除工作台的 `getWorkbench` 调用、等待、筛选副本、待办与快捷操作派生。主 Hook 实际返回 **85 → 71**，18 个显式键、35 个布局键、16 个告警键和 2 个刷新动作与 View 解构逐项相等。项目 ID 留在内部用于导航。
+- [根服务](../../services/iotDevice.service.ts)及适配器未改。三个只读订阅无已知消费者，保留工厂和单例兼容性及原 `service-vue-state` 审查项。[健康页](../../views/device/health/hooks/useIotDeviceHealthPage.ts)继续按项目读取并回退到 `doraemon`，仅将告警和事件两处不存在的 `timestamp` 改读种子及类型契约中的 `occurredAt`，消除两条既有 TS2339。
+- 健康分、指令成功率及连接指标保留零值，区域为空数组。`showFloatTools=false`，抽屉只改本地草稿和反馈。[IotTodoPanel.vue](../../components/workbench/IotTodoPanel.vue)无运行时消费者，保留文件且不挂载。[入口](../../views/device/overview/index.vue)、`iot-user/device/overview` 路由、注册、工作台 SFC、CSS 及扫描入口追踪均未改。
+
+**单层扇出与状态归属**
+
+| 模块 | 文件行数 / 最大函数行数 | 职责与审查 |
+| --- | ---: | --- |
+| [useIotDeviceWorkbench.ts](../../components/useIotDeviceWorkbench.ts) | 982 / 820 → 162 / 135 | 单层并列创建以下三个会话，协调项目、激活、刷新和跨域展示。setup 获取菜单，拦截空白 ID，设备 ID 编码一次，保留当前项目与告警页签。大返回和大函数审查 2 → 0 |
+| [useIotDeviceOverviewMetrics.ts](../../components/useIotDeviceOverviewMetrics.ts) | 127 / 110 | 独占真实摘要、两路趋势和范围，17 键。同范围合并传输，局部与整批共用分资源代次，切范围只撤下对应旧曲线，作用域释放后拒绝迟到写入。审查 0 |
+| [useIotDeviceAlarmOverview.ts](../../components/useIotDeviceAlarmOverview.ts) | 311 / 180 | 独占告警资源与分页，31 → 23 键。删除 9 项冗余暴露，增加失效入口，保留测试直接观测的行、总数和加载状态。审查 5 → 3，保留共用代次和分页快照的大函数，以及复用既有告警配置查询和行解析的两个页面依赖 |
+| [useIotDeviceWorkbenchLayout.ts](../../components/useIotDeviceWorkbenchLayout.ts) | 130 / 117 | 独占视图、抽屉、增删改选、设置和反馈。实例隔离，停用保留草稿，卸载释放，无定时器及持久化。审查 0 |
+| [iotDeviceWorkbench.ts](../../utils/iotDeviceWorkbench.ts) 与 [iotDeviceWorkbenchMetrics.ts](../../utils/iotDeviceWorkbenchMetrics.ts) | 256 / 101 和 236 / 72 | 纯类型、模板与选项工厂，卡片、分布、活跃指标、占位和坐标组装。保留七点空态与零值，无框架或语言包运行时依赖。主 Hook 兼容再导出类型，两文件审查 0 |
+| [告警概览服务](../../services/iotDeviceAlarmOverview.service.ts) | 351 / 39 | 收紧响应类型，保留 HTTP 参数、解包、排序及拒绝降级。显式 `any` 9 → 0，审查 1 → 0。告警 Hook 另减少 3 个 `any` |
+
+**高频操作 C / F / R 对照**
+
+入口共 8 条路径，静态与实际最大深度均为 5。R 从路由经 View 绑定定位到处理文件，另查组件事件发起处最多增加 3 跳。详见 `cfr-before.md` 和 `cfr-after.md`。
+
+| 操作 | 改前 C/F/R | 改后 C/F/R | 结果 |
+| --- | --- | --- | --- |
+| 首屏及并发刷新 | 2/3–4/4 | 2/3–4/4 | 只调度两个真实数据域，部分失败独立降级 |
+| 消息、在线率各三档切换 | 3/2/4 | 3/2/4 | 同范围共享传输，另一条曲线可独立更新 |
+| 告警趋势、排行各三档切换 | 4/2/4 | 4/3/4 | 整批和局部共用相应读取逻辑，旧结果失效 |
+| 排行本地翻页、最新远程翻页 | 5/0/3、5/1/4 | 5/1/3、5/3/4 | 增加停用保护，连翻从待请求页累加，拒绝后从展示页重试 |
+| 两列表跳设备告警 | 5/1/3 | 5/1/3 | 保留 `iot-user/device/list`、`params.id`、`query.projectId` 和 `tab=alarm` |
+| ops/realtime、抽屉、页面设置与保存反馈 | 3/0–1/2 | 3/0–1/3 | 布局域直接写入，追模板工厂另加 1 个文件跳转 |
+| 指标目标与区域刷新 | 4/3–4/4 | 4/2–3/4 | 直接绑定刷新，不把原 Mock 筛选传入真实接口 |
+| 项目、停用恢复与卸载 | 2/0/2–3 | 2/0–1/2–3 | 项目变化同步清空两域，停用作废在途读取，闲置恢复不重载，中断或切项目才按首屏路径补载 |
+
+**独立复核与验收**
+
+- [P0 测试](../../tests/iotDeviceWorkbenchP0.test.mjs)原告警八例及辅助函数逐字节保留，原工作台八例改用真实面板观测快照、乱序、项目切换、失败隔离和卸载，增加零 Mock 调用断言。[平级模块测试](../../tests/iotDeviceWorkbenchPeers.test.mjs)覆盖真实 View、纯工具、指标、编辑、健康页回退与告警传输。首轮只读复核为 0 P0、0 P1、2 P2。用 3 项红测复现并修复恢复后最新页越界及新范围短暂配旧曲线。独立复验 31/31 和额外异步探针通过，两个 P2 均关闭。末页最多补取一次，若再次越界或补取直接拒绝则保留上次完整快照到下次读取。见 `independent-review.md` 和 `independent-recheck.md`。
+- 完整回归按文件、用例、错误首行和次数核对，归一副本路径及其 URL 编码。开工与终验原始结果各多 1 项失败，来自外部告警菜单归属由 `app` 改为 `iot` 后 [权限断言](../../tests/alarmButtonMenuPermissions.test.mjs)收到两个 `iot`。另建两组独立副本，仅交换本批 10 个源码和测试文件，固定任一菜单版本后中英文均净增 15 项通过、**本批新增失败 0**。原始及交叉明细见 `tests-paired-diff.json`，未修改菜单或权限测试。
+
+| 验收项 | 改前 | 改后 | 结论 |
+| --- | --- | --- | --- |
+| 定向行为与架构测试 | 工作台原 16/16 | 工作台 31/31，定向合计 118/118 | 全部通过 |
+| 架构扫描 | 源码 1,273，组件 475，显式 any 1,066，审查 622 | 源码 1,276，组件 475，显式 any 1,054，审查 617 | `--check`、`--check-diff` 通过，确定性错误、回归、API/Utils 逆向、模块与 Hook 同步循环均为 0 |
+| 全量 vue-tsc，堆参数 8192 MiB | 设备 922，core 263 | 设备 920，core 263 | 新增 0，本批直接诊断 0，见 `tsc-diff-summary.json` |
+| 中文完整回归，279 → 280 文件 | 2,775 项，2,756 通过，19 失败 | 2,790 项，2,770 通过，20 失败 | 固定开工菜单 19 → 19，固定终验菜单 20 → 20 |
+| 英文完整回归，279 → 280 文件 | 2,784 项，2,768 通过，16 失败 | 2,799 项，2,782 通过，17 失败 | 固定开工菜单 16 → 16，固定终验菜单 17 → 17 |
+| 浏览器与宿主分页 | 工作台夹具 21/23，4 次挂载和 1 次刷新共调用 Mock 5 次 | 工作台 23/23，调用 0 次。事件详情通过，物模型弹层 7/7，宿主分页 4/4 | 使用真实 SFC、Vue、KeepAlive、Teleport、Ant Design Vue 和本地 ECharts。模拟接口、菜单和路由，图标与空态用替身，隐藏入口通过原绑定或组件事件触达，未联调登录宿主或真实后端 |
+| 独立生产构建 | — | 设备模块 16.47 秒，11,347 模块，1,171 个输出文件 | 仅在 `BUILD_WORKSPACE/jetlinks-web-core` 执行，输出至 `module-dist`。真实工作区 5,534 个既有构建文件无增删或内容变化 |
+| 保护检查 | 四仓状态和 15 项 SHA-256 已归档 | 四仓 `git diff --check` 通过，15 项哈希一致 | 原始架构报告、基线、扫描器、core 未跟踪文件均未改，未暂存、提交、推送或创建 PR |
+
+**Wave 3D 衔接**　保留 Wave 3A–3D 整体复选框未勾选。下一批重新冻结实际工作区，并复核外部菜单权限失败是否仍存在。两套 TraceLog、其余 Hook 审查池、配置归类和两处孤立组件核实留给 3D。本批未改网关、core 或 CLI。
+
 ---
 
 ## 7. 验收分层矩阵与可复现命令附录
