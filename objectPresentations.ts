@@ -67,6 +67,7 @@ export default {
       {
         ref: { providerId: 'device-data', kind: 'action', id: 'writeProperties' },
         label: () => i18n.global.t('ObjectPresentation.set'),
+        // 仅声明首项语序。其余成员由公共编辑器按同一输入的分段路径续写。
         sentence: () => i18n.global.t('ObjectPresentation.setValue', {
           target: '{target}', action: '{action}', field: '{field:properties}', value: '{value:properties}'
         })

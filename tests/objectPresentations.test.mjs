@@ -23,11 +23,13 @@ test('device writes declare a localized sentence with all editable bindings', ()
     ref.providerId === 'device-data' && ref.kind === 'action' && ref.id === 'writeProperties')
   for (const [lang, expected] of [
     ['zh', '将{target}的{field:properties}设置为{value:properties}'],
-    ['en', 'Set the {field:properties} of {target} to {value:properties}'],
+    ['en', 'Set {field:properties} on {target} to {value:properties}'],
     ['ja', '{target}の{field:properties}を{value:properties}に設定'],
   ]) {
     i18n.global.locale.value = lang
-    assert.equal(member.sentence().replace('{action}', member.label()), expected)
+    const phrase = member.sentence()
+    assert.deepEqual(phrase.match(/\{[^}]+\}/g).sort(), ['{action}', '{field:properties}', '{target}', '{value:properties}'])
+    assert.equal(phrase.replace('{action}', member.label()), expected)
   }
 })
 
