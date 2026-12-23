@@ -1922,138 +1922,6 @@
             "supportDataAccess": false
           },
           {
-            "code": "link/Protocol",
-            "name": "协议管理",
-            "i18nMessages": {
-              "name": {
-                "zh_CN": "协议管理",
-                "en_US": "Protocols",
-                "en": "Protocols",
-                "ja": "プロトコル管理",
-                "ja_JP": "プロトコル管理"
-              }
-            },
-            "owner": "iot",
-            "id": "cdd73c8cb02d1ae9af61ded7fc31e9c5",
-            "sortIndex": 30,
-            "url": "/infrastructure/access/protocols",
-            "icon": "icon-yuandian",
-            "showPage": [
-              "protocol-supports"
-            ],
-            "permissions": [],
-            "buttons": [
-              {
-                "id": "view",
-                "name": "查看",
-                "i18nMessages": {
-                  "zh_CN": "查看",
-                  "en_US": "View",
-                  "en": "View",
-                  "ja": "表示",
-                  "ja_JP": "表示"
-                },
-                "permissions": [
-                  {
-                    "permission": "protocol-supports",
-                    "actions": [
-                      "query"
-                    ]
-                  }
-                ]
-              },
-              {
-                "id": "delete",
-                "name": "删除",
-                "i18nMessages": {
-                  "zh_CN": "删除",
-                  "en_US": "Delete",
-                  "en": "Delete",
-                  "ja": "削除",
-                  "ja_JP": "削除"
-                },
-                "permissions": [
-                  {
-                    "permission": "protocol-supports",
-                    "actions": [
-                      "query",
-                      "delete"
-                    ]
-                  }
-                ]
-              },
-              {
-                "id": "update",
-                "name": "编辑",
-                "i18nMessages": {
-                  "zh_CN": "编辑",
-                  "en_US": "Edit",
-                  "en": "Edit",
-                  "ja": "編集",
-                  "ja_JP": "編集"
-                },
-                "permissions": [
-                  {
-                    "permission": "protocol-supports",
-                    "actions": [
-                      "query",
-                      "save"
-                    ]
-                  },
-                  {
-                    "permission": "file",
-                    "actions": [
-                      "upload-static"
-                    ]
-                  },
-                  {
-                    "permission": "system_config",
-                    "actions": [
-                      "query"
-                    ]
-                  }
-                ]
-              },
-              {
-                "id": "add",
-                "name": "新增",
-                "i18nMessages": {
-                  "zh_CN": "新增",
-                  "en_US": "Add",
-                  "en": "Add",
-                  "ja": "追加",
-                  "ja_JP": "追加"
-                },
-                "permissions": [
-                  {
-                    "permission": "protocol-supports",
-                    "actions": [
-                      "query",
-                      "save"
-                    ]
-                  },
-                  {
-                    "permission": "file",
-                    "actions": [
-                      "upload-static"
-                    ]
-                  },
-                  {
-                    "permission": "system_config",
-                    "actions": [
-                      "query"
-                    ]
-                  }
-                ]
-              }
-            ],
-            "accessSupport": {
-              "text": "不支持",
-              "value": "unsupported"
-            },
-            "supportDataAccess": false
-          },
-          {
             "code": "link/Certificate",
             "name": "证书管理",
             "i18nMessages": {
@@ -2162,6 +2030,142 @@
             "supportDataAccess": false
           }
         ]
+      },
+      {
+        "code": "link/Protocol",
+        "name": "协议管理",
+        "i18nMessages": {
+          "name": {
+            "zh_CN": "协议管理",
+            "en_US": "Protocols",
+            "en": "Protocols",
+            "ja": "プロトコル管理",
+            "ja_JP": "プロトコル管理"
+          }
+        },
+        "owner": "iot",
+        "id": "cdd73c8cb02d1ae9af61ded7fc31e9c5",
+        "sortIndex": 40,
+        "url": "/infrastructure/access/protocols",
+        "icon": "icon-yuandian",
+        "showPage": [
+          "protocol-supports"
+        ],
+        "permissions": [],
+        "buttons": [
+          {
+            "id": "view",
+            "name": "查看",
+            "i18nMessages": {
+              "zh_CN": "查看",
+              "en_US": "View",
+              "en": "View",
+              "ja": "表示",
+              "ja_JP": "表示"
+            },
+            "permissions": [
+              {
+                "permission": "protocol-supports",
+                "actions": [
+                  "query"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "delete",
+            "name": "删除",
+            "i18nMessages": {
+              "zh_CN": "删除",
+              "en_US": "Delete",
+              "en": "Delete",
+              "ja": "削除",
+              "ja_JP": "削除"
+            },
+            "permissions": [
+              {
+                "permission": "protocol-supports",
+                "actions": [
+                  "query",
+                  "delete"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "update",
+            "name": "编辑",
+            "i18nMessages": {
+              "zh_CN": "编辑",
+              "en_US": "Edit",
+              "en": "Edit",
+              "ja": "編集",
+              "ja_JP": "編集"
+            },
+            "permissions": [
+              {
+                "permission": "protocol-supports",
+                "actions": [
+                  "query",
+                  "save"
+                ]
+              },
+              {
+                "permission": "file",
+                "actions": [
+                  "upload-static"
+                ]
+              },
+              {
+                "permission": "system_config",
+                "actions": [
+                  "query"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "add",
+            "name": "新增",
+            "i18nMessages": {
+              "zh_CN": "新增",
+              "en_US": "Add",
+              "en": "Add",
+              "ja": "追加",
+              "ja_JP": "追加"
+            },
+            "permissions": [
+              {
+                "permission": "protocol-supports",
+                "actions": [
+                  "query",
+                  "save"
+                ]
+              },
+              {
+                "permission": "file",
+                "actions": [
+                  "upload-static"
+                ]
+              },
+              {
+                "permission": "system_config",
+                "actions": [
+                  "query"
+                ]
+              }
+            ]
+          }
+        ],
+        "accessSupport": {
+          "text": "不支持",
+          "value": "unsupported"
+        },
+        "supportDataAccess": false,
+        "options": {
+          "previousParent": "link-Access",
+          "previousSortIndex": 30
+        }
       },
       {
         "code": "link/plugin",
