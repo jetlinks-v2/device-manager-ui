@@ -1,3 +1,4 @@
+import { fileReadPath, isPlatformFileUrl } from '@jetlinks-web-core/utils/file-url';
 import { parseJsonResponseWithPrecision } from '@jetlinks-web-core/utils/json'
 import { request, ndJson } from '@jetlinks-web/core'
 import {getToken} from '@jetlinks-web/utils'
@@ -773,7 +774,11 @@ export const getDeviceShadow = (id: string) => request.get(`/device/shadow/${id}
 /**
  * 物模型事件图片地址代理
  */
-export const proxyUrl = (deviceId: string, url: string) => request.get(`/edge/device/${deviceId}/_proxy?url=${url}`, {}, { responseType: 'blob' })
+export const proxyUrl = (deviceId: string, url: string) => {
+  const base = `/edge/device/${encodeURIComponent(deviceId)}`
+  const path = isPlatformFileUrl(url) ? '/_' + fileReadPath(url) : '/_proxy?url=' + encodeURIComponent(url)
+  return request.get(base + path, {}, { responseType: 'blob' })
+}
 
 export const tagsList = () => request.get('/device-instance/tags/key')
 

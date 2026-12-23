@@ -84,7 +84,7 @@ test('event proxy previews reject late receipts and revoke accepted Blob URLs on
   globalThis.window = { URL: { createObjectURL: () => { const url = `blob:${urls.length}`; urls.push(url); return url }, revokeObjectURL: value => revoked.push(value) }, open: (...args) => opened.push(args) }
   t.after(() => { if (prior === undefined) delete globalThis.window; else globalThis.window = prior })
   const device = vue.reactive({ current: { id: 'a', accessProvider: 'agent-device-gateway' } })
-  const load = createComponentLoader({ 'vue-i18n': i18n, [storePath]: { useInstanceStore: () => device }, [apiPath]: { proxyUrl: (...args) => { const next = deferred(); requests.push({ args, ...next }); return next.promise } }, '@jetlinks-web/utils': { onlyMessage() {} } })
+  const load = createComponentLoader({ '@jetlinks-web-core/services/file-address': { getFileReadUrl: value => value }, 'vue-i18n': i18n, [storePath]: { useInstanceStore: () => device }, [apiPath]: { proxyUrl: (...args) => { const next = deferred(); requests.push({ args, ...next }); return next.promise } }, '@jetlinks-web/utils': { onlyMessage() {} } })
   const display = { fieldId: vue.ref('file'), fileSource: vue.ref('https://file/a.png'), bodyType: vue.ref('url'), fileCategory: vue.ref('img'), canPreview: vue.ref(true), valueType: vue.ref('file') }
   const { state, dispose } = mount(t, () => load(path(eventRoot + 'useEventValuePreview.ts')).useEventValuePreview(display))
   const first = state.openPreview(); device.current.id = 'b'; await flush(); requests[0].resolve(new Blob(['old'])); await first

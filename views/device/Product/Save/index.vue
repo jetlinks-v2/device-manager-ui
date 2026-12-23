@@ -103,7 +103,7 @@
                                         <span>{{ node.label }}</span>
                                         <DocumentHelp code="device/Product" :help-key="`deviceType.${node.value}`" />
                                     </div>
-                                    <img :src="node.iconUrl" alt="">
+                                    <img :src="getFileReadUrl(node.iconUrl)" alt="">
                                 </div>
                             </template>
                         </j-card-select>
@@ -165,6 +165,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import DialogTips from '../DialogTips/index.vue'
 import { I18nTextField } from '@jetlinks-web-core/components'
 import DocumentHelp from '@jetlinks-web-core/components/DocumentHelp'

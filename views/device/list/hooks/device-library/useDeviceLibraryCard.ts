@@ -1,4 +1,5 @@
 import { computed } from 'vue'
+import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import { useI18n } from 'vue-i18n'
 import { type IotDeviceProductTemplate } from '@device-manager-ui/api/device'
 import { normalizeDeviceTypeValue } from '@device-manager-ui/utils/deviceType'
@@ -39,7 +40,7 @@ export function useDeviceLibraryCard(props: DeviceLibraryCardProps) {
       subtitle: props.compactMeta ? [deviceType, accessMode].filter(Boolean).join(' · ') : deviceType,
       description: props.template.summary || t('IotDeviceList.add.noTemplateDesc'),
       avatar: {
-        src: props.template.photoUrl?.trim() || undefined,
+        src: getFileReadUrl(props.template.photoUrl?.trim()) || undefined,
         // Avatar 图片加载失败时使用分类图标作为回退。
         icon: categoryIcons[props.template.category] || categoryIcons.integration,
         alt: t('IotDeviceList.iconAlt', { name: props.template.name }),
