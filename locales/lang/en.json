@@ -9564,6 +9564,8 @@
   "ObjectPresentation.childrenDevice": "Child device",
   "ObjectPresentation.gateway": "Gateway",
   "ObjectPresentation.deviceCount": "Visible devices",
+  "ObjectPresentation.set": "Set",
+  "ObjectPresentation.setValue": "{action} the {field} of {target} to {value}",
   "ObjectPresentation.thingData": "Thing model data",
   "IotDeviceDetail.header.emptyDescription": "Add a description",
   "IotDeviceDetail.header.deviceInfo": "Basic information",

@@ -9374,6 +9374,8 @@
   "DeviceBatch.assignAreaHint": "選択したデバイスの現在のスペース割り当てを置き換えます。",
   "DeviceBatch.assignGroupHint": "選択したデバイスをこのグループに追加します。既存のグループは保持します。",
   "DeviceBatch.assigningHint": "割り当て中です。画面を閉じても送信済みの変更は取り消されません。",
+  "ObjectPresentation.set": "設定",
+  "ObjectPresentation.setValue": "{target}の{field}を{value}に{action}",
   "ObjectPresentation.thingData": "モノモデルデータ",
   "IotDeviceDetail.header.emptyDescription": "説明を追加",
   "DeviceMetrics.title": "指標",
