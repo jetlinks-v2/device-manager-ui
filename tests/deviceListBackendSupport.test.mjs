@@ -95,11 +95,14 @@ test('revoked authorization and disposed pages cannot be restored by old capabil
   const scope = vue.effectScope()
   const current = vue.shallowRef([provider('device'), provider('gateway', () => probe.promise)])
   let actual
-  scope.run(() => { actual = useSupportedDeviceListProviders(current) })
+  const pending = vue.ref(false)
+  scope.run(() => { actual = useSupportedDeviceListProviders(current, pending) })
+  assert.equal(pending.value, true)
   current.value = [provider('device')]
   await vue.nextTick()
   probe.resolve(true)
   await settle()
+  assert.equal(pending.value, false)
   assert.deepEqual(actual.value.map(item => item.id), ['device'])
   const disposed = deferred()
   current.value = [provider('device'), provider('gateway', () => disposed.promise)]

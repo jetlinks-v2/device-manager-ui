@@ -1,10 +1,10 @@
 <template>
   <a-menu @click="handleAction">
-    <a-menu-item v-if="!group && permissions.add" key="create-root" :disabled="disabled"><AIcon type="PlusOutlined" />{{ $t('IotDeviceList.scope.createRootGroup') }}</a-menu-item>
+    <a-menu-item v-if="!group" key="create-root" :disabled="disabled || !permissions.add"><AIcon type="PlusOutlined" />{{ $t('IotDeviceList.scope.createRootGroup') }}</a-menu-item>
     <template v-else>
-      <a-menu-item v-if="permissions.add" key="create-child" :disabled="disabled"><AIcon type="PlusOutlined" />{{ $t('IotDeviceList.scope.createChildGroup') }}</a-menu-item>
-      <a-menu-item v-if="permissions.update" key="edit" :disabled="disabled"><AIcon type="EditOutlined" />{{ $t('IotDeviceList.scope.editGroup') }}</a-menu-item>
-      <a-menu-item v-if="permissions.delete" key="delete" danger :disabled="disabled"><AIcon type="DeleteOutlined" />{{ $t('IotDeviceList.scope.deleteGroup') }}</a-menu-item>
+      <a-menu-item key="create-child" :disabled="disabled || !permissions.add"><AIcon type="PlusOutlined" />{{ $t('IotDeviceList.scope.createChildGroup') }}</a-menu-item>
+      <a-menu-item key="edit" :disabled="disabled || !permissions.update"><AIcon type="EditOutlined" />{{ $t('IotDeviceList.scope.editGroup') }}</a-menu-item>
+      <a-menu-item key="delete" danger :disabled="disabled || !permissions.delete"><AIcon type="DeleteOutlined" />{{ $t('IotDeviceList.scope.deleteGroup') }}</a-menu-item>
     </template>
   </a-menu>
 </template>

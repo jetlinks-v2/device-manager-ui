@@ -11,6 +11,7 @@ type CreationExtensionExpose = { submit?: () => Promise<void> | void }
 type FormExpose = { validate?: () => Promise<unknown>; clearValidate?: () => void }
 export type IotAddDeviceDrawerProps = {
   open: boolean
+  allowed?: boolean
   projectId: string
   deviceType?: string
   parentId?: string
@@ -43,6 +44,7 @@ export function useIotDeviceCreationDialog(props: Readonly<IotAddDeviceDrawerPro
     get open() {
       return props.open && !isEditMode.value
     },
+    get allowed() { return props.allowed },
     get projectId() {
       return props.projectId
     },
@@ -66,6 +68,7 @@ export function useIotDeviceCreationDialog(props: Readonly<IotAddDeviceDrawerPro
     get open() {
       return props.open && isEditMode.value
     },
+    get allowed() { return props.allowed },
     get projectId() {
       return props.projectId
     },
@@ -100,8 +103,11 @@ export function useIotDeviceCreationDialog(props: Readonly<IotAddDeviceDrawerPro
     groupTreeData,
     spaceAreaSupported,
     configOptionsLoading,
+    configOptionsFailed,
     categoryTree,
     categoryLoading,
+    categoryFailed,
+    loadProductCategories,
     totalProductCount,
     unclassifiedProductCount,
     selectedCategoryId,
@@ -126,6 +132,7 @@ export function useIotDeviceCreationDialog(props: Readonly<IotAddDeviceDrawerPro
     onClose,
     onSubmit,
     bindCreatedDevice,
+    bindingDraft,
     onAreaChange,
   } = useIotAddDeviceDrawer(addDrawerProps, {
     updateOpen: (value) => emit('update:open', value),
@@ -134,6 +141,9 @@ export function useIotDeviceCreationDialog(props: Readonly<IotAddDeviceDrawerPro
   })
   const {
     busy: editBusy,
+    optionsLoading: editOptionsLoading,
+    optionsFailed: editOptionsFailed,
+    loadOptions: retryEditOptions,
     errorMessage: editErrorMessage,
     formRef: editFormRef,
     form: editForm,
@@ -153,19 +163,23 @@ export function useIotDeviceCreationDialog(props: Readonly<IotAddDeviceDrawerPro
     ...(productMenuAvailable.value ? [{ value: 'product', title: $t('IotDeviceList.add.productSource') }] : []),
   ])
   const extensionSubmitting = ref(false)
+  const extensionBinding = ref(false)
+  let extensionSession = 0
+  let pendingBinding: ReturnType<typeof bindingDraft> | undefined
+  const optionsFailed = computed(() => isEditMode.value ? editOptionsFailed.value : currentStep.value === 1 && configOptionsFailed.value)
+  function retryOptions() {
+    if (isEditMode.value) void retryEditOptions()
+    else void loadConfigOptions()
+  }
   const activePrimaryBusy = computed(() =>
-    isEditMode.value ? editBusy.value : busy.value || extensionSubmitting.value,
+    isEditMode.value ? editBusy.value : busy.value || extensionSubmitting.value || extensionBinding.value,
   )
-  const activeSubmitDisabled = computed(() =>
-    isEditMode.value
-      ? !props.device
-      : busy.value ||
-        extensionSubmitting.value ||
-        initialTemplateLoading.value ||
-        configOptionsLoading.value ||
-        (currentStep.value === 0 && !selectedSource.value) ||
-        Boolean(creationExtension.value && !selectedProduct.value),
-  )
+  const activeSubmitDisabled = computed(() => {
+    if (optionsFailed.value || activePrimaryBusy.value) return true
+    if (isEditMode.value) return !props.device || editOptionsLoading.value
+    if (currentStep.value === 0) return initialTemplateLoading.value || !selectedSource.value
+    return configOptionsLoading.value || Boolean(creationExtension.value && !selectedProduct.value)
+  })
   const activeErrorMessage = computed(() => (isEditMode.value
     ? editErrorMessage.value
     : errorMessage.value || (creationSource.value === 'library' && currentStep.value === 0 ? libraryMessage.value : '')))
@@ -186,10 +200,14 @@ export function useIotDeviceCreationDialog(props: Readonly<IotAddDeviceDrawerPro
     else formRef.value = value as FormExpose | null
   }
   function onActiveClose() {
+    if (activePrimaryBusy.value) return
     if (isEditMode.value) onEditUpdateOpen(false)
     else onClose()
   }
   function backToSource() {
+    if (activePrimaryBusy.value) return
+    pendingBinding = undefined
+    extensionSession++
     guidedProductAdvanceVersion++
     creationExtension.value = undefined
     currentStep.value = 0
@@ -241,7 +259,7 @@ export function useIotDeviceCreationDialog(props: Readonly<IotAddDeviceDrawerPro
     }
   })
   function onActiveSubmit() {
-    if (activePrimaryBusy.value) return
+    if (props.allowed === false || activePrimaryBusy.value || activeSubmitDisabled.value) return
     if (isEditMode.value) {
       void onEditSubmit()
       return
@@ -259,15 +277,17 @@ export function useIotDeviceCreationDialog(props: Readonly<IotAddDeviceDrawerPro
   }
   async function submitExtension() {
     if (extensionSubmitting.value) return
+    const owner = extensionSession
     extensionSubmitting.value = true
     try {
       await formRef.value?.validate?.()
-      if (!props.open) return
+      if (!props.open || props.allowed === false || owner !== extensionSession) return
+      pendingBinding = bindingDraft()
       await creationExtensionRef.value?.submit?.()
     } catch {
       // 基础字段与媒体专属字段各自负责呈现校验错误。
     } finally {
-      extensionSubmitting.value = false
+      if (owner === extensionSession) extensionSubmitting.value = false
     }
   }
   function findCreationExtension(accessProvider?: string) {
@@ -281,19 +301,26 @@ export function useIotDeviceCreationDialog(props: Readonly<IotAddDeviceDrawerPro
       .find((extension) => extension.matches(accessProvider))
   }
   async function handleExtensionCreated(payload: IotAddDeviceCreatedPayload) {
-    if (selectedProduct.value) await bindCreatedDevice(payload.deviceId, selectedProduct.value)
-    emit('created', payload)
-    emit('update:open', false)
+    if (!props.open || !pendingBinding || extensionBinding.value || !selectedProduct.value) return
+    const owner = extensionSession
+    extensionBinding.value = true
+    try {
+      const draft = pendingBinding
+      pendingBinding = undefined
+      await bindCreatedDevice(payload.deviceId, selectedProduct.value, draft)
+      if (!props.open || owner !== extensionSession) return
+      emit('created', payload)
+      emit('update:open', false)
+    } finally {
+      if (owner === extensionSession) extensionBinding.value = false
+    }
   }
   watch(
-    () => props.initialTemplateId,
-    () => {
-      if (props.open && !isEditMode.value) currentStep.value = 0
-    },
-  )
-  watch(
-    () => props.open,
-    (open) => {
+    [() => props.open, () => props.projectId, () => props.device, () => props.initialProductId, () => props.initialTemplateId],
+    ([open]) => {
+      extensionSession++
+      pendingBinding = undefined
+      extensionBinding.value = extensionSubmitting.value = false
       guidedProductAdvanceVersion++
       pendingInitialGuideAdvance.value = Boolean(open && !isEditMode.value && props.initialProductId)
       if (!open || isEditMode.value) return
@@ -303,6 +330,7 @@ export function useIotDeviceCreationDialog(props: Readonly<IotAddDeviceDrawerPro
     },
   )
   onScopeDispose(() => {
+    extensionSession++
     guidedProductAdvanceVersion++
     if (guidedAdvanceTimer) clearTimeout(guidedAdvanceTimer)
   })
@@ -332,6 +360,8 @@ export function useIotDeviceCreationDialog(props: Readonly<IotAddDeviceDrawerPro
     spaceAreaSupported,
     categoryTree,
     categoryLoading,
+    categoryFailed,
+    loadProductCategories,
     totalProductCount,
     unclassifiedProductCount,
     selectedCategoryId,
@@ -353,6 +383,9 @@ export function useIotDeviceCreationDialog(props: Readonly<IotAddDeviceDrawerPro
     editSpaceAreaSupported,
     sourceOptions,
     activePrimaryBusy,
+    optionsFailed,
+    retryOptions,
+    editOptionsLoading,
     activeSubmitDisabled,
     activeErrorMessage,
     activeForm,

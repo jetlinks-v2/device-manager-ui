@@ -40,6 +40,12 @@ async function loadList(environment) {
         export const sidebar = ref({areas:[],groups:[]});
         export const productCalls = [];
         export const countCalls = [];
+        export const faults = { enabled: false, calls: [], failing: true };
+        const fail = name => {
+          if (!faults.enabled) return;
+          faults.calls.push(name);
+          if (faults.failing && ['video','status','products'].includes(name)) throw new Error(name)
+        };
         export const request = {post: async () => ({result:[]})};
         export const dictionaryItems=async()=>({status:200,result:[]});
         export const queryConditionOptions=async()=>({status:200,result:[]});
@@ -55,20 +61,24 @@ async function loadList(environment) {
         export const useRouter = () => ({replace: async ({query}) => {route.query=query}});
         export const useMenuStore = () => ({hasMenu:()=>true});
         export const useUserStore = () => ({userInfo:{id:'current-user'}});
-        export const moduleRegistry = {getAllModuleIds:()=>[],getAllModules:()=>new Map(),onChange:()=>()=>{}};
+        export const moduleRegistry = {getAllModuleIds:()=>faults.enabled ? ['media'] : [],
+          getResource:()=>({video:{id:'video',label:()=>'Video',terms:()=>[{column:'kind',value:'video'}],matches:()=>false}}),
+          getAllModules:()=>new Map(),onChange:()=>()=>{}};
         export const isNoCommunity = true;
         export const getToken = () => 'test-session';
         export const randomString = () => Math.random().toString(36).slice(2);
         export const resolveIotProjectId = route => route.query.projectId || 'project';
-        export const isIotDeviceListEntry = () => true;
+        export const isIotDeviceListEntry = () => !faults.enabled;
         export const getIotDeviceListMenuCode = () => 'iot-device';
         export const buildIotDeviceDetailPath = () => '/device';
         export const useSupportedDeviceListProviders = source => source;
-        export const useDeviceScope = () => ({sidebarProps:sidebar,terms:ref([]),scopeType:ref('area'),scopeId:ref(''),ensureReady:async()=>{}});
-        export const queryDeviceLibraryProductFilterOptions_api = async () => {await catalogReady;return catalog.value};
-        export const countDevice_api = async query => {countCalls.push(query);return 0};
-        export const queryDeviceRows_api = async () => ([{id:'d1',name:'设备',productId:'p1',productName:'风扇产品'}]);
-        export const aggregateDevices_api = async query => {countCalls.push(query.filter);return [{state:'online',total:1}]};
+        export const useDeviceScope = () => ({sidebarProps:sidebar,loadError:ref(false),terms:ref([]),scopeType:ref('area'),scopeId:ref(''),ensureReady:async()=>{}});
+        export const queryDeviceLibraryProductFilterOptions_api = async () => {await catalogReady;fail('products');return catalog.value};
+        export const countDevice_api = async (query,terms) => {fail(terms?.[0]?.value || 'all');countCalls.push(query);return terms ? 4 : 0};
+        export const queryDeviceRows_api = async ({pageIndex}) => faults.enabled
+          ? Array.from({length:pageIndex ? 1 : 51}, (_,i)=>({id:String(pageIndex*50+i),directoryCursor:String(pageIndex*50+i)}))
+          : ([{id:'d1',name:'设备',productId:'p1',productName:'风扇产品'}]);
+        export const aggregateDevices_api = async query => {fail('status');countCalls.push(query.filter);return [{state:'online',total:1}]};
         export const queryRuntimeDevices_api = async () => ({data:[]});
         export const queryNoPagingPost = async data => {productCalls.push(data);return {result:[{id:'p1',name:'风扇产品'}]}};
         export const queryDeviceProductById_api = async id => ({id,name:'风扇产品'});
@@ -118,10 +128,11 @@ const renderer = vue.createRenderer({
 })
 const settle = async () => {for(let i=0;i<12;i++) await vue.nextTick()}
 
-async function mountList(environment, initialTerms = [{column:'productId',termType:'eq',value:'p1'}]) {
+async function mountList(environment, initialTerms = [{column:'productId',termType:'eq',value:'p1'}], faults = false) {
   globalThis.window = {setTimeout,clearTimeout,btoa,atob}
   globalThis.document = {activeElement:null}
   const api = await loadList(environment)
+  api.faults.enabled = faults
   api.route.query.q = api.encodeConditionFilterQuery(initialTerms,api.getDeviceListFilterFields())
   const Filter = loadFilter()
   let list
@@ -287,4 +298,28 @@ test('cold canonical links keep complex predicates and shortcut status rewrites 
     assert.equal(h.list.status.value, 'online')
     assert.equal(h.list.searchTerms.value[0].column, alias)
   } finally { h.stop() }
+})
+
+test('产品与统计失败不阻断追加，局部重试保留成功分类的零值', async () => {
+  const { list, api, stop } = await mountList('saas', undefined, true)
+  try {
+    api.finishCatalog()
+    await settle()
+    assert.deepEqual(list.failures.value.map(item => item.key), ['products', 'categories', 'status'])
+    assert.equal(list.error.value, '')
+    assert.deepEqual(list.tabs.value.map(tab => tab.count), [0, '—'])
+    assert.equal(list.total.value, undefined)
+    assert.equal(list.rows.value.length, 50)
+    await list.loadMore()
+    assert.equal(list.rows.value.length, 51)
+    api.faults.failing = false
+    api.faults.calls.length = 0
+    for (const action of list.failures.value) await action.retry()
+    await settle()
+    assert.deepEqual(api.faults.calls.sort(), ['products', 'status', 'video'])
+    assert.deepEqual(list.tabs.value.map(tab => tab.count), [0, 4])
+    assert.equal(list.statusCounts.value.offline, 0)
+    assert.deepEqual(list.failures.value, [])
+    assert.equal(list.rows.value.length, 51)
+  } finally { stop() }
 })

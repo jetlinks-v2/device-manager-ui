@@ -24,7 +24,7 @@ export function useUnifiedDeviceActions(
   providerOf: (device: UnifiedDevice) => DeviceListProvider | undefined,
   refresh: () => void,
   activeProvider: Ref<DeviceListProvider | undefined>,
-  canDeviceAction: (action: 'add' | 'update' | 'import' | 'enable' | 'delete') => boolean,
+  canDeviceAction: (action: 'add' | 'update' | 'import' | 'enable' | 'delete' | 'syncStatus') => boolean,
   context: { deviceMenuCode: Readonly<Ref<string>>; batchMode: Ref<boolean>; rememberList: () => void },
 ) {
   const { t } = useI18n()
@@ -43,6 +43,7 @@ export function useUnifiedDeviceActions(
   const deviceImportProductId = ref<string>()
   const productOnboardingDeviceImport = ref(false)
   const createDrawerOptions = shallowRef<DeviceCreateDrawerOptions>()
+  const drawerProvider = shallowRef<DeviceListProvider>()
   // 固定打开时的新增入口，切换列表分类不会替换正在填写的表单。
   const createEntry = shallowRef<Extract<DeviceCreateEntry, { component: unknown }>>()
   const guideRequest = ref(0)
@@ -113,6 +114,7 @@ export function useUnifiedDeviceActions(
         void router.replace({ query })
       } else if (provider.create && 'drawer' in provider.create) {
         editing.value = null
+        drawerProvider.value = provider
         createDrawerOptions.value = provider.create.drawer
         editOpen.value = true
         void router.replace({ query })
@@ -131,7 +133,10 @@ export function useUnifiedDeviceActions(
   }, { immediate: true })
   const detailDevice = ref<UnifiedDevice | null>(null)
   const busy = ref(false)
-  const batchOperation = useDeviceBatchOperation(completed => { if (completed) clearBatchSelection(); refresh() })
+  const batchOperation = useDeviceBatchOperation(
+    completed => { if (completed) clearBatchSelection(); refresh() },
+    action => canDeviceAction(action === 'sync' ? 'syncStatus' : action === 'disable' ? 'enable' : action),
+  )
   const assignmentError = ref('')
   const assignAreaOpen = ref(false)
   const assignGroupOpen = ref(false)
@@ -140,6 +145,7 @@ export function useUnifiedDeviceActions(
   watch(editOpen, open => {
     if (!open) {
       editing.value = null
+      drawerProvider.value = undefined
       initialProductId.value = undefined
       initialTemplateId.value = undefined
       productOnboardingDeviceCreation.value = false
@@ -172,9 +178,12 @@ export function useUnifiedDeviceActions(
   }
   const rowDisabled = computed(() => busy.value || context.batchMode.value)
   const canToggle = computed(() => canWriteDevice('action'))
+  const drawerAllowed = computed(() => editing.value
+    ? allowed(editing.value, 'update')
+    : drawerProvider.value ? canCreate(drawerProvider.value) : canDeviceAction('add'))
   const canEdit = (device: UnifiedDevice) => allowed(device, 'update')
   const canDeletePermission = (device: UnifiedDevice) => allowed(device, 'delete')
-  const canDelete = (device: UnifiedDevice) => providerOf(device)?.canDelete?.(device) ?? device.connectionStatus === 'disabled'
+  const canDelete = (device: UnifiedDevice) => !!device.connectionStatus && (providerOf(device)?.canDelete?.(device) ?? device.connectionStatus === 'disabled')
   const rowActions = computed(() => ({
     disabled: rowDisabled.value, canEdit, canToggle: () => canToggle.value, canDeletePermission, canDelete,
   }))
@@ -184,6 +193,7 @@ export function useUnifiedDeviceActions(
     // 私有化网关声明产品新增抽屉时，不能被列表待办引导的扫码入口覆盖。
     if ('drawer' in entry) {
       editing.value = null
+      drawerProvider.value = provider
       createDrawerOptions.value = entry.drawer
       editOpen.value = true
       return
@@ -234,12 +244,12 @@ export function useUnifiedDeviceActions(
     finally { busy.value = false }
   }
   function toggle(device: UnifiedDevice) {
-    if (rowDisabled.value || !canToggle.value) return
+    if (rowDisabled.value || !canToggle.value || !device.connectionStatus) return
     const enable = device.connectionStatus === 'disabled'
     Modal.confirm({
       title: t(enable ? 'IotDeviceList.confirm.enableOne' : 'IotDeviceList.confirm.disableOne', { name: device.name }),
       onOk: () => {
-        if (rowDisabled.value || !canToggle.value || enable !== (device.connectionStatus === 'disabled')) return
+        if (rowDisabled.value || !canToggle.value || !device.connectionStatus || enable !== (device.connectionStatus === 'disabled')) return
         return execute(() => enable ? deployDevice_api(device.id) : undeployDevice_api(device.id))
       },
     })
@@ -258,13 +268,13 @@ export function useUnifiedDeviceActions(
   function batchToggle(action: 'enable' | 'disable') {
     if (!canDeviceAction('enable')) return
     const ids = selected.value.map(device => device.id)
-    if (!ids.length) return
+    if (busy.value || !ids.length || selected.value.some(device => !device.connectionStatus)) return
     batchOperation.open({ action, ids, terms: [{ column: 'id', termType: 'in', value: ids }], scopeLabel: t('DeviceBatch.selectedScope', { count: ids.length }) })
   }
   function batchRemove() {
     if (!canDeviceAction('delete')) return
     const ids = selected.value.map(device => device.id)
-    if (!ids.length) return
+    if (busy.value || !ids.length || selected.value.some(device => !device.connectionStatus)) return
     batchOperation.open({ action: 'delete', ids, terms: [{ column: 'id', termType: 'in', value: ids }], scopeLabel: t('DeviceBatch.selectedScope', { count: ids.length }) })
   }
   async function assignArea(areaId: string) {
@@ -292,6 +302,7 @@ export function useUnifiedDeviceActions(
 
   /** 将引导创建的设备启用后带到接入配置，普通新增设备不调用此流程。 */
   async function enableOnboardedDeviceAndOpenAccess({ deviceId, device }: IotAddDeviceCreatedPayload) {
+    if (!canDeviceAction('enable')) throw new Error(t('UnifiedDeviceList.unavailable'))
     await deployDevice_api(deviceId)
     refresh()
 
@@ -311,5 +322,5 @@ export function useUnifiedDeviceActions(
     })
   }
 
-  return { projectId, editing, editOpen, initialProductId, initialTemplateId, productOnboardingDeviceCreation, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, rowActions, canToggle, allowed, openDetail, edit, toggle, remove, canDelete, batchToggle, batchRemove, batchOperation, assignmentError, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, openDeviceImport, enableOnboardedDeviceAndOpenAccess }
+  return { projectId, editing, editOpen, drawerAllowed, initialProductId, initialTemplateId, productOnboardingDeviceCreation, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, rowActions, canToggle, allowed, openDetail, edit, toggle, remove, canDelete, batchToggle, batchRemove, batchOperation, assignmentError, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, openDeviceImport, enableOnboardedDeviceAndOpenAccess }
 }

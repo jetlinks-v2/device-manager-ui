@@ -11,14 +11,14 @@ export function useDeviceScopeCellEditing(props: {
   const open = ref(false), dropdownOpen = ref(false), draft = ref<string[]>([]), keyword = ref(''), saving = ref(false), failure = ref('')
   const dirty = computed(() => open.value && [...draft.value].sort().join('|') !== [...props.value].sort().join('|'))
   const { feedback, resetFeedback, markSaved, minimumFeedback } = useSaveFeedback({ saving: () => saving.value, dirty: () => dirty.value })
-  let active = true
+  let active = true, touched = false
   onScopeDispose(() => { active = false })
   watch(open, value => {
-    if (value) { draft.value = [...props.value]; keyword.value = ''; failure.value = ''; resetFeedback() }
+    if (value) { touched = false; draft.value = [...props.value]; keyword.value = ''; failure.value = ''; resetFeedback() }
     dropdownOpen.value = value
     onOpenChange(value)
   })
-  watch(() => props.loading, (value, previous) => { if (previous && !value && open.value) draft.value = [...props.value] })
+  watch(() => props.loading, (value, previous) => { if (previous && !value && open.value && !touched && !saving.value && !failure.value) draft.value = [...props.value] })
   watch(() => props.allowed, allowed => { if (!allowed) open.value = false })
   function changeOpen(value: boolean) {
     if (saving.value || value && (!props.allowed || props.disabled)) return
@@ -29,6 +29,7 @@ export function useDeviceScopeCellEditing(props: {
     if (!value && !saving.value && !failure.value) changeOpen(false)
   }
   function changeDraft(value: unknown) {
+    touched = true
     const values = Array.isArray(value) ? value : value ? [value] : []
     // Strict tree checking returns labeled values; persistence still accepts explicit IDs only.
     draft.value = values.map(item => String(item && typeof item === 'object' && 'value' in item ? item.value : item))

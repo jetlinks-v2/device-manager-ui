@@ -20,14 +20,15 @@ test('query-only users cannot use the create or batch operations', () => {
   for (const action of ['add', 'delete', 'export', 'import', 'enable', 'syncStatus']) {
     assert.equal(can(action), false, action)
   }
-  assert.ok(source.includes(`:disabled="busy || !canDeviceBatchAction('add')"`))
+  assert.ok(source.includes(`:disabled="busy" :has-permission="canDeviceBatchAction('add')"`))
   for (const [key, action] of Object.entries({ export: 'export', import: 'import', activateAll: 'enable', syncStatus: 'syncStatus' })) {
-    assert.ok(source.includes(`:disabled="!canDeviceBatchAction('${action}')" key="${key}"`))
+    const guard = key === 'import' ? '' : 'bulkDisabled || '
+    assert.ok(source.includes(`:disabled="${guard}!canDeviceBatchAction('${action}')" key="${key}"`))
   }
   assert.match(source, /:disabled="!canConfigureGatewayPlugins" key="plugins"/)
   assert.match(actionsSource, /provider.id !== 'gateway' \|\| canDeviceAction\('add'\)/)
   for (const action of ['enable', 'disable']) {
-    assert.ok(source.includes(`:disabled="!canDeviceBatchAction('enable') || !selectedIds.length || busy" @click="batchToggle('${action}')"`))
+    assert.ok(source.includes(`:has-permission="canDeviceBatchAction('enable')" :disabled="!selectedIds.length || busy || selected.some(device => !device.connectionStatus)" @click="batchToggle('${action}')"`))
   }
 })
 
@@ -44,12 +45,12 @@ test('explicit grants keep their individual operations across menu aliases', () 
 test('状态标签和行操作共享启停授权与禁用态', () => {
   assert.match(source, /useUnifiedDeviceActions\(rows, selectedIds, clearBatchSelection, providerOf, refresh, activeProvider, canDeviceBatchAction,\s*\{\s*deviceMenuCode, batchMode, rememberList: list\.rememberList,?\s*\}\)/)
   assert.match(source, /stateAction: \{ allowed: canToggle\.value, disabled: rowActions\.value\.disabled \}/)
-  assert.match(source, /v-if="model.stateAction.allowed"/)
+  assert.match(source, /:has-permission="model.stateAction.allowed"/)
   assert.match(source, /@toggle="toggle"/)
 })
 
 test('counts all devices without applying category access-provider terms', () => {
-  assert.match(listSource, /countDevice_api\(\{\}, undefined, controller.signal\)\.then\(value => \['all', value\] as const\)/)
+  assert.match(listSource, /countDevice_api\(\{\}, provider\?\.terms\(\), controller.signal\)/)
   assert.doesNotMatch(listSource, /allTerms/)
 })
 
@@ -241,4 +242,46 @@ test('启停与删除确认后仅执行目标设备的操作，视频删除使�
     assert.deepEqual(f.calls.splice(0), [[action, row.id], ['refresh']])
     assert.equal(f.state.rowActions.value.disabled, false)
   }
+})
+
+test('筛选批量动作等待有效范围，拒绝失效授权或已变化的查询，导出保存独立快照', async () => {
+  const { computed, ref } = await import('vue')
+  const { cloneDeep } = await import('lodash-es')
+  const fragment = source.slice(source.indexOf('const scopeReady ='), source.indexOf('function syncGatewayStatus'))
+  const code = ts.transpileModule(fragment, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
+  const calls = []
+  let granted = true
+  const context = {
+    computed, cloneDeep, list: { providersPending: ref(false) }, scopeLoading: ref(true), scopeLoadError: ref(false), spaceAreaSupported: ref(),
+    scope: { scopeType: ref('area'), scopeId: ref('park'), ensureReady: async () => {} },
+    busy: ref(false), syncVisible: ref(false), filterTerms: ref([]), baseTerms: ref([{ column: 'kind', value: 'video' }]),
+    projectId: ref('p'), scopeTitle: ref('park'), t: key => key, canDeviceBatchAction: () => granted,
+    batchOperation: { open: target => calls.push(target) }, deviceExportOpen: ref(false), bulkQuery: ref(),
+  }
+  const open = new Function(...Object.keys(context), code + '; return openFilteredAction')(...Object.values(context))
+  for (const action of ['export', 'syncStatus', 'enable']) await open(action)
+  context.scopeLoading.value = false
+  await open('enable')
+  context.spaceAreaSupported.value = true
+  context.scopeLoadError.value = true
+  await open('syncStatus')
+  context.scopeLoadError.value = false
+  context.list.providersPending.value = true
+  await open('enable')
+  context.list.providersPending.value = false
+  const stale = open('enable')
+  const term = { column: 'id', termType: 'space-bind$device', value: 'park' }
+  context.filterTerms.value = [term]
+  await stale
+  const revoked = open('export')
+  granted = false
+  await revoked
+  assert.deepEqual(calls, [])
+  assert.equal(context.deviceExportOpen.value, false)
+  granted = true
+  await open('syncStatus')
+  assert.deepEqual(calls[0].terms, [...context.baseTerms.value, term])
+  await open('export')
+  context.filterTerms.value[0].value = 'other'
+  assert.equal(context.bulkQuery.value.terms.at(-1).value, 'park')
 })

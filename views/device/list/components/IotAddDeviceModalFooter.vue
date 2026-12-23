@@ -1,12 +1,12 @@
 <template>
   <a-space>
-	  <a-button v-if="showClose" @click="$emit('close')">{{ $t('IotDeviceList.action.cancel') }}</a-button>
-	  <a-button v-if="showPrevious" @click="$emit('previous')">
+	  <a-button v-if="showClose" :disabled="busy" @click="$emit('close')">{{ $t('IotDeviceList.action.cancel') }}</a-button>
+	  <a-button v-if="showPrevious" :disabled="busy" @click="$emit('previous')">
 		  {{ previousText || $t('IotDeviceList.add.prev') }}
 	  </a-button>
-	  <a-button type="primary" :loading="busy" :disabled="submitDisabled" @click="$emit('submit')">
+	  <j-permission-button type="primary" :has-permission="allowed" :loading="busy" :disabled="submitDisabled" @click="$emit('submit')">
 		  {{ submitText }}
-	  </a-button>
+	  </j-permission-button>
   </a-space>
 </template>
 
@@ -14,6 +14,7 @@
 import { useI18n } from 'vue-i18n'
 
 defineProps({
+  allowed: { type: Boolean, default: true },
   showClose: { type: Boolean, default: true },
   showPrevious: { type: Boolean, default: false },
   previousText: { type: String, default: '' },

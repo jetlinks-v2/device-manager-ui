@@ -82,10 +82,12 @@ test('guided creation enables the device before navigating to its access page', 
   ] })
   await router.push(path)
   const events = []
+  let enableGranted = true
   const navigate = new Function(
-    'deployDevice_api', 'refresh', 'providerOf', 'menu', 'router', 'buildIotDeviceDetailPath', 'projectId', 'route',
+    'canDeviceAction', 't', 'deployDevice_api', 'refresh', 'providerOf', 'menu', 'router', 'buildIotDeviceDetailPath', 'projectId', 'route',
     `${transpile(action)}; return enableOnboardedDeviceAndOpenAccess`,
   )(
+    action => action === 'enable' && enableGranted, key => key,
     async id => { events.push(`enable:${id}`) },
     () => events.push('refresh'),
     device => device.category === gateway.id ? gateway : undefined,
@@ -109,6 +111,10 @@ test('guided creation enables the device before navigating to its access page', 
     assert.deepEqual(events, ['enable:new-device', 'refresh', 'navigate'])
     assert.equal(router.currentRoute.value.fullPath, expectedPath)
   }
+  events.length = 0
+  enableGranted = false
+  await assert.rejects(navigate({ deviceId: 'denied' }), /unavailable/)
+  assert.deepEqual(events, [])
 })
 
 test('guided batch import waits for the dialog and selected product before advancing', async t => {

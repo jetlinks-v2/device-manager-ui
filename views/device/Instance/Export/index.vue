@@ -5,7 +5,7 @@
     centered
     :open="active && visible"
     :body-style="{ maxHeight: 'calc(100dvh - 11rem)', overflowY: 'auto' }"
-    @ok="handleOk"
+    @ok="submitExport"
     @cancel="close"
   >
     <template #title>
@@ -39,7 +39,7 @@
         </div>
         <a-space>
           <a-button @click="close">{{ $t('Import.modal.422832-2') }}</a-button>
-          <a-button type="primary" @click="handleOk">{{ $t('Export.index.225315-0') }}</a-button>
+          <j-permission-button type="primary" :has-permission="allowed" :disabled="disabled" @click="submitExport">{{ $t('Export.index.225315-0') }}</j-permission-button>
         </a-space>
       </div>
     </template>
@@ -56,7 +56,10 @@ import { useDeviceExport } from './useDeviceExport'
 // data 只读，产品和格式草稿按本次打开隔离。底栏保留格式标签关联，搜索焦点归步骤。
 // 取消或同步打开下载后只通知 close，列表无需刷新。
 const emit = defineEmits<{ (e: 'close'): void }>()
-const props = defineProps<{ data?: Record<string, unknown> }>()
+const props = withDefaults(defineProps<{ data?: Record<string, unknown>; allowed?: boolean; disabled?: boolean }>(), { allowed: true, disabled: false })
+function submitExport() {
+  if (props.allowed && !props.disabled) handleOk()
+}
 const { t: $t } = useI18n()
 const { selectedProduct, fileType, active, visible, close, handleOk } = useDeviceExport(() => props.data, () => emit('close'))
 const { pickerProps, loadProducts, selectCategory, selectUnclassified, selectProduct, retry } = useIotDeviceProductPicker({

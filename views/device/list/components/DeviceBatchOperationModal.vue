@@ -40,7 +40,7 @@
       <template v-else>
         <a-button v-if="model.phase === 'preparing' || model.phase === 'ready' || model.phase === 'prepareError'" @click="$emit('close')">{{ t('DeviceBatch.cancel') }}</a-button>
         <a-button v-if="model.phase === 'prepareError'" type="primary" @click="$emit('retry')">{{ t('DeviceBatch.retryCount') }}</a-button>
-        <a-button v-else-if="model.phase === 'ready' && model.expected" type="primary" :danger="model.target.action === 'delete'" @click="$emit('start')">{{ t(`DeviceBatch.start.${model.target.action}`, { count: number(model.expected) }) }}</a-button>
+        <j-permission-button v-else-if="model.phase === 'ready' && model.expected" :has-permission="allowed" type="primary" :danger="model.target.action === 'delete'" @click="$emit('start')">{{ t(`DeviceBatch.start.${model.target.action}`, { count: number(model.expected) }) }}</j-permission-button>
         <a-button v-else-if="model.phase === 'running'" @click="$emit('close')">{{ t('DeviceBatch.stopWaiting') }}</a-button>
         <a-button v-else-if="model.phase === 'completed' || model.phase === 'interrupted' || model.phase === 'stopped'" type="primary" @click="$emit('close')">{{ t('DeviceBatch.closeAndRefresh') }}</a-button>
       </template>
@@ -52,7 +52,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { DeviceBatchModel } from '../hooks/useDeviceBatchOperation'
-const props = defineProps<{ model: DeviceBatchModel }>()
+const props = withDefaults(defineProps<{ model: DeviceBatchModel; allowed?: boolean }>(), { allowed: true })
 defineEmits(['start', 'retry', 'close', 'stop', 'continue'])
 const { t, locale } = useI18n()
 const number = (value?: number) => value === undefined ? '—' : value.toLocaleString(locale.value)

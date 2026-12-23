@@ -1,6 +1,8 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import type { Rule } from 'ant-design-vue/es/form'
 import { useI18n } from 'vue-i18n'
+import { onlyMessage } from '@jetlinks-web-core/utils'
+import { cloneDeep } from 'lodash-es'
 import {
   createDevice_api,
   queryDeviceProductCategoryTree_api,
@@ -50,6 +52,7 @@ const hasVisibleMenu = (menus: VisibleMenuNode[], code: string): boolean =>
 
 export type IotAddDeviceDrawerProps = {
   open: boolean
+  allowed?: boolean
   projectId: string
   initialProductId?: string
   initialTemplateId?: string
@@ -113,6 +116,7 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   const initialTemplateLoading = ref(false)
   const libraryTagLoading = ref(false)
   const configOptionsLoading = ref(false)
+  const configOptionsFailed = ref(false)
   const busy = ref(false)
   const submitAction = ref<'create' | 'install' | ''>('')
   const installProgressLogs = ref<IotAddDeviceInstallProgressLog[]>([])
@@ -121,6 +125,7 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   const spaceAreaSupported = ref<boolean>()
   const categoryTree = ref<ProductCategoryTreeNode[]>([])
   const categoryLoading = ref(false)
+  const categoryFailed = ref(false)
   const totalProductCount = ref(0)
   const unclassifiedProductCount = ref(0)
   const selectedCategoryId = ref<string>()
@@ -253,6 +258,7 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   async function loadProductCategories() {
     if (categoryLoading.value) return
     const requestSequence = openSequence
+    categoryFailed.value = false
     categoryLoading.value = true
     try {
       const statistics = await queryDeviceProductCategoryTree_api()
@@ -260,6 +266,8 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
       categoryTree.value = normalizeCategoryTree(statistics.categories)
       totalProductCount.value = statistics.total
       unclassifiedProductCount.value = statistics.unclassified
+    } catch {
+      if (requestSequence === openSequence && props.open) categoryFailed.value = true
     } finally {
       if (requestSequence === openSequence) categoryLoading.value = false
     }
@@ -424,18 +432,22 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   async function loadConfigOptions() {
     if (configOptionsLoading.value) return
     const sequence = openSequence
+    configOptionsFailed.value = false
     configOptionsLoading.value = true
     try {
       const supported = await existsDeviceSpaceAreaSupport_api()
       if (sequence !== openSequence || !props.open) return
+      if (supported === undefined) throw new Error()
       spaceAreaSupported.value = supported
       const [areaSettings, groups] = await Promise.all([
-        supported ? queryProjectSpaceAreaSettings_api(props.projectId).catch(() => ({ areas: [] })) : Promise.resolve({ areas: [] }),
-        queryDeviceGroupDetailList_api().catch(() => []),
+        supported ? queryProjectSpaceAreaSettings_api(props.projectId) : Promise.resolve({ areas: [] }),
+        queryDeviceGroupDetailList_api(),
       ])
       if (sequence !== openSequence || !props.open) return
       areaOptions.value = areaSettings.areas
       groupOptions.value = groups
+    } catch {
+      if (sequence === openSequence && props.open) configOptionsFailed.value = true
     } finally {
       if (sequence === openSequence) configOptionsLoading.value = false
     }
@@ -460,13 +472,17 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   function resetForm() {
     creationMode.value = 'local'
     openSequence += 1; productRequestSequence += 1; libraryRequestSequence += 1; submitSequence += 1
-    initialTemplateLoading.value = false
-    configOptionsLoading.value = false
+    initialTemplateLoading.value = categoryLoading.value = libraryTagLoading.value = false
+    configOptionsLoading.value = configOptionsFailed.value = false
+    spaceAreaSupported.value = undefined
     productLoading.value = false
     libraryLoading.value = false
     creationSource.value = 'product'; marketplaceCapability.value = 'checking'
     clearSelectedSource()
     selectedCategoryId.value = undefined
+    categoryFailed.value = false
+    categoryTree.value = []
+    totalProductCount.value = unclassifiedProductCount.value = 0
     productCandidates.value = []; productTotal.value = 0; productPageIndex.value = 0; productFilterTerms.value = createProductFilterTerms()
     libraryTemplates.value = []; libraryTagGroups.value = []; libraryPageIndex.value = 0; libraryKeyword.value = ''; libraryTags.value = []; libraryTotal.value = 0
     areaOptions.value = []; groupOptions.value = []
@@ -478,10 +494,6 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
 
   function onClose() {
     handlers.updateOpen(false)
-    const sequence = openSequence
-    window.setTimeout(() => {
-      if (sequence === openSequence && !props.open) resetForm()
-    }, 200)
   }
 
   function buildDeviceCreateInput(product: IotDeviceProductTemplate | undefined, imageUrl: string) {
@@ -490,7 +502,7 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
       parentId: props.parentId, name: form.name, areaId: form.areaId, area: form.area, groupId: form.groupId[0],
       // 设备实例的历史场景字段只能存一个值，完整分组关系在创建后通过绑定接口保存。
       scenario: groupOptions.value.find((group) => group.id === form.groupId[0])?.name,
-      imageUrl, description: form.description, i18nMessages: form.i18nMessages,
+      imageUrl, description: form.description, i18nMessages: cloneDeep(form.i18nMessages),
       ...(creationSource.value === 'product' && creationMode.value === 'cloud' ? {
         configuration: { type: 'cloud' as const },
         masterProductId: product?.masterProductId,
@@ -500,34 +512,42 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   }
 
   /** 媒体等专属创建面板完成实例保存后，仍由统一入口维护区域与业务分组绑定。 */
-  async function bindCreatedDevice(deviceId: string, product: IotDeviceProductTemplate) {
+  async function bindCreatedDevice(deviceId: string, product: IotDeviceProductTemplate, draft = bindingDraft()) {
     try {
       await saveIotDeviceAreaGroupBindings({
-        deviceId, deviceName: form.name, productName: product.name, areaId: form.areaId, groupIds: form.groupId,
+        deviceId, productName: product.name, ...draft,
       })
-    } catch (error) {
-      console.warn('[iot-ui] 设备已创建，但空间或分组绑定失败', error)
+    } catch {
+      onlyMessage($t('UnifiedDeviceList.createdBindingFailed', { deviceId }), 'warning', { key: `device-binding-${deviceId}` })
     }
   }
 
+  function bindingDraft() {
+    return { deviceName: form.name, areaId: form.areaId, groupIds: [...form.groupId] }
+  }
+
+  const canSubmit = () => props.allowed !== false
   async function onSubmit() {
-    if (busy.value) return
+    if (!canSubmit() || !props.open || busy.value || configOptionsLoading.value || configOptionsFailed.value) return
     errorMessage.value = ''
     if (!selectedSource.value) {
       errorMessage.value = $t('IotDeviceList.add.selectSourceFirst')
       return
     }
-    try {
-      await formRef.value?.validate?.()
-    } catch {
-      return
-    }
-    installProgressLogs.value = []
     const requestSequence = ++submitSequence
     const isCurrent = () => requestSequence === submitSequence && props.open
     busy.value = true
     submitAction.value = 'create'
     try {
+      try {
+        await formRef.value?.validate?.()
+      } catch {
+        return
+      }
+      if (!canSubmit() || !isCurrent()) return
+      installProgressLogs.value = []
+      const draft = bindingDraft()
+      const cloud = creationSource.value === 'product' && creationMode.value === 'cloud'
       const imageUrl = form.imageUrl
       let product: IotDeviceProductTemplate | null = null
       let device: IotDevice
@@ -550,10 +570,10 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
       }
       if (!isCurrent()) return
       if (!product) throw new Error($t('IotDeviceList.add.selectSourceFirst'))
-      await bindCreatedDevice(device.id, product)
+      await bindCreatedDevice(device.id, product, draft)
       if (!isCurrent()) return
       try {
-        if (creationSource.value === 'product' && creationMode.value === 'cloud' && product.masterProductId) {
+        if (cloud && product.masterProductId) {
           await deviceCloudSave({
             masterProductId: product.masterProductId,
             deviceId: device.id,
@@ -562,18 +582,20 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
             masterAutoCreate: true,
           })
         }
-      } finally {
-        // 本地设备已保存，沿用旧入口的完成语义，云端绑定失败也刷新列表，避免再次提交创建重复设备。
-        handlers.created({
-          deviceId: device.id,
-          deviceName: device.name,
-          deviceType: product.deviceType,
-          // 创建设备的回包可能未带接入方式，使用已选产品补齐分类所需的信息。
-          device: { ...device, accessProvider: device.accessProvider || product.accessProvider },
-        })
-        onClose()
+      } catch {
+        onlyMessage($t('UnifiedDeviceList.createdCloudFailed', { deviceId: device.id }), 'warning', { key: `device-cloud-${device.id}` })
       }
+      if (!isCurrent()) return
+      // 本地设备已保存，绑定失败也刷新列表，避免用户重复创建。
+      handlers.created({
+        deviceId: device.id,
+        deviceName: device.name,
+        deviceType: product.deviceType,
+        device: { ...device, accessProvider: device.accessProvider || product.accessProvider },
+      })
+      onClose()
     } catch (error) {
+      if (!isCurrent()) return
       // 403 已由请求层在右上角通知；抽屉内不重复渲染错误横幅。
       if (!isForbiddenRequest(error)) {
         errorMessage.value = error instanceof Error && error.message ? error.message : $t('IotDeviceList.add.createFailed')
@@ -588,7 +610,11 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   }
 
   // 快捷入口会让抽屉首次挂载时就处于打开状态，必须立即初始化，不能只响应后续按钮触发的 false -> true。
-  watch([() => props.open, () => props.initialTemplateId], ([open, templateId]) => {
+  watch([() => props.open, () => props.initialTemplateId, () => props.projectId, () => props.initialProductId], ([open, templateId], _, onCleanup) => {
+    onCleanup(() => {
+      openSequence++; productRequestSequence++; libraryRequestSequence++; submitSequence++
+      busy.value = false
+    })
     if (!open) return
     resetForm()
     // 受限新增（如私有化边缘网关）只允许从产品创建，不探测设备库能力。
@@ -622,12 +648,12 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
     productMessage, libraryMessage, errorMessage, productLoading, productFilterTerms, libraryLoading, libraryTagLoading, initialTemplateLoading,
     busy, submitAction, installProgressState,
     formRef, form, formRules, areaTreeData, groupTreeData, spaceAreaSupported,
-    configOptionsLoading,
-    categoryTree, categoryLoading, totalProductCount, unclassifiedProductCount, selectedCategoryId, productCandidates, productTotal, productPageIndex, productPageSize,
+    configOptionsLoading, configOptionsFailed,
+    categoryTree, categoryLoading, categoryFailed, loadProductCategories, totalProductCount, unclassifiedProductCount, selectedCategoryId, productCandidates, productTotal, productPageIndex, productPageSize,
     libraryProducts, libraryTagGroups, libraryPageIndex, libraryPageSize, libraryTotal,
     onAreaChange,
     selectSource, selectProduct, selectTemplate, clearSelectedSource, selectProductCategory, selectUnclassifiedProductCategory,
     loadProductCandidates, loadDeviceLibraryTemplates, browseTemplates, loadConfigOptions,
-    clearBasicFields, onClose, onSubmit, bindCreatedDevice,
+    clearBasicFields, onClose, onSubmit, bindCreatedDevice, bindingDraft,
   }
 }

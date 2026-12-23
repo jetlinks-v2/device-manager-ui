@@ -128,7 +128,7 @@ test('revoking a grant or menu, or changing category, immediately disables and b
 })
 
 test('page binds disabled state to the guarded navigation hook and preserves menu visibility', () => {
-  assert.match(page, /v-if="activeType === 'gateway' && menu\.hasMenu\('algorithm-center'\)" :disabled="!canConfigureGatewayAlgorithms" key="algorithms"/)
+  assert.match(page, /v-if="activeType === 'gateway'" v-has-menu="'algorithm-center'" :disabled="!canConfigureGatewayAlgorithms" key="algorithms"/)
   assert.match(read('../views/device/list/unified/useUnifiedDeviceWorkspace.ts'), /const \{ openBatchPage, canConfigureGatewayAlgorithms \} = useUnifiedDeviceBatchNavigation\(\{ activeType,/)
 })
 

@@ -13,13 +13,16 @@
     </template>
     <div class="iot-device-scope__body">
       <nav class="iot-device-scope__shortcuts" :aria-label="$t('IotDeviceList.scope.aria')">
-        <a-button v-for="item in quickScopes" :key="item.key" type="text" block class="iot-device-scope__shortcut" :class="{ 'is-selected': activeId === item.key }" :aria-pressed="activeId === item.key" @click="chooseScope(item.key)">
+        <a-button v-for="item in quickScopes" :key="item.key" type="text" block class="iot-device-scope__shortcut" :class="{ 'is-selected': activeId === item.key, 'is-zero': item.count === 0 && !countsLoading && !countsError }" :aria-pressed="activeId === item.key" @click="chooseScope(item.key)">
           <IotTreeNodeRow :count="countValue(item.count)" :count-loading="countsLoading" :count-error="countsError">
             <template #icon><AIcon :type="item.icon" /></template>
             <template #label><AutoFitText :text="item.title" /></template>
           </IotTreeNodeRow>
         </a-button>
       </nav>
+      <a-alert v-if="loadError && hasData" type="error" :message="$t('UnifiedDeviceList.scopeLoadFailed')">
+        <template #action><a-button size="small" @click="$emit('retry')">{{ $t('UnifiedDeviceList.retry') }}</a-button></template>
+      </a-alert>
         <a-skeleton v-if="loading && !hasData" class="iot-device-scope__skeleton" active :title="false" :paragraph="{ rows: 6 }" />
         <a-result v-else-if="loadError && !hasData" status="error" :title="$t('UnifiedDeviceList.loadFailed')"><template #extra><a-button @click="$emit('retry')">{{ $t('UnifiedDeviceList.retry') }}</a-button></template></a-result>
         <NavigationTree
@@ -43,17 +46,19 @@
         >
           <template #node-meta="node">
             <span class="iot-device-scope__meta">
-              <span class="iot-device-scope__count"><SkeletonText v-if="countsLoading" :width="24" /><AIcon v-else-if="countsError" type="ExclamationCircleOutlined" /><template v-else><span v-if="node.isRoot || countValue(node.count) > 0" aria-hidden="true">{{ $t('IotDeviceList.scope.deviceCountShort', { count: countValue(node.count) }) }}</span><span class="iot-device-scope__count-label">{{ $t('IotDeviceList.scope.deviceCountTip', { count: countValue(node.count) }) }}</span></template></span>
+              <span class="iot-device-scope__count" :class="{ 'is-zero': node.count === 0 && !countsLoading && !countsError }"><SkeletonText v-if="countsLoading" :width="24" /><AIcon v-else-if="countsError" type="ExclamationCircleOutlined" /><template v-else><span v-if="node.isRoot || countValue(node.count) > 0" aria-hidden="true">{{ $t('IotDeviceList.scope.deviceCountShort', { count: countValue(node.count) }) }}</span><span class="iot-device-scope__count-label">{{ $t('IotDeviceList.scope.deviceCountTip', { count: countValue(node.count) }) }}</span></template></span>
             </span>
           </template>
-          <template v-if="scopeType === 'group' && canManageGroups" #node-suffix="node">
+          <template v-if="scopeType === 'group' && showGroupActions" #node-suffix="node">
             <a-dropdown v-if="node.group" :trigger="['click']">
-              <a-button type="text" size="small" class="iot-device-scope__action" :disabled="actionBusy" :aria-label="$t('IotDeviceList.scope.groupActions', { name: node.group.name })" @click.stop><AIcon type="EllipsisOutlined" aria-hidden="true" /></a-button>
+              <a-tooltip :title="$t('IotDeviceList.scope.groupActions', { name: node.group.name })">
+                <a-button type="text" size="small" class="iot-device-scope__action" :disabled="actionBusy" :aria-label="$t('IotDeviceList.scope.groupActions', { name: node.group.name })" @click.stop><AIcon type="EllipsisOutlined" aria-hidden="true" /></a-button>
+              </a-tooltip>
               <template #overlay><IotDeviceGroupNodeMenu :group="node.group" :disabled="actionBusy" :permissions="groupPermissions" @action="action => handleGroupAction(action, node.group)" /></template>
             </a-dropdown>
           </template>
-          <template v-if="scopeType === 'group' && canManageGroups" #node-menu="node"><IotDeviceGroupNodeMenu :group="node.group" :disabled="actionBusy" :permissions="groupPermissions" @action="action => handleGroupAction(action, node.group)" /></template>
-          <template v-if="scopeType === 'group' && groupPermissions.add" #root-menu><IotDeviceGroupNodeMenu :disabled="actionBusy" :permissions="groupPermissions" @action="handleGroupAction" /></template>
+          <template v-if="scopeType === 'group' && showGroupActions" #node-menu="node"><IotDeviceGroupNodeMenu :group="node.group" :disabled="actionBusy" :permissions="groupPermissions" @action="action => handleGroupAction(action, node.group)" /></template>
+          <template v-if="scopeType === 'group' && showGroupActions" #root-menu><IotDeviceGroupNodeMenu :disabled="actionBusy" :permissions="groupPermissions" @action="handleGroupAction" /></template>
           <template #empty><CloudEmpty :description="$t('IotDeviceList.scope.noMatches')" /></template>
         </NavigationTree>
       <div v-else-if="!loading && !loadError" class="iot-device-scope__empty">
@@ -62,18 +67,18 @@
             <p class="iot-device-scope__empty-hint">{{ $t('IotDeviceList.scope.areaManagementHint') }}</p>
             <a-button type="link" @click="openAreaManagement">{{ $t('IotDeviceList.scope.goAreaManagement') }}<AIcon type="ArrowRightOutlined" aria-hidden="true" /></a-button>
           </template>
-          <template v-else-if="scopeType === 'group' && groupPermissions.add">
+          <template v-else-if="scopeType === 'group' && showGroupActions">
             <p class="iot-device-scope__empty-hint">{{ $t('IotDeviceList.scope.groupCreateHint') }}</p>
-            <a-button type="link" :disabled="actionBusy" @click="$emit('create-group')">{{ $t('IotDeviceList.scope.createRootGroup') }}</a-button>
+            <j-permission-button type="link" :has-permission="groupPermissions.add" :disabled="actionBusy" @click="$emit('create-group')">{{ $t('IotDeviceList.scope.createRootGroup') }}</j-permission-button>
           </template>
         </CloudEmpty>
       </div>
     </div>
-    <template v-if="hasData && scopeType === 'group' && groupPermissions.add" #footer>
-      <a-button class="iot-device-scope__create-group" :disabled="actionBusy" block @click="$emit('create-group')">
+    <template v-if="hasData && scopeType === 'group' && showGroupActions" #footer>
+      <j-permission-button class="iot-device-scope__create-group" :has-permission="groupPermissions.add" :disabled="actionBusy" block @click="$emit('create-group')">
         <template #icon><AIcon type="PlusOutlined" /></template>
         <AutoFitText :text="$t('IotDeviceList.scope.createRootGroup')" />
-      </a-button>
+      </j-permission-button>
     </template>
   </SplitterPane>
 </template>
@@ -143,7 +148,6 @@ const groupPermissions = computed(() => ({
   update: props.showGroupActions !== false && props.canUpdateGroup,
   delete: props.showGroupActions !== false && props.canDeleteGroup,
 }))
-const canManageGroups = computed(() => Object.values(groupPermissions.value).some(Boolean))
 const canDragGroups = computed(() => scopeType.value === 'group' && groupPermissions.value.update && !props.actionBusy)
 const canDragGroupNode = (node: NonNullable<TreeProps['treeData']>[number]) => Boolean(node.group)
 const allowGroupDrop: NonNullable<TreeProps['allowDrop']> = ({ dragNode, dropNode, dropPosition }) => canDragGroups.value && Boolean(resolveGroupDrop(props.groups, String(dragNode.key), dropNode.isRoot ? undefined : String(dropNode.key), dropPosition, Boolean(dropNode.expanded)))
@@ -175,7 +179,7 @@ function openAreaManagement() { if (areaManagementCode.value) void menu.jumpPage
   --iot-device-scope-pad-end: 12px;
   --splitter-pane-header-padding: 0 var(--iot-device-scope-pad-end) 12px var(--iot-device-scope-pad-start);
   --splitter-pane-footer-padding: 12px var(--iot-device-scope-pad-end) 0 var(--iot-device-scope-pad-start);
-  --iot-device-scope-row-height: 32px;
+  --iot-device-scope-row-height: 36px;
   min-height: 0;
   height: 100%;
   overflow: hidden;
@@ -194,7 +198,8 @@ function openAreaManagement() { if (areaManagementCode.value) void menu.jumpPage
   flex: 1;
 }
 
-.iot-device-scope__tabs {
+.iot-device-scope__tabs.ant-segmented {
+  --jet-segmented-control-height: 36px;
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -235,12 +240,17 @@ function openAreaManagement() { if (areaManagementCode.value) void menu.jumpPage
 .iot-device-scope__empty { display: flex; flex: 1; min-height: 0; align-items: center; }
 .iot-device-scope__empty-hint { margin: var(--space-2) 0; color: var(--jet-theme-text-secondary); font-size: var(--fs-12); }
 .iot-device-scope__meta, .iot-device-scope__count { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; }
+.iot-device-scope__count { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.iot-device-scope__shortcut.is-zero :deep(.iot-tree-node-row__count),
+.iot-device-scope__count.is-zero { color: var(--shell-btn-disabled-ink, #c9cdd4); }
 .iot-device-scope__skeleton { padding-inline: var(--iot-device-scope-pad-start) var(--iot-device-scope-pad-end); }
 .iot-device-scope__count-label { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .iot-device-scope__action { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; }
 
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 767px) {
   .iot-device-scope { --iot-device-scope-row-height: 44px; }
+  .iot-device-scope__tree :deep(.jet-tree) { --tree-row-height: 44px; }
+  .iot-device-scope__tabs.ant-segmented { --jet-segmented-control-height: 52px; }
 }
 
 .iot-device-scope__create-group {

@@ -293,9 +293,9 @@ test('sidebar and device list hosts wire group permission props and compile clea
   assert.match(sidebarSource, /:permissions="groupPermissions"/)
   assert.match(sidebarSource, /groupPermissions\.value\.update && !props\.actionBusy/)
   for (const permission of ['add', 'update', 'delete']) {
-    assert.ok(groupMenuSource.includes(`v-if="${permission === 'add' ? 'permissions.add' : `permissions.${permission}`}"`))
+    assert.ok(groupMenuSource.includes(`:disabled="disabled || !permissions.${permission}"`))
   }
-  assert.match(sidebarSource, /scopeType === 'group' && groupPermissions\.add/)
+  assert.match(sidebarSource, /j-permission-button[^>]*:has-permission="groupPermissions\.add"/)
 
   for (const host of [unifiedPageSource, legacyPageSource]) {
     assert.match(host, /:can-add-group="canAddGroup"/)

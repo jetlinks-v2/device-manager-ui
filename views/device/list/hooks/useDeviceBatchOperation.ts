@@ -18,9 +18,13 @@ export interface DeviceBatchModel {
   confirmStop: boolean
 }
 
-export function useDeviceBatchOperation(onClose: (completed: boolean) => void) {
+export function useDeviceBatchOperation(
+  onClose: (completed: boolean) => void,
+  canExecute: (action: DeviceBatchTarget['action']) => boolean = () => true,
+) {
   const { t } = useI18n()
   const model = shallowRef<DeviceBatchModel>()
+  const allowed = computed(() => !!model.value && canExecute(model.value.target.action))
   let subscription: Subscription | undefined
   const running = computed(() => model.value?.phase === 'running')
   const errorText = (error: unknown) => error instanceof Error ? error.message : t('DeviceBatch.requestFailed')
@@ -49,7 +53,7 @@ export function useDeviceBatchOperation(onClose: (completed: boolean) => void) {
     }
   }
   function open(target: DeviceBatchTarget, autoStart = false) {
-    if (model.value) return
+    if (model.value || !canExecute(target.action)) return
     // 确认、统计与执行共用同一目标快照，后续列表筛选不会改变它。
     model.value = reactive<DeviceBatchModel>({ target: JSON.parse(JSON.stringify(target)) as DeviceBatchTarget, phase: 'ready', processed: 0, remaining: 0,
       error: '', lastFailure: '', confirmStop: false })
@@ -57,7 +61,7 @@ export function useDeviceBatchOperation(onClose: (completed: boolean) => void) {
   }
   function start() {
     const current = model.value
-    if (!current || current.phase !== 'ready' || !current.expected) return
+    if (!current || current.phase !== 'ready' || !current.expected || !canExecute(current.target.action)) return
     current.phase = 'running'
     try {
       subscription = runDeviceBatch(current.target).subscribe({
@@ -103,5 +107,5 @@ export function useDeviceBatchOperation(onClose: (completed: boolean) => void) {
   useEventListener('beforeunload', event => {
     if (running.value) { event.preventDefault(); event.returnValue = '' }
   })
-  return { model, running, open, start, retry: () => prepare(), close, stop }
+  return { model, allowed, running, open, start, retry: () => prepare(), close, stop }
 }

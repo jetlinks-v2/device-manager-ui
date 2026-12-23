@@ -75,7 +75,8 @@ test('binding values loaded after opening become the initial draft', async t => 
   state.changeOpen(true); await vue.nextTick()
   props.value = ['bound']; props.loading = false; await vue.nextTick()
   assert.deepEqual(state.draft, ['bound'])
-  state.changeDraft(['chosen']); props.value = ['refreshed']; await vue.nextTick()
+  state.changeDraft(['chosen']); props.loading = true; await vue.nextTick()
+  props.value = ['refreshed']; props.loading = false; await vue.nextTick()
   assert.deepEqual(state.draft, ['chosen'])
 })
 
