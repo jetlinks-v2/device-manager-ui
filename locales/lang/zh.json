@@ -9608,6 +9608,7 @@
   "UnifiedDeviceList.model": "型号",
   "UnifiedDeviceList.notConfigured": "未配置",
   "UnifiedDeviceList.changeArea": "调整空间",
+  "UnifiedDeviceList.addArea": "添加空间",
   "UnifiedDeviceList.changeGroups": "调整分组",
   "UnifiedDeviceList.clearGroups": "清空分组",
   "UnifiedDeviceList.connectedAt": "上线于 {time}",

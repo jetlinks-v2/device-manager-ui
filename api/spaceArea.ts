@@ -1,4 +1,5 @@
 import { request } from '@jetlinks-web/core'
+import { relationObjectsApi } from '@jetlinks-web-core/api/relation-objects'
 
 import type {
   ProjectArea,
@@ -30,6 +31,9 @@ type SpaceAreaResponse = {
 }
 
 type SpaceDataBindResponse = {
+  objectType?: string
+  channelId?: string
+  channelRecordId?: string
   id?: string
   spaceId?: string
   deviceId?: string
@@ -79,7 +83,7 @@ const normalizeIds = (ids: string[]) => [...new Set(ids.map(String).filter(Boole
 const toBusinessError = (error: unknown): Error => {
   const source = error as { message?: unknown; response?: { data?: { message?: unknown } }; data?: { message?: unknown } }
   const message = [source?.response?.data?.message, source?.data?.message]
-    .find((item): item is string => typeof item === 'string' && item.trim())
+    .find((item): item is string => typeof item === 'string' && item.trim().length > 0)
     ?.trim()
   if (error instanceof Error && message) {
     error.message = message
@@ -95,12 +99,11 @@ const toBusinessError = (error: unknown): Error => {
  */
 export const existsDeviceSpaceAreaSupport_api = (): Promise<DeviceSpaceAreaSupport> => {
   if (!deviceSpaceAreaSupportPromise) {
-    deviceSpaceAreaSupportPromise = request
-      .get<ApiResponse<boolean> | boolean>(
-        `/command-supports/service/${DEVICE_SPACE_AREA_SERVICE_ID}/exists`,
-        {},
-        { hiddenError: true },
-      )
+    deviceSpaceAreaSupportPromise = (request.get(
+      `/command-supports/service/${DEVICE_SPACE_AREA_SERVICE_ID}/exists`,
+      {},
+      { hiddenError: true },
+    ) as Promise<ApiResponse<boolean> | boolean>)
       .then((response) => unwrapResult<boolean>(response) === true)
       .catch(() => {
         // 探测失败不代表模块不存在，释放缓存以便后续页面或用户操作重试。
@@ -217,17 +220,21 @@ export const queryDeviceSpaceAreaBindings_api = async (
     .filter((item) => ids.includes(item.deviceId) && Boolean(item.areaId))
 }
 
-/**
- * 绑定设备到目标区域；后端会在同一事务内完成首次绑定或从旧区域换绑。
- *
- * 业务异常转换为后端 message，供批量操作和抽屉统一展示，而非 Axios 的英文状态描述。
- */
-export const bindDevicesSpaceArea_api = async (spaceId: string, deviceIds: string[]): Promise<void> => {
+/** 普通编辑只追加位置，批量移入须显式确认并校验全部原位置。 */
+export const bindDevicesSpaceArea_api = async (spaceId: string, deviceIds: string[], transfer = false): Promise<void> => {
   const ids = normalizeIds(deviceIds)
   if (!spaceId || !ids.length) return
   if (await existsDeviceSpaceAreaSupport_api() !== true) return
   try {
-    await request.post('/space/bind/_bind', { spaceId, assetType: 'device', assetIds: ids }, { hiddenError: true })
+    const previous = transfer ? await queryDeviceSpaceAreaBindings_api(ids) : []
+    await relationObjectsApi.change({
+      subjectType: 'device', relationId: 'contains', relatedType: 'space', reverse: true,
+      operation: transfer ? 'transfer' : 'bind',
+      items: ids.map(subjectId => ({
+        subjectId, relatedIds: [spaceId],
+        ...(transfer && { expectedRelatedIds: previous.filter(row => row.deviceId === subjectId).map(row => row.areaId) }),
+      })),
+    }, { hiddenError: true })
   } catch (error) {
     throw toBusinessError(error)
   }
@@ -257,7 +264,7 @@ export const querySpaceAreaDeviceBindings_api = async (
     const areaId = String(item.spaceId || '')
     const key = `${deviceId}:${areaId}`
     if (!deviceId || !areaId || seenBindings.has(key)) continue
-    if (String(item.extensions?.assetType || 'DEVICE').toUpperCase() !== 'DEVICE') continue
+    if (item.channelId || item.channelRecordId || String(item.objectType || item.extensions?.assetType || 'device').toLowerCase() !== 'device') continue
     seenBindings.add(key)
     bindings.push({
       deviceId,

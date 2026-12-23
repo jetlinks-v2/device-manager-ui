@@ -9607,6 +9607,7 @@
   "UnifiedDeviceList.model": "Model",
   "UnifiedDeviceList.notConfigured": "Not configured",
   "UnifiedDeviceList.changeArea": "Change space",
+  "UnifiedDeviceList.addArea": "Add space",
   "UnifiedDeviceList.changeGroups": "Change groups",
   "UnifiedDeviceList.clearGroups": "Clear groups",
   "UnifiedDeviceList.connectedAt": "Connected {time}",

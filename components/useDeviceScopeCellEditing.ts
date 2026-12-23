@@ -37,7 +37,10 @@ export function useDeviceScopeCellEditing(props: {
   function changeKeyword(value: string) { keyword.value = value }
   async function selectDraft(value: unknown) {
     changeDraft(value)
-    if (props.kind === 'area') await submit()
+    if (props.kind === 'area') {
+      if (props.value.includes(draft.value[0])) { open.value = false; return }
+      await submit()
+    }
   }
   async function submit() {
     if (saving.value || !props.allowed || props.disabled || props.loading || props.loadError) return

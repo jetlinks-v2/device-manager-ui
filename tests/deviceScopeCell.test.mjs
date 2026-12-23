@@ -44,6 +44,14 @@ test('space selection saves in place while groups wait for explicit confirmation
   assert.deepEqual(groups.draft,['a','b'])
 })
 
+test('selecting an existing secondary space does not submit a new binding', async t => {
+  const { state } = mount(t, async () => assert.fail('unexpected binding'), { kind: 'area', value: ['A', 'B'] })
+  state.changeOpen(true)
+  await vue.nextTick()
+  await state.selectDraft('B')
+  assert.equal(state.open, false)
+})
+
 test('closing the native dropdown during a write cannot discard a failed selection', async t => {
   let reject
   const { state, props } = mount(t, () => new Promise((_, failed) => { reject=failed }), { kind:'area', value:['old'] })
