@@ -1,3 +1,4 @@
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { onlyMessage } from '@jetlinks-web/utils'
@@ -13,7 +14,7 @@ export function usePropertyValueDisplay(props: PropertyValueProps) {
   const getDetail = (category: string) => {
     const value = fileValue.value
     if (category === 'obj') { _types.value = 'obj'; visible.value = true; return }
-    if (document.location.protocol === 'https:' && value.includes('http:')) { onlyMessage(t('Property.ValueRender.865445-0'), 'error'); return }
+    if (document.location.protocol === 'https:' && getFileReadUrl(value).startsWith('http:')) { onlyMessage(t('Property.ValueRender.865445-0'), 'error'); return }
     if (category === 'video' && ['.rmvb', '.mvb'].some(item => value.includes(item))) { onlyMessage(t('Property.ValueRender.865445-2'), 'error'); return }
     _types.value = (category === 'img' ? ['.jpg', '.png', '.jpeg'] : ['.m3u8', '.flv', '.mp4']).find(item => value.includes(item)) || '--'
     visible.value = true

@@ -82,8 +82,7 @@
                         <Image
                             class="card-list-img-80"
                             :src="
-                                slotProps?.devicePhotoUrl ||
-                                slotProps?.productPhotoUrl ||
+                                getFileReadUrl(slotProps?.devicePhotoUrl || slotProps?.photoUrl || slotProps?.productPhotoUrl) ||
                                 device.deviceCard
                             "
                         />
@@ -190,6 +189,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import { useSlots } from 'vue'
 import { createReusableTemplate } from '@vueuse/core'
 import dayjs from 'dayjs'

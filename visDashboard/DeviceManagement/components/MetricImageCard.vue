@@ -31,7 +31,7 @@
         <div class="content-right">
           <img
             v-if="config.img"
-            :src="config.img"
+            :src="getFileReadUrl(config.img)"
             alt=""
           />
           <div
@@ -68,6 +68,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import type { DashboardCardStyle, ImageMetricConfig, ImageMetricData } from '../shared'
 
 withDefaults(

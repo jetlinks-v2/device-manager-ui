@@ -12,7 +12,7 @@
       <StreamList v-else-if="!tree" class="metric-object-navigation__list" :data="listNodes" :item-height="64" :loading="state.loading.value" :error="state.listError.value" :has-more="state.hasMore.value" role="list" tabindex="0" @load-more="state.loadMore" @retry="state.retry">
         <template #renderItem="node">
           <div role="listitem"><button type="button" class="metric-object-navigation__object" :aria-pressed="selectedId === node.ownerId" :title="[node.label, node.productName, node.ownerId, stateLabel(node)].filter(Boolean).join('\n')" @click="state.select(node.ownerId)">
-            <a-avatar shape="square" :size="30" :src="node.photoUrl"><template #icon><AIcon type="DesktopOutlined" /></template></a-avatar>
+            <a-avatar shape="square" :size="30" :src="getFileReadUrl(node.photoUrl)"><template #icon><AIcon type="DesktopOutlined" /></template></a-avatar>
             <span class="metric-object-navigation__copy"><span class="metric-object-navigation__name">{{ node.label }}</span><span class="metric-object-navigation__summary"><span class="metric-object-navigation__product">{{ duplicateLabels.has(node.label) ? node.ownerId : node.productName || node.ownerId }}</span><a-badge v-if="node.state" :status="stateValue(node) === 'online' ? 'success' : 'default'" :text="stateLabel(node)" /></span></span>
             <AIcon v-if="selectedId === node.ownerId" type="CheckOutlined" class="metric-object-navigation__check" />
           </button></div>
@@ -24,6 +24,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import { computed, toRef } from 'vue'
 import { Empty } from 'ant-design-vue'
 import StreamList from '@jetlinks-web-core/components/StreamList/index.vue'

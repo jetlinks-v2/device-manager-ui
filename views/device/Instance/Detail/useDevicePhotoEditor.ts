@@ -4,7 +4,7 @@ import { onlyMessage } from '@jetlinks-web/utils'
 import { useI18n } from 'vue-i18n'
 import { modifyByDeviceId } from '../../../../api/instance'
 import { device } from '../../../../assets'
-import { fileUpload } from '@jetlinks-web-core/api/comm'
+import { fileUpload, getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import 'vue-cropper/dist/index.css'
 
 export const DevicePhotoEditorProps = {
@@ -39,14 +39,15 @@ export function useDevicePhotoEditor(
     modelRef.photoUrl = photo
     imageError.value = false
   })
+  const source = computed(() => getFileReadUrl(modelRef.photoUrl))
   const previewSrc = computed(() => {
-    return imageError.value ? device.deviceCard : modelRef.photoUrl || device.deviceCard
+    return imageError.value ? device.deviceCard : source.value || device.deviceCard
   })
   const handleCancel = () => {
     emit('close')
   }
   watchEffect(() => {
-    const src = modelRef.photoUrl
+    const src = source.value
     if (!src) return
     // 预加载一次，确保图片不可访问时可以回退默认图
     const img = new Image()

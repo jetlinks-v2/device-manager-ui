@@ -6,7 +6,7 @@
     @click="emit('view', product.id)"
   >
     <template #avatar
-      ><a-avatar class="product-directory-card__avatar" shape="square" :src="product.photoUrl" :size="44" :aria-label="name">
+      ><a-avatar class="product-directory-card__avatar" shape="square" :src="getFileReadUrl(product.photoUrl)" :size="44" :aria-label="name">
         <template #icon><ObjectTypeIcon type-id="product" /></template>
       </a-avatar></template>
     <template #title
@@ -117,6 +117,7 @@
   </CardSummary>
 </template>
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AutoFitText from '@jetlinks-web-core/components/AutoFitText/index.vue'

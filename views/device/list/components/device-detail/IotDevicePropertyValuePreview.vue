@@ -17,7 +17,7 @@
   </a-tooltip>
   <a-image
     v-else-if="imageSource"
-    :src="imageSource"
+    :src="getFileReadUrl(imageSource)"
     :alt="name"
     :width="thumbnailSize"
     :height="thumbnailSize"
@@ -38,6 +38,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { JsonViewer } from 'vue3-json-viewer'
