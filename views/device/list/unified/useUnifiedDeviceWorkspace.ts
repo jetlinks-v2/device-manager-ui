@@ -206,7 +206,7 @@ async function saveDeviceScope(device: UnifiedDevice, kind: DeviceScopeKind, ids
   busy.value = true
   try {
     await saveIotDeviceAreaGroupBindings({ deviceId: device.id, deviceName: device.name, productName: device.productName, state: device.status,
-      ...(kind === 'area' ? { areaId: ids[0], previousAreaId: device.areaBindings?.[0]?.areaId || device.areaId } : { groupIds: ids, previousGroupIds: device.groupBindings?.map(group => group.id) || [] }),
+      ...(kind === 'area' ? { areaId: ids[0] } : { groupIds: ids, previousGroupIds: device.groupBindings?.map(group => group.id) || [] }),
     })
   } catch (error) { onlyMessage(error instanceof Error ? error.message : t('UnifiedDeviceList.actionFailed'), 'error'); throw error }
   finally { busy.value = false; refresh() }

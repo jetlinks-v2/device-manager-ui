@@ -15,8 +15,8 @@ const scopeCountsSource = await readFile(scopeCountsPath, 'utf8')
 const spaceAreaApiSource = await readFile(spaceAreaApiPath, 'utf8')
 const deviceScopeSource = await readFile(deviceScopePath, 'utf8')
 
-function loadAreaTreeOptions() {
-  const compiled = ts.transpileModule(areaOptionsSource, {
+function loadModule(source = areaOptionsSource) {
+  const compiled = ts.transpileModule(source, {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
       target: ts.ScriptTarget.ES2022,
@@ -44,7 +44,7 @@ function createArea(id, parentId, canBindAsset) {
 }
 
 test('known device bindings supplement a permission-filtered area tree without becoming bind targets', () => {
-  const { mergeDeviceBoundAreas, isSelectableDeviceArea } = loadAreaTreeOptions()
+  const { mergeDeviceBoundAreas, isSelectableDeviceArea } = loadModule()
   const visibleAreas = [
     createArea('root', undefined),
     createArea('building', 'root'),
@@ -61,12 +61,15 @@ test('known device bindings supplement a permission-filtered area tree without b
   assert.equal(isSelectableDeviceArea(areas, 'hidden-area'), false)
 })
 
-test('unbound-device queries do not depend on the caller visible area IDs', () => {
-  assert.match(filterSource, /termType:\s*'space-bind\$any\$not'/)
-  assert.match(scopeCountsSource, /termType:\s*'space-bind\$any\$not'/)
-  assert.match(deviceScopeSource, /termType:\s*'space-bind\$any\$not'/)
-  assert.match(filterSource, /ANY_SPACE_BINDING_VALUE\s*=\s*'__any_space_binding__'/)
-  assert.match(scopeCountsSource, /value:\s*'__any_space_binding__'/)
+test('unbound-device queries do not depend on the caller visible area IDs', async () => {
+  const terms = await readFile(new URL('../views/device/list/hooks/iotDeviceScopeTerms.ts', import.meta.url), 'utf8')
+  const { buildDeviceScopeTerms, IOT_UNBOUND_AREA_SCOPE_ID } = loadModule(terms)
+  for (const visibleIds of [[], ['visible-area']]) {
+    assert.deepEqual(buildDeviceScopeTerms('area', IOT_UNBOUND_AREA_SCOPE_ID, [], visibleIds), [
+      { column: 'id', termType: 'space-bind$any$not', value: '__any_space_binding__' },
+    ])
+  }
+  for (const consumer of [filterSource, scopeCountsSource, deviceScopeSource]) assert.match(consumer, /buildDeviceScopeTerms\(/)
   assert.doesNotMatch(deviceScopeSource, /space-bind\$not\$device/)
 })
 
@@ -79,14 +82,15 @@ test('the scope tree reads binding IDs from the device-binding endpoint instead 
   assert.match(deviceScopeSource, /watch\(deviceRows,[\s\S]*visibleDeviceAreaBindings\.value/)
 })
 
-test('device area writes use the bind endpoint', () => {
+test('device area writes use the common relation endpoint', () => {
   assert.match(spaceAreaApiSource, /bindDevicesSpaceArea_api/)
-  assert.match(spaceAreaApiSource, /space\/bind\/_bind/)
+  assert.match(spaceAreaApiSource, /relationObjectsApi\.change/)
+  assert.doesNotMatch(spaceAreaApiSource, /space\/bind\/_bind/)
   assert.doesNotMatch(spaceAreaApiSource, /space\/bind\/_set/)
 })
 
 test('visible spaces at every depth default to selectable without capability metadata', () => {
-  const { buildAreaTreeData, isSelectableDeviceArea } = loadAreaTreeOptions()
+  const { buildAreaTreeData, isSelectableDeviceArea } = loadModule()
   const areas = Array.from({ length: 6 }, (_, index) => createArea(
     `area-${index + 1}`,
     index ? `area-${index}` : undefined,
@@ -103,7 +107,7 @@ test('visible spaces at every depth default to selectable without capability met
 })
 
 test('each space capability is independent and bound-only or unknown spaces remain unavailable', () => {
-  const { buildAreaTreeData, isSelectableDeviceArea, mergeDeviceBoundAreas } = loadAreaTreeOptions()
+  const { buildAreaTreeData, isSelectableDeviceArea, mergeDeviceBoundAreas } = loadModule()
   const areas = mergeDeviceBoundAreas([
     createArea('allowed', undefined, true),
     createArea('denied', 'allowed', false),
@@ -127,11 +131,42 @@ function loadSpaceAreaApi(request) {
   }).outputText
   const module = { exports: {} }
   new Function('require', 'module', 'exports', compiled)(id => {
+    if (id === '@jetlinks-web-core/api/relation-objects') return { relationObjectsApi: { change: request.change } }
     assert.equal(id, '@jetlinks-web/core')
     return { request }
   }, module, module.exports)
   return module.exports
 }
+
+test('device edits append, explicit moves compare positions and channel parents are never whole devices', async () => {
+  const writes = []
+  const api = loadSpaceAreaApi({
+    get: async () => ({ result: true }),
+    change: async body => { writes.push(body) },
+    post: async url => {
+      if (url === '/space/bind/_query') return {result: [
+        {assetId:'D',spaceId:'A'}, {assetId:'D',spaceId:'B'}, {assetId:'E',spaceId:'Q'},
+      ]}
+      assert.equal(url, '/space/data-bind/_query/no-paging')
+      return {result: [
+        {spaceId:'A', deviceId:'D', objectType:'device'},
+        {spaceId:'A', deviceId:'F', objectType:'managed-object'},
+        {spaceId:'A', deviceId:'C', channelRecordId:'channel'},
+        {spaceId:'A', deviceId:'M', objectType:'mediaChannel'},
+      ]}
+    },
+  })
+  assert.deepEqual(await api.querySpaceAreaDeviceIds_api(['A']), ['D'])
+  await api.bindDevicesSpaceArea_api('C', ['D', 'D'])
+  await api.bindDevicesSpaceArea_api('C', ['D', 'E'], true)
+  assert.deepEqual(writes[0], {subjectType:'device',relationId:'contains',relatedType:'space',reverse:true,
+    operation:'bind',items:[{subjectId:'D',relatedIds:['C']}]})
+  assert.equal(writes[1].operation, 'transfer')
+  assert.deepEqual(writes[1].items, [
+    {subjectId:'D',relatedIds:['C'],expectedRelatedIds:['A','B']},
+    {subjectId:'E',relatedIds:['C'],expectedRelatedIds:['Q']},
+  ])
+})
 
 test('space queries default open, preserve explicit flags and do not request deprecated type settings', async () => {
   const calls = []

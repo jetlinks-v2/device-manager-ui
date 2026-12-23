@@ -9440,6 +9440,7 @@
   "UnifiedDeviceList.model": "型番",
   "UnifiedDeviceList.notConfigured": "未設定",
   "UnifiedDeviceList.changeArea": "空間を変更",
+  "UnifiedDeviceList.addArea": "空間を追加",
   "UnifiedDeviceList.changeGroups": "グループを変更",
   "UnifiedDeviceList.clearGroups": "グループをクリア",
   "UnifiedDeviceList.connectedAt": "接続 {time}",
