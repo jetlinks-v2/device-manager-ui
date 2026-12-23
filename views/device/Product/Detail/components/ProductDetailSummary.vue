@@ -8,22 +8,22 @@
       :meta-label="$t('Product.directory.productInfo')"
     >
       <template #icon
-        ><a-popover v-if="canUpdate" v-model:open="imageOpen" trigger="click" placement="bottomLeft"
+        ><a-popover v-if="canUpdate" :open="imageOpen" @open-change="changeImageOpen" trigger="click" placement="bottomLeft"
           ><button
             type="button"
             class="product-summary__image"
             :aria-label="$t('Product.directory.editImage')"
             :disabled="busy"
             :aria-expanded="imageOpen"
-            @click="imageDraft = product.photoUrl || ''"
           >
-            <a-avatar class="product-summary__avatar" shape="square" :src="product.photoUrl">
+            <a-avatar class="product-summary__avatar" shape="square" :src="getFileReadUrl(product.photoUrl)">
               <template #icon><ObjectTypeIcon type-id="product" /></template>
             </a-avatar><span class="product-summary__image-edit"><AIcon type="EditOutlined" /></span></button
           ><template #content
             ><div class="product-summary__image-editor">
               <pro-upload
                 v-model="imageDraft"
+                @crop-visible-change="cropping = $event"
                 accept="image/png,image/jpeg,image/webp,image/svg+xml"
               /><a-space
                 ><a-button size="small" :disabled="busy" @click="imageOpen = false">{{
@@ -39,7 +39,7 @@
           v-else
           class="product-summary__avatar"
           shape="square"
-          :src="product.photoUrl"
+          :src="getFileReadUrl(product.photoUrl)"
           :aria-label="name"
         ><template #icon><ObjectTypeIcon type-id="product" /></template></a-avatar
       ></template>
@@ -182,6 +182,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import useClipboard from 'vue-clipboard3'
@@ -236,6 +237,13 @@ const typeOptions = computed(() => [
 const fieldDisabled = (field: string) => !props.canUpdate || (props.busy && props.savingField !== field)
 const imageOpen = ref(false),
   imageDraft = ref('')
+const cropping = ref(false)
+// 裁剪弹窗挂在 body 上，点击确定时不能让外层编辑框先关闭。
+function changeImageOpen(open: boolean) {
+  if (cropping.value) return
+  if (open) imageDraft.value = props.product.photoUrl || ''
+  imageOpen.value = open
+}
 async function saveImage() {
   if (await props.saveField('photoUrl', { value: imageDraft.value })) imageOpen.value = false
 }

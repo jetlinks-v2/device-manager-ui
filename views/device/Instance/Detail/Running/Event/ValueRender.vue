@@ -58,19 +58,19 @@
       <img
         v-if='previewType === "image"'
         class='event-preview-image'
-        :src='previewSrc'
+        :src='getFileReadUrl(previewSrc)'
         alt=''
       />
       <video
         v-else-if='previewType === "video"'
         class='event-preview-video'
-        :src='previewSrc'
+        :src='getFileReadUrl(previewSrc)'
         controls
       />
       <iframe
         v-else-if='previewType === "pdf"'
         class='event-preview-pdf'
-        :src='previewSrc'
+        :src='getFileReadUrl(previewSrc)'
       />
       <JsonViewer
         v-else-if='previewType === "json"'
@@ -83,6 +83,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import { JsonViewer } from 'vue3-json-viewer'
 import { useEventValueDisplay, type EventValueProps } from './useEventValueDisplay'
 import { useEventValuePreview } from './useEventValuePreview'

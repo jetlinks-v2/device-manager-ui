@@ -54,7 +54,7 @@
                     :width="80"
                     :height="80"
                     :src="
-                                        slotProps.photoUrl ||
+                                        getFileReadUrl(slotProps.photoUrl) ||
                                         device.deviceProduct
                                     "
                 />
@@ -102,6 +102,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import {_queryProduct, _queryProtocol} from '@device-manager-ui/api/resource/resource';
 import {device} from '@device-manager-ui/assets/device/index.ts';
 import {useI18n} from 'vue-i18n';

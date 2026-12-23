@@ -1,3 +1,4 @@
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import { onDeactivated, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { onlyMessage } from '@jetlinks-web/utils'
@@ -28,7 +29,7 @@ export function useEventValuePreview(display: ReturnType<typeof useEventValueDis
       if (disposed || version !== generation) return ''
       return blobUrl(blob)
     }
-    return source
+    return getFileReadUrl(source)
   }
   const run = async (action: 'preview' | 'open') => {
     if (pendingAction.value) return

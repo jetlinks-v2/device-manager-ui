@@ -1,6 +1,7 @@
 import { computed, inject, onActivated, onDeactivated, onScopeDispose, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { FileStaticPath } from '@jetlinks-web-core/api/comm'
+import { getFileDownloadUrl } from '@jetlinks-web-core/services/file-address'
 import { getUploadHeaders } from '@jetlinks-web-core/utils'
 import { onlyMessage, downloadFileByUrl } from '@jetlinks-web/utils'
 import { deviceImport, pluginDeviceImport, templateDownload, pluginTemplateDownload } from '../../../../api/instance'
@@ -127,5 +128,5 @@ export function useDeviceFileImport(props: { product?: string; accessProvider?: 
   onScopeDispose(release)
   return { $t: t, modelRef, importLoading, flag, count, errCount, errMessage, error, disabled,
     downFile, beforeUpload, uploadChange, FileStaticPath, getUploadHeaders,
-    handleDrop: () => {}, downError: () => { if (errMessage.value) window.open(errMessage.value) } }
+    handleDrop: () => {}, downError: () => { if (errMessage.value) window.open(getFileDownloadUrl(errMessage.value)) } }
 }

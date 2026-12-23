@@ -4,7 +4,7 @@
       <a-avatar
         class="product-results__avatar"
         shape="square"
-        :src="record.photoUrl"
+        :src="getFileReadUrl(record.photoUrl)"
         :size="36"
         :aria-label="productDisplayName(record)"
       >
@@ -265,6 +265,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import { computed, nextTick, onActivated, onDeactivated, ref, watch } from 'vue'
 import type { ThemeConfig } from 'ant-design-vue/es/config-provider/context'
 import { createReusableTemplate, useElementSize } from '@vueuse/core'

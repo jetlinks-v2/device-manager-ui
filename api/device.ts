@@ -902,7 +902,7 @@ export const queryDeviceProductDocuments_api = async (
 
 export const readDeviceDocumentFileText_api = async (fileId: string): Promise<string> => {
   if (!fileId) return ''
-  return streamToUtf8Text(await request.getStream(`/file/${encodeURIComponent(fileId)}`))
+  return streamToUtf8Text(await request.getStream(`/file/_read?fileId=${encodeURIComponent(fileId)}`))
 }
 
 export const createProductFromDeviceTemplate_api = async (input: CreateProductFromTemplateInput): Promise<IotDeviceProductTemplate> => {

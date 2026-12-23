@@ -3,7 +3,7 @@
     <span class="add-device-selected-template__visual">
       <img
         v-if="imageUrl"
-        :src="imageUrl"
+        :src="getFileReadUrl(imageUrl)"
         :alt="$t('IotDeviceList.iconAlt', { name: template.name })"
         @error="imageFailed = true"
       >
@@ -23,6 +23,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import { computed, ref, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { IotDeviceProductTemplate } from '@device-manager-ui/api/device'

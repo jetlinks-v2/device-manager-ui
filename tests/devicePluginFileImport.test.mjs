@@ -27,6 +27,7 @@ for (const [accessProvider, prefix] of [
     })
     const api = modules(fileURLToPath(new URL('../api/instance.ts', import.meta.url)))
     const loader = createComponentLoader({
+      '@jetlinks-web-core/services/file-address': { getFileDownloadUrl: value => value },
       '../../../../api/instance': api,
       'vue-i18n': { useI18n: () => ({ t: key => key }) },
       '@jetlinks-web-core/api/comm': { FileStaticPath() {} },
@@ -66,6 +67,7 @@ function fileSession(t) {
   }
   const { load } = runtimeModules({
     vue, '@jetlinks-web-core/api/comm': {}, '@jetlinks-web-core/utils': {},
+    '@jetlinks-web-core/services/file-address': { getFileDownloadUrl: value => value },
     '../../../../api/instance': { templateDownload: template, pluginTemplateDownload: template, deviceImport: id => id, pluginDeviceImport: id => id },
     '@jetlinks-web/utils': { onlyMessage() {}, downloadFileByUrl: (...args) => downloads.push(args) },
     'event-source-polyfill': { EventSourcePolyfill: class { constructor(id) { this.id = id; streams.push(this) } close() { this.closed = true } } },

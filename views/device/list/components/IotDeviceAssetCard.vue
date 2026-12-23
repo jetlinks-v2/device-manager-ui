@@ -2,7 +2,7 @@
   <EntityCard class="asset-device-card" :interactive="false">
     <template #icon>
       <figure class="asset-device-card__media">
-        <img :src="imageUrl" :alt="$t('IotDeviceList.imageAlt', { name: device.name })" loading="lazy" @error="$emit('image-error', $event)">
+        <img :src="getFileReadUrl(imageUrl)" :alt="$t('IotDeviceList.imageAlt', { name: device.name })" loading="lazy" @error="$emit('image-error', $event)">
       </figure>
     </template>
     <template #title>
@@ -76,6 +76,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import { ref, type PropType } from 'vue'
 
 import IotDeviceStatusPill from './IotDeviceStatusPill.vue'

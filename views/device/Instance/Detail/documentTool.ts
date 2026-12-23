@@ -88,8 +88,12 @@ const documentExtension = (document: Record<string, any>) => {
 const documentFileUrl = (fileId: string) => (fileId ? getFileUrlById(fileId) : undefined)
 
 const normalizeFileId = (value: unknown) => {
-  const text = String(value || '').trim()
+  let text = String(value || '').trim()
   if (!text) return ''
+  if (text.split(/[?#]/, 1)[0].endsWith('/file/_read')) {
+    const params = new URLSearchParams(text.split('?', 2)[1])
+    text = params.get('fileId') || params.get('url') || ''
+  }
   const fileMarker = '/file/'
   const markerIndex = text.indexOf(fileMarker)
   if (markerIndex >= 0) {

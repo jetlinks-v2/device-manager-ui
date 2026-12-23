@@ -48,7 +48,7 @@
                             <div class="render-img">
                                 <img
                                     :src="
-                                        item.photoUrl ||
+                                        getFileReadUrl(item.photoUrl) ||
                                         device.deviceCard
                                     "
                                 />
@@ -75,6 +75,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import CardItem from './CardItem.vue';
 import Product from './Product.vue';
 import { device } from '@device-manager-ui/assets/device'

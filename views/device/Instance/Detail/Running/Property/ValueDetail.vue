@@ -10,7 +10,7 @@
         @cancel="emit('close')"
     >
         <template v-if="['.jpg', '.png', '.jpeg'].includes(type)">
-            <a-image :src="fileValue" />
+            <a-image :src="getFileReadUrl(fileValue)" />
         </template>
         <template v-else-if="['.flv', '.m3u8', '.mp4'].includes(type)">
             <div style="height: 300px">
@@ -27,6 +27,7 @@
 </template>
 
 <script lang="ts" setup>
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import { JsonViewer } from 'vue3-json-viewer'
 import { usePropertyValueDetail } from './usePropertyValueDetail'
 import type { PropertyValueRecord } from './usePropertyValueDisplay'
