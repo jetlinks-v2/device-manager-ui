@@ -21,6 +21,7 @@ test('device writes declare a localized sentence with all editable bindings', ()
   const i18n = createI18n({ legacy: false, locale: 'zh', messages })
   const member = loadPresentations(i18n).device.members.find(({ ref }) =>
     ref.providerId === 'device-data' && ref.kind === 'action' && ref.id === 'writeProperties')
+  assert.equal(member.label, undefined)
   for (const [lang, expected] of [
     ['zh', '将{target}的{field:properties}设置为{value:properties}'],
     ['en', 'Set {field:properties} on {target} to {value:properties}'],
@@ -29,7 +30,7 @@ test('device writes declare a localized sentence with all editable bindings', ()
     i18n.global.locale.value = lang
     const phrase = member.sentence()
     assert.deepEqual(phrase.match(/\{[^}]+\}/g).sort(), ['{action}', '{field:properties}', '{target}', '{value:properties}'])
-    assert.equal(phrase.replace('{action}', member.label()), expected)
+    assert.equal(phrase.replace('{action}', member.verb()), expected)
   }
 })
 
