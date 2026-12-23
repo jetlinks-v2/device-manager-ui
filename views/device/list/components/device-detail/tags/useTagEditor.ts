@@ -40,12 +40,19 @@ export function useTagEditor(state: () => TagActions) {
     failed.value = false
   }
 
-  function close() {
-    if (state().savingTags) return
+  // 停用时即使保存未完成也要收起浮层，旧请求不能在恢复后污染新草稿。
+  let editorVersion = 0
+  function reset() {
+    editorVersion++
+    menuOpen.value = false
     adding.value = false
     activeKey.value = ''
     draft.value = undefined
     failed.value = false
+  }
+
+  function close() {
+    if (!state().savingTags) reset()
   }
 
   function setMenuOpen(open: boolean) {
@@ -63,25 +70,31 @@ export function useTagEditor(state: () => TagActions) {
   async function save() {
     if (!draft.value || !allowed()) return
     failed.value = false
+    const version = editorVersion
     try {
-      if (await state().saveTags([serializeTagDraft(draft.value)])) close()
+      const success = await state().saveTags([serializeTagDraft(draft.value)])
+      if (version !== editorVersion) return
+      if (success) close()
       else failed.value = true
     } catch {
       // 保存失败保持弹层和草稿，允许再次保存。
-      failed.value = true
+      if (version === editorVersion) failed.value = true
     }
   }
 
   async function remove(tag: DeviceTag) {
     if (!allowed()) return
     failed.value = false
+    const version = editorVersion
     try {
-      if (await state().removeTag(tag)) close()
+      const success = await state().removeTag(tag)
+      if (version !== editorVersion) return
+      if (success) close()
       else failed.value = true
     } catch {
-      failed.value = true
+      if (version === editorVersion) failed.value = true
     }
   }
 
-  return { activeKey, draft, failed, adding, menuOpen, visibleTags, availableTags, setMenuOpen, add, edit, close, save, remove }
+  return { activeKey, draft, failed, adding, menuOpen, visibleTags, availableTags, setMenuOpen, add, edit, close, reset, save, remove }
 }

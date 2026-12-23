@@ -1,12 +1,15 @@
 import i18n from '@jetlinks-web-core/locales'
-import type {
-  AiClientToolOrdering,
-  AiClientToolOutputField,
+import {
+  withAiClientToolEvidence,
+  type AiClientToolEvidence,
+  type AiClientToolOrdering,
+  type AiClientToolOutputField,
 } from '@jetlinks-web-core/layout/components/AiChat/clientTools'
 import {
   defineClientToolAnalyticalProducer,
   type ClientToolAnalyticalSemanticIntentBindingDefinition,
   type ClientToolInputAlternative,
+  type CompiledClientTool,
 } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi'
 import type { ThingModelMetadata } from '@device-manager-ui/views/device/list/services/iotDeviceDetailReal.service'
 import {
@@ -479,70 +482,71 @@ const rawPropertyValue = (input: unknown) => {
   }
 }
 
-interface IotDevicePropertyHistoryPage {
-  records: unknown[]
+interface IotDevicePropertyQueryPage {
+  records: Record<string, unknown>[]
   total?: number
 }
 
+// 多个 GeoPoint 共享原始记录预算，和聚合后的桶数、输出样本上限分别计量。
+export const GEO_POINT_HISTORY_RECORD_LIMIT = 10_000
+const GEO_POINT_HISTORY_PAGE_SIZE = 1000
+
 const finiteRecordCount = (value: unknown) => {
+  // 空白、空值和布尔值不代表已知总数。误转成 0 会跳过后续页，并错误声称结果完整。
+  if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return undefined
   const count = Number(value)
   return Number.isFinite(count) && count >= 0 ? Math.floor(count) : undefined
 }
 
-const normalizeIotDevicePropertyHistoryPage = (
-  response: unknown,
-  depth = 0,
-): IotDevicePropertyHistoryPage => {
-  if (Array.isArray(response)) return { records: response }
-  const result = asRecord(response)
-  const directRecords = [result.records, result.data, result.result].find(Array.isArray)
-  if (Array.isArray(directRecords)) {
-    return {
-      records: directRecords,
-      total: finiteRecordCount(result.total ?? result.count),
+/**
+ * 四入口只接受记录数组或明确的列表信封。每层先检查拒绝回执，抵达数组即停止解包，
+ * 行内的 status、success 可能是用户属性。缺页和无法识别的载荷不能当作查询成功的空数组。
+ */
+export const parseIotDevicePropertyQueryPage = (response: unknown): IotDevicePropertyQueryPage => {
+  let payload = response
+  let total: number | undefined
+  // 兼容请求层、业务 result 和分页 data 的嵌套，同时限制异常信封的解包深度。
+  for (let depth = 0; depth < 4 && isRecord(payload); depth++) {
+    const { status, success, message } = payload
+    if (success === false || (typeof status === 'number' && !(status >= 200 && status < 300))) {
+      throw Object.assign(new Error(String(message || payload.result || 'request failed')), { status })
     }
+    const count = finiteRecordCount(payload.total ?? payload.count)
+    if (count !== undefined) total = Math.max(total ?? 0, count)
+    payload = 'result' in payload ? payload.result : 'records' in payload ? payload.records : payload.data
   }
-  if (depth < 3) {
-    for (const nested of [result.result, result.data]) {
-      if (!nested || nested === response || typeof nested !== 'object') continue
-      const page = normalizeIotDevicePropertyHistoryPage(nested, depth + 1)
-      if (page.records.length || Object.keys(asRecord(nested)).length) {
-        return {
-          records: page.records,
-          total: finiteRecordCount(result.total ?? result.count) ?? page.total,
-        }
-      }
-    }
-  }
-  return {
-    records: [],
-    total: finiteRecordCount(result.total ?? result.count),
-  }
+  if (!Array.isArray(payload) || !payload.every(isRecord)) throw new Error('Invalid device property query response')
+  return { records: payload, total }
 }
 
-/** Collects ascending history pages under a caller-owned hard record budget. */
+/**
+ * 页偏移由 pageIndex × pageSize 决定，同一属性从第 0 页起固定页宽，尾页只在本地按剩余配额裁剪。
+ * 后页总数不能消除已知缺口。短页不足、实际裁剪和未知总数撞限都只能作为部分证据。
+ */
 export const collectBoundedIotDevicePropertyHistory = async (
   queryPage: (pageIndex: number, pageSize: number) => Promise<unknown>,
   maxRecords: number,
-  pageSize = 1000,
+  pageSize = GEO_POINT_HISTORY_PAGE_SIZE,
 ) => {
-  const records: unknown[] = []
+  const records: Record<string, unknown>[] = []
+  if (!Number.isSafeInteger(pageSize) || pageSize < 1) throw new RangeError('Invalid property history page size')
+  const width = Math.min(pageSize, GEO_POINT_HISTORY_PAGE_SIZE, maxRecords)
   let total: number | undefined
-  let pageIndex = 0
-  while (records.length < maxRecords) {
-    const currentPageSize = Math.min(pageSize, maxRecords - records.length)
-    const page = normalizeIotDevicePropertyHistoryPage(await queryPage(pageIndex, currentPageSize))
-    total = page.total ?? total
-    records.push(...page.records.slice(0, currentPageSize))
-    if (!page.records.length
-      || page.records.length < currentPageSize
-      || (total !== undefined && records.length >= total)) break
-    pageIndex += 1
+  let truncated = false
+  for (let pageIndex = 0; records.length < maxRecords; pageIndex++) {
+    const page = parseIotDevicePropertyQueryPage(await queryPage(pageIndex, width))
+    const remaining = Math.min(width, maxRecords - records.length)
+    // 即使刚好凑足旧总数，倒退也意味着分页快照不一致，不能证明记录完整。
+    truncated = page.records.length > remaining
+      || (total !== undefined && page.total !== undefined && page.total < total)
+    if (page.total !== undefined) total = Math.max(total ?? 0, page.total)
+    records.push(...page.records.slice(0, remaining))
+    if (truncated || page.records.length < width || (total !== undefined && records.length >= total)) break
   }
   return {
     records,
     total,
-    truncated: total === undefined ? records.length >= maxRecords : records.length < total,
+    truncated: truncated || (total === undefined ? records.length >= maxRecords : records.length < total),
   }
 }
 
@@ -643,23 +647,9 @@ export interface IotDevicePropertyAggregateTransport {
   samplingSemantics: 'observed_only'
 }
 
-const hasAggregateMeasurement = (
-  value: unknown,
-  field: AiClientToolOutputField,
-) => {
-  if (value === undefined || value === null) return false
-  if (typeof value === 'number') return Number.isFinite(value)
-  if (typeof value === 'string'
-    && (field.type === 'number' || field.type === 'integer')) {
-    return value.trim() !== '' && Number.isFinite(Number(value))
-  }
-  // Empty categories and false states can be real domain values; absence is represented by null/undefined.
-  return true
-}
-
 /**
- * Omits buckets with no observed measure while retaining the evaluated bucket capacity separately.
- * This is a transport optimization only: it never fills gaps or changes a complete query into a partial one.
+ * 只省略全部指标缺失的桶，单独保留已评估的桶数。此处统计非空观测，不做类型转换或补零。
+ * 非空但不符合字段类型的值也要交给 Core 校验，提前滤掉会把异常结果误判为完整空集。
  */
 export const createIotDevicePropertyAggregateTransport = (
   rows: readonly Record<string, unknown>[],
@@ -669,7 +659,7 @@ export const createIotDevicePropertyAggregateTransport = (
   let measurementCount = 0
   const data = rows.filter((row) => {
     const count = measureFields.reduce((total, field) => (
-      total + (hasAggregateMeasurement(row[field.name], field) ? 1 : 0)
+      total + (row[field.name] == null ? 0 : 1)
     ), 0)
     measurementCount += count
     return count > 0
@@ -752,7 +742,7 @@ export const createIotDevicePropertyAggregateFields = (
     if (numeric) {
       return [{
         name: column.alias,
-        type: counted || INTEGER_TYPES.has(column.propertyType) ? 'integer' : 'number',
+        type: counted || (column.agg !== 'AVG' && INTEGER_TYPES.has(column.propertyType)) ? 'integer' : 'number',
         role: 'measure',
         label: column.propertyLabel,
         measure: column.alias,
@@ -771,6 +761,31 @@ export const createIotDevicePropertyAggregateFields = (
     }]
   }),
 ]
+
+/**
+ * 统一详情与通用分析共用编译后检查。Core 要求每行提供全部 measure，稀疏桶或类型不符会跳过可选绑定。
+ * 保留原有统计和范围，既不补零，也不把未交付的观测值声明为完整证据。
+ */
+export const withIotDevicePropertyAggregateBinding = <TContext>(
+  tool: CompiledClientTool<TContext>,
+): CompiledClientTool<TContext> => ({
+  ...tool,
+  async execute(args, context, call) {
+    const result: { success: boolean; summary?: Record<string, unknown>; evidence?: AiClientToolEvidence } =
+      await tool.execute(args, context, call)
+    if (!result.success || !result.evidence || !Number(result.summary?.aggregateValueCount)) return result
+    const binding = result.evidence.outputBindings?.find(item => item.name === 'property-aggregate')
+    if (binding?.fields?.length && (binding.path || binding.ref)) return result
+    return withAiClientToolEvidence({ status: 'partial', summary: result.summary }, {
+      ...result.evidence,
+      outputBindings: [],
+      resultStatus: 'partial',
+      requestSatisfied: false,
+      exhaustive: false,
+      supportsAbsenceClaim: false,
+    })
+  },
+})
 
 export const resolveIotDevicePropertyAggregateFields = (result: unknown): readonly AiClientToolOutputField[] => {
   const record = asRecord(result)

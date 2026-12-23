@@ -79,3 +79,22 @@ export function getImageFileSource(value: unknown, valueType?: Record<string, un
   }
   return ''
 }
+
+/**
+ * 从历史行取原始候选，不拼单位、不转换精度，也不剥离协议扩展字段。
+ * 格式值优先，只有 null/undefined 算缺失（全部缺失返回空串），保留 0、false、''。
+ * 任一类型声明为对象或数组时跳过不可解析的占位串，仍返回命中的原值；
+ * 坏 JSON、普通文本和地理值交给只读组件按原类型展示。
+ */
+export function selectPropertyHistoryValue(
+  row: { value: unknown; raw?: Record<string, unknown> },
+  valueType?: Record<string, unknown>,
+  dataType?: string,
+): unknown {
+  const candidates = [row.raw?.formatValue, row.raw?.value, row.value]
+  if (isStructuredPropertyType(valueType) || isStructuredPropertyType(undefined, dataType)) {
+    const structured = candidates.find(item => parseStructuredPropertyValue(item))
+    if (structured !== undefined) return structured
+  }
+  return candidates.find(item => item !== undefined && item !== null) ?? ''
+}

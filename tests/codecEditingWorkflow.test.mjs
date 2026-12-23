@@ -151,6 +151,71 @@ test('a debug response arriving after reload cannot restore the old result', asy
   scope.stop()
 })
 
+test('late topic, tips and save responses cannot cross device sessions', async () => {
+  const protocolRequests = []
+  const tipsRequests = []
+  const saveRequests = []
+  const { state: s, props, scope } = await deviceHarness({
+    queryProtocolDetail: () => new Promise(resolve => protocolRequests.push(resolve)),
+    queryTransparentCodecTips: () => new Promise(resolve => tipsRequests.push(resolve)),
+    saveDeviceTransparentCodec: () => new Promise(resolve => saveRequests.push(resolve)),
+  })
+  assert.equal(protocolRequests.length, 1)
+  assert.equal(tipsRequests.length, 1)
+
+  props.device = { id: 'device-b', transport: 'TCP', protocol: 'protocol-b' }
+  props.productId = 'product-b'
+  await vue.nextTick()
+  assert.equal(protocolRequests.length, 2)
+  assert.equal(tipsRequests.length, 2)
+
+  protocolRequests[1]({ status: 200, result: { routes: [{ topic: '/b' }] } })
+  tipsRequests[1]({ status: 200, result: 'tips-b' })
+  await tick()
+  protocolRequests[0]({ status: 200, result: { routes: [{ topic: '/a' }] } })
+  tipsRequests[0]({ status: 200, result: 'tips-a' })
+  await tick()
+  assert.equal(s.topicOptions.value.length, 1)
+  assert.equal(s.topicOptions.value[0].value, '/b')
+  assert.equal(s.typescriptTip.typescript, 'tips-b')
+
+  s.beginEdit()
+  s.editorValue.value = 'device-b-script'
+  const pendingSave = s.saveCodec()
+  assert.equal(saveRequests.length, 1)
+  props.device = { id: 'device-c', transport: 'TCP', protocol: 'protocol-c' }
+  props.productId = 'product-c'
+  await vue.nextTick()
+  saveRequests[0]({ status: 200 })
+  await pendingSave
+  assert.equal(s.hasIndependentCodec.value, false)
+  assert.equal(s.savingConfig.value, false)
+  scope.stop()
+})
+
+test('late restore responses cannot replace the current device codec', async () => {
+  const deletes = []
+  const inherited = []
+  const { state: s, props, scope, ui } = await deviceHarness({
+    deleteDeviceTransparentCodec: () => new Promise(resolve => deletes.push(resolve)),
+    getDeviceTransparentCodec: () => new Promise(resolve => inherited.push(resolve)),
+  }, true)
+  s.resetDeviceCodec()
+  const dialog = ui.opened[0]
+  dialog.config.onOk(() => {})
+  await tick()
+  assert.equal(deletes.length, 1)
+
+  props.device = { id: 'device-b', transport: 'MQTT', protocol: 'protocol-b' }
+  props.productId = 'product-b'
+  deletes[0]({ status: 200 })
+  await tick()
+  assert.equal(inherited.length, 0)
+  assert.equal(s.editorValue.value, 'device-script')
+  assert.equal(s.resettingConfig.value, false)
+  scope.stop()
+})
+
 test('product reload drops unsaved changes without prompting and clears debug results', async () => {
   const { state: s, scope, ui } = await productHarness()
   const original = s.editorValue.value

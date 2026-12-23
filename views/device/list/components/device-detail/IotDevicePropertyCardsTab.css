@@ -338,3 +338,18 @@
   }
 
 }
+
+.history-drawer .history-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--jet-theme-bg-layout, #f7f8fa);
+  overflow-wrap: anywhere;
+}
+
+.history-drawer .history-detail :deep(.history-value) {
+  min-width: 0;
+  overscroll-behavior: contain;
+}

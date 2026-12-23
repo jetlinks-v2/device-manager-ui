@@ -9,9 +9,9 @@ const name = text('电池续航与换电窗口', 'Battery endurance and replacem
 const description = text('按剩余电量、平台观测到的活动量和可选温度修正，估算到安全余量的剩余续航。',
   'Estimate endurance to the safety reserve from remaining charge, platform-observed activity and optional temperature correction.',
   '残量、プラットフォームで観測した活動量、および任意の温度補正から、安全余量までの稼働時間を見積もります。')
-const notes = text('活动量是指定属性在统计周期内的平台历史样本数，不等于设备真实发送次数、失败重传次数或实际耗电量。参考满电续航和参考日样本数必须按电池型号、上报策略及参考工况确认。温度修正仅在启用后、温度读数与参数都有效时参与估算；地区天气不在本模板范围内。',
-  'Activity is the platform history-sample count of the selected property in the statistics period. It is not a device-side send count, failed retry count, or measured energy use. Confirm the reference full-charge endurance and daily sample count for the battery model, reporting strategy and reference conditions. Temperature correction applies only when enabled and both its reading and settings are valid; regional weather is out of scope.',
-  '活動量は、指定プロパティの統計期間内におけるプラットフォーム履歴サンプル数です。端末側の送信回数、失敗した再送回数、実測消費電力とは異なります。満充電時の基準稼働日数と1日あたりの基準サンプル数は、電池型式、報告方針、基準条件に応じて確認してください。温度補正は有効化され、観測値と設定が有効な場合だけ適用します。地域の天気は対象外です。')
+const notes = text('活动量是指定属性在统计周期内的平台历史样本数，不等于设备真实发送次数、失败重传次数或实际耗电量。参考满电续航和参考日样本数必须按电池型号、上报策略及参考工况确认。温度修正仅在启用后、温度读数与参数都有效时参与估算。温度可绑定被评估设备或其他有权限设备的属性；地区气温可作为环境参考，不能等同于设备实际温度；天气自动刷新需由来源保障。',
+  'Activity is the platform history-sample count of the selected property in the statistics period. It is not a device-side send count, failed retry count, or measured energy use. Confirm the reference full-charge endurance and daily sample count for the battery model, reporting strategy and reference conditions. Temperature correction applies only when enabled and both its reading and settings are valid. Bind temperature to a property of the assessed device or another permitted device; regional air temperature may be used as an environmental reference, not as the actual device temperature; automatic weather refresh must be provided by the source.',
+  '活動量は、指定プロパティの統計期間内におけるプラットフォーム履歴サンプル数です。端末側の送信回数、失敗した再送回数、実測消費電力とは異なります。満充電時の基準稼働日数と1日あたりの基準サンプル数は、電池型式、報告方針、基準条件に応じて確認してください。温度補正は有効化され、観測値と設定が有効な場合だけ適用します。評価対象機器または参照権限のある別の機器のプロパティを温度に設定できます。地域の気温は環境の参考値であり、機器の実際の温度とは異なります。天気の自動更新はデータソース側で行う必要があります。')
 const messages: Record<string, Text> = { name, description, notes }
 const label = (key: string, value: Text) => { messages[key] = value; return value.zh }
 const battery = 'battery'
@@ -27,7 +27,7 @@ const template: MetricTemplate = {
   inputDefinitions: [
     { id: battery, name: label('input.battery.name', text('剩余电量', 'Remaining battery charge', '残量')), valueType: { type: 'double', unit: '%' }, presence: 'optional' },
     { id: activity, name: label('input.activity.name', text('活动量计数属性', 'Activity-count property', '活動量計数プロパティ')), presence: 'optional', lookbackParameter: periodKey, source: { lookback: 'PT24H', maxPoints: activityHistoryLimit } },
-    { id: temperature, name: label('input.temperature.name', text('环境温度（可选）', 'Ambient temperature (optional)', '周囲温度（任意）')), valueType: { type: 'double' }, presence: 'optional' },
+    { id: temperature, name: label('input.temperature.name', text('环境温度', 'Ambient temperature', '周囲温度')), valueType: { type: 'double' }, presence: 'optional' },
   ],
   parameterDefinitions: [], parameters: {}, definitions: [], outputs: [],
   options: { category: 'maintenance', icon, description: description.zh, notes: notes.zh, i18nMessages: messages,
@@ -96,7 +96,7 @@ parameter('th', text('温度观测有效时长', 'Temperature-reading validity',
   text('从温度原始上报时间起计算，达到该时长后不再用于修正。',
     'Measured from the original temperature report. At this age, the reading can no longer be used for correction.',
     '温度の元の報告時刻から計測します。この時間に達した観測値は補正に使いません。'),
-  { type: 'long', min: minute, max: 7 * day }, 60 * minute, { editor: 'durationMillis' })
+  { type: 'long', min: minute, max: 7 * day }, 90 * minute, { editor: 'durationMillis' })
 
 const countKey = 'historyCount'
 template.definitions.push({ id: countKey, name: label('rule.historyCount.name', text('活动量历史样本数', 'Activity history sample count', '活動量の履歴サンプル数')), type: 'composite', inputs: [{ ...input(activity, 'optional'), id: 'point' }], window: schedule,

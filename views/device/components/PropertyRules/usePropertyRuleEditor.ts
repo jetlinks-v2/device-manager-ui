@@ -1,3 +1,4 @@
+import { propertyUnitSymbols } from '../../alarm/hooks/usePropertyUnits'
 import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { message, Modal } from 'ant-design-vue'
@@ -7,7 +8,7 @@ import { activeLogoutNavigation } from './useRuleLogoutNavigation'
 import type { ThingModelProperty, ThingPropertyPreprocess } from '../../alarm/types'
 import { createEmptyNotification, isNumberProperty, propertyIdOf, propertyNameOf, toDeviceAlarmRow,
   defaultAlarmLevelOptions, formatPropertyUnit, hasFixedNotification, hasPersonnelNotification, hasNotificationRecipients, validateNotificationMessage, DEVICE_ALARM_NOTIFICATION_MESSAGE_MAX_LENGTH } from '../../alarm/utils'
-import { availableRuleParts, buildRule, ruleDraftJson, isEmptyRule, parseRule, validateDraft, type RuleDraft, type RuleAddPart } from './codec'
+import { availableRuleParts, ruleDraftJson, isEmptyRule, parseRule, validateDraft, type RuleDraft, type RuleAddPart } from './codec'
 import { readSampling } from './sampling'
 import { readCorrection,setCorrectionMode } from './correction'
 import { defaultCondition } from '../../alarm/conditions'
@@ -26,7 +27,13 @@ export interface RuleEditorProps {
   snapshot?: { raw?: ThingPropertyPreprocess; hasOverride: boolean }
 }
 
-/** A device card collection shares resources; standalone editors retain their own context. */
+/**
+ * 属性规则编辑会话拥有远程规则快照、可编辑草稿、通知配置和保存反馈，加载/恢复/保存均按当前 scope 与属性写入。
+ * 产品、设备或属性切换会使旧规则和保存回执失效，路由离开、停用和卸载由守卫释放监听并保留必要的离开确认，
+ * 组件只渲染表单并调用本 Hook 的动作。
+ */
+
+// 同一设备的卡片共享授权和通知资源。独立弹窗自行建立上下文，由 useRuleResources 按对象和权限失效、卸载释放。
 export function usePropertyRuleEditorContext(props: Pick<RuleEditorProps, 'scope'>) {
   const { t } = useI18n()
   const permission = useAuthStore()
@@ -35,6 +42,11 @@ export function usePropertyRuleEditorContext(props: Pick<RuleEditorProps, 'scope
   return { t, permission, system, resources }
 }
 
+/**
+ * 编辑会话是单属性草稿、基准快照和保存反馈的唯一写入方。打开或切换属性优先复用面板快照，
+ * 独立弹窗缺快照时才读取规则。关闭、切换、作用域销毁都会使旧请求和恢复确认失效。
+ * 卡片隐藏时保留未保存草稿，所属 scope 销毁时清定时器，独立弹窗还要注销自己的离开守卫。
+ */
 export function usePropertyRuleEditor(props: RuleEditorProps, close: () => void, changed: () => void | Promise<void>, context?: ReturnType<typeof usePropertyRuleEditorContext>) {
   const { t, permission, system, resources } = context ?? usePropertyRuleEditorContext(props)
   const confirmDiscard = useRuleLeaveConfirmation(t)
@@ -61,9 +73,9 @@ export function usePropertyRuleEditor(props: RuleEditorProps, close: () => void,
   const type = computed(() => String(props.property.valueType?.type ?? props.property.type ?? props.property.dataType ?? ''))
   const boolean = computed(() => type.value === 'boolean')
   const scalar = computed(() => numeric.value || ['string', 'boolean', 'enum'].includes(type.value))
-  const unit = computed(() => formatPropertyUnit(props.property.valueType))
+  const unit = computed(() => formatPropertyUnit(props.property.valueType, propertyUnitSymbols.value))
   const cleaningUnit = computed(() => draft.value?.scaleEnabled ? t('PropertyRules.rawValue') : unit.value)
-  const differenceUnit = computed(() => formatRuleDifferenceUnit(props.property, t))
+  const differenceUnit = computed(() => formatRuleDifferenceUnit(props.property, t, propertyUnitSymbols.value))
   const cleaningDifferenceUnit = computed(() => draft.value?.scaleEnabled ? t('PropertyRules.rawValue') : differenceUnit.value)
   const cleaningHint = computed(() => draft.value?.scaleEnabled ? t('PropertyRules.rawValueHint') : '')
   const levelOptions = computed(() => resources.levels.value.length ? resources.levels.value : defaultAlarmLevelOptions(t))
@@ -92,7 +104,7 @@ export function usePropertyRuleEditor(props: RuleEditorProps, close: () => void,
   // Preview the pending switch without changing the saved snapshot used by statistics.
   const displaySource = computed(() => custom.value && pendingSave.value
     ? draft.value?.enabled === false ? 'disabled' : props.scope.deviceId ? 'device' : 'product' : source.value)
-  const steps = computed(() => draft.value ? summarizeDraft(draft.value, props.property, t)
+  const steps = computed(() => draft.value ? summarizeDraft(draft.value, props.property, t, propertyUnitSymbols.value)
     .filter(step => step.key !== 'alarm' || (scalar.value && (alarmAvailable.value || draft.value!.alarmEnabled)))
     .map(step => step.key === 'cleaning' && !scalar.value ? { ...step, text: t('PropertyRules.unsupportedCleaning') } : step) : [])
   const addableParts = computed(() => draft.value ? availableRuleParts(props.property, {
@@ -133,12 +145,12 @@ export function usePropertyRuleEditor(props: RuleEditorProps, close: () => void,
       // The list already owns a full snapshot; selecting a row must not repeat its requests.
       const result = props.snapshot ? undefined : await loadRules(props.scope, id)
       if (token !== generation) return
-      const own = result?.device.find((item) => item.property === id)
-      raw.value = props.snapshot ? props.snapshot.raw : own ?? result?.product.find((item) => item.property === id)
-      hasOverride.value = props.snapshot?.hasOverride ?? Boolean(own)
+      const snapshot = props.snapshot ?? result?.effective.get(id)
+      raw.value = snapshot?.raw
+      hasOverride.value = Boolean(snapshot?.hasOverride)
       overrideRequested.value = false
       const rule = parsed.value
-      const alarm = raw.value && toDeviceAlarmRow(raw.value, props.scope.deviceId ? 'device' : 'product', props.scope.name ?? '', props.property)
+      const alarm = raw.value && toDeviceAlarmRow(raw.value, props.scope.deviceId ? 'device' : 'product', props.scope.name ?? '', props.property, propertyUnitSymbols.value)
       draft.value = {
         enabled: raw.value?.enabled !== false,
         recordInvalid: raw.value?.configuration?.recordInvalid === true,
@@ -243,10 +255,9 @@ export function usePropertyRuleEditor(props: RuleEditorProps, close: () => void,
     clearFeedback()
     const token = generation
     const savedTarget = { productId: props.scope.productId, deviceId: props.scope.deviceId, property: propertyIdOf(props.property) }
-    const next = buildRule(parsed.value, current)
     const previousSnapshot = props.snapshot
     try {
-      await saveRule(props.scope, propertyIdOf(props.property), next)
+      const next = await saveRule(savedTarget, savedTarget.property, { parsed: parsed.value, draft: current })
       if (token !== generation) return
       initial.value = ruleDraftJson(current)
       raw.value = !props.scope.deviceId && isEmptyRule(next) ? undefined : next

@@ -1,4 +1,9 @@
 {
+  "Media.GB28181.sourceMode": "送信元検証モード",
+  "Media.GB28181.sourceCompatible": "互換モード",
+  "Media.GB28181.sourceStrict": "厳格モード",
+  "Media.GB28181.sourceCompatibleHelp": "このゲートウェイの国標デバイスに適用します。保存後にゲートウェイを再読み込みして反映してください。認証済みデバイスの有効なハートビートによる通信先の更新を許可し、NAT と動的グローバル IP に対応します。ハートビートでパスワードを再認証しないため、なりすましのリスクは残ります。",
+  "Media.GB28181.sourceStrictHelp": "このゲートウェイの国標デバイスに適用します。保存後にゲートウェイを再読み込みして反映してください。送信元 IP、ポート、転送プロトコル、国標 ID が登録情報と一致する必要があります。通信先が変わった場合は認証付きの再登録が必要です。",
   "IotDeviceDetailAgent.errors.incompleteLogRecords": "ログのページ間に不整合があり、全件を確認できません。再検索してください。",
   "IotDeviceDetailAgent.inputs.mode": "page は1ページのプレビュー（既定）。all はページ指定なしで先頭から全件を読み取り参照を返す。",
   "IotDeviceDetailAgent.inputs.order": "時刻順。asc は古い順、desc は新しい順（既定）。",
@@ -9672,6 +9677,7 @@
   "Product.directory.noDevices": "デバイスなし",
   "Product.detail.accessConfiguration": "接続設定",
   "Product.directory.loaded": "{count} 件の製品を表示",
+  "Product.directory.loadedCount": "{total} 件中 {loaded} 件を読み込み済み",
   "Product.access.help.parameters.text": "製品内のデバイスで共用する接続パラメーターを設定します。製品単位の認証パラメーターもここで設定します。",
   "Product.access.help.parameters.title": "接続パラメーター",
   "ModbusMapping.workspace.pointConfig": "ポイント設定",

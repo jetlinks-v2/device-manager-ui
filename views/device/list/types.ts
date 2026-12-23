@@ -135,6 +135,8 @@ export interface IotDevice {
   rules: IotDeviceRule[]
   relations: IotDeviceRelation[]
   tags: string[]
+  /** false 表示四区数组仅供展示占位。旧宿主未提供标记时，仍复用其传入的物模型。 */
+  readonly thingModelMetadataLoaded?: boolean
   /** 真实设备详情中的物模型定义，供新详情按旧版能力查询属性、事件、标签和功能。 */
   thingModelMetadata?: {
     properties: any[]

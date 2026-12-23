@@ -9,6 +9,22 @@ const { code: observationCode } = await transform(observationSource, { loader: '
 const observationModule = { exports: {} }
 vm.runInNewContext(observationCode, { module: observationModule, exports: observationModule.exports })
 
+const utilitySource = await readFile(new URL('../utils/deviceTraceLog.ts', import.meta.url), 'utf8')
+const utilityWithRequire = utilitySource.replace(
+  "import { readTraceObservation, type TraceObservation } from './deviceTraceObservation'",
+  "const { readTraceObservation } = require('./deviceTraceObservation')",
+)
+const { code: utilityCode } = await transform(utilityWithRequire, { loader: 'ts', format: 'cjs' })
+const utilityModule = { exports: {} }
+vm.runInNewContext(utilityCode, {
+  module: utilityModule,
+  exports: utilityModule.exports,
+  require: id => {
+    if (id === './deviceTraceObservation') return observationModule.exports
+    throw new Error(`Unexpected utility module: ${id}`)
+  },
+})
+
 const sourcePath = new URL(
   '../views/device/list/components/device-detail/useIotDeviceTraceLog.ts',
   import.meta.url,
@@ -32,6 +48,7 @@ const context = {
   cancelAnimationFrame: () => {},
   require: id => {
     if (id.endsWith('/utils/deviceTraceObservation')) return observationModule.exports
+    if (id.endsWith('/utils/deviceTraceLog')) return utilityModule.exports
     if (id === 'vue') return { ref: value => ({ value }), onScopeDispose: () => {} }
     if (id === 'rxjs/operators') return { map: mapper => mapper }
     if (id === '@jetlinks-web/core') {

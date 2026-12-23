@@ -120,7 +120,10 @@ const startImport = () => {
     gatewayId: isLocalGateway.value ? resourceSelections.gateway?.id : undefined,
     product,
     categories: manifest.value!.categories,
-    resourceSelections,
+    // 只提交本地引用的 ID，不回传资源配置或 ZIP 的预览正文。
+    resourceSelections: Object.fromEntries(Object.entries(resourceSelections)
+      .filter(([, resource]) => resource?.source === 'LOCAL')
+      .map(([type, resource]) => [type, { source: 'LOCAL', id: resource?.id }])),
   })], { type: 'application/json' }))
   try {
   subscription = importProductResourcePackage(data).subscribe({

@@ -10,12 +10,10 @@ export type DeviceLibraryProductRestrictedField =
   | 'transportProtocol'
   | 'messageProtocol'
   | 'accessId'
-  | 'gatewayBizKey'
   | 'deviceType'
 
 export type DeviceLibraryProductRestrictedContext = {
   targetGateway?: DeviceLibraryGatewayDetail | null
-  currentGateway?: DeviceLibraryGatewayDetail | null
 }
 
 const exactValue = (value: unknown) => {
@@ -43,16 +41,16 @@ export function detectRestrictedDeviceLibraryProductChanges(
   context: DeviceLibraryProductRestrictedContext = {},
 ): DeviceLibraryProductRestrictedField[] {
   const changes: DeviceLibraryProductRestrictedField[] = []
-  const { targetGateway, currentGateway } = context
+  const { targetGateway } = context
 
   // 对齐 MarketplaceDeviceTemplateProvider/AccessInstaller：先从 template 复制产品字段，再用 accessProvider + gatewayBizKey 解析网关并覆盖接入字段。
   if (isChanged(product.accessProvider, targetGateway?.provider)) changes.push('accessProvider')
   if (isChanged(product.networkWay, template.networkWay)) changes.push('networkWay')
   if (isChanged(product.transportProtocol, targetGateway?.transport)) changes.push('transportProtocol')
   if (isChanged(product.messageProtocol, targetGateway?.protocol)) changes.push('messageProtocol')
+  // 同一个网关 ID 对应同一条当前配置，不必再查当前网关的业务标识。
   if (isChanged(product.accessId, targetGateway?.id)) changes.push('accessId')
   if (isChanged(product.deviceType, targetDeviceType(template))) changes.push('deviceType')
-  if (isChanged(currentGateway?.bizKey, targetGateway?.bizKey)) changes.push('gatewayBizKey')
 
   return Array.from(new Set(changes))
 }

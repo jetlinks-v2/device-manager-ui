@@ -1,4 +1,5 @@
 <script setup>
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address';
 import { resource } from "@device-manager-ui/assets/resource";
 const props = defineProps({
   record: Object,
@@ -39,7 +40,7 @@ const imageMap = new Map([
   <div :class="classNames">
     <div class="item-center">
       <div class="table-item-img">
-        <img :src="record.photoUrl?.url || imageMap.get(record.type?.value)" />
+        <img :src="getFileReadUrl(record.photoUrl?.url || imageMap.get(record.type?.value))" />
       </div>
       <div class="item-center-bottom">
         <div class="table-item-title fz-16">

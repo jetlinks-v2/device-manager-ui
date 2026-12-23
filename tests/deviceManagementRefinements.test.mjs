@@ -156,20 +156,46 @@ test('an unreadable parent retries on click without incorrectly opening ordinary
   scope.stop()
 })
 
-test('export keeps conditions, uses the selected format, and allows exporting without a product', async () => {
+test('export keeps conditions, uses the selected format, and allows exporting without a product', async t => {
   const urls = []
   const { paramsEncodeQuery } = await loadProductionModule('../../jetlinks-web-core/src/utils/encodeQuery.ts', {
     isArray: Array.isArray, isObject: value => value !== null && typeof value === 'object', console: { log() {} },
   })
-  const { useDeviceExport } = await loadProductionModule('views/device/Instance/Export/useDeviceExport.ts', {
-    paramsEncodeQuery, getToken: () => 'test-token', TOKEN_KEY_URL: 'token', getBaseApi: () => '/api',
-    URLSearchParams, window: { location: { origin: 'http://localhost' }, open: url => urls.push(new URL(url)) },
+  const vue = await import('vue')
+  const { createComponentRenderer } = await import('../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs')
+  const { load } = runtimeModules({
+    vue, '@jetlinks-web-core/utils/encodeQuery': { paramsEncodeQuery },
+    '@jetlinks-web/utils': { getToken: () => 'test-token' }, '@jetlinks-web/constants': { TOKEN_KEY_URL: 'token' },
+    '@jetlinks-web-core/utils': { getBaseApi: () => '/api' },
   })
-  const data = { terms: [{ column: 'name', termType: 'like', value: '%sensor%' }] }
+  const { useDeviceExport } = load('views/device/Instance/Export/useDeviceExport.ts')
+  const previous = globalThis.window
+  globalThis.window = { location: { origin: 'http://localhost' }, open: url => urls.push(new URL(url)) }
+  t.after(() => { if (previous === undefined) delete globalThis.window; else globalThis.window = previous })
+  const data = {
+    terms: [{ column: 'name', termType: 'like', value: '%sensor%' }, { column: 'active', value: false }],
+    sorts: [{ name: 'createTime', order: 'desc' }], current: 0,
+  }
   const original = JSON.stringify(data)
-  const { exportDevices } = useDeviceExport()
+  const { renderer, root } = createComponentRenderer()
+  let session, closes = 0
+  const app = renderer.createApp({ setup() {
+    session = useDeviceExport(() => data, () => { closes++ })
+    return () => vue.h('div')
+  } })
+  app.mount(root)
+  t.after(() => app.unmount())
+  const { exportDevices } = session
   exportDevices('product/a', 'csv', data)
   exportDevices('', 'xlsx', data)
+  assert.equal(urls[0].searchParams.get('token'), 'test-token')
+  assert.equal(urls[0].searchParams.get('sorts[0].order'), 'desc')
+  assert.equal(urls[0].searchParams.get('current'), '0')
+  assert.equal(urls[0].searchParams.get('terms[1].value'), 'false')
+  session.handleOk()
+  session.handleOk()
+  assert.equal(closes, 1)
+  assert.equal(urls.length, 3)
   assert.equal(urls[0].pathname, '/api/device-instance/product%2Fa/export.csv')
   assert.equal(urls[1].pathname, '/api/device-instance/export.xlsx')
   assert.equal(urls[0].searchParams.get('terms[0].value'), '%sensor%')

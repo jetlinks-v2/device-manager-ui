@@ -3,7 +3,7 @@ import type { ExtractPropTypes } from 'vue'
 import { computed, ref, watch, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { IotDeviceProductTemplate } from '@device-manager-ui/api/device'
-import { getProviders } from '@device-manager-ui/api/product'
+import { queryProductAccessProviders } from '@device-manager-ui/api/product'
 import { accessConfigTypeFilter } from '@jetlinks-web-core/utils'
 import type { ConditionFilterField, ConditionFilterTerm } from '@jetlinks-web-core/components/ConditionFilter'
 
@@ -64,7 +64,7 @@ export function useIotAddDeviceProductStep(
       search: {
         type: 'select',
         defaultTermType: 'eq',
-        options: async () => accessConfigTypeFilter((await getProviders()).result || []),
+        options: async () => accessConfigTypeFilter((await queryProductAccessProviders()).result || []),
       },
     },
   ])

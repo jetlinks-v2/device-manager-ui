@@ -2,8 +2,11 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { computed } from 'vue'
 import { setAlarmRequestHandler } from './alarmRequest.test-shim'
-import { formatPropertyUnit, loadPropertyUnits } from '../views/device/alarm/hooks/usePropertyUnits'
+import { formatPropertyUnit as formatUnit } from '../views/device/alarm/utils'
+import { propertyUnitSymbols, loadPropertyUnits } from '../views/device/alarm/hooks/usePropertyUnits'
 import { formatPropertyValueWithUnit, splitPropertyValueAndUnit } from '../views/device/list/components/device-detail/iotDevicePropertyDisplay'
+
+const formatPropertyUnit = (value, symbols = propertyUnitSymbols.value) => formatUnit(value, symbols)
 
 const commonUnits = [
   { id: 'celsius', symbol: '℃' }, { id: 'fahrenheit', symbol: '℉' },
@@ -79,4 +82,31 @@ test('a registered empty symbol means no unit instead of exposing its internal I
   assert.equal(formatPropertyUnit({ type: 'double', unit: 'noUnits' }), '')
   for (const value of [undefined, null, '', ' ', { type: 'double' }]) assert.equal(formatPropertyUnit(value), undefined)
   assert.equal(formatPropertyUnit('custom-unit/长单位'), 'custom-unit/长单位')
+})
+
+test('unit formatting is isolated by dictionary, including empty symbols and falsy input', () => {
+  assert.equal(formatPropertyUnit('celsius', new Map([['celsius', 'local']])), 'local')
+  assert.equal(formatPropertyUnit({ unit: { id: 'celsius' } }, new Map([['celsius', '']])), '')
+  assert.equal(formatPropertyUnit('celsius', new Map()), 'celsius')
+  assert.equal(formatPropertyUnit(0), undefined)
+  assert.equal(formatPropertyUnit(false), undefined)
+})
+
+test('a late dictionary cannot replace a refresh, failed refreshes keep known symbols and can retry', async () => {
+  const release = []
+  setAlarmRequestHandler(() => new Promise(resolve => release.push(resolve)))
+  const old = loadPropertyUnits(true)
+  const latest = loadPropertyUnits(true)
+  assert.equal(release.length, 2)
+  release[1]({ success: true, result: [{ id: 'unit', symbol: ' new ' }] })
+  await latest
+  release[0]({ success: true, result: [{ id: 'unit', symbol: 'old' }] })
+  await old
+  assert.equal(formatPropertyUnit('unit'), 'new')
+  setAlarmRequestHandler(async () => ({ success: false }))
+  await loadPropertyUnits(true)
+  assert.equal(formatPropertyUnit('unit'), 'new')
+  setAlarmRequestHandler(async () => ({ success: true, result: [{ id: 'unit', symbol: 'retry' }] }))
+  await loadPropertyUnits()
+  assert.equal(formatPropertyUnit('unit'), 'retry')
 })

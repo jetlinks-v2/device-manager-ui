@@ -10,9 +10,22 @@ export function useDeviceListViewport(
 ) {
   const viewport = ref<HTMLElement>(), table = ref<ScrollInstance>(), cards = ref<ScrollInstance>()
   const { width, height } = useElementSize(viewport)
+  // 以表体内容宽度决定拆列，避免占位式纵向滚动条在临界宽度触发额外横滚。
+  // 表格与卡片切换时跟随实例重新绑定，useElementSize 在作用域销毁时释放观察器。
+  const tableBody = computed(() => table.value && viewport.value?.querySelector<HTMLElement>('.ant-table-body'))
+  const { width: bodyWidth } = useElementSize(tableBody)
+  const availableWidth = computed(() => bodyWidth.value || width.value)
   const compact = computed(() => width.value > 0 && width.value < 640)
   const tableRowHeight = computed(() => model.value.activeType === 'gateway' && model.value.monitorCell ? 88 : 72)
-  const cardHeight = computed(() => model.value.activeType === 'gateway' && model.value.monitorCell ? (width.value <= 420 ? 272 : 240) : width.value <= 420 ? 184 : 168)
+  const cardHeight = computed(() => {
+    // 420px 以下状态独占一行；监控区含三条指标，操作脚部含 32px 按钮和 8px 间距。
+    const content = width.value <= 420 ? 192 : 168
+    const monitor = model.value.activeType === 'gateway' && model.value.monitorCell ? 80 : 0
+    // 虚拟列表统一行高，按最长的最新值摘要预留空态、两条读数及查看更多按钮。
+    const readings = compact.value ? model.value.rows.reduce((max, row) => Math.max(max, row.latestValues?.length ?? -1), -1) : -1
+    const latest = readings < 0 ? 0 : [40, 64, 112, 144][Math.min(readings, 3)]
+    return content + monitor + latest + 32 + 8
+  })
   const headerHeight = 48
   const bodyHeight = computed(() => Math.max(1, height.value - headerHeight))
   let top = 0, restoring = false, restoreVersion = 0
@@ -62,5 +75,5 @@ export function useDeviceListViewport(
     fillViewport()
   }, { flush: 'post' })
   onScopeDispose(() => { restoreVersion++ })
-  return { viewport, table, cards, compact, availableWidth: width, tableRowHeight, cardHeight, bodyHeight, tableScroll, cardRange, captureReading }
+  return { viewport, table, cards, compact, availableWidth, tableRowHeight, cardHeight, bodyHeight, tableScroll, cardRange, captureReading }
 }

@@ -131,7 +131,7 @@
                                   />
                               </a-tooltip>
                           </div>
-                          <img :src="node.iconUrl" alt="">
+                          <img :src="getFileReadUrl(node.iconUrl)" alt="">
                       </div>
                   </template>
               </j-card-select>
@@ -179,6 +179,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import { useProductTemplateCreation } from './useProductTemplateCreation'
 const emit = defineEmits<{ success: []; cancel: [] }>()
 const { $t, tableRef, tagCategoryId, tagCategoryOptions, tagTree, selectedTagId, params, searchColumns, templateColumns,

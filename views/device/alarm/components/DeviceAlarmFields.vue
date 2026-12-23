@@ -27,6 +27,7 @@
   </div>
 </template>
 <script setup lang="ts">
+// 父级持有告警草稿和资源，条件区只组合输入和本地化预览，通知展开状态由父级响应事件。
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DeviceAlarmNotificationConfig from './DeviceAlarmNotificationConfig.vue'
@@ -47,7 +48,7 @@ const props = defineProps<{
 defineEmits<{ (e: 'toggle-notification'): void }>()
 const { t: $t } = useI18n()
 const conditionProperty = computed(() => props.property ?? { valueType: { type: 'double' } })
-const previewText = computed(() => formatTriggerText({ ...props.model, propertyName: props.model.propertyName || $t('DeviceAlarm.preview.property') }))
+const previewText = computed(() => formatTriggerText({ ...props.model, propertyName: props.model.propertyName || $t('DeviceAlarm.preview.property') }, undefined, $t))
 </script>
 <style scoped>
 .alarm-fields-preview { color: var(--jet-theme-text-secondary); font-size: var(--fs-14); }

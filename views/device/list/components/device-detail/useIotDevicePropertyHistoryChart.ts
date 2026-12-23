@@ -1,13 +1,12 @@
 import { useDeviceRequestSession } from '../../hooks/useDeviceRequestSession'
 import type { ExtractPropTypes } from 'vue'
 import dayjs, { type Dayjs } from 'dayjs'
-import { computed, type PropType, ref, watch } from 'vue'
+import { computed, onActivated, onDeactivated, onScopeDispose, type PropType, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { iotDeviceDetailRealApi } from '../../services/iotDeviceDetailReal.service'
+import { iotDeviceDetailRealApi } from '@device-manager-ui/api/deviceDetail'
 import { extractRows } from '../../../../../utils/managementRecords'
 import type { RealtimePropertyRow } from './iotDeviceDetail.types'
 
-type TimeRange = [Dayjs, Dayjs] | undefined
 export const IotDevicePropertyHistoryChartProps = {
   deviceId: { type: String, required: true },
   property: { type: Object as PropType<RealtimePropertyRow | null>, default: null },
@@ -15,9 +14,14 @@ export const IotDevicePropertyHistoryChartProps = {
 } as const
 export type IotDevicePropertyHistoryChartProps = ExtractPropTypes<typeof IotDevicePropertyHistoryChartProps>
 
-/** 管理设备PropertyHistoryChart的响应式展示状态与交互。 */
+/**
+ * 本会话维护图表周期、聚合和数据，设备、标识、类型或时间端点变化时重算周期并查询。
+ * 选择周期/聚合直接重查；参数切换、停用和销毁清图，Session 隔离旧成功、错误与 finally。
+ * 恢复时按当前范围补查，首次激活不重复加载。
+ */
 export function useIotDevicePropertyHistoryChart(props: Readonly<IotDevicePropertyHistoryChartProps>) {
   const { t: $t } = useI18n()
+  const active = ref(true)
   const cycle = ref('')
   const agg = ref('AVG')
   const request = useDeviceRequestSession(() => $t('UnifiedDeviceList.loadFailed'))
@@ -28,7 +32,7 @@ export function useIotDevicePropertyHistoryChart(props: Readonly<IotDeviceProper
     ['int', 'float', 'double', 'long'].includes(props.property?.valueType?.type || ''),
   )
   const timeValues = computed<[number, number] | undefined>(() => {
-    if (!props.timeRange?.[0] || !props.timeRange?.[1]) return undefined
+    if (!props.timeRange?.[0]?.isValid() || !props.timeRange[1]?.isValid()) return undefined
     return [props.timeRange[0].valueOf(), props.timeRange[1].valueOf()]
   })
   function updatePeriodOptions() {
@@ -70,13 +74,14 @@ export function useIotDevicePropertyHistoryChart(props: Readonly<IotDeviceProper
     }
   }
   async function queryCharts() {
-    if (!props.deviceId || !props.property?.identifier || !timeValues.value || !cycle.value) {
+    chartsList.value = []
+    error.value = ''
+    if (!active.value || !props.deviceId || !props.property?.identifier || !timeValues.value || !cycle.value) {
       request.invalidate()
-      chartsList.value = []
       return
     }
     await request.run(
-      () => (cycle.value === '*' && isNumericProperty.value ? queryRawCharts() : queryAggCharts()),
+      cycle.value === '*' && isNumericProperty.value ? queryRawCharts : queryAggCharts,
       (rows) => {
         chartsList.value = rows ?? []
       },
@@ -149,6 +154,8 @@ export function useIotDevicePropertyHistoryChart(props: Readonly<IotDeviceProper
     property: RealtimePropertyRow,
     times: [number, number],
   ) {
+    // 只有真实数据才补首尾时间点，避免空结果被两个占位点误判为有图。
+    if (!rows.some(row => row.value != null && row.value !== '' && !Number.isNaN(row.value))) return []
     const nextRows = [...rows]
     const beginTime =
       cycle.value === '*'
@@ -242,18 +249,39 @@ export function useIotDevicePropertyHistoryChart(props: Readonly<IotDeviceProper
     if (!date.isValid()) return String(value)
     return date.format(cycle.value === '1d' ? 'YYYY-MM-DD' : 'YYYY-MM-DD\nHH:mm:ss')
   }
+  const revision = ref(0)
+  function clearChart() {
+    request.invalidate()
+    chartsList.value = []
+    error.value = ''
+    revision.value++
+  }
   watch(
     [
+      () => props.deviceId,
       () => props.property?.identifier,
       () => props.property?.valueType?.type,
       () => timeValues.value?.[0],
       () => timeValues.value?.[1],
     ],
-    async () => {
-      updatePeriodOptions()
-      await queryCharts()
-    },
-    { immediate: true },
+    clearChart,
+    { flush: 'sync' },
   )
+  watch(revision, () => {
+    if (!active.value) return
+    updatePeriodOptions()
+    void queryCharts()
+  }, { immediate: true })
+  function release() {
+    active.value = false
+    clearChart()
+  }
+  onDeactivated(release)
+  onScopeDispose(release)
+  onActivated(() => {
+    if (active.value) return
+    active.value = true
+    revision.value++
+  })
   return { error, $t, cycle, agg, loading, chartsList, periodOptions, isNumericProperty, queryCharts, chartOption }
 }

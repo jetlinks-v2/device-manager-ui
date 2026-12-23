@@ -1,13 +1,15 @@
-import { computed, onActivated, onDeactivated, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onActivated, onDeactivated, onScopeDispose, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ConditionFieldSchema, ConditionTerm } from '@jetlinks-web-core/components/ConditionFilter'
-import { loadInklingCommands, loadInklingDevices, type InklingDeviceOption } from '../../../../api/inklingDevice'
+import { loadInklingCommands, type InklingDeviceOption } from '../../../../api/inklingDevice'
+import { loadInklingDevices } from '../../../../services/inklingDevice'
 import { useDeviceRequestSession } from '../../list/hooks/useDeviceRequestSession'
 
 export interface InklingDeviceProps {
   value?: string | string[]
   accessId?: string
   multiple?: boolean
+  locked?: boolean
   pluginId?: string
   type?: string
   internalId?: string
@@ -17,7 +19,11 @@ export interface InklingDeviceEmit {
   (event: 'change', value: InklingDeviceOption | InklingDeviceOption[]): void
 }
 
-/** 查询、分页和跨页勾选由当前接入会话独占，停用或换接入后拒绝旧响应。 */
+/**
+ * 选择器写入当前接入的查询条件、分页和跨页勾选。切接入、重试、恢复时先查命令再取首页；
+ * 搜索与翻页只重查列表。两个请求会话各自拒收旧响应，停用和卸载时同时中断跨阶段续查。
+ * 同接入恢复保留完整行，卸载后随作用域释放；受控 value 只决定 ID，不触发网络查询。
+ */
 export function useInklingDevice(props: Readonly<InklingDeviceProps>, emit: InklingDeviceEmit) {
   const { t } = useI18n()
   const metadata = useDeviceRequestSession(() => t('AgentMapping.loadFailed'))
@@ -38,19 +44,29 @@ export function useInklingDevice(props: Readonly<InklingDeviceProps>, emit: Inkl
     () => eligible.value.length > 0 && eligible.value.every((item) => checkKeys.value.includes(item.id)),
   )
   let active = true
-  let initialized = false
+  let disposed = false
   let initializeVersion = 0
 
+  // === 1. ID 用于跨页高亮，完整行用于批量导入；只按选中范围剪枝，不能按可见页剪枝。 ===
   function reconcileSelection() {
     const selected = new Set(checkKeys.value)
     for (const id of checkCache.keys()) if (!selected.has(id)) checkCache.delete(id)
-    for (const item of deviceList.value) if (selected.has(item.id)) checkCache.set(item.id, item)
+    let refreshed = false
+    for (const item of deviceList.value) {
+      if (!selected.has(item.id) || checkCache.get(item.id) === item) continue
+      checkCache.set(item.id, item)
+      refreshed = true
+    }
+    return refreshed
   }
-  function emitSelection() {
-    emit('update:value', [...checkKeys.value])
-    emit('change', [...checkCache.values()])
+  function emitSelection(idsChanged = true) {
+    if (idsChanged) emit('update:value', [...checkKeys.value])
+    emit('change', checkKeys.value.flatMap(id => checkCache.get(id) ?? []))
   }
+  // inert 阻断鼠标和键盘；程序化事件同样不能越过保存锁修改本地草稿。
+  const interactive = () => active && !disposed && !props.locked
   function checkChange(event: { target: { checked: boolean } }) {
+    if (!interactive()) return
     const selected = new Set(checkKeys.value)
     for (const item of eligible.value) {
       if (event.target.checked) {
@@ -61,11 +77,12 @@ export function useInklingDevice(props: Readonly<InklingDeviceProps>, emit: Inkl
         checkCache.delete(item.id)
       }
     }
+    if (selected.size === checkKeys.value.length) return
     checkKeys.value = [...selected]
     emitSelection()
   }
   function deviceClick(item: InklingDeviceOption) {
-    if (item.disabled || disabledKeys.value.includes(item.id)) return
+    if (!interactive() || item.disabled || disabledKeys.value.includes(item.id)) return
     if (!props.multiple) {
       checkKeys.value = [item.id]
       emit('update:value', item.id)
@@ -83,9 +100,33 @@ export function useInklingDevice(props: Readonly<InklingDeviceProps>, emit: Inkl
     checkKeys.value = [...selected]
     emitSelection()
   }
+
+  // === 2. 页和绑定共同生效。失败时清除旧页及其禁选，不动其他页已选草稿。 ===
+  function clearPage() {
+    deviceList.value = []
+    disabledKeys.value = []
+    pageData.total = 0
+  }
+  watch(listing.error, message => {
+    if (message) clearPage()
+  }, { flush: 'sync' })
+
+  // 保存前发出的翻页可能在锁内返回。解锁时才把该页的禁用项和最新整行一起同步给向导。
+  // 已映射单选只做回显；多选同 ID 换行只发 change，避免受控 value 被重复写回。
+  watch([deviceList, disabledKeys, () => props.locked], () => {
+    if (!interactive() || !props.multiple || !deviceList.value.length || !checkKeys.value.length) return
+    const unavailable = new Set(disabledKeys.value)
+    for (const item of deviceList.value) if (item.disabled) unavailable.add(item.id)
+    const remaining = checkKeys.value.filter(id => !unavailable.has(id))
+    const idsChanged = remaining.length !== checkKeys.value.length
+    if (idsChanged) checkKeys.value = remaining
+    const refreshed = reconcileSelection()
+    if (idsChanged || refreshed) emitSelection(idsChanged)
+  })
+
   async function getDeviceList() {
     const accessId = props.accessId
-    if (!accessId || !active) return
+    if (!accessId || !active || disposed) return
     await listing.run(
       () =>
         loadInklingDevices(accessId, {
@@ -97,26 +138,23 @@ export function useInklingDevice(props: Readonly<InklingDeviceProps>, emit: Inkl
         deviceList.value = result.devices
         disabledKeys.value = result.disabledKeys
         pageData.total = result.total
-        reconcileSelection()
       },
     )
   }
   async function initialize() {
+    if (!active || disposed) return
     const version = ++initializeVersion
     metadata.invalidate()
     listing.invalidate()
     metadata.error.value = ''
     listing.error.value = ''
-    deviceList.value = []
-    disabledKeys.value = []
+    clearPage()
     columns.value = []
     showPage.value = false
     pageData.pageIndex = 0
-    pageData.total = 0
     terms.value = []
-    checkCache.clear()
     const accessId = props.accessId
-    if (!accessId || !active) return
+    if (!accessId) return
     await metadata.run(
       () => loadInklingCommands(accessId),
       (commands) => {
@@ -129,18 +167,24 @@ export function useInklingDevice(props: Readonly<InklingDeviceProps>, emit: Inkl
         }))
       },
     )
-    if (version === initializeVersion && !metadata.error.value) await getDeviceList()
+    // 命令会话结束与续查之间可能已停用、销毁或换接入，不能依赖下一次 run 才判旧。
+    if (active && !disposed && version === initializeVersion && accessId === props.accessId && !metadata.error.value)
+      await getDeviceList()
   }
   function handleSearch(query: { terms?: ConditionTerm[] }) {
+    if (!interactive()) return
     terms.value = query.terms || []
     pageData.pageIndex = 0
     void getDeviceList()
   }
   function pageChange(page: number, pageSize: number) {
+    if (!interactive()) return
     pageData.pageSize = pageSize
     pageData.pageIndex = page - 1
     void getDeviceList()
   }
+
+  // === 3. 首次激活由立即监听负责。停用时保留选中，换接入才隔离同名外部 ID。 ===
   watch(
     () => props.value,
     (value) => {
@@ -152,25 +196,35 @@ export function useInklingDevice(props: Readonly<InklingDeviceProps>, emit: Inkl
   watch(
     () => props.accessId,
     () => {
-      initialized = true
+      checkCache.clear()
+      if (props.value === undefined) checkKeys.value = []
       void initialize()
     },
-    { immediate: true },
+    { immediate: true, flush: 'sync' },
   )
   onDeactivated(() => {
     active = false
     initializeVersion++
   })
   onActivated(() => {
-    if (active && initialized) return
+    if (active || disposed) return
     active = true
-    void initialize()
+    // 嵌套在 KeepAlive 的子树里时，外层激活可能先于两个请求会话；等本轮激活结束再发首查。
+    const version = initializeVersion
+    void nextTick(() => {
+      if (version === initializeVersion && active && !disposed) void initialize()
+    })
+  })
+  onScopeDispose(() => {
+    disposed = true
+    initializeVersion++
+    checkCache.clear()
   })
   return {
     spinning: metadata.loading,
     deviceSpinning: listing.loading,
     error,
-    retry: initialize,
+    retry: () => interactive() ? initialize() : undefined,
     deviceList,
     disabledKeys,
     checkKeys,

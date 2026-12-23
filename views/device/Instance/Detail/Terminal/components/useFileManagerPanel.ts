@@ -19,6 +19,12 @@ import { ref as emptyCreateSearchRef } from 'vue'
 import { computed } from 'vue'
 import { watch } from 'vue'
 
+/**
+ * 远程文件会话拥有工作目录、当前路径、搜索和选中项，并协调文件选择、上传、下载、预览与菜单。
+ * 设备或路径变化触发列表读取，当前路径代次使旧目录与上传结果失效；子会话负责在关闭、停用或
+ * 卸载时取消各自资源，父组件只绑定展示事件，不直接请求 API。
+ */
+
 export type { FileManagerPanelProps } from './remoteFile.types'
 
 /** 管理FileManagerPanel的响应式展示状态与交互。 */
@@ -39,6 +45,9 @@ export function useFileManagerPanel(props: Readonly<FileManagerPanelProps>) {
   const currentPath = ref('')
   const searchText = ref('')
   const fileList = ref<RemoteSystemFileInfo[]>([])
+  let sessionVersion = 0
+  let workingDirectoryRequestVersion = 0
+  let fileListRequestVersion = 0
   const displayPath = computed(() => currentPath.value || workingDirectory.value)
   const directoryCount = computed(() => fileList.value.filter((item) => item.directory).length)
   const fileCount = computed(() => fileList.value.filter((item) => !item.directory).length)
@@ -155,19 +164,33 @@ export function useFileManagerPanel(props: Readonly<FileManagerPanelProps>) {
     confirmDeleteSelected,
   } = mutations
   const loadWorkingDirectory = async () => {
-    const resp = await getRemoteSystemWorkingDirectory(props.deviceId)
+    const deviceId = props.deviceId
+    const session = sessionVersion
+    const requestVersion = ++workingDirectoryRequestVersion
+    const isCurrentRequest = () => session === sessionVersion
+      && requestVersion === workingDirectoryRequestVersion
+      && props.deviceId === deviceId
+    const resp = await getRemoteSystemWorkingDirectory(deviceId)
     const result = ensureSuccess(resp)
+    if (!isCurrentRequest()) return false
     workingDirectory.value = result || ''
     if (!currentPath.value) {
       currentPath.value = workingDirectory.value
     }
+    return true
   }
   async function loadFileList(path = displayPath.value) {
-    if (!props.deviceId || !path) return
+    const deviceId = props.deviceId
+    const session = sessionVersion
+    const requestVersion = ++fileListRequestVersion
+    if (!deviceId || !path) return
+    const isCurrentRequest = () => session === sessionVersion
+      && requestVersion === fileListRequestVersion
+      && props.deviceId === deviceId
     loading.value = true
     try {
       const filterText = searchText.value.trim()
-      const resp = await listRemoteSystemFiles(props.deviceId, {
+      const resp = await listRemoteSystemFiles(deviceId, {
         path,
         filter: filterText
           ? {
@@ -178,6 +201,7 @@ export function useFileManagerPanel(props: Readonly<FileManagerPanelProps>) {
             }
           : undefined,
       })
+      if (!isCurrentRequest()) return
       fileList.value = ensureSuccess(resp) || []
       currentPath.value = path
       selectedPaths.value = selectedPaths.value.filter((item) => fileList.value.some((file) => file.path === item))
@@ -185,18 +209,23 @@ export function useFileManagerPanel(props: Readonly<FileManagerPanelProps>) {
         activePath.value = ''
       }
     } catch (err: any) {
+      if (!isCurrentRequest()) return
       fileList.value = []
       onlyMessage(err?.message || ($t('Terminal.index.remote-128') as string), 'error')
     } finally {
-      loading.value = false
+      if (isCurrentRequest()) loading.value = false
     }
   }
   const initFileManager = async () => {
-    if (!props.deviceId || !props.online) return
+    const deviceId = props.deviceId
+    const session = sessionVersion
+    if (!deviceId || !props.online) return
     try {
-      await loadWorkingDirectory()
+      const loaded = await loadWorkingDirectory()
+      if (!loaded || session !== sessionVersion || props.deviceId !== deviceId || !props.online) return
       await loadFileList(currentPath.value || workingDirectory.value)
     } catch (err: any) {
+      if (session !== sessionVersion || props.deviceId !== deviceId) return
       onlyMessage(err?.message || ($t('Terminal.index.remote-128') as string), 'error')
     }
   }
@@ -240,6 +269,9 @@ export function useFileManagerPanel(props: Readonly<FileManagerPanelProps>) {
   watch(
     () => props.deviceId,
     () => {
+      sessionVersion += 1
+      workingDirectoryRequestVersion += 1
+      fileListRequestVersion += 1
       cancelUpload(true)
       cancelDownload(true)
       closePreview()
@@ -264,6 +296,9 @@ export function useFileManagerPanel(props: Readonly<FileManagerPanelProps>) {
         initFileManager()
       }
       if (!value) {
+        sessionVersion += 1
+        workingDirectoryRequestVersion += 1
+        fileListRequestVersion += 1
         cancelUpload(true)
         cancelDownload(true)
         closePreview()

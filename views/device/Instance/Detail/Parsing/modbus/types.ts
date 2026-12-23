@@ -188,7 +188,15 @@ export type DecodeVisualPayload =
       note?: string
     }
 export type ModbusTranslate = (key: string, values?: Record<string, unknown>) => string
+/** 统一接入页刚读到的设备配置。空结果也是有效快照，只能用于同一产品和设备的本次初始化或重载。 */
+export interface DeviceCodecSnapshot {
+  productId: string
+  thingId: string
+  codec: { provider?: string; configuration?: Record<string, unknown> } | null
+}
+
 export interface ModbusMappingProps {
+  initialDeviceCodec?: DeviceCodecSnapshot
   thingId?: string
   productId?: string
   target?: 'device' | 'product'

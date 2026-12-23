@@ -25,7 +25,11 @@ export type IotAddDeviceDrawerEvents = {
   (event: 'saved', deviceId: string): void
 }
 
-/** 管理AddDeviceDrawer的响应式展示状态与交互。 */
+/**
+ * 新增/编辑入口只拥有当前步骤、表单暴露对象和扩展提交状态，真实草稿与远程候选由对应领域 Hook 写入。
+ * 打开、设备或产品切换时更新当前会话，旧扩展回执必须匹配当前 props；关闭、停用和卸载由子 Hook 释放
+ * 监听与在途请求，宿主只接收 created/saved 结果并负责外层抽屉可见性。
+ */
 export function useIotDeviceCreationDialog(props: Readonly<IotAddDeviceDrawerProps>, emit: IotAddDeviceDrawerEvents) {
   const { t: $t } = useI18n()
   const isEditMode = computed(() => Boolean(props.device))

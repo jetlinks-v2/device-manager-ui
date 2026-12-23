@@ -19,7 +19,7 @@ test('uses one numeric device property, with bounds in its unit and configurable
     assert.equal(template.parameters[id], undefined)
     assert.equal(typeof simulation.configuration.parameters[id], 'number')
   }
-  assert.equal(template.parameterDefinitions.find(({ id }) => id === 'h').expands.editor, 'durationMillis')
+  assert.deepEqual(template.parameterDefinitions.find(({ id }) => id === 'h').expands, { editable: true, editor: 'durationMillis', defaultValue: 90 * 60_000 })
   assert.equal(template.inputDefinitions[0].unit, undefined)
   assert.equal(simulation.configuration.inputMappings.point.kind, 'property')
 })

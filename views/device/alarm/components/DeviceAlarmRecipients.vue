@@ -11,20 +11,20 @@
     <a-button ref="trigger" type="text" size="small" class="notification-chip" :disabled="disabled" :aria-label="$t('DeviceAlarm.notification.user')" :aria-expanded="directory.open" :title="directory.selectionTitle">
       <AIcon :type="directory.selectedLoading ? 'LoadingOutlined' : directory.selectedFailed ? 'ExclamationCircleOutlined' : 'TeamOutlined'" :spin="directory.selectedLoading" />
       <span v-if="compact" class="notification-recipient-count">{{ value.length ? $t('DeviceAlarm.notification.selectedCount', { count: value.length }) : $t('DeviceAlarm.notification.selectUsers') }}</span>
-      <SelectionSummary v-else-if="layout === 'form'" :names="directory.selectionLabels" :placeholder="directory.selectionLabel" />
-      <DeviceAlarmSelectionSummary v-else :labels="directory.selectionLabels" :placeholder="directory.selectionLabel" />
+      <SelectionSummary v-else :names="directory.selectionLabels" :placeholder="directory.selectionLabel" />
       <AIcon type="DownOutlined" class="notification-chip__arrow" />
     </a-button>
   </a-popover>
 </template>
 <script setup lang="ts">
+// 一个渠道一个人员选择器。父级控制开关与 ID，行内只报数量，表单由公共摘要测量姓名。
+// Escape 先通知父级关闭，再把焦点交还原触发按钮，不能依赖浮层销毁后的 DOM。
 import { reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ConditionOptionPanel } from '@jetlinks-web-core/components/ConditionFilter'
 import SelectionSummary from '@jetlinks-web-core/components/SelectionSummary'
 import { useAlarmRecipients } from '../hooks/useAlarmRecipients'
-import DeviceAlarmSelectionSummary from './DeviceAlarmSelectionSummary.vue'
-const props = withDefaults(defineProps<{ value: string[]; scopeKey: string; open: boolean; disabled?: boolean; layout?: 'inline' | 'form'; compact?: boolean }>(), { layout: 'inline', compact: false })
+const props = withDefaults(defineProps<{ value: string[]; scopeKey: string; open: boolean; disabled?: boolean; compact: boolean }>(), { disabled: false })
 const emit = defineEmits<{ (e: 'update:value', value: string[]): void; (e: 'update:open', value: boolean): void }>()
 const { t: $t } = useI18n()
 const directory = reactive(useAlarmRecipients(props))

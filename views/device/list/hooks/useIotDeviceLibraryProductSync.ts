@@ -1,7 +1,6 @@
 import { computed, ref, type Ref } from 'vue'
 import {
   queryDeviceCountByProductId_api,
-  queryDeviceGatewayById_api,
   queryDeviceProductById_api,
   type DeviceTemplateProductInput,
   type IotDeviceProductTemplate,
@@ -120,14 +119,12 @@ export function useIotDeviceLibraryProductSync(options: UseProductSyncOptions) {
 
     const product = await resolveTemplateProduct(preparedTemplate)
     if (!product) return
-    const [targetGateway, currentGateway, deviceCount] = await Promise.all([
-      queryDeviceLibraryTemplateGateway_api(preparedTemplate).catch(() => null),
-      product.accessId ? queryDeviceGatewayById_api(product.accessId).catch(() => null) : Promise.resolve(null),
+    const [targetGateway, deviceCount] = await Promise.all([
+      queryDeviceLibraryTemplateGateway_api(product.id, preparedTemplate).catch(() => null),
       queryDeviceCountByProductId_api(product.id).catch(() => 0),
     ])
     const restrictedFields = detectRestrictedDeviceLibraryProductChanges(product, preparedTemplate, {
       targetGateway,
-      currentGateway,
     })
     state.value = {
       checking: false,

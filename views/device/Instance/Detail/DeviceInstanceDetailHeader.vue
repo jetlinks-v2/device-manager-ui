@@ -10,7 +10,7 @@
               >
                 <img
                   class="device-detail-avatar-img"
-                  :src="avatarSrc"
+                  :src="getFileReadUrl(avatarSrc)"
                   alt=""
                   @error="avatarError = true"
                 />
@@ -239,6 +239,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import { toRefs, type PropType } from 'vue'
 import DeviceDetailFishboneSkeleton from './DeviceDetailFishboneSkeleton.vue'
 import DeviceIdMapping from './components/DeviceIdMapping.vue'

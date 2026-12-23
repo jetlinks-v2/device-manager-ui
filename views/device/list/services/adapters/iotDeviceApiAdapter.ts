@@ -67,21 +67,27 @@ async function toServiceResult<T>(requester: () => Promise<ApiResponse<T>>, mess
   }
 }
 
-function safeParseMetadata(value: unknown): DeviceMetadata {
-  if (!value) return { properties: [], functions: [], events: [], tags: [] }
-  if (typeof value === 'object') return value as DeviceMetadata
-  if (typeof value !== 'string') return { properties: [], functions: [], events: [], tags: [] }
+const emptyMetadata = (): DeviceMetadata => ({ properties: [], functions: [], events: [], tags: [] })
 
-  try {
-    const parsed = JSON.parse(value)
-    return {
-      properties: Array.isArray(parsed?.properties) ? parsed.properties : [],
-      functions: Array.isArray(parsed?.functions) ? parsed.functions : [],
-      events: Array.isArray(parsed?.events) ? parsed.events : [],
-      tags: Array.isArray(parsed?.tags) ? parsed.tags : [],
+/** 先判定来源是否可用，再补齐分区。显式空对象是有效模型，缺失或解析失败须留给助手补查。 */
+function safeParseMetadata(value: unknown): DeviceMetadata | undefined {
+  let source = value
+  if (typeof value === 'string') {
+    try {
+      source = JSON.parse(value)
+    } catch {
+      return undefined
     }
-  } catch {
-    return { properties: [], functions: [], events: [], tags: [] }
+  }
+  if (!source || typeof source !== 'object' || Array.isArray(source)) return undefined
+  const parsed = objectValue(source)
+  return {
+    // 旧版详情会把对象模型序列化回实例 store，保留原有扩展字段。
+    ...(typeof value === 'string' ? {} : parsed),
+    properties: Array.isArray(parsed.properties) ? parsed.properties : [],
+    functions: Array.isArray(parsed.functions) ? parsed.functions : [],
+    events: Array.isArray(parsed.events) ? parsed.events : [],
+    tags: Array.isArray(parsed.tags) ? parsed.tags : [],
   }
 }
 
@@ -245,7 +251,9 @@ export function mapApiDevice(
   const accessInfo = instance as IotDeviceInstanceAccessInfo
   const deviceMetadata = safeParseMetadata(instance.metadata)
   const productMetadata = safeParseMetadata(instance.productMetadata)
-  const metadata = safeParseMetadata(instance.metadata || instance.deriveMetadata || instance.productMetadata)
+  // 保持设备、派生、产品的原有优先级，展示占位不能作为已加载模型的证据。
+  const effectiveMetadata = safeParseMetadata(instance.metadata || instance.deriveMetadata || instance.productMetadata)
+  const metadata = effectiveMetadata ?? emptyMetadata()
   const connectionStatus = connectionStatusOf(instance)
   const status = statusOf(instance)
   const risk = riskOf(instance)
@@ -316,8 +324,9 @@ export function mapApiDevice(
     ],
     tags,
     thingModelMetadata: metadata,
-    deviceThingModelMetadata: deviceMetadata,
-    productThingModelMetadata: productMetadata,
+    thingModelMetadataLoaded: effectiveMetadata !== undefined,
+    deviceThingModelMetadata: deviceMetadata ?? emptyMetadata(),
+    productThingModelMetadata: productMetadata ?? emptyMetadata(),
     independentMetadata: Boolean(instance.independentMetadata ?? instance.aloneConfiguration),
     thingModelTags: Array.isArray(instance.tags) ? instance.tags : [],
     currentFaultCodes: fallback?.currentFaultCodes,
@@ -445,7 +454,7 @@ export function createIotDeviceApiAdapter(): IotDeviceAdapter {
       const deviceResult = await toServiceResult(() => deviceDetail(deviceId), t('IotDeviceApiAdapter.error.functions'))
       if (!deviceResult.ok) return fallbackAdapter.listDeviceCommands(projectId, deviceId)
       const metadata = safeParseMetadata(deviceResult.data.metadata || deviceResult.data.deriveMetadata || deviceResult.data.productMetadata)
-      const commands = (metadata.functions || []).map((item) => mapMetadataFunction(item)).filter((item) => item.id)
+      const commands = (metadata?.functions ?? []).map((item) => mapMetadataFunction(item)).filter((item) => item.id)
       return commands.length ? ok(commands) : fallbackAdapter.listDeviceCommands(projectId, deviceId)
     },
 

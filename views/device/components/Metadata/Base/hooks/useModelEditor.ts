@@ -1,4 +1,4 @@
-import { computed, inject, onActivated, onDeactivated, onUnmounted, provide, ref, watch } from 'vue'
+import { computed, inject, onActivated, onDeactivated, onUnmounted, provide, ref, watch, type ComputedRef } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { Modal } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
@@ -25,10 +25,14 @@ export interface ModelEditorProps {
   readonly: boolean
 }
 
-/** Adapts store, permissions and existing save boundaries to the pure model editor. */
+/**
+ * 编辑器维护草稿与保存锁。宿主设备与共享 Store 各自提供目标，校验和虚拟属性提交后均需重核。
+ * 停用、卸载或切换目标使旧保存失效，离开守卫负责解绑页面和物模型事件。
+ */
 export function useModelEditor(props: ModelEditorProps) {
   const { t } = useI18n()
   const target = inject<'device' | 'product'>('_metadataType', props.target)
+  const expectedDeviceId = inject<ComputedRef<string | undefined>>('_metadataExpectedDeviceId', computed(() => undefined))
   const device = useInstanceStore(),
     product = useProductStore(),
     auth = useAuthStore()
@@ -40,7 +44,8 @@ export function useModelEditor(props: ModelEditorProps) {
   const loading = ref(false),
     saveError = ref('')
   let savedMetadata = ''
-  let validating = false, active = true, disposed = false
+  let validating = false
+  const lifecycle = { active: true, disposed: false }
   const detail = computed(() => (target === 'device' ? device.current : product.current))
   const scope = computed(() => `${target}:${detail.value?.id || ''}:${props.type}`)
   const authorized = computed(
@@ -83,15 +88,18 @@ export function useModelEditor(props: ModelEditorProps) {
   })
 
   async function save(next?: () => void) {
-    if (!authorized.value || loading.value || validating || !active || disposed) return false
+    if (!authorized.value || loading.value || validating || !lifecycle.active || lifecycle.disposed) return false
     const saveScope = scope.value,
       snapshot = cloneDeep(detail.value),
       productId = target === 'device' ? device.current.productId : ''
+    const validTarget = () => lifecycle.active && !lifecycle.disposed && saveScope === scope.value &&
+      (target !== 'device' || !expectedDeviceId.value || snapshot.id === expectedDeviceId.value)
+    if (!validTarget()) return false
     validating = true
     let items: MetadataItem[] | false | undefined
     try { items = await editor.value?.validate() }
     finally { validating = false }
-    if (!items || saveScope !== scope.value || !active || disposed) return false
+    if (!items || !validTarget()) return false
     const savedDraft = cloneDeep(dataSource.value)
     const rules: Record<string, unknown>[] = []
     const rows = items.map((item) => {
@@ -112,9 +120,10 @@ export function useModelEditor(props: ModelEditorProps) {
             : await saveProductVirtualProperty(snapshot.id, rules)
         if (!result.success && result.status !== 200) throw new Error(t('ThingModelEditor.saveFailed'))
       }
+      if (!validTarget()) return false
       const result = await asyncUpdateMetadata(target, candidate)
       if (!result.success && result.status !== 200) throw new Error(t('ThingModelEditor.saveFailed'))
-      if (saveScope !== scope.value || !active || disposed) return false
+      if (!validTarget()) return false
       editor.value?.accept(savedDraft)
       savedMetadata = candidate.metadata
       if (target === 'device') device.setCurrent({ ...device.current, metadata: candidate.metadata })
@@ -124,14 +133,33 @@ export function useModelEditor(props: ModelEditorProps) {
       next?.()
       return true
     } catch (error) {
-      if (saveScope === scope.value && active && !disposed)
+      if (validTarget())
         saveError.value = error instanceof Error ? error.message : t('ThingModelEditor.saveFailed')
       return false
     } finally {
-      if (!disposed) loading.value = false
+      if (!lifecycle.disposed) loading.value = false
     }
   }
   const dirty = computed(() => !!editor.value?.dirty)
+  bindEditorGuards({ dirty, authorized, save, t, lifecycle })
+  function importMetadata(value: MetadataItem[]) {
+    if (editor.value) editor.value.replace(value)
+    else dataSource.value = cloneDeep(value)
+  }
+  function jumpProduct() {
+    useMenuStore().jumpPage('device/Product/Detail', { params: { id: device.current.productId, tab: 'Device' } })
+  }
+  return { dataSource, editor, loading, saveError, context, columns, authorized, save, importMetadata, jumpProduct }
+}
+
+// 页面离开与缓存生命周期共用同一组监听，停用后旧确认框也不能向已经交接的设备写入。
+function bindEditorGuards({ dirty, authorized, save, t, lifecycle }: {
+  dirty: ComputedRef<boolean>
+  authorized: ComputedRef<boolean>
+  save: (next?: () => void) => Promise<boolean>
+  t: (key: string) => string
+  lifecycle: { active: boolean; disposed: boolean }
+}) {
   function beforeLeave(next?: () => void) {
     if (!dirty.value || !authorized.value || !getToken()) {
       next?.()
@@ -171,21 +199,13 @@ export function useModelEditor(props: ModelEditorProps) {
     EventEmitter.unSubscribe(['MetadataTabs'], beforeLeave)
   }
   listen()
-  onActivated(() => { active = true; listen() })
-  onDeactivated(() => { active = false; stopListening() })
+  onActivated(() => { lifecycle.active = true; listen() })
+  onDeactivated(() => { lifecycle.active = false; stopListening() })
   onBeforeRouteUpdate((_to, _from, next) => beforeLeave(next))
   onBeforeRouteLeave((_to, _from, next) => beforeLeave(next))
   onUnmounted(() => {
-    disposed = true
-    active = false
+    lifecycle.disposed = true
+    lifecycle.active = false
     stopListening()
   })
-  function importMetadata(value: MetadataItem[]) {
-    if (editor.value) editor.value.replace(value)
-    else dataSource.value = cloneDeep(value)
-  }
-  function jumpProduct() {
-    useMenuStore().jumpPage('device/Product/Detail', { params: { id: device.current.productId, tab: 'Device' } })
-  }
-  return { dataSource, editor, loading, saveError, context, columns, authorized, save, importMetadata, jumpProduct }
 }

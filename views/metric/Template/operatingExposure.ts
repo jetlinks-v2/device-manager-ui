@@ -5,11 +5,11 @@ import { healthStatusIcon, type HealthStatusTone } from './healthLevel'
 const id = 'operating-exposure'
 const name = text('环境工况监测', 'Operating condition monitoring', '動作環境の監視')
 const description = text('按正常范围和极限范围判断当前工况，并跟踪持续超限与恢复。',
-  'Check a device property against its normal and allowable extreme ranges and track sustained excursions.',
+  'Check a numeric property against its normal and allowable extreme ranges and track sustained excursions.',
   '機器プロパティを正常範囲と許容限界で判定し、連続超過と復帰を監視します。')
-const notes = text('绑定一个设备数值属性，按属性单位填写四项边界。每分钟评估；读数过期后不再用于判断当前工况或确认恢复。持续超限确认和恢复确认默认各 2 分钟，可在模板规则中分别修改。样例边界不是行业标准。',
-  'Bind one numeric device property and set all four bounds in its unit. Evaluates once a minute. Expired readings cannot establish current conditions or confirm recovery. Excursion and recovery confirmation default to two minutes each and can be edited separately in the template rule. Example bounds are not industry standards.',
-  '数値プロパティを一つ選び、同じ単位で四つの境界を入力します。毎分評価し、期限切れの観測値は現在の状態や復帰の判定に使用しません。連続超過と復帰の確認時間は既定で各2分です。テンプレートのルールで個別に変更できます。例の境界は業界標準ではありません。')
+const notes = text('绑定一个数值属性，按来源单位填写四项边界；地区气温仅作为环境参考，不等同设备实际工况。每分钟评估；读数过期后不再用于判断当前工况或确认恢复。持续超限确认和恢复确认默认各 2 分钟，可在模板规则中分别修改。样例边界不是行业标准。',
+  'Bind one numeric property and set all four bounds in its source unit; regional air temperature is an environmental reference, not the actual device operating condition. Evaluates once a minute. Expired readings cannot establish current conditions or confirm recovery. Excursion and recovery confirmation default to two minutes each and can be edited separately in the template rule. Example bounds are not industry standards.',
+  '数値プロパティを一つ選び、同じ単位で四つの境界を入力します。地域の気温は環境の参考値であり、機器の実際の動作状態とは異なります。毎分評価し、期限切れの観測値は現在の状態や復帰の判定に使用しません。連続超過と復帰の確認時間は既定で各2分です。テンプレートのルールで個別に変更できます。例の境界は業界標準ではありません。')
 const messages: Record<string, Text> = { name, description, notes }
 const local = (key: string, label: Text) => { messages[key] = label; return label.zh }
 const point = 'point'
@@ -43,7 +43,7 @@ template.parameterDefinitions.push({ id: 'h', name: local('parameter.h.name', te
   description: local('parameter.h.description', text('单条监测数据从观测时间起可用于工况判断的最长时间。',
     'Maximum time a reading can be used to assess operating conditions, measured from its observation time.', '観測時刻から、監視値を工況判定に使用できる最長時間です。')),
   valueType: { type: 'long', min: minute, max: 7 * 24 * 60 * minute },
-  expands: { editable: true, editor: 'durationMillis', defaultValue: 15 * minute } })
+  expands: { editable: true, editor: 'durationMillis', defaultValue: 90 * minute } })
 
 const value = ref(point), lower = param('l'), upper = param('u'), extremeLower = param('x'), extremeUpper = param('y')
 const sourceTime = ref('metricValues', point, 'inputTimeEnd')

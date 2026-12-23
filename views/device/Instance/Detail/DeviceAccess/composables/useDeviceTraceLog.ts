@@ -1,16 +1,9 @@
 import { map } from 'rxjs/operators'
 import { wsClient } from '@jetlinks-web/core'
 import { randomString } from '@jetlinks-web/utils'
-import { ref, type Ref } from 'vue'
-import { formatSessionAddressDisplay } from '../tracePayloadFormat'
-import {
-  MAX_TRACE_GROUPS,
-  trimGroupEventsToLimit,
-  trimTraceGroupsToLimit,
-} from '../traceListUtils'
-import { resolveLogLevelFromTracePayload } from '../traceLogLevel'
-import { compareTraceEvents } from '../traceOperationLabels'
-import { readTraceObservation, type TraceObservation } from '../../../../../../utils/deviceTraceObservation'
+import { onScopeDispose, ref, type Ref } from 'vue'
+import type { TraceObservation } from '../../../../../../utils/deviceTraceObservation'
+import * as traceUtils from '../../../../../../utils/deviceTraceLog'
 
 export type TraceEventItem = {
   key: string
@@ -44,279 +37,57 @@ export type TraceGroup = {
   events: TraceEventItem[]
 }
 
-/** 单帧内合并处理，减少排序次数与响应式触发频率 */
-type Dict = Record<string, unknown>
+const MAX_TRACE_GROUPS = traceUtils.MAX_TRACE_GROUPS
 
-function isPlainObject(v: unknown): v is Dict {
-  return !!v && typeof v === 'object' && !Array.isArray(v)
-}
-
-function safeStringify(v: unknown): string {
-  try {
-    return JSON.stringify(v)
-  } catch {
-    return String(v)
-  }
-}
-
-function firstNonEmptyString(list: unknown[]): string | undefined {
-  for (const v of list) {
-    if (typeof v === 'string' && v.trim()) return v.trim()
-  }
-  return undefined
-}
-
-function normalizeKeyText(v: unknown): string | undefined {
-  if (v == null) return undefined
-  const s = String(v).trim()
-  if (!s) return undefined
-  return s.toLowerCase()
-}
-
-function toDisplayText(v: unknown): string {
-  if (v == null) return ''
-  if (typeof v === 'string') return v
-  return safeStringify(v)
-}
-
-function tryParseJsonObject(v: unknown): Dict | undefined {
-  if (isPlainObject(v)) return v
-  if (typeof v !== 'string') return undefined
-  const t = v.trim()
-  if (!t || (t[0] !== '{' && t[0] !== '[')) return undefined
-  try {
-    const parsed = JSON.parse(t) as unknown
-    return isPlainObject(parsed) ? parsed : undefined
-  } catch {
-    return undefined
-  }
-}
-
-function extractPayloadTextFromAttrs(attrs: Dict | undefined): string {
-  if (!attrs) return ''
-  const message = toDisplayText(attrs.message)
-  const response = toDisplayText(attrs.response)
-  if (message && response) return `${message}\n\n${response}`
-  if (message) return message
-  if (response) return response
-  const extra = firstNonEmptyString([toDisplayText(attrs.payload), toDisplayText(attrs.request)])
-  return extra || ''
-}
-
-function extractErrorTextFromEvents(events: unknown): string | undefined {
-  if (!events) return undefined
-  const readErr = (obj: Dict): string | undefined => {
-    const attrs = (isPlainObject(obj.attributes) ? obj.attributes : undefined) || obj
-    if (!isPlainObject(attrs)) return undefined
-    return firstNonEmptyString([
-      attrs.exception_message,
-      attrs.exceptionMessage,
-      attrs.message,
-      attrs.reason,
-      attrs.exception_stacktrace,
-      attrs.stackTrace,
-      attrs.stacktrace,
-    ])
-  }
-
-  if (isPlainObject(events)) {
-    const direct = readErr(events)
-    if (direct) return direct
-    for (const v of Object.values(events)) {
-      if (isPlainObject(v)) {
-        const hit = readErr(v)
-        if (hit) return hit
-      }
-      if (Array.isArray(v)) {
-        for (const item of v) {
-          if (isPlainObject(item)) {
-            const hit = readErr(item)
-            if (hit) return hit
-          }
-        }
-      }
-    }
-  }
-  return undefined
-}
-
-function normalizeTraceDetail(detail: unknown): { detailText: string; fallbackMessage?: string } {
-  if (detail == null) return { detailText: '' }
-  if (typeof detail === 'string') return { detailText: detail }
-  if (!isPlainObject(detail)) return { detailText: '' }
-
-  const attrs = isPlainObject(detail.attrs)
-    ? detail.attrs
-    : isPlainObject(detail.attributes)
-      ? detail.attributes
-      : undefined
-  const fallbackMessage = extractErrorTextFromEvents(detail.events)
-
-  // attrs.session（DeviceSessionInfo）：默认只展示 address，不整段 stringify detail
-  if (attrs && isPlainObject(attrs) && attrs.session != null) {
-    const line = formatSessionAddressDisplay(attrs.session)
-    return {
-      detailText: line,
-      fallbackMessage,
-    }
-  }
-
-  // 后端 detail 改为 {attrs,events} 后，仅识别 attrs 中可展示报文；
-  // 若无法识别则返回空，前端不渲染报文块。
-  const detailText = extractPayloadTextFromAttrs(attrs)
-  return { detailText, fallbackMessage }
-}
-
-function pickMessageIdFromPayloadLike(obj: Dict | undefined): string | undefined {
-  if (!obj) return undefined
-  const direct = normalizeKeyText(firstNonEmptyString([obj.messageId, obj.message_id, obj.msgId]))
-  if (direct) return direct
-
-  const headers = tryParseJsonObject(obj.headers)
-  const fromHeaders = normalizeKeyText(
-    firstNonEmptyString([headers?.messageId, headers?.message_id, headers?.msgId]),
-  )
-  if (fromHeaders) return fromHeaders
-
-  const msg = tryParseJsonObject(obj.message)
-  const fromMessage = normalizeKeyText(
-    firstNonEmptyString([msg?.messageId, msg?.message_id, msg?.msgId]),
-  )
-  if (fromMessage) return fromMessage
-  return undefined
-}
-
-function extractMessageId(detail: unknown, payload: TraceEventItem): string | undefined {
-  const direct = normalizeKeyText(
-    firstNonEmptyString([
-      (payload as Record<string, unknown>).messageId,
-      (payload as Record<string, unknown>).message_id,
-      (payload as Record<string, unknown>).msgId,
-    ]),
-  )
-  if (direct) return direct
-
-  if (isPlainObject(detail)) {
-    const self = pickMessageIdFromPayloadLike(detail)
-    if (self) return self
-    const attrs = isPlainObject(detail.attrs)
-      ? detail.attrs
-      : isPlainObject(detail.attributes)
-        ? detail.attributes
-        : undefined
-    if (attrs) {
-      const fromAttrs = pickMessageIdFromPayloadLike(attrs)
-      if (fromAttrs) return fromAttrs
-      const fromAttrsMessage = pickMessageIdFromPayloadLike(tryParseJsonObject(attrs.message))
-      if (fromAttrsMessage) return fromAttrsMessage
-      const fromAttrsResponse = pickMessageIdFromPayloadLike(tryParseJsonObject(attrs.response))
-      if (fromAttrsResponse) return fromAttrsResponse
-    }
-  }
-  const detailJson = tryParseJsonObject(detail)
-  if (detailJson) {
-    const fromDetailJson = pickMessageIdFromPayloadLike(detailJson)
-    if (fromDetailJson) return fromDetailJson
-  }
-  return undefined
-}
-
-function eventFingerprint(ev: TraceEventItem): string {
-  const core = [
-    ev.type || '',
-    ev.operation || '',
-    String(ev.startTimeNano ?? ''),
-    String(ev.endTimeNano ?? ''),
-    String(ev.startTime ?? ''),
-    String(ev.endTime ?? ''),
-    String((ev as Record<string, unknown>).messageId ?? ''),
-    ev.message || '',
-    ev.detail || '',
-    JSON.stringify(ev.observation || {}),
-  ].join('|')
-  const span = firstNonEmptyString([ev.spanId, (ev as Record<string, unknown>).span_id])
-  // 优先用 spanId 约束唯一性；缺失时退回内容指纹
-  return span ? `${span}|${core}` : core
-}
-
-function dedupeGroupEvents(g: TraceGroup): void {
-  if (!g.events.length) return
-  const seen = new Set<string>()
-  const deduped: TraceEventItem[] = []
-  for (const ev of g.events) {
-    const fp = eventFingerprint(ev)
-    if (seen.has(fp)) continue
-    seen.add(fp)
-    deduped.push(ev)
-  }
-  g.events = deduped
-}
-
-function normalizeTraceIdText(v: unknown): string {
-  const s = String(v ?? '').replace(/[^0-9a-fA-F]/g, '').toLowerCase()
-  return s
+function dedupeGroupEvents(group: TraceGroup): void {
+  group.events = traceUtils.dedupeTraceEvents(group.events)
 }
 
 function mergeTraceIds(target: TraceGroup, source: TraceGroup): void {
-  const set = new Set<string>()
-  const add = (v: string | undefined) => {
-    const n = normalizeTraceIdText(v)
-    if (n) set.add(n)
-  }
-  add(target.traceId)
-  add(source.traceId)
-  ;(target.traceIds || []).forEach((id) => add(id))
-  ;(source.traceIds || []).forEach((id) => add(id))
-  target.traceIds = [...set]
+  target.traceIds = traceUtils.collectTraceIds(
+    target.traceId,
+    source.traceId,
+    target.traceIds,
+    source.traceIds,
+  )
 }
 
 function hasSpanRelation(a: TraceGroup, b: TraceGroup): boolean {
-  const aSpan = new Set<string>()
-  const aParent = new Set<string>()
-  const bSpan = new Set<string>()
-  const bParent = new Set<string>()
-  const collect = (evs: TraceEventItem[], span: Set<string>, parent: Set<string>) => {
-    for (const ev of evs) {
-      const s = firstNonEmptyString([ev.spanId, (ev as Record<string, unknown>).span_id])
-      const p = firstNonEmptyString([ev.parentSpanId, (ev as Record<string, unknown>).parent_span_id])
-      if (s) span.add(String(s))
-      if (p) parent.add(String(p))
-    }
-  }
-  collect(a.events, aSpan, aParent)
-  collect(b.events, bSpan, bParent)
-  if (!aSpan.size || !bSpan.size) return false
-  for (const s of aSpan) if (bParent.has(s)) return true
-  for (const s of bSpan) if (aParent.has(s)) return true
-  return false
+  return traceUtils.hasTraceSpanRelation(a, b)
 }
 
 export function normalizeDeviceTraceEvent(payload: TraceEventItem, detail: unknown = payload.detail): TraceEventItem {
-  const messageId = extractMessageId(detail, payload)
-  const { detailText, fallbackMessage } = normalizeTraceDetail(detail)
-  const resolvedMessage = firstNonEmptyString([payload.message, payload.errorMessage, fallbackMessage])
-  const resolvedLevel = resolveLogLevelFromTracePayload(payload)
   return {
     ...payload,
     key: payload.key || randomString(),
-    detail: detailText,
-    observation: readTraceObservation(detail, payload.observation),
-    ...(messageId ? { messageId } : {}),
-    ...(resolvedMessage ? { message: resolvedMessage } : {}),
-    ...(resolvedLevel ? { logLevel: resolvedLevel } : {}),
+    ...traceUtils.normalizeTraceEventFields(payload, detail),
   }
+}
+
+function trimGroupEventsToLimit(group: TraceGroup): void {
+  group.events = traceUtils.trimTraceGroupEvents(group.events)
+}
+
+function trimTraceGroupsToLimit(groups: TraceGroup[]): TraceGroup[] {
+  return traceUtils.trimTraceGroups(groups)
 }
 
 function markTraceGroupUpdated(group: TraceGroup): void {
   group.version = (typeof group.version === 'number' ? group.version : 0) + 1
 }
 
+/**
+ * 传统详情 TraceLog 会话。响应式分组、批处理队列与 WebSocket 订阅均由本 Hook 独占。
+ * 设备切换、暂停或卸载时调用方负责触发 unsubscribe，Hook 释放帧调度并冲刷当前批次，迟到帧不会跨会话保存。
+ * 这里保留 device-debug 主题和独立 append 行为，共享工具只负责纯解析、时间轴和容量边界。
+ */
 export function useDeviceTraceLog(deviceId: Ref<string | undefined>) {
   const traceGroups = ref<TraceGroup[]>([])
   let socketSub: { unsubscribe: () => void } | undefined
 
   let pendingPayloads: TraceEventItem[] = []
   let rafId: number | null = null
+  let subscriptionEpoch = 0
 
   const mergeGroupMeta = (target: TraceGroup, source: TraceGroup) => {
     if (!target.messageId && source.messageId) target.messageId = source.messageId
@@ -412,12 +183,12 @@ export function useDeviceTraceLog(deviceId: Ref<string | undefined>) {
   }
 
   const findGroupIndexByTraceId = (traceId: string): number => {
-    const n = normalizeTraceIdText(traceId)
+    const n = traceUtils.normalizeTraceIdText(traceId)
     if (!n) return -1
     return traceGroups.value.findIndex((g) => {
-      const primary = normalizeTraceIdText(g.traceId)
+      const primary = traceUtils.normalizeTraceIdText(g.traceId)
       if (primary === n) return true
-      return (g.traceIds || []).some((id) => normalizeTraceIdText(id) === n)
+      return (g.traceIds || []).some((id) => traceUtils.normalizeTraceIdText(id) === n)
     })
   }
 
@@ -430,9 +201,7 @@ export function useDeviceTraceLog(deviceId: Ref<string | undefined>) {
     for (const raw of batch) {
       const ev = normalizeDeviceTraceEvent(raw)
       const tid = String(ev.traceId ?? '_no_trace_')
-      const mid = normalizeKeyText(
-        firstNonEmptyString([ev.messageId, (ev as Record<string, unknown>).message_id]),
-      )
+      const mid = traceUtils.normalizeTraceKey(ev.messageId ?? (ev as Record<string, unknown>).message_id)
       let idxByMessage = -1
       if (mid) {
         idxByMessage = traceGroups.value.findIndex((g) => g.messageId === mid)
@@ -460,7 +229,7 @@ export function useDeviceTraceLog(deviceId: Ref<string | undefined>) {
         const newGroup: TraceGroup = {
           key: randomString(),
           traceId: tid,
-          traceIds: normalizeTraceIdText(tid) ? [normalizeTraceIdText(tid)] : [],
+          traceIds: traceUtils.normalizeTraceIdText(tid) ? [traceUtils.normalizeTraceIdText(tid)] : [],
           ...(mid ? { messageId: mid } : {}),
           upstream: ev.upstream,
           downstream: ev.downstream,
@@ -482,7 +251,7 @@ export function useDeviceTraceLog(deviceId: Ref<string | undefined>) {
     for (const g of modifiedGroups) {
       if (!traceGroups.value.includes(g)) continue
       dedupeGroupEvents(g)
-      g.events.sort(compareTraceEvents)
+      g.events.sort(traceUtils.compareTraceLogEvents)
       trimGroupEventsToLimit(g)
       markTraceGroupUpdated(g)
     }
@@ -513,12 +282,14 @@ export function useDeviceTraceLog(deviceId: Ref<string | undefined>) {
     unsubscribe()
     const id = deviceId.value
     if (!id) return
+    const epoch = subscriptionEpoch
     const wsId = `device-debug-${id}`
     const topic = `/debug/device/${id}/trace`
     socketSub = wsClient
       .getWebSocket(wsId, topic, {})
       ?.pipe(map((res: any) => (res != null && res.payload !== undefined ? res.payload : res)))
       .subscribe((payload: any) => {
+        if (epoch !== subscriptionEpoch) return
         const typeStr = payload?.type != null ? String(payload.type).toLowerCase() : ''
         if (typeStr === 'log') {
           pushOrMergeGroup({
@@ -533,6 +304,7 @@ export function useDeviceTraceLog(deviceId: Ref<string | undefined>) {
   }
 
   const unsubscribe = () => {
+    subscriptionEpoch += 1
     if (rafId != null) {
       cancelAnimationFrame(rafId)
       rafId = null
@@ -550,6 +322,11 @@ export function useDeviceTraceLog(deviceId: Ref<string | undefined>) {
     }
     traceGroups.value = []
   }
+
+  onScopeDispose(() => {
+    unsubscribe()
+    clear()
+  })
 
   return {
     traceGroups,

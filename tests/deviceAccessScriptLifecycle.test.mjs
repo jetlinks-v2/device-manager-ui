@@ -19,8 +19,7 @@ function environment(t, api = {}, extra = {}) {
     '@jetlinks-web-core/utils/comm': { onlyMessage: (...args) => notices.push(args) },
     '@jetlinks-web-core/store/menu': { useMenuStore: () => ({ jumpPage() {} }) },
     '../../../../../store/instance': { useInstanceStore: () => store },
-    '../../../../../api/instance': api,
-    '../../../../../api/product': { getProviders: async () => ({ status: 200, result: [{ id: 'MQTT', description: 'MQTT provider' }] }) },
+    '../../../../../api/instance': { queryDeviceAccessProviders: async () => ({ status: 200, result: [{ id: 'MQTT', description: 'MQTT provider' }] }), ...api },
     ...extra,
   })
   const scope = vue.effectScope()
@@ -196,7 +195,8 @@ test('optional support and provider failures retain the main document without qu
     existsDevicePrincipalSupport: async () => ({ status: 403, result: false, message: 'not permitted' }),
     queryDeviceAccessDetail: async id => detail(id),
     getDevicePrincipal: async () => { credentialCalls++; return principal('forbidden') },
-  }, { '../../../../../api/product': { getProviders: async () => { throw new Error('provider list unavailable') } } })
+    queryDeviceAccessProviders: async () => { throw new Error('provider list unavailable') },
+  })
   const view = e.scope.run(() => e.modules.load(base + 'DeviceAccess/useInstanceAccessGuide.ts').useInstanceAccessGuide())
   await settle()
   assert.equal(credentialCalls, 0)

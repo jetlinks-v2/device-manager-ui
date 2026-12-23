@@ -97,6 +97,9 @@
               {{ formState.domain }}
             </a-descriptions-item>
             <a-descriptions-item label="SIP ID">{{ formState.sipId }}</a-descriptions-item>
+            <a-descriptions-item :label="$t('Media.GB28181.sourceMode')">
+              {{ $t(gb28181SourceModeKey(formState.strictSource)) }}
+            </a-descriptions-item>
             <a-descriptions-item>
               <!--               {{ $t('Media.GB28181.666483-8') }}                 -->
               <template v-if="formState.shareCluster">
@@ -127,6 +130,7 @@
 </template>
 
 <script setup lang="ts">
+import { gb28181SourceModeKey } from './gb28181SourcePolicy';
 import Gb28181ClusterForm from './Gb28181ClusterForm.vue';
 import Gb28181SignalForm from './Gb28181SignalForm.vue';
 import { useSignalWizard } from './useSignalWizard';

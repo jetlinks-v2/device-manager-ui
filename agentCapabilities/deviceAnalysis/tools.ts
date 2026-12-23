@@ -43,6 +43,7 @@ import {
   IOT_DEVICE_PROPERTY_AGGREGATE_TIME_FIELD,
   resolveIotDevicePropertyAggregateFields,
   resolveIotDevicePropertyAggregateOutputLabel,
+  withIotDevicePropertyAggregateBinding,
 } from './devicePropertyAggregate.support'
 import {
   IOT_DEVICE_MODEL_SECTIONS,
@@ -52,7 +53,7 @@ import {
   IOT_DEVICE_STATES,
 } from './constants'
 
-const t = (key: string) => i18n.global.t(`IotGeneralAgent.${key}`)
+const t = (key: string, params?: Record<string, unknown>) => i18n.global.t(`IotGeneralAgent.${key}`, params || {})
 const fieldLabel = (key: string) => String(i18n.global.t(key))
 
 const DEVICE_TOOL_USAGE: Record<string, Omit<ClientToolDescription, 'text'>> = {
@@ -513,11 +514,13 @@ export const createDeviceAnalysisTools = () => defineClientTools<GeneralAgentCon
     deviceMetricsService.messageTrend,
     { analytical: DEVICE_MESSAGE_TREND_CAPABILITY },
   )),
+  // 通用入口按获准的显式设备查询，模型、历史和聚合服务的第二参只供详情注入页面模型解析器。
+  // 这里只传业务参数，避免把运行时的项目上下文当成函数，也不跨调用缓存某个详情页的元数据。
   defineClientToolFactory('device_model_get', () => readonlyTool('device_model_get', [
     input('deviceId', 'string', true), input('section', domainAgentEnumValueType(IOT_DEVICE_MODEL_SECTIONS)),
     { ...input('keyword'), description: i18n.global.t('PropertyRuleAgent.modelKeyword') },
     input('limit', domainAgentIntegerValueType(1, 50)),
-  ], deviceAnalysisService.getModel)),
+  ], args => deviceAnalysisService.getModel(args))),
   defineClientToolFactory('device_latest_properties', () => readonlyTool('device_latest_properties', [
     input('deviceIds', domainAgentStringArrayValueType(20), true),
     input('propertyIds', domainAgentStringArrayValueType(20), true),
@@ -528,20 +531,23 @@ export const createDeviceAnalysisTools = () => defineClientTools<GeneralAgentCon
   ], deviceAnalysisService.propertyRules)),
   defineClientToolFactory('device_property_raw_records', () => timeScopedReadonlyTool('device_property_raw_records', [
     input('deviceId', 'string', true), input('propertyId', 'string', true),
-  ], deviceAnalysisService.propertyHistoryRecords)),
-  defineClientToolFactory('device_property_aggregate', () => timeScopedReadonlyTool('device_property_aggregate', [
-    input('deviceId', 'string', true),
-    input('propertyId'),
-    input('propertyIds', domainAgentStringArrayValueType(10)),
-    input('analysisMode', domainAgentEnumValueType(IOT_DEVICE_PROPERTY_ANALYSIS_MODES), true),
-    input('agg', domainAgentEnumValueType(IOT_DEVICE_PROPERTY_AGGREGATES)),
-    input('aggregates', domainAgentEnumArrayValueType(IOT_DEVICE_PROPERTY_AGGREGATES)),
-    input('interval'),
-  ], deviceAnalysisService.propertyAggregate, {
-    cacheableWithinTurn: true,
-    transformAlternatives: createIotDevicePropertyAggregateInputAlternatives,
-    analytical: IOT_DEVICE_PROPERTY_AGGREGATE_ANALYTICAL,
-  })),
+  ], args => deviceAnalysisService.propertyHistoryRecords(args))),
+  defineClientToolFactory('device_property_aggregate', () => {
+    const tool = timeScopedReadonlyTool('device_property_aggregate', [
+      input('deviceId', 'string', true),
+      input('propertyId'),
+      input('propertyIds', domainAgentStringArrayValueType(10)),
+      input('analysisMode', domainAgentEnumValueType(IOT_DEVICE_PROPERTY_ANALYSIS_MODES), true),
+      input('agg', domainAgentEnumValueType(IOT_DEVICE_PROPERTY_AGGREGATES)),
+      input('aggregates', domainAgentEnumArrayValueType(IOT_DEVICE_PROPERTY_AGGREGATES)),
+      input('interval'),
+    ], args => deviceAnalysisService.propertyAggregate(args), {
+      cacheableWithinTurn: true,
+      transformAlternatives: createIotDevicePropertyAggregateInputAlternatives,
+      analytical: IOT_DEVICE_PROPERTY_AGGREGATE_ANALYTICAL,
+    })
+    return withIotDevicePropertyAggregateBinding(tool)
+  }),
   defineClientToolFactory('device_health_summary', () => readonlyTool('device_health_summary', [
     input('productId'), input('productName'), input('area'), input('group'), input('limit', domainAgentIntegerValueType(1, 20)),
   ], deviceAnalysisService.healthSummary)),

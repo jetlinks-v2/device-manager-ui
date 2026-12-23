@@ -33,7 +33,7 @@
   </DefineStatuses>
   <DefineActions>
         <RegistryComponent page-code="unified-device-list" code="toolbar-actions" :active-type="activeType" @saved="refresh" is="a-space" :size="8" class="unified-device-list__actions">
-          <EmptyCreateButtonAction1 v-if="activeType === 'all' || isIotEntry" /><EmptyCreateButtonAction2 v-if="activeProvider?.create" />
+          <EmptyCreateButtonAction1 v-if="activeType === 'all' || isIotEntry" /><EmptyCreateButtonAction2 v-if="activeProvider?.create" :key="`create-${activeProvider.id}`" />
           <a-dropdown>
 						      <a-button>
 						        {{ t('UnifiedDeviceList.moreActions') }}
@@ -83,7 +83,7 @@
       </template>
       <template #end="{ collapsed, compact, toggle: toggleScope, startId }">
         <div class="unified-device-list__result-region" :class="{ 'is-split': !collapsed && !compact }">
-        <UnifiedDeviceResults :model="resultsModel" @selection-change="selectDevices" @visible-change="updateVisibleIds" @reading-change="updateReadingIndex" @load-more="list.loadMore" @refresh="refresh" @detail="openDeviceDetail" @toggle="toggle" @retry-details="list.retryDetails">
+        <UnifiedDeviceResults :model="resultsModel" @selection-change="selectDevices" @visible-change="updateVisibleIds" @reading-change="updateReadingIndex" @load-more="list.loadMore" @refresh="refresh" @detail="openDeviceDetail" @edit="edit" @toggle="toggle" @remove="remove" @retry-details="list.retryDetails">
           <template #header>
             <div v-show="toolbarDocked" ref="toolbarTarget" class="unified-device-list__toolbar-target" />
             <template v-if="!toolbarDocked && !batchMode">
@@ -115,10 +115,10 @@
       :is="provider.listGuide" :active="activeType === provider.id" :request="guideRequest"
       :configuration-request="configurationRequest" :project-id="guideProjectId" @refresh="refresh" />
     <component v-if="createEntry" :is="createEntry.component" :open="true" @update:open="createEntry = undefined" @saved="refresh" />
-    <IotAddDeviceDrawer v-if="!editing || editing.category === 'device'" v-model:open="editOpen" :project-id="projectId" :device="editing" :initial-product-id="initialProductId" :initial-template-id="initialTemplateId" :product-filter="createDrawerOptions" @saved="refresh" @created="handleDeviceCreated" />
+    <IotAddDeviceDrawer v-if="!editing || editing.category === 'device'" v-model:open="editOpen" :project-id="projectId" :device="editing" :initial-product-id="initialProductId" :product-filter="createDrawerOptions" @saved="refresh" @created="handleDeviceCreated" />
+    <component v-else-if="editing && providerOf(editing)?.editComponent" :is="providerOf(editing)?.editComponent" v-model:open="editOpen" :gateway="editing" :device="editing" :project-id="projectId" @saved="refresh" />
     <DeviceImport v-if="deviceImportOpen" :initial-product-id="deviceImportProductId" :auto-advance-initial-product="productOnboardingDeviceImport" @cancel="deviceImportOpen = false" @save="handleDeviceImportSaved" />
     <DeviceExport v-if="deviceExportOpen" :data="bulkQuery" @close="deviceExportOpen = false" />
-    <component v-else-if="editing && providerOf(editing)?.editComponent" :is="providerOf(editing)?.editComponent" v-model:open="editOpen" :gateway="editing" :device="editing" :project-id="projectId" @saved="refresh" />
     <component v-if="detailDevice && providerOf(detailDevice)?.detailComponent" :is="providerOf(detailDevice)?.detailComponent" v-bind="providerOf(detailDevice)?.detailProps?.(detailDevice)" @close-drawer="detailDevice = null" @close="detailDevice = null" />
     <IotDeviceAssignAreaModal v-if="spaceAreaSupported !== false" v-model:open="assignAreaOpen" :project-id="projectId" :selected-device-count="selectedIds.length" :saving="busy" :error="assignmentError" @save="assignArea" />
     <IotDeviceAssignGroupModal v-model:open="assignGroupOpen" :selected-device-count="selectedIds.length" :saving="busy" :error="assignmentError" @save="assignGroup" />
@@ -146,7 +146,7 @@ import DeviceExport from '../../Instance/Export/index.vue'
 import { isSaaS } from '@jetlinks-web-core/utils/consts'
 import UnifiedDeviceResults from './UnifiedDeviceResults.vue'
 import { useUnifiedDeviceWorkspace } from './useUnifiedDeviceWorkspace'
-const { t, guideProjectId, deviceMenuCode, menu, list, providers, isIotEntry, tabs, activeType, activeProvider, scope, filterFields, commonFilterFields, searchTerms, hasSearch, status, rows, total, loading, error, selectedIds, batchMode, providerOf, changeType, search, changeStatus, refresh, sidebarProps, spaceAreaSupported, scopeLoading, handleScopeChange, scopePanel, projectId, editing, editOpen, initialProductId, initialTemplateId, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, edit, toggle, remove, canDelete, batchToggle, batchRemove, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, configurationRequest, batchOperation, assignmentError, deviceExportOpen, bulkQuery, canAddGroup, canUpdateGroup, canDeleteGroup, groupDialogError, groupDialogMode, groupDialogOpen, groupEditing, groupSaving, groupMoving, moveGroup, openCreateChildGroup, openCreateGroup, openEditGroup, saveGroup, statusOptions, handleStatusSegmentedClick, handleStatusSegmentedKeydown, canDeviceBatchAction, canConfigureGatewayPlugins, canConfigureGatewayAlgorithms, handleDeviceCreated, handleBatchChanged, handleBatchMenuClick, handleDeviceImportSaved, openCreateDrawer, confirmDeleteGroup, resultsModel, updateVisibleIds, updateReadingIndex, selectDevices, openDeviceDetail } = useUnifiedDeviceWorkspace()
+const { t, guideProjectId, menu, list, providers, isIotEntry, tabs, activeType, activeProvider, scope, filterFields, commonFilterFields, searchTerms, hasSearch, status, rows, total, loading, error, selectedIds, batchMode, providerOf, changeType, search, changeStatus, refresh, sidebarProps, spaceAreaSupported, scopeLoading, handleScopeChange, scopePanel, projectId, editing, editOpen, initialProductId, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, edit, toggle, remove, batchToggle, batchRemove, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, configurationRequest, batchOperation, assignmentError, deviceExportOpen, bulkQuery, canAddGroup, canUpdateGroup, canDeleteGroup, groupDialogError, groupDialogMode, groupDialogOpen, groupEditing, groupSaving, groupMoving, moveGroup, openCreateChildGroup, openCreateGroup, openEditGroup, saveGroup, statusOptions, handleStatusSegmentedClick, handleStatusSegmentedKeydown, canDeviceBatchAction, canConfigureGatewayPlugins, canConfigureGatewayAlgorithms, handleDeviceCreated, handleBatchChanged, handleBatchMenuClick, handleDeviceImportSaved, openCreateDrawer, confirmDeleteGroup, resultsModel, updateVisibleIds, updateReadingIndex, selectDevices, openDeviceDetail } = useUnifiedDeviceWorkspace()
 const { model: batchModel } = batchOperation
 const [DefineEmptyCreateAction1, EmptyCreateButtonAction1] = createReusableTemplate()
 const [DefineEmptyCreateAction2, EmptyCreateButtonAction2] = createReusableTemplate()
@@ -156,7 +156,7 @@ const toolbarTarget = ref<HTMLElement>(), toolbarDocked = ref(false)
 </script>
 <style scoped lang="less">
 .unified-device-list-container { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; container-type:inline-size; }
-.unified-device-list { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; box-sizing:border-box; padding:18px 24px 16px; overflow:hidden; background:var(--jet-theme-bg-container); }
+.unified-device-list { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; box-sizing:border-box; padding:18px 1rem 1rem; overflow:hidden; background:var(--jet-theme-bg-container); }
 @container (max-width: 768px) {
   .unified-device-list { padding:12px 16px; }
 }

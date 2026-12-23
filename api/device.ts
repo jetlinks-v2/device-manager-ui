@@ -1,5 +1,4 @@
 import {normalizeDeviceTypeValue} from '../utils/deviceType'
-export {normalizeDeviceTypeValue} from '../utils/deviceType'
 import dayjs from 'dayjs'
 import { request } from '@jetlinks-web/core'
 import { TOKEN_KEY } from '@jetlinks-web/constants'
@@ -23,8 +22,6 @@ import type {
   DeviceDocumentBind,
   DeviceDocumentType,
   DeviceExtension,
-  DeviceGatewayDetailResponse,
-  DeviceLibraryGatewayDetail,
   DeviceProductPageQueryInput,
   DeviceProductPageResult,
   DevicePageResult,
@@ -864,17 +861,6 @@ export const queryDeviceProductById_api = async (productId: string): Promise<Iot
   return product ? toProductTemplate(product) : null
 }
 
-export const queryDeviceGatewayById_api = async (accessId: string): Promise<DeviceLibraryGatewayDetail | null> => {
-  if (!accessId) return null
-  const context = getProjectRuntimeContext(true)
-  const response = await request.get(
-    `/gateway/device/${encodeURIComponent(accessId)}/detail`,
-    {},
-    { ...withProjectRuntimeRequest(context), hiddenError: true },
-  )
-  return unwrapResult<DeviceGatewayDetailResponse>(response) ?? null
-}
-
 export const queryDeviceTemplates_api = async (deviceType?: string): Promise<DeviceTemplateProductInput[]> => {
   const response = await request.post('/device/template/_query/no-paging?paging=false', buildNoPagingBody([
     ...withDeviceTypeTerm([], deviceType),
@@ -916,7 +902,7 @@ export const queryDeviceProductDocuments_api = async (
 
 export const readDeviceDocumentFileText_api = async (fileId: string): Promise<string> => {
   if (!fileId) return ''
-  return streamToUtf8Text(await request.getStream(`/file/${encodeURIComponent(fileId)}`))
+  return streamToUtf8Text(await request.getStream(`/file/_read?fileId=${encodeURIComponent(fileId)}`))
 }
 
 export const createProductFromDeviceTemplate_api = async (input: CreateProductFromTemplateInput): Promise<IotDeviceProductTemplate> => {

@@ -101,6 +101,8 @@
   </div>
 </template>
 <script setup lang="ts">
+// 表单读取外层编辑会话的草稿和已保存快照，通知与条件编辑共享同一提交边界。
+import { propertyUnitSymbols } from '../../alarm/hooks/usePropertyUnits'
 import { computed, nextTick, ref, watch, type UnwrapNestedRefs } from 'vue'
 import type { RulePart } from './codec'
 import { I18nT, useI18n } from 'vue-i18n'
@@ -158,7 +160,7 @@ function confirmName(event: KeyboardEvent) {
   event.preventDefault()
   if (props.editor.alarmNameValue.trim()) closeName(false)
 }
-const summaryRows = computed(() => summarizeRuleRows(props.editor.parsed, props.property, $t))
+const summaryRows = computed(() => summarizeRuleRows(props.editor.parsed, props.property, $t, propertyUnitSymbols.value))
 const multipleStages = computed(() => props.editor.steps.filter(step => step.enabled).length > 1)
 const valueModes = computed(() => [
   { value: 'ignore', label: $t('PropertyRules.sentence.ignore'), icon: 'StopOutlined', description: 'PropertyRules.choice.ignore' },

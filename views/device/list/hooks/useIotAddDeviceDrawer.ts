@@ -7,6 +7,7 @@ import {
   queryDeviceProductById_api,
   queryDeviceProductPage_api,
   type DeviceCreationSource,
+  type DeviceQueryTerm,
   type DeviceLibraryCapabilityState,
   type DeviceLibraryInstallProgress,
   type DeviceLibraryTemplateQueryInput,
@@ -78,6 +79,13 @@ type IotAddDeviceDrawerHandlers = {
   templateReady?: () => void
 }
 
+/**
+ * 新增抽屉会话拥有步骤来源、表单草稿、远程候选分页和提交锁，组件只负责展示与事件转发。
+ * 打开或预设模板变化时初始化会话，来源、分类、分页和设备库能力请求按当前 openSequence 写入；
+ * 关闭重开会递增代次，使旧候选、安装进度和配置目录不能回填新会话。onSubmit 在首次校验前
+ * 拒绝重复提交，提交组装和绑定由本 Hook 统一完成，卸载后的资源仅由请求代次自然失效。
+ */
+
 function normalizeCategoryTree(nodes: Record<string, any>[] = []): ProductCategoryTreeNode[] {
   return nodes.map((node) => ({
     ...node,
@@ -133,6 +141,7 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   let openSequence = 0
   let productRequestSequence = 0
   let libraryRequestSequence = 0
+  let submitSequence = 0
 
   const form = reactive({
     id: '', name: '', areaId: '', area: '', groupId: [] as string[], description: '', imageUrl: '', i18nMessages: {} as Record<string, Record<string, string>>,
@@ -243,14 +252,16 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   // 分类树及“全部/未分类”数量必须来自同一统计响应，避免筛选范围与展示数量不一致。
   async function loadProductCategories() {
     if (categoryLoading.value) return
+    const requestSequence = openSequence
     categoryLoading.value = true
     try {
       const statistics = await queryDeviceProductCategoryTree_api()
+      if (requestSequence !== openSequence || !props.open) return
       categoryTree.value = normalizeCategoryTree(statistics.categories)
       totalProductCount.value = statistics.total
       unclassifiedProductCount.value = statistics.unclassified
     } finally {
-      categoryLoading.value = false
+      if (requestSequence === openSequence) categoryLoading.value = false
     }
   }
 
@@ -304,13 +315,15 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
 
   async function loadDeviceLibraryTags() {
     if (libraryTagLoading.value) return
+    const requestSequence = openSequence
     libraryTagLoading.value = true
     try {
-      libraryTagGroups.value = await queryDeviceLibraryTags_api()
+      const groups = await queryDeviceLibraryTags_api()
+      if (requestSequence === openSequence && props.open) libraryTagGroups.value = groups
     } catch {
-      libraryTagGroups.value = []
+      if (requestSequence === openSequence) libraryTagGroups.value = []
     } finally {
-      libraryTagLoading.value = false
+      if (requestSequence === openSequence) libraryTagLoading.value = false
     }
   }
 
@@ -428,7 +441,8 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
     }
   }
 
-  function appendInstallProgress(progress: DeviceLibraryInstallProgress) {
+  function appendInstallProgress(progress: DeviceLibraryInstallProgress, requestSequence = submitSequence) {
+    if (requestSequence !== submitSequence || !props.open) return
     if (!progress.message) return
     installProgressLogs.value = [...installProgressLogs.value, { ...progress, id: `${Date.now()}-${installProgressLogs.value.length}` }]
   }
@@ -445,7 +459,7 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
 
   function resetForm() {
     creationMode.value = 'local'
-    openSequence += 1; productRequestSequence += 1; libraryRequestSequence += 1
+    openSequence += 1; productRequestSequence += 1; libraryRequestSequence += 1; submitSequence += 1
     initialTemplateLoading.value = false
     configOptionsLoading.value = false
     productLoading.value = false
@@ -497,6 +511,7 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   }
 
   async function onSubmit() {
+    if (busy.value) return
     errorMessage.value = ''
     if (!selectedSource.value) {
       errorMessage.value = $t('IotDeviceList.add.selectSourceFirst')
@@ -508,6 +523,8 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
       return
     }
     installProgressLogs.value = []
+    const requestSequence = ++submitSequence
+    const isCurrent = () => requestSequence === submitSequence && props.open
     busy.value = true
     submitAction.value = 'create'
     try {
@@ -522,7 +539,8 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
           template: selectedTemplate.value,
           productName: selectedTemplate.value.name,
           device: buildDeviceCreateInput(undefined, imageUrl),
-        }, { onProgress: appendInstallProgress })
+        }, { onProgress: (progress) => appendInstallProgress(progress, requestSequence) })
+        if (!isCurrent()) return
         product = result.product
         device = result.device
       } else {
@@ -530,8 +548,10 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
         if (!product) throw new Error($t('IotDeviceList.add.selectSourceFirst'))
         device = await createDevice_api(buildDeviceCreateInput(product, imageUrl))
       }
+      if (!isCurrent()) return
       if (!product) throw new Error($t('IotDeviceList.add.selectSourceFirst'))
       await bindCreatedDevice(device.id, product)
+      if (!isCurrent()) return
       try {
         if (creationSource.value === 'product' && creationMode.value === 'cloud' && product.masterProductId) {
           await deviceCloudSave({
@@ -560,8 +580,10 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
         if (creationSource.value === 'library') appendInstallProgress({ type: 'error', message: errorMessage.value })
       }
     } finally {
-      busy.value = false
-      submitAction.value = ''
+      if (requestSequence === submitSequence) {
+        busy.value = false
+        submitAction.value = ''
+      }
     }
   }
 

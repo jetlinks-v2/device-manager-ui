@@ -1,10 +1,10 @@
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
 import { defaultCondition, validateAlarmConditions } from '../conditions'
 import { buildMetricAlarmPayload, createMetricAlarmForm, metricAlarmForm, metricAlarmProperty,
   type MetricAlarmConfigOption, type MetricAlarmOutput, type MetricAlarmRule } from '../metricAlarm'
-import { saveMetricAlarm } from '../metricAlarmApi'
+import { saveMetricAlarm } from '../../../../api/metricAlarm'
 import { queryMetricAlarmConfigs, queryMetricAlarmDevices, queryMetricAlarmOutputs } from '../metricAlarmCatalog'
 import type { IotAlarmTargetSelectOption, IotAlarmTargetSelectQuery } from '../components/IotAlarmTargetSelect.vue'
 import type { EditorPanel } from '../components/editor/useDeviceAlarmEditor'
@@ -25,6 +25,10 @@ interface MetricAlarmEditorOptions {
   validateNotification: (form: DeviceAlarmFormModel) => string
 }
 
+/**
+ * 编辑会话独占指标草稿、目录和输出选项，选设备/指标或打开已有配置时读取。
+ * 切换和关闭使旧目录、输出请求失效；父级在作用域切换时关闭，卸载时会话自行清理。
+ */
 export function useMetricAlarmEditor({ canAdd, canUpdate, levels, validateNotification }: MetricAlarmEditorOptions) {
   const { t } = useI18n()
   const form = ref(createMetricAlarmForm())
@@ -195,6 +199,7 @@ export function useMetricAlarmEditor({ canAdd, canUpdate, levels, validateNotifi
     }
   }
 
+  onBeforeUnmount(closeEditor)
   return { active, saving, lockedScope, form, config, configOptions, output, outputOptions, editingId,
     loadingConfigs, loadingOutputs, deviceError, configError, outputError, failure, requestDevices, pickProduct, pickScope, pickDevice, pickConfig,
     pickOutput, retryConfigs, openEditor, openForConfig, closeEditor, edit, save }

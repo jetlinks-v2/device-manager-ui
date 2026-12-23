@@ -17,6 +17,7 @@ const { parse, compileScript, compileStyleAsync } = require('vue/compiler-sfc')
 const browserBinary = process.env.EVENT_DETAIL_BROWSER || [
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   '/usr/bin/google-chrome', '/usr/bin/chromium',
 ].find(existsSync)
 assert.ok(browserBinary, 'Set EVENT_DETAIL_BROWSER to Chrome or Edge')
@@ -26,7 +27,7 @@ import { createApp, h, reactive, nextTick } from 'vue'
 import Antd from 'ant-design-vue'
 import i18n from 'event-test-locales'
 import History from ${JSON.stringify(join(moduleRoot, 'views/device/list/components/device-detail/IotDeviceEventHistoryPane.vue'))}
-import PropertyDetail from ${JSON.stringify(join(moduleRoot, 'views/device/list/components/device-detail/IotDevicePropertyHistoryDetailModal.vue'))}
+import PropertyDetail from ${JSON.stringify(join(moduleRoot, 'views/device/list/components/device-detail/IotDevicePropertyDetailModal.vue'))}
 const values = {
   file: 'iVBORw0KGgo' + 'A'.repeat(300000) + 'END_OF_FILE',
   string: '第一行\\n第二行', int: 0, long: '9223372036854775807', float: 1.25, double: 3.14,
@@ -39,7 +40,9 @@ const fields = Object.keys(values).map(id => ({ id, name: id, valueType: {
   ...(id === 'double' ? { unit: 'percent' } : {}),
 }}))
 globalThis.fixture = { id: 'record-not-in-summary', timestamp: 1794470000000, value: values, historicalExtra: '完整保留' }
+globalThis.propertyCalls = []
 globalThis.queryCalls = []
+globalThis.addEventListener('unhandledrejection', event => globalThis.queryErrors.push(String(event.reason)))
 globalThis.queryErrors = []
 globalThis.state = reactive({
   deviceId: 'device-1', timeRange: 'all', propertyOpen: false,
@@ -52,27 +55,44 @@ globalThis.state = reactive({
 globalThis.flush = async () => { await nextTick(); await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))) }
 const app = createApp({ render: () => h('main', [
   h(History, { deviceId: state.deviceId, events: state.events, timeRange: state.timeRange }),
-  h(PropertyDetail, { open: state.propertyOpen, row: { value: state.propertyValue }, propertyName: '属性详情', valueType: { type: state.propertyType }, 'onUpdate:open': value => state.propertyOpen = value }),
+  h(PropertyDetail, { open: state.propertyOpen, deviceId: state.deviceId, tone: 'normal',
+    property: { id: state.propertyType, identifier: state.propertyType, name: '属性详情', dataType: state.propertyType,
+      valueType: { type: state.propertyType }, unit: state.propertyType === 'double' ? '%' : '' },
+    'onUpdate:open': value => state.propertyOpen = value }),
 ]) })
 app.use(Antd).use(i18n)
 app.component('AIcon', { render: () => h('span', '⌕') })
+app.component('j-ellipsis', { render() { return h('span', this.$slots.default?.()) } })
 app.component('CloudEmpty', { props: ['description'], render() { return h('div', this.description) } })
 app.mount('#app')
 `
 
 const styles = []
+let scopeId = 0
 const bundle = await build({
   absWorkingDir: runtimeRoot, stdin: { contents: source, resolveDir: runtimeRoot, loader: 'ts' },
   bundle: true, write: false, format: 'iife', platform: 'browser',
   define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': JSON.stringify({VITE_TOKEN_KEY:'X-Access-Token'}) },
   plugins: [{ name: 'event-history-harness', setup(context) {
     context.onResolve({ filter: /^(event-test-locales|@jetlinks-web-core\/locales)$/ }, () => ({ path: 'locales', namespace: 'fixture' }))
+    context.onResolve({ filter: /@device-manager-ui\/api\/deviceDetail$/ }, () => ({ path: 'property', namespace: 'fixture' }))
+    context.onResolve({ filter: /@jetlinks-web-core\/components\/ConditionFilter$/ }, () => ({ path: 'filter', namespace: 'fixture' }))
+    context.onResolve({ filter: /(@vuemap\/vue-amap|@jetlinks-web-core\/components\/AMapComponent)$/ }, () => ({ path: 'map', namespace: 'fixture' }))
     context.onResolve({ filter: /iotDeviceDetailReal\.service$/ }, () => ({ path: 'service', namespace: 'fixture' }))
     context.onResolve({ filter: /^@jetlinks-web\/utils$/ }, () => ({ path: 'messages', namespace: 'fixture' }))
     context.onResolve({ filter: /^@device-manager-ui\/api\/instance$/ }, () => ({ path: 'units', namespace: 'fixture' }))
     context.onLoad({ filter: /.*/, namespace: 'fixture' }, async ({ path }) => {
       const contents = path === 'locales'
         ? `import { createI18n } from 'vue-i18n'; import zh from ${JSON.stringify(join(moduleRoot, 'locales/lang/zh.json'))}; export default createI18n({ legacy:false, locale:'zh', messages:{zh} })`
+        : path === 'filter' ? `export { cloneTerms } from ${JSON.stringify(join(runtimeRoot, 'jetlinks-web-core/src/components/ConditionFilter/utils.ts'))}; export default () => null`
+        : path === 'map' ? 'export const ElAmapMarker = () => null; export default () => null'
+        : path === 'property' ? `export const iotDeviceDetailRealApi = {
+            queryPropertyData: async (...args) => {
+              globalThis.propertyCalls.push(args)
+              if (globalThis.propertyOverride) return globalThis.propertyOverride(...args)
+              return { result: { total: 1, pageIndex: 0, data: [{ id: 1, timestamp: 1794470000000, value: globalThis.state.propertyValue }] } }
+            }
+          }`
         : path === 'messages' ? `export const onlyMessage = value => globalThis.queryErrors.push(value); export const getToken = () => ''; export const randomString = () => 'event-fixture'`
         : path === 'units' ? `export const getUnit = async () => ({ success:true, result:[{id:'percent',symbol:'%'}] })`
         : `export const formatApiTime = value => new Date(value).toISOString(); export const iotDeviceDetailRealApi = { queryEvent: async (...args) => { globalThis.queryCalls.push(args); return globalThis.queryOverride ? globalThis.queryOverride(...args) : {result:{data:[globalThis.fixture],total:1,pageIndex:0}} } }`
@@ -81,7 +101,7 @@ const bundle = await build({
     context.onLoad({ filter: /\.css$/ }, async ({path}) => { styles.push(await readFile(path,'utf8')); return {contents:'',loader:'js'} })
     context.onLoad({ filter: /\.vue$/ }, async ({ path }) => {
       const { descriptor } = parse(await readFile(path, 'utf8'), { filename: path })
-      const id = `event-history-${styles.length}`
+      const id = `event-history-${++scopeId}`
       for (const style of descriptor.styles) {
         const content = style.src ? await readFile(resolve(dirname(path), style.src), 'utf8') : style.content
         const result = await compileStyleAsync({ source: content, filename: style.src ? resolve(dirname(path), style.src) : path, id: `data-v-${id}`, scoped: style.scoped,
@@ -89,7 +109,9 @@ const bundle = await build({
         assert.deepEqual(result.errors, [])
         styles.push(result.code)
       }
-      return { contents: compileScript(descriptor, { id, inlineTemplate: true }).content, loader: 'ts', resolveDir: dirname(path) }
+      const script = compileScript(descriptor, { id, inlineTemplate: true, genDefaultAs: 'fixtureComponent' }).content
+      const contents = `${script}\nfixtureComponent.__scopeId = "data-v-${id}"\nexport default fixtureComponent`
+      return { contents, loader: 'ts', resolveDir: dirname(path) }
     })
   } }],
 })
@@ -139,7 +161,7 @@ try {
   })
   const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
     const id = ++requestId
-    const timer = setTimeout(() => { pending.delete(id); reject(new Error(`Browser command timeout: ${method}`)) }, 12000)
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error(`Browser command timeout: ${method} ${params.expression?.slice(0, 180) ?? ''}`)) }, 12000)
     pending.set(id, { resolve: value => { clearTimeout(timer); resolve(value) }, reject: error => { clearTimeout(timer); reject(error) } })
     socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }))
   })
@@ -147,6 +169,9 @@ try {
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true })
   const command = (method, params) => send(method, params, sessionId)
   await command('Runtime.enable')
+  await command('Page.bringToFront')
+  // 无头 Chrome 在未拦截的 Esc 后可能将目标页置为 hidden，暂停 Ant 离场动画的 RAF。
+  await command('Emulation.setFocusEmulationEnabled', { enabled: true })
   await command('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false })
   const evaluate = async expression => {
     const response = await command('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
@@ -159,6 +184,10 @@ try {
       if (await evaluate(expression)) return
       await new Promise(resolve => setTimeout(resolve, 80))
     }
+    console.error(await evaluate(`({
+      open: state.propertyOpen, visibility: document.visibilityState, propertyCalls,
+      dialog: [...document.querySelectorAll('[role="dialog"]')].map(el => [el.className, el.clientWidth]),
+    })`))
     throw new Error(`Timeout: ${expression}; ${JSON.stringify(browserErrors)}`)
   }
   const openDetail = async () => {
@@ -195,18 +224,108 @@ try {
   assert.ok(await evaluate(`queryCalls.at(-1)[2].terms.length === 1`))
   console.log('PASS: event/device/time-range changes close stale details and query the new scope')
 
+  const press = async (key, code, virtualKey, text) => {
+    const event = { key, code, windowsVirtualKeyCode: virtualKey }
+    await command('Input.dispatchKeyEvent', { ...event, type: 'keyDown', text })
+    await command('Input.dispatchKeyEvent', { ...event, type: 'keyUp' })
+    await evaluate('globalThis.state.propertyOpen ? flush() : false')
+  }
+  const escape = () => press('Escape', 'Escape', 27)
+  const click = selector => evaluate(`document.querySelector('${selector}').click(); flush()`)
+  const action = '.detail-list__action'
+  const icon = '.property-value-preview--object'
+  const assertLayout = async () => {
+    const layout = await evaluate(`(() => {
+      const visible = selector => [...document.querySelectorAll(selector)].filter(el => el.getClientRects().length)
+      return {
+        dialogs: visible('[role="dialog"]').length, masks: visible('.ant-modal-mask').length,
+        overflow: visible('.ant-modal-content, .property-detail-modal, .detail-list, .history-detail, .history-value')
+          .filter(el => el.scrollWidth > el.clientWidth + 1 || el.getBoundingClientRect().right > innerWidth + 1)
+          .map(el => [el.className, el.clientWidth, el.scrollWidth]),
+        footer: visible('.ant-modal-footer button').length,
+      }
+    })()`)
+    assert.deepEqual(layout, { dialogs: 1, masks: 1, overflow: [], footer: 1 })
+  }
   await evaluate(`state.propertyOpen = true; flush()`)
+  await waitFor(`!!document.querySelector('${action}') && !document.querySelector('.ant-drawer-open')`)
+  await evaluate(`document.querySelector('${action}').focus()`)
+  await press('Enter', 'Enter', 13, '\r')
   await waitFor(`!!document.querySelector('.history-detail textarea')`)
   assert.equal(await evaluate(`document.querySelector('.history-detail textarea').value`), 'iVBORw0KGgo' + 'A'.repeat(300000) + 'END_OF_FILE')
-  assert.ok(await evaluate(`document.querySelector('.history-detail textarea').readOnly`))
+  assert.ok(await evaluate(`document.activeElement.matches('${action}[aria-expanded=true]')`))
+  await assertLayout()
+  await press('Tab', 'Tab', 9)
+  assert.ok(await evaluate(`(() => {
+    const text = document.querySelector('.history-detail textarea')
+    if (text !== document.activeElement) return false
+    text.select()
+    return text === document.activeElement && text.readOnly && text.scrollHeight > text.clientHeight &&
+      text.selectionEnd - text.selectionStart === text.value.length
+  })()`))
+  await escape()
+  assert.ok(await evaluate(`state.propertyOpen && !document.querySelector('.history-detail') && document.activeElement.matches('${action}')`))
+  await press(' ', 'Space', 32, ' ')
+  assert.ok(await evaluate(`!!document.querySelector('.history-detail textarea')`))
+  console.log('PASS: 1280x900, one dialog and mask, 300 KB selectable readonly value, Enter/Tab/Escape/focus/Space')
+
   await evaluate(`state.propertyType = 'double'; state.propertyValue = '40.53%'; flush()`)
+  await click(action)
   assert.equal(await evaluate(`document.querySelector('.history-detail input').value`), '40.53%')
-  await evaluate(`state.propertyType = 'object'; state.propertyValue = { nested: [0, false, {}] }; flush()`)
+  await evaluate(`globalThis.propertyOverride = () => new Promise(resolve => globalThis.answer = resolve); state.deviceId = 'device-3'; flush()`)
+  assert.ok(await evaluate(`propertyCalls.at(-1)[0] === 'device-3' && !document.querySelector('.history-detail, ${action}')`))
+  await evaluate(`globalThis.propertyOverride = null; answer({result:{data:[{value:0}],total:1}}); flush()`)
+  await click(action)
+  const lastRange = await evaluate('propertyCalls.at(-1)[2].terms[0].terms[0].value')
+  await click('.detail-ranges .ant-segmented-item:nth-child(2)')
+  assert.ok(await evaluate(`!document.querySelector('.history-detail')`))
+  assert.ok(await evaluate(`propertyCalls.at(-1)[2].terms[0].terms[0].value[0] < ${lastRange[0]}`))
+  console.log('PASS: formatted 40.53%, changing device and time range dismisses expanded property rows')
+
+  await evaluate(`state.propertyType = 'object'; state.propertyValue = { nested: [0, false, {}], long: 'X'.repeat(1200) }; flush()`)
+  await evaluate(`document.querySelector('${icon}').focus()`)
+  await click(icon)
   await waitFor(`!!document.querySelector('.history-detail .jv-container')`)
-  console.log('PASS: property details reuse the same renderer for long text, scalar values and nested JSON')
+  await assertLayout()
+  assert.ok(await evaluate(`document.querySelector('${icon}').getAttribute('aria-controls') === document.querySelector('.history-detail').id`))
+  await escape()
+  assert.ok(await evaluate(`state.propertyOpen && !document.querySelector('.history-detail')`))
+  console.log('PASS: inline object and Escape on its trigger')
+  await command('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false })
+  await click(action)
+  await assertLayout()
+  await evaluate(`state.propertyType = 'array'; state.propertyValue = [0,false,{}]; flush()`)
+  await click(icon)
+  await assertLayout()
+  assert.ok(await evaluate(`!!document.querySelector('.history-detail .jv-container')`))
+  assert.ok(await evaluate(`document.querySelector('.ant-modal-footer button').getBoundingClientRect().bottom <= innerHeight`))
+  console.log('PASS: narrow layout and array')
+  await evaluate(`state.propertyType = 'file'; state.propertyValue = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='; flush()`)
+  assert.equal(await evaluate(`document.querySelectorAll('.detail-list img').length`), 1)
+  await click(action)
+  await click('.detail-list .ant-image')
+  await waitFor(`!!document.activeElement.closest('.ant-image-preview-wrap')`)
+  await escape()
+  await waitFor(`!document.querySelector('.ant-image-preview-wrap')?.getClientRects().length`)
+  assert.ok(await evaluate(`state.propertyOpen && !!document.querySelector('.history-detail')`))
+  console.log('PASS: image preview receives Escape ahead of the expanded row')
+  await click('.ant-modal-footer button')
+  await waitFor(`!state.propertyOpen && !document.querySelector('.history-detail')`)
+  console.log('PASS: confirm closed property dialog')
+  await waitFor(`![...document.querySelectorAll('[role="dialog"]')].some(el => el.getClientRects().length)`)
+  await evaluate(`state.propertyOpen = true; flush()`)
+  await waitFor(`document.querySelector('.ant-modal') && !document.querySelector('.ant-zoom-enter-active, .ant-zoom-appear-active')`)
+  await click(action)
+  await evaluate(`document.querySelector('${action}').focus()`)
+  await escape()
+  assert.ok(await evaluate(`state.propertyOpen && !document.querySelector('.history-detail')`))
+  console.log('PASS: first Escape collapsed the row on mobile')
+  await escape()
+  await waitFor(`!state.propertyOpen && ![...document.querySelectorAll('[role="dialog"]')].some(el => el.getClientRects().length)`)
+  console.log('PASS: 390x844, object and array inline previews, no horizontal overflow, confirm and second Escape close the dialog')
   assert.deepEqual(browserErrors, [])
   assert.deepEqual(await evaluate('queryErrors'), [])
-  console.log('Browser verification complete: 3 scenario groups, 0 browser exceptions')
+  console.log('Browser verification complete: 0 browser exceptions, 0 rejected promises')
 } catch (error) {
   console.error(error)
   throw error

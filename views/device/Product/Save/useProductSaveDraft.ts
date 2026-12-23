@@ -3,7 +3,7 @@ import { cloneDeep } from 'lodash-es'
 import { computed, onScopeDispose, reactive, ref } from 'vue'
 import type { FormInstance } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
-import { category } from '../../../../api/product'
+import { queryTree } from '../../../../api/category'
 import { loadProductEditSource } from '../services/productEditSource'
 import { device } from '../../../../assets'
 import type { ProductItem } from '../typings'
@@ -55,7 +55,7 @@ export function useProductSaveDraft(mode: () => number) {
     // 分类属于当前打开会话，失败不能保留另一会话的候选树。
     treeList.value = []
     try {
-      const response = await category({ sorts: [{ name: 'sortIndex', order: 'asc' }] })
+      const response = await queryTree({ paging: false, sorts: [{ name: 'sortIndex', order: 'asc' }] })
       if (current !== version) return
       if (response.status !== 200) throw new Error('category')
       treeList.value = productCategoryOptions(response.result || [])

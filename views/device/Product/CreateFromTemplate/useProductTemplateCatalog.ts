@@ -2,7 +2,7 @@ import { computed, onScopeDispose, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { queryTemplateList } from '../../../../api/template'
 import { queryTagCategoryNoPaging, queryTagTree } from '../../../../api/tag'
-import { category, getProviders, queryGatewayList } from '../../../../api/product'
+import { category, queryProductAccessProviders, queryGatewayList } from '../../../../api/product'
 import { accessConfigTypeFilter } from '@jetlinks-web-core/utils/comm'
 import { accessType } from '../../data'
 import { templateQueryTerms, templateTagOptions, type TemplateSearchTerm, type TemplateTagOption } from './templateCreation'
@@ -21,7 +21,7 @@ export function useProductTemplateCatalog() {
     { title: $t('Product.index.660348-28'), dataIndex: 'name', key: 'name', search: { type: 'string' } },
     { title: $t('Product.index.660348-33'), key: 'classifiedId', dataIndex: 'classifiedId', search: { type: 'treeSelect', options: async () => (await category({ paging: false })).result } },
     { title: $t('Product.index.660348-29'), key: 'accessProvider', dataIndex: 'accessProvider', search: { type: 'select', options: async () =>
-      accessConfigTypeFilter((await getProviders()).result || []).filter((item: { value: string }) => accessType.includes(item.value)) } },
+      accessConfigTypeFilter((await queryProductAccessProviders()).result || []).filter((item: { value: string }) => accessType.includes(item.value)) } },
     { title: $t('Product.index.660348-5'), key: 'accessId', dataIndex: 'accessId', search: { type: 'select', options: async () =>
       ((await queryGatewayList({ paging: false })).result || []).map((item: { name: string; id: string }) => ({ label: item.name, value: item.id })) } },
   ])

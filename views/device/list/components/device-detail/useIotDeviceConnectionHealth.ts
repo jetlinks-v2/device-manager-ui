@@ -4,6 +4,12 @@ import i18n from '@jetlinks-web-core/locales'
 import { queryDashboard } from '@jetlinks-web-core/api/comm'
 import type { IotDevice } from '../../types'
 
+/**
+ * 连接健康会话仅拥有当前设备的时间窗口、趋势数据和 loading/error 展示状态。设备或窗口变化时
+ * 触发一次查询，响应必须匹配当前设备与窗口快照才写入；窗口切换会让旧曲线失效，Hook 不持有
+ * 长连接或 timer，组件停用/卸载由 Vue 停止 watch 并丢弃迟到结果。
+ */
+
 export type ConnectionWindow = 'today' | 'week' | 'month'
 export type ConnectionTimelineState = 'online' | 'offline'
 
@@ -62,6 +68,8 @@ export function useIotDeviceConnectionHealth(
   const connectionWindow = ref<ConnectionWindow>('week')
   const timelineData = ref<ConnectionTimelineValue | null>(null)
   const loading = ref(false)
+  let requestVersion = 0
+  const activeRequests = new Set<number>()
 
   const connectionWindowConfig = computed(() => getConnectionWindowConfig(connectionWindow.value))
 
@@ -77,14 +85,24 @@ export function useIotDeviceConnectionHealth(
   })
 
   async function loadConnectionTimeline() {
+    const requestId = ++requestVersion
     const deviceId = device.value?.id
     if (!deviceId) {
-      timelineData.value = null
+      activeRequests.clear()
+      if (requestId === requestVersion) {
+        timelineData.value = null
+        loading.value = false
+      }
       return
     }
 
+    const requestedWindow = connectionWindow.value
     const config = connectionWindowConfig.value
+    activeRequests.add(requestId)
     loading.value = true
+    const isCurrentRequest = () => requestId === requestVersion
+      && device.value?.id === deviceId
+      && connectionWindow.value === requestedWindow
     try {
       const response: any = await queryDashboard([
         {
@@ -111,11 +129,12 @@ export function useIotDeviceConnectionHealth(
             ? response
             : []
       const value = rows[0]?.data?.value ?? rows[0]?.value ?? rows[0]?.data
-      timelineData.value = normalizeConnectionTimelineValue(value)
+      if (isCurrentRequest()) timelineData.value = normalizeConnectionTimelineValue(value)
     } catch (error) {
-      timelineData.value = null
+      if (isCurrentRequest()) timelineData.value = null
     } finally {
-      loading.value = false
+      activeRequests.delete(requestId)
+      loading.value = activeRequests.size > 0
     }
   }
 
@@ -286,7 +305,7 @@ function createConnectionTimelineBucket(
 
 function normalizeConnectionTimelineValue(value: any): ConnectionTimelineValue | null {
   if (!value || !Array.isArray(value.buckets)) return null
-  const buckets = value.buckets
+  const buckets: ConnectionTimelineBucket[] = value.buckets
     .map(normalizeConnectionTimelineBucket)
     .filter((item: ConnectionTimelineBucket | null): item is ConnectionTimelineBucket => Boolean(item))
   if (!buckets.length) return null
@@ -311,7 +330,7 @@ function normalizeConnectionTimelineBucket(value: any): ConnectionTimelineBucket
   const duration = Math.max(toNumber(value.duration, endTime - startTime), 0)
   if (duration <= 0) return null
 
-  const segments = value.segments
+  const segments: ConnectionTimelineSegment[] = value.segments
     .map((segment: any) => normalizeConnectionTimelineSegment(segment, duration))
     .filter((item: ConnectionTimelineSegment | null): item is ConnectionTimelineSegment => Boolean(item))
   const onlineDuration = toNumber(value.onlineDuration, segments
