@@ -14,6 +14,8 @@ const props = defineProps<{
   deviceId?: string
   deviceDetail?: Partial<DeviceInstance>
   tabs?: readonly string[]
+  tabLabels?: Readonly<Record<string, string>>
+  navigateTab?: (tab: string) => Promise<unknown>
   defaultTab?: string
 }>()
 
@@ -26,6 +28,8 @@ useDeviceDetailAgent({
   device,
   deviceId: () => props.deviceId,
   tabs: () => props.tabs,
+  tabLabels: () => props.tabLabels,
+  navigateTab: props.navigateTab,
   defaultTab: () => props.defaultTab,
 })
 </script>

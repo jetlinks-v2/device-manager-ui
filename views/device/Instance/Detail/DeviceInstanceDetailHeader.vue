@@ -239,7 +239,7 @@
 </template>
 
 <script setup lang="ts">
-import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import { toRefs, type PropType } from 'vue'
 import DeviceDetailFishboneSkeleton from './DeviceDetailFishboneSkeleton.vue'
 import DeviceIdMapping from './components/DeviceIdMapping.vue'

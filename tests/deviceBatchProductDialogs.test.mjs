@@ -153,11 +153,12 @@ function dialogs(t, entries, inklingApi) {
     '@jetlinks-web-core/components/DocumentHelp': shell('help'),
     '@jetlinks-web-core/store': { useMenuStore: () => ({ siderMenus: [] }) },
     '@jetlinks-web-core/utils/module-registry': { moduleRegistry: {} },
-    '@jetlinks-web-core/utils': { getBaseApi: () => '/api', getUploadHeaders: () => ({}) },
-    '@jetlinks-web-core/api/comm': { FileStaticPath: () => '/files' },
+    '@jetlinks-web-core/utils': { getBaseApi: () => '/api', getUploadHeaders: () => ({}), accessConfigTypeFilter: values => values },
+    '@jetlinks-web-core/api/comm': { FileStaticPath: () => '/files', getFileReadUrl: url => url },
+    '@jetlinks-web-core/services/file-address': { getFileDownloadUrl: url => url },
     '@jetlinks-web/constants': { TOKEN_KEY_URL: 'token' },
     '@jetlinks-web/utils': { onlyMessage() {}, getToken: () => 'test' },
-    '@device-manager-ui/api/product': { getProviders: async () => ({ result: [] }) },
+    '@device-manager-ui/api/product': { queryProductAccessProviders: async () => ({ result: [] }) },
     '@device-manager-ui/api/device': {
       queryDeviceProductCategoryTree_api: requests(trees), queryDeviceProductPage_api: requests(pages),
     },
@@ -194,6 +195,7 @@ function dialogs(t, entries, inklingApi) {
         ? vue.h('modal', { ...attrs }, [slots.title?.(), slots.default?.(), slots.footer?.()]) : null
     }
   } })
+  app.component('j-permission-button', shell('a-button'))
   app.config.globalProperties.$t = key => key
   for (const name of ['a-button', 'a-space', 'a-alert', 'a-spin', 'a-input', 'a-tree', 'a-pagination', 'a-radio-group',
     'a-radio-button', 'a-form', 'a-form-item', 'j-card-select', 'a-checkbox', 'a-upload-dragger', 'AIcon', 'CloudEmpty',
@@ -310,6 +312,21 @@ for (const refresh of [false, true]) {
     assert.equal(submissions.length, 2)
   })
 }
+
+test('export rechecks permission and disabled state on both confirmation paths', async t => {
+  const { hosts, pages, trees, urls, events } = dialogs(t, [
+    [exportPath, { allowed: false }], [exportPath, { disabled: true }],
+  ])
+  for (const task of trees) task.resolve(categories)
+  for (const task of pages) task.resolve(page([plugin('A')]))
+  await flush()
+  for (const host of hosts) {
+    button(host, 'Export.index.225315-0').props.onClick()
+    all(host, 'modal')[0].props.onOk()
+  }
+  assert.deepEqual(urls, [])
+  assert.deepEqual(events, [])
+})
 
 test('import and export isolate their cards, filters, paging, clearing and single synchronous download', async t => {
   const { hosts: [imp, exp], pages, trees, events, urls, open } = dialogs(t, [

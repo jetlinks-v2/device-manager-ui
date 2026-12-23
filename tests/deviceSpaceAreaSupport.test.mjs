@@ -40,15 +40,18 @@ test('a failed probe remains unknown and is retried instead of being cached as n
   assert.doesNotMatch(probe, /\.catch\(\(\)\s*=>\s*false\)/)
 })
 
-test('the unified list hides area operations only after space service absence is confirmed', () => {
+test('the unified list hides area operations only after space service absence is confirmed', async () => {
   assert.match(deviceScopeSource, /existsDeviceSpaceAreaSupport_api\(\)/)
   assert.match(deviceScopeSource, /showArea:\s*spaceAreaSupported\.value\s*!==\s*false/)
-  assert.match(deviceScopeSource, /if \(spaceAreaSupported\.value !== true\) return \[\]/)
+  const workspace = await readFile(new URL('../views/device/list/unified/useUnifiedDeviceWorkspace.ts', import.meta.url), 'utf8')
+  const presentation = await readFile(new URL('../views/device/list/unified/deviceListPresentation.ts', import.meta.url), 'utf8')
+  assert.match(deviceScopeSource, /if \(scopeType\.value === 'area' && spaceAreaSupported\.value !== true\) return \[\]/)
   assert.match(deviceScopeSource, /useIotDeviceScopeCounts\([\s\S]*spaceAreaSupported\)/)
   assert.match(unifiedListSource, /v-if="spaceAreaSupported !== false"/)
   assert.match(unifiedListSource, /spaceAreaSupported !== true/)
-  assert.match(unifiedListSource, /spaceAreaSupported\.value === false \? 'UnifiedDeviceList\.group' : 'UnifiedDeviceList\.areaAndGroup'/)
-  assert.match(unifiedListSource, /v-if="spaceAreaSupported !== false"/)
+  assert.match(workspace, /showArea: spaceAreaSupported\.value !== false/)
+  assert.match(presentation, /model\.showArea \? 'UnifiedDeviceList\.areaAndGroup' : 'UnifiedDeviceList\.group'/)
+  assert.match(unifiedListSource, /<IotDeviceAssignAreaModal v-if="spaceAreaSupported !== false"/)
 })
 
 test('the legacy list falls back to a group-only column when space support is unavailable', () => {

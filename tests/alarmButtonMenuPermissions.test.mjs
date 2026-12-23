@@ -19,7 +19,11 @@ const flatten = menus => menus.flatMap(menu => [menu, ...flatten(menu.children ?
 const menus = flatten(initializeMenu()).filter(menu => menu.code === 'iot-user/device/alarm')
 
 test('both alarm entries retain query access and expose a view grant and four independently assignable actions', () => {
-  assert.deepEqual(menus.map(menu => menu.owner).sort(), ['app', 'iot'])
+  const entries = initializeMenu().filter(root => flatten([root]).some(menu => menu.code === 'iot-user/device/alarm'))
+  assert.deepEqual(entries.map(root => root.code).sort(), ['alarm-center', 'app-alarm-center'])
+  assert.ok(entries.every(root => root.owner === 'iot'))
+  assert.equal(menus.length, 2)
+  assert.ok(menus.every(menu => menu.owner === 'iot'))
   for (const menu of menus) {
     assert.ok(menu.permissions.every(permission => permission.actions.every(action => action === 'query')))
     assert.deepEqual(menu.buttons.map(button => button.id), ['view', 'add', 'update', 'delete', 'handle'])

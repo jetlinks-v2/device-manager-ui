@@ -76,7 +76,7 @@
 </template>
 
 <script setup lang="ts">
-import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import { ref, type PropType } from 'vue'
 
 import IotDeviceStatusPill from './IotDeviceStatusPill.vue'

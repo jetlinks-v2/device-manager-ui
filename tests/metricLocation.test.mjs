@@ -28,11 +28,13 @@ test('business return uses current detail B and does not revive initial A after 
 test('workspace selection retains exact references for same owner and clears them on object change',()=>{
   const original={projectId:'p',metricOwnerType:'space',metricOwnerId:'a',metricConfigId:'second',metricOutputId:'output-2'}
   assert.deepEqual(metricWorkspaceSelectionFromQuery(original),{ownerType:'space',ownerId:'a'})
-  assert.deepEqual(metricWorkspaceQuery(original,{ownerType:'space',ownerId:'a'}),original)
-  assert.deepEqual(metricWorkspaceQuery(original,{ownerType:'space',ownerId:'b'}),{projectId:'p',metricOwnerType:'space',metricOwnerId:'b',metricConfigId:undefined,metricOutputId:undefined})
+  const configured = { ...original, metricTask: 'configuration', metricConfigurationType: 'space', metricConfigurationView: 'object', metricConfigurationColumns: ['x'] }
+  const cleared = { metricTask: undefined, metricConfigurationType: undefined, metricConfigurationView: undefined, metricConfigurationColumns: undefined }
+  assert.deepEqual(metricWorkspaceQuery(configured,{ownerType:'space',ownerId:'a'}),{ ...original, ...cleared })
+  assert.deepEqual(metricWorkspaceQuery(configured,{ownerType:'space',ownerId:'b'}),{...cleared,projectId:'p',metricOwnerType:'space',metricOwnerId:'b',metricConfigId:undefined,metricOutputId:undefined})
   assert.equal(metricWorkspaceSelectionFromQuery({metricOwnerType:['space'],metricOwnerId:'a'}),undefined)
   assert.deepEqual(metricWorkspaceSelectionFromQuery({metricOwnerType:'product',metricOwnerId:''}),{ownerType:'product',ownerId:''})
-  assert.deepEqual(metricWorkspaceQuery(original),{projectId:'p',metricOwnerType:undefined,metricOwnerId:undefined,metricConfigId:undefined,metricOutputId:undefined})
+  assert.deepEqual(metricWorkspaceQuery(configured),{...cleared,projectId:'p',metricOwnerType:'',metricOwnerId:undefined,metricConfigId:undefined,metricOutputId:undefined})
 })
 
 test('selection persistence isolates user, project and tenant without storing labels',()=>{

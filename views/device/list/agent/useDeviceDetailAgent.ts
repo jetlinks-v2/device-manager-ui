@@ -28,6 +28,8 @@ export interface UseDeviceDetailAgentOptions {
   deviceId?: MaybeRefOrGetter<string | undefined | null>
   enabled?: MaybeRefOrGetter<boolean>
   tabs?: MaybeRefOrGetter<readonly string[] | undefined>
+  tabLabels?: MaybeRefOrGetter<Readonly<Record<string, string>> | undefined>
+  navigateTab?: (tab: string) => Promise<unknown>
   defaultTab?: MaybeRefOrGetter<string | undefined>
 }
 
@@ -61,7 +63,7 @@ const resolveMarkdownTab = (href: unknown) => {
 
 /**
  * 每个页面宿主管理自己的服务、运行时与订阅，当前所有者向共享 AI Store 发布参数。
- * 首次进入、重新启用、缓存恢复或项目/设备/页签变化可接管会话。普通详情刷新只供当前所有者使用。
+ * 首次进入、重新启用、缓存恢复或项目/设备变化可接管会话。页签和详情刷新只供当前所有者使用。
  * 未提供页面设备时才补查。请求版本隔离本页旧结果，占位引用和链接处理器区分并存宿主。
  * 停用时取消自己的在途查询、暂停已就绪工具的发布；切换和卸载由本实例清理资源，释放前核对归属。
  */
@@ -74,6 +76,7 @@ export function useDeviceDetailAgent(options?: UseDeviceDetailAgentOptions) {
   let pendingParameters: object | undefined
   // 等待详情和失主清理后都可能没有运行时，仍须记住本次已准备过的导航身份。
   let preparedKey = ''
+  let preparedTabs = ''
   let activeService: ReturnType<typeof createDeviceDetailAgentService> | undefined
   let activeRuntime: AiClientToolRuntime | undefined
   let unsubscribeRuntime: (() => void) | undefined
@@ -139,17 +142,22 @@ export function useDeviceDetailAgent(options?: UseDeviceDetailAgentOptions) {
   const navigation = computed(() => {
     const projectId = normalizeText(resolveIotProjectId(route))
     const deviceId = resolveDeviceId()
-    const key = JSON.stringify([projectId, deviceId, resolveTabs(), resolveDefaultTab()])
-    return { projectId, deviceId, key }
+    const key = JSON.stringify([projectId, deviceId])
+    const tabsKey = JSON.stringify([resolveTabs(), resolveDefaultTab(), toValue(options?.tabLabels)])
+    return { projectId, deviceId, key, tabsKey }
   })
+
+  // 链接与工具走同一条宿主切页路径，兼容参数由各自的路由入口清理。
+  const navigateTab = async (tab: string) => {
+    if (options?.navigateTab) await options.navigateTab(tab)
+    else await router.replace({ query: { ...route.query, tab } })
+  }
 
   const handleMarkdownLink = ({ href, event }: { href: string; event: MouseEvent }) => {
     const tab = resolveMarkdownTab(href)
     if (!resolveTabs().includes(tab)) return false
     event.preventDefault()
-    void router.replace({
-      query: { ...route.query, tab },
-    })
+    void navigateTab(tab)
     return true
   }
 
@@ -173,9 +181,7 @@ export function useDeviceDetailAgent(options?: UseDeviceDetailAgentOptions) {
       tabSurface: {
         tabs,
         defaultTab: resolveDefaultTab(),
-        navigate: async (tab) => {
-          await router.replace({ query: { ...route.query, tab } })
-        },
+        navigate: navigateTab,
       },
     })
     activeService = service
@@ -208,8 +214,9 @@ export function useDeviceDetailAgent(options?: UseDeviceDetailAgentOptions) {
     })
     activeRuntime = runtime
     const status = resolvePromptStatus(device.connectionStatus || device.status)
+    const labels = toValue(options?.tabLabels)
     const tabLinks = tabs
-      .map(tab => `[${t(`tabs.${tab}`)}](#tab=${tab})`)
+      .map(tab => `[${labels?.[tab] || t(`tabs.${tab}`)}](#tab=${tab})`)
       .join('、')
     const parameters = {
       ...DEVICE_DETAIL_AGENT_BUILTIN_PARAMETERS,
@@ -268,7 +275,7 @@ export function useDeviceDetailAgent(options?: UseDeviceDetailAgentOptions) {
       return
     }
 
-    const { projectId, deviceId, key } = navigation.value
+    const { projectId, deviceId, key, tabsKey } = navigation.value
     if (!deviceId) {
       requestVersion += 1
       preparedKey = ''
@@ -276,23 +283,27 @@ export function useDeviceDetailAgent(options?: UseDeviceDetailAgentOptions) {
       return
     }
 
+    const pageDevice = matchingPageDevice(projectId, deviceId)
+    let reuseConversation = false
     if (preparedKey === key) {
       // 先核对归属再 prepare，否则旧页迟到的详情会覆盖新页占位，甚至使旧页卸载时误释放新会话。
       const owned = ownsConversation()
       if (!owned && !reactivated) return
-      if (owned && activeRuntime) {
+      if (owned && activeRuntime && preparedTabs === tabsKey) {
         publishTools(activeRuntime)
         return
       }
+      // 异步能力变化只替换当前设备的工具。重新 prepare 会关闭已打开的助手抽屉。
+      reuseConversation = owned && !!activeRuntime && !!pageDevice
     }
 
     const version = ++requestVersion
     disposeLocal()
     preparedKey = key
-    prepare(deviceId)
+    preparedTabs = tabsKey
+    if (!reuseConversation) prepare(deviceId)
     if (!projectId) return
 
-    const pageDevice = matchingPageDevice(projectId, deviceId)
     if (pageDevice) {
       await queryWithDevice(projectId, pageDevice, version)
       return
@@ -309,6 +320,7 @@ export function useDeviceDetailAgent(options?: UseDeviceDetailAgentOptions) {
     () => [
       isEnabled(),
       navigation.value.key,
+      navigation.value.tabsKey,
       normalizeText(resolvePageDevice()?.id),
       normalizeText(resolvePageDevice()?.projectId),
     ] as const,

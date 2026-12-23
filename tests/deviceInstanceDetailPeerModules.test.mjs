@@ -354,6 +354,7 @@ function createEnvironment(t, options = {}) {
   }
 
   const comm = {
+    getFileReadUrl: url => url,
     getFileUrlById: id => `file://${id}`,
     existsAiAgentSupport: () => Promise.resolve(options.aiSupported !== false),
     queryAgentList: (_pagePoint, clientId) => {
@@ -470,6 +471,7 @@ function createEnvironment(t, options = {}) {
     },
     '@jetlinks-web-core/hooks': { useRegistryOptions: ({ baseOptions }) => ({ mergedOptions: baseOptions }) },
     '@jetlinks-web-core/api/comm': comm,
+    '@jetlinks-web-core/services/file-address': { getFileReadUrl: comm.getFileReadUrl },
     '@jetlinks-web-core/utils/utils': { openEdgeUrl: async () => {}, isNoCommunity: false },
     '../../../../assets': { device: { deviceCard: 'device-card', button: 'refresh-icon' } },
     '@device-manager-ui/utils/dashboardProject': { isApplyDashboard: () => false },
@@ -1220,7 +1222,6 @@ async function loadDetailClientTools() {
     absWorkingDir: fileURLToPath(new URL('../', import.meta.url)),
     entryPoints: [detail + 'clientTools.ts'], bundle: true, write: false, platform: 'node', format: 'cjs', target: 'node22',
     alias: {
-      '@jetlinks-web-core/layout/components/AiChat/clientToolApi': './tests/clientToolApi.test-shim.ts',
       '@jetlinks-web-core/locales': './tests/i18n.test-shim.ts',
       '@jetlinks-web-core': '../../jetlinks-web-core/src',
     },

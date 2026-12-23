@@ -265,7 +265,7 @@
 </template>
 
 <script setup lang="ts">
-import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import { computed, nextTick, onActivated, onDeactivated, ref, watch } from 'vue'
 import type { ThemeConfig } from 'ant-design-vue/es/config-provider/context'
 import { createReusableTemplate, useElementSize } from '@vueuse/core'

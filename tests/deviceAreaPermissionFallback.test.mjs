@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import ts from 'typescript'
+import { runtimeModules } from './helpers/runtimeModules.mjs'
 
 const areaOptionsPath = new URL('../views/device/list/hooks/iotAreaTreeOptions.ts', import.meta.url)
 const filterPath = new URL('../views/device/list/hooks/useIotDeviceAssetFilters.ts', import.meta.url)
@@ -62,11 +63,15 @@ test('known device bindings supplement a permission-filtered area tree without b
 })
 
 test('unbound-device queries do not depend on the caller visible area IDs', () => {
-  assert.match(filterSource, /termType:\s*'space-bind\$any\$not'/)
-  assert.match(scopeCountsSource, /termType:\s*'space-bind\$any\$not'/)
-  assert.match(deviceScopeSource, /termType:\s*'space-bind\$any\$not'/)
-  assert.match(filterSource, /ANY_SPACE_BINDING_VALUE\s*=\s*'__any_space_binding__'/)
-  assert.match(scopeCountsSource, /value:\s*'__any_space_binding__'/)
+  const { buildDeviceScopeTerms, IOT_UNBOUND_AREA_SCOPE_ID } = runtimeModules().load('views/device/list/hooks/iotDeviceScopeTerms.ts')
+  for (const visible of [[], ['visible'], ['one', 'two']]) {
+    assert.deepEqual(buildDeviceScopeTerms('area', IOT_UNBOUND_AREA_SCOPE_ID, [], visible), [
+      { column: 'id', termType: 'space-bind$any$not', value: '__any_space_binding__' },
+    ])
+  }
+  assert.match(filterSource, /terms.push\(\.\.\.buildDeviceScopeTerms\(/)
+  assert.match(scopeCountsSource, /buildDeviceScopeTerms\('area', IOT_UNBOUND_AREA_SCOPE_ID,/)
+  assert.match(deviceScopeSource, /return buildDeviceScopeTerms\(scopeType.value, id,/)
   assert.doesNotMatch(deviceScopeSource, /space-bind\$not\$device/)
 })
 

@@ -38,7 +38,7 @@
 </template>
 
 <script setup lang="ts">
-import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { JsonViewer } from 'vue3-json-viewer'

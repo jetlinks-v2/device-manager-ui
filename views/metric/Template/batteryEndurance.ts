@@ -32,7 +32,7 @@ const template: MetricTemplate = {
     presentation: { settings: { primaryOutput: 'enduranceState', summaryOutputs: ['activityCount'] } } },
 }
 
-function parameter(id: string, name: Text, valueType: Record<string, unknown>, defaultValue?: number | boolean, expands: Record<string, unknown> = {}) {
+function parameter(id: string, name: Text, valueType: MetricTemplate['parameterDefinitions'][number]['valueType'], defaultValue?: number | boolean, expands: Record<string, unknown> = {}) {
   template.parameterDefinitions.push({ id, name: label(`parameter.${id}.name`, name), valueType, expands: { editable: true, ...expands, ...(defaultValue === undefined ? {} : { defaultValue }) } })
 }
 parameter(periodKey, text('活动量统计周期', 'Activity statistics period', '活動量の集計期間'), { type: 'long', min: minute, max: 7 * day }, day, { editor: 'durationMillis' })

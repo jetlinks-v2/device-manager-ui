@@ -29,7 +29,7 @@ test('product-only creation never exposes the device-library source', () => {
 })
 
 test('provider drawer creation is explicit and tab changes do not open it', () => {
-  assert.match(actions, /action !== 'create' && action !== 'import'\) return/)
+  assert.match(actions, /action !== 'import' && action !== 'create'\) return/)
   assert.match(actions, /'drawer' in provider\.create[\s\S]*?createDrawerOptions\.value = provider\.create\.drawer[\s\S]*?editOpen\.value = true/)
   assert.match(actions, /'drawer' in entry[\s\S]*?createDrawerOptions\.value = entry\.drawer[\s\S]*?editOpen\.value = true/)
   assert.match(list, /:product-filter="createDrawerOptions"/)

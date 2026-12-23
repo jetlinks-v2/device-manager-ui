@@ -189,7 +189,7 @@
 </template>
 
 <script setup lang="ts">
-import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import { useSlots } from 'vue'
 import { createReusableTemplate } from '@vueuse/core'
 import dayjs from 'dayjs'

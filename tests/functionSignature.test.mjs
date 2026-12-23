@@ -1,14 +1,16 @@
+import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as vue from 'vue'
 import { createComponentLoader, createComponentRenderer, walk, flush, passthrough, textContent } from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
-const path=value=>new URL(value,import.meta.url).pathname
+const path = value => fileURLToPath(new URL(value, import.meta.url))
 
 test('signature fragments route to their editor, preserve all parameters and expose readonly syntax',async t=>{
   let idFocus=0
   const Input=vue.defineComponent({props:['value','textStyle','placeholder'],setup:(props,{expose})=>{expose({edit:async()=>idFocus++});return()=>vue.h('identifier-editor',{value:props.value,style:props.textStyle,placeholder:props.placeholder})}})
   const load=createComponentLoader({
-    'vue-i18n':{useI18n:()=>({t:key=>key,locale:vue.ref('zh')})},
+    '@jetlinks-web-core/locales': { default: { global: { t: key => key } }, __esModule: true },
+    'vue-i18n':{useI18n:()=>({t:key=>key==='Base.columns.448718-42'?'Object':key,locale:vue.ref('en')})},
     '@jetlinks-web-core/components/I18n':{i18nText:value=>value},
     '@jetlinks-web-core/components/Editable/InputEditable.vue':{default:Input,__esModule:true},
   })

@@ -25,7 +25,10 @@ function mount(t, kind = 'DetailModal', initial = {}) {
   for (const method of ['queryPropertyData', 'queryPropertyNoPaging', 'queryPropertyAggregation']) {
     api[method] = (...args) => new Promise((resolve, reject) => calls.push({ method, args, resolve, reject }))
   }
-  const boundaries = { vue, '@jetlinks-web/utils': { randomString: () => 'condition' },
+  const boundaries = {
+    vue,
+    '@jetlinks-web-core/services/file-address': { getFileReadUrl: url => url },
+    '@jetlinks-web/utils': { randomString: () => 'condition' },
     '@device-manager-ui/api/deviceDetail': { iotDeviceDetailRealApi: api },
     '@jetlinks-web-core/components/JlDrawerShell/index.vue': { __esModule: true, default: {
       props: ['open'], setup: (p, { slots }) => () => p.open ? vue.h('drawer', null, slots.default?.()) : null,
