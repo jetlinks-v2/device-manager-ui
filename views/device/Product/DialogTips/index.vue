@@ -16,9 +16,9 @@
             <a-flex align="center" justify="space-between" :gap="16">
               <strong>{{ $t(step.title) }}</strong>
               <a-tooltip :title="step.ready ? undefined : $t(step.reason)">
-                <a-button :type="step.key === 'access' && step.ready ? 'primary' : 'default'" :disabled="!step.ready || step.complete" :loading="step.key === 'enable' && enablingProduct" @click="emitStep(step.key)">
+                <j-permission-button :has-permission="step.key === 'enable' ? 'device/Product:action' : true" :type="step.key === 'access' && step.ready ? 'primary' : 'default'" :disabled="!step.ready || step.complete" :loading="step.key === 'enable' && enablingProduct" @click="emitStep(step.key)">
                   {{ $t(step.complete ? 'DialogTips.index.379211-24' : step.action) }}
-                </a-button>
+                </j-permission-button>
               </a-tooltip>
             </a-flex>
             <p>{{ $t(step.complete ? 'DialogTips.index.379211-25' : step.description) }}</p>

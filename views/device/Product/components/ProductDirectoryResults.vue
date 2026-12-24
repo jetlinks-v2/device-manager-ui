@@ -72,12 +72,12 @@
       @click="emit('devices', record.id)"
     >
       <strong>{{ number(record.deviceCount) }}</strong>
-      <span>{{ t('Product.directory.deviceUnit') }}</span>
+      <span>{{ t('Product.directory.deviceUnit', record.deviceCount) }}</span>
     </a-button>
     <span v-else class="product-results__devices-text" :class="{ 'is-zero': !record.deviceCount }">
       {{
         record.deviceCount
-          ? t('Product.directory.deviceCount', { count: number(record.deviceCount) })
+          ? number(record.deviceCount) + ' ' + t('Product.directory.deviceUnit', record.deviceCount)
           : t('Product.directory.noDevices')
       }}
     </span>
@@ -91,7 +91,7 @@
           :disabled="action.disabled"
           :tooltip="action.tooltip"
           :aria-label="action.text"
-          @click="action.onClick"
+          @click="action.onClick?.(record, $event)"
         >
           <AIcon :type="action.icon" />
         </j-permission-button>
@@ -120,7 +120,7 @@
           :tooltip="actionTooltip(action)"
           :pop-confirm="action.popConfirm"
           :danger="action.key === 'delete'"
-          @click="action.onClick"
+          @click="action.onClick?.(record, $event)"
         >
           <template #icon><AIcon :type="action.icon" /></template>
           {{ action.text }}
@@ -144,18 +144,7 @@
     :aria-label="t('Product.directory.title')"
     :aria-busy="list.loading.value"
   >
-    <a-alert
-      v-if="list.error.value && list.items.value.length"
-      class="product-results__alert"
-      type="error"
-      show-icon
-      :message="t('Product.directory.loadFailed')"
-    >
-      <template #action>
-        <a-button type="link" @click="list.loadMore">{{ t('Product.directory.retry') }}</a-button>
-      </template>
-    </a-alert>
-    <div ref="viewport" class="product-results__viewport" @scroll.capture="handleTableScroll">
+    <div ref="viewport" class="product-results__viewport" @scroll.capture="handleScroll">
       <template v-if="compact">
         <VirtualScroll
           v-if="list.items.value.length"
@@ -165,7 +154,6 @@
           :data="list.items.value"
           :item-height="cardRowHeight"
           :style="{ height: '0px' }"
-          @scroll="rememberPosition"
           @reach-bottom="requestMore"
         >
           <template #renderItem="product">
@@ -194,7 +182,6 @@
           :virtual="{ itemHeight: tableRowHeight, overscan: 3, threshold: 1 }"
           :custom-row="() => ({ style: { height: `${tableRowHeight}px` } })"
           :custom-header-row="() => ({ style: { height: `${headerHeight}px` } })"
-          @scroll="rememberPosition"
         >
           <template #emptyText><EmptyState /></template>
           <template #bodyCell="{ column, record }">
@@ -266,7 +253,8 @@
 
 <script setup lang="ts">
 import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
-import { computed, nextTick, onActivated, onDeactivated, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import { useRetainedScroll } from '@jetlinks-web-core/hooks/useRetainedScroll'
 import type { ThemeConfig } from 'ant-design-vue/es/config-provider/context'
 import { createReusableTemplate, useElementSize } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
@@ -321,7 +309,7 @@ const [DefineDevices, Devices] = createReusableTemplate<{ record: ProductDirecto
 const [DefineRowActions, RowActions] = createReusableTemplate<{ record: ProductDirectoryItem }>()
 const [DefineEmptyState, EmptyState] = createReusableTemplate()
 
-type ScrollOwner = { scrollTo(top: number): void }
+type ScrollOwner = { $el: HTMLElement; scrollTo(top: number): void }
 const viewport = ref<HTMLElement>()
 const table = ref<ScrollOwner>()
 const cards = ref<ScrollOwner>()
@@ -331,7 +319,8 @@ const { width, height } = useElementSize(viewport)
 const tableBody = computed(() => table.value && viewport.value?.querySelector<HTMLElement>('.ant-table-body'))
 const { width: bodyWidth } = useElementSize(tableBody)
 const availableWidth = computed(() => bodyWidth.value || width.value)
-const compact = computed(() => width.value > 0 && width.value < 640)
+// KeepAlive 停用时容器宽度归零，保留当前布局，避免销毁滚动容器。
+const compact = computed<boolean>(previous => width.value > 0 ? width.value < 640 : previous ?? false)
 const bodyHeight = computed(() => Math.max(1, height.value - headerHeight))
 
 const columns = computed(() => productDirectoryColumns(t, availableWidth.value))
@@ -341,25 +330,15 @@ const tableWidth = computed(() => productDirectoryTableWidth(columns.value))
 const list = useProductDirectory(() => props.params)
 watch(() => props.revision, () => list.reload())
 
-let readingTop = 0
-let active = true
-function rememberPosition(event: Event) {
-  if (active) readingTop = (event.target as HTMLElement | null)?.scrollTop ?? 0
+const scrollElement = computed(() => compact.value ? cards.value?.$el : tableBody.value ?? undefined)
+const retained = useRetainedScroll(scrollElement)
+function handleScroll(event: Event) {
+  const target = scrollElement.value
+  if (!target || event.target !== target || !retained.onScroll() || compact.value) return
+  if (target.scrollHeight > target.clientHeight && target.scrollHeight - target.scrollTop - target.clientHeight < tableRowHeight * 2) {
+    requestMore()
+  }
 }
-function handleTableScroll(event: Event) {
-  if (compact.value || !active) return
-  const target = event.target as HTMLElement | null
-  if (!target || target.clientHeight <= 0 || target.scrollHeight <= target.clientHeight) return
-  readingTop = target.scrollTop
-  if (target.scrollHeight - readingTop - target.clientHeight < tableRowHeight * 2) requestMore()
-}
-onDeactivated(() => { active = false })
-onActivated(async () => {
-  const top = readingTop
-  await nextTick()
-  ;(compact.value ? cards.value : table.value)?.scrollTo(top)
-  active = true
-})
 
 function requestMore() {
   if (!list.error.value) void list.loadMore()
@@ -376,7 +355,7 @@ watch([() => list.loading.value, () => list.items.value.length, bodyHeight, comp
 })
 
 function reload() {
-  readingTop = 0
+  retained.reset()
   ;(compact.value ? cards.value : table.value)?.scrollTo(0)
   list.reload()
 }
@@ -414,7 +393,7 @@ function actionTooltip(action: ProductListAction) {
 <style scoped>
 .product-results {
   flex: 1;
-  min-height: 0;
+  min-height: 228px;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -428,10 +407,6 @@ function actionTooltip(action: ProductListAction) {
     padding-inline: 16px;
     padding-bottom: 8px;
   }
-}
-.product-results__alert {
-  flex: none;
-  margin-bottom: 12px;
 }
 .product-results__viewport {
   flex: 1;
@@ -449,6 +424,7 @@ function actionTooltip(action: ProductListAction) {
 .product-results :deep(.ant-table-thead > tr > td) {
   background: var(--shell-table-head-bg, transparent);
   color: var(--shell-table-head-ink, var(--shell-ink-muted, var(--jet-theme-text-secondary)));
+  white-space: nowrap;
   font-size: 12.5px;
   font-weight: 500;
   border-bottom-color: var(--shell-divider, var(--line));
@@ -494,6 +470,13 @@ function actionTooltip(action: ProductListAction) {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 500;
+}
+.product-results__name :deep(> span) {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .product-results__name.ant-btn.ant-btn-link {
   color: var(--jet-theme-text, var(--ink-1));
@@ -593,6 +576,7 @@ function actionTooltip(action: ProductListAction) {
   height: auto;
   padding: 0;
   font-size: 13px;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 .product-results__devices-link.ant-btn.ant-btn-link {
@@ -607,6 +591,7 @@ function actionTooltip(action: ProductListAction) {
 }
 .product-results__devices-text {
   font-size: 13px;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
   color: var(--jet-theme-text-secondary, var(--ink-2));
 }
@@ -654,11 +639,13 @@ function actionTooltip(action: ProductListAction) {
 }
 .product-results__load-action {
   display: flex;
+  justify-content: flex-end;
   align-items: center;
   gap: 8px;
   min-width: 0;
 }
 .product-results__load-action > .ant-btn {
+  flex: none;
   padding-inline: 0;
   font-size: 12px;
 }

@@ -1,8 +1,5 @@
 <template>
   <div class="product-category-tree" :aria-label="$t('Product.index.660348-36')">
-    <header class="product-category-tree__header">
-      <strong>{{ $t('Product.index.660348-36') }}</strong>
-    </header>
     <a-input
       v-model:value="keyword"
       class="product-category-tree__search"
@@ -37,8 +34,8 @@
             <IotTreeNodeRow
               :count="Math.max(0, Number(node.productCount) || 0)"
               :count-tooltip="$t('Product.index.660348-44', { count: Math.max(0, Number(node.productCount) || 0) })"
-              :show-action="!isScopeNode(node.id) && (canAdd || canUpdate || canDelete)"
-              :reserve-action-space="canAdd || canUpdate || canDelete"
+              :show-action="!isScopeNode(node.id)"
+              reserve-action-space
               :action-aria-label="$t('Category.index.779033-4')"
             >
               <template #icon>
@@ -50,21 +47,29 @@
               </template>
               <template #label>{{ node.i18nName || node.name }}</template>
               <template #action>
-                <a-menu-item v-if="canAdd" @click="emit('add-root')">
-                  <AIcon type="PlusOutlined" aria-hidden="true" />
-                  {{ $t('Category.index.779033-15') }}
+                <a-menu-item key="add-root">
+                  <j-permission-button type="text" :has-permission="canAdd" @click="emit('add-root')">
+                    <template #icon><AIcon type="PlusOutlined" aria-hidden="true" /></template>
+                    {{ $t('Category.index.779033-15') }}
+                  </j-permission-button>
                 </a-menu-item>
-                <a-menu-item v-if="canAdd" @click="emit('add-child', node)">
-                  <AIcon type="PlusOutlined" aria-hidden="true" />
-                  {{ $t('Category.index.779033-7') }}
+                <a-menu-item key="add-child">
+                  <j-permission-button type="text" :has-permission="canAdd" @click="emit('add-child', node)">
+                    <template #icon><AIcon type="PlusOutlined" aria-hidden="true" /></template>
+                    {{ $t('Category.index.779033-7') }}
+                  </j-permission-button>
                 </a-menu-item>
-                <a-menu-item v-if="canUpdate" @click="emit('edit', node)">
-                  <AIcon type="EditOutlined" aria-hidden="true" />
-                  {{ $t('Category.index.779033-5') }}
+                <a-menu-item key="edit">
+                  <j-permission-button type="text" :has-permission="canUpdate" @click="emit('edit', node)">
+                    <template #icon><AIcon type="EditOutlined" aria-hidden="true" /></template>
+                    {{ $t('Category.index.779033-5') }}
+                  </j-permission-button>
                 </a-menu-item>
-                <a-menu-item v-if="canDelete" danger @click="emit('delete', node)">
-                  <AIcon type="DeleteOutlined" aria-hidden="true" />
-                  {{ $t('Category.index.779033-9') }}
+                <a-menu-item key="delete">
+                  <j-permission-button type="text" :has-permission="canDelete" danger @click="emit('delete', node)">
+                    <template #icon><AIcon type="DeleteOutlined" aria-hidden="true" /></template>
+                    {{ $t('Category.index.779033-9') }}
+                  </j-permission-button>
                 </a-menu-item>
               </template>
             </IotTreeNodeRow>
@@ -73,15 +78,15 @@
         <CloudEmpty v-else :description="$t('Product.index.660348-39')" />
       </a-spin>
     </div>
-    <a-button
-      v-if="canAdd"
+    <j-permission-button
+      :has-permission="canAdd"
       class="product-category-tree__create-category"
       block
       @click="emit('add-root')"
     >
       <template #icon><AIcon type="PlusOutlined" /></template>
       {{ $t('Category.index.779033-15') }}
-    </a-button>
+    </j-permission-button>
   </div>
 </template>
 
@@ -151,20 +156,6 @@ const {
   height: 100%;
   min-height: 0;
   overflow: hidden;
-
-  &__header {
-    display: flex;
-    flex: 0 0 auto;
-    align-items: center;
-    min-height: 0;
-
-    strong {
-      color: var(--jet-theme-text-title);
-      font-size: var(--fs-18);
-      font-weight: 600;
-      line-height: var(--lh-24);
-    }
-  }
 
   &__search {
     width: 100%;

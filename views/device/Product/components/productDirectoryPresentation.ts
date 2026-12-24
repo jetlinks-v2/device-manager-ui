@@ -15,9 +15,6 @@ export type ProductDirectoryColumnKey =
   | 'devices'
   | 'action'
 
-/** 接入配置列吸收宽屏余量，拆列与横向滚动阈值按它的最小可读宽度预留。 */
-const accessMinWidth = 192
-
 export function productDisplayName(product: ProductDirectoryItem): string {
   return getI18nText(product, 'name') || product.id
 }
@@ -27,7 +24,8 @@ export function productAccessName(product: ProductDirectoryItem): string {
 }
 
 export function productProtocolName(product: ProductDirectoryItem): string {
-  return getI18nText(product, 'protocolName') || ''
+  const protocol = getI18nText(product, 'protocolName').trim()
+  return protocol === productAccessName(product).trim() ? '' : protocol
 }
 
 export function productManufacturer(product: ProductDirectoryItem): string {
@@ -47,57 +45,57 @@ export function productClassification(product: ProductDirectoryItem): string {
 }
 
 export function productDirectoryTableWidth(columns: TableColumnsType<ProductDirectoryItem>): number {
-  return columns.reduce(
-    (sum, column) => sum + (column.key === 'access' ? accessMinWidth : Number(column.width || 0)),
-    0
-  )
+  return columns.reduce((sum, column) => sum + Number(column.width || 0), 0)
 }
 
-/**
- * 与统一设备列表一致的渐进拆列策略：
- * 先保留核心识别、状态、接入、汇总属性、关联设备与操作列，再随容器宽度依次拆分设备类型、分类与品牌/型号。
- */
+/** 用实际列宽决定是否拆列，桌面余量优先分给名称和接入配置。 */
 export function productDirectoryColumns(
   t: (key: string) => string,
   availableWidth = 0
 ): TableColumnsType<ProductDirectoryItem> {
-  const leading: TableColumnsType<ProductDirectoryItem> = [
-    { title: t('Product.index.660348-7'), key: 'name', width: 268, fixed: 'left' },
-    { title: t('Product.index.660348-9'), key: 'state', width: 112 },
+  const layouts: ProductDirectoryColumnKey[][] = [
+    ['state', 'deviceType', 'access', 'manufacturer', 'model', 'classification'],
+    ['state', 'deviceType', 'access', 'brandModel', 'classification'],
+    ['state', 'deviceType', 'access', 'attributes'],
+    ['state', 'access', 'attributes'],
   ]
-  const accessColumn = { title: t('Product.directory.accessColumn'), key: 'access' }
-  const mergedAttributes = { title: t('Product.directory.productInfo'), key: 'attributes', width: 176 }
-  const trailing: TableColumnsType<ProductDirectoryItem> = [
-    { title: t('Product.directory.devicesColumn'), key: 'devices', width: 116 },
-    { title: t('Product.index.660348-11'), key: 'action', width: 80, fixed: 'right' },
-  ]
-
-  const baseWidth = productDirectoryTableWidth([...leading, accessColumn, mergedAttributes, ...trailing])
-  const splitDeviceType = availableWidth >= baseWidth + 124
-  const afterDeviceType = baseWidth + (splitDeviceType ? 124 : 0)
-  // 合并属性列 176px 拆为 品牌型号(168) + 产品分类(136)，净增 128px。
-  const splitClassification = availableWidth >= afterDeviceType + 128
-  const afterClassification = afterDeviceType + (splitClassification ? 128 : 0)
-  // 品牌型号 168px 进一步拆为 品牌(120) + 型号(120)，净增 72px。
-  const splitBrandModel = splitClassification && availableWidth >= afterClassification + 72
-
-  const columns: TableColumnsType<ProductDirectoryItem> = [...leading]
-  if (splitDeviceType) {
-    columns.push({ title: t('Product.index.660348-4'), key: 'deviceType', width: 124 })
+  const fields: Record<ProductDirectoryColumnKey, [string, number]> = {
+    name: ['Product.index.660348-7', 246],
+    state: ['Product.index.660348-9', 112],
+    deviceType: ['Product.index.660348-4', 186],
+    access: ['Product.directory.accessColumn', 170],
+    attributes: ['Product.directory.productInfo', 166],
+    manufacturer: ['UnifiedDeviceList.manufacturer', 130],
+    model: ['UnifiedDeviceList.model', 120],
+    brandModel: ['Product.index.660348-40', 154],
+    classification: ['Product.directory.categoryColumn', 158],
+    devices: ['Product.directory.devicesColumn', 128],
+    action: ['Product.index.660348-11', 84],
   }
-  columns.push(accessColumn)
-  if (splitBrandModel) {
-    columns.push(
-      { title: t('UnifiedDeviceList.manufacturer'), key: 'manufacturer', width: 120 },
-      { title: t('UnifiedDeviceList.model'), key: 'model', width: 120 }
-    )
-  } else if (splitClassification) {
-    columns.push({ title: t('Product.index.660348-40'), key: 'brandModel', width: 168 })
-  } else {
-    columns.push(mergedAttributes)
+  const width = Math.floor(availableWidth)
+  for (const layout of layouts) {
+    const keys: ProductDirectoryColumnKey[] = ['name', ...layout, 'devices', 'action']
+    const merged = !layout.includes('deviceType')
+    const columns: TableColumnsType<ProductDirectoryItem> = keys.map(key => ({
+      key,
+      title: t(fields[key][0]),
+      width: key === 'state' && merged ? 165 : fields[key][1],
+      fixed: key === 'name' ? 'left' : key === 'action' ? 'right' : undefined,
+    }))
+    let extra = width - productDirectoryTableWidth(columns)
+    if (extra < 0 && !merged) continue
+    if (extra > 0) {
+      const weights = keys.map(key => key === 'name' ? 3 : key === 'access' ? 2 : key === 'action' ? 0 : 1)
+      let remaining = weights.reduce<number>((sum, weight) => sum + weight, 0)
+      columns.forEach((column, index) => {
+        if (!weights[index]) return
+        const add = Math.round(extra * weights[index] / remaining)
+        column.width = Number(column.width) + add
+        extra -= add
+        remaining -= weights[index]
+      })
+    }
+    return columns
   }
-  if (splitClassification) {
-    columns.push({ title: t('Product.index.660348-33'), key: 'classification', width: 136 })
-  }
-  return [...columns, ...trailing]
+  return []
 }

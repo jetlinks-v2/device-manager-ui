@@ -64,6 +64,18 @@ test('product directory columns split progressively as available width grows', (
   const wideTable = productDirectoryColumns(t, 1360)
   assert.deepEqual(wideTable.map(col => col.key), ['name', 'state', 'deviceType', 'access', 'manufacturer', 'model', 'classification', 'devices', 'action'])
   assert.ok(productDirectoryTableWidth(wideTable) <= 1360)
+  for (const width of [1440, 1920, 2560, 3840]) {
+    const columns = productDirectoryColumns(t, width)
+    const size = key => columns.find(column => column.key === key).width
+    assert.equal(productDirectoryTableWidth(columns), width)
+    assert.ok(size('name') > size('access') && size('access') > 170)
+    assert.ok(size('deviceType') >= 186)
+    assert.equal(size('action'), 84)
+  }
+  const { productProtocolName } = mod.exports
+  assert.equal(productProtocolName({ accessName: 'MQTT', protocolName: 'MQTT ' }), '')
+  assert.equal(productProtocolName({ transportProtocol: 'MQTT', protocolName: 'MQTT' }), '')
+  assert.equal(productProtocolName({ accessName: 'Gateway', protocolName: 'MQTT' }), 'MQTT')
 })
 
 test('product workspace, compact cards and action menus use concentric radii', () => {
@@ -97,13 +109,13 @@ test('product workspace, compact cards and action menus use concentric radii', (
   assert.equal(sizedItem['border-radius'], item['border-radius'])
 
   const icon = declarations(card, '.product-directory-card__icon-btn.ant-btn[data-v-products]')
-  assert.equal(icon.width, '28px')
-  assert.equal(icon['min-width'], '28px')
-  assert.equal(icon.height, '28px')
+  assert.equal(icon.width, '44px')
+  assert.equal(icon['min-width'], '44px')
+  assert.equal(icon.height, '44px')
   assert.equal(icon.padding, '0')
   assert.equal(icon['border-radius'], 'var(--r-pill, 999px)')
   const count = declarations(card, '.product-device-count.ant-btn[data-v-products]')
-  assert.equal(count.height, '28px')
+  assert.equal(count.height, '44px')
   assert.equal(count.padding, '0 8px')
   assert.equal(count['margin-inline-start'], '-8px')
   assert.equal(count['border-radius'], 'var(--r-pill, 999px)')

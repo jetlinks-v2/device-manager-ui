@@ -3,6 +3,7 @@ import { reactive } from 'vue'
 type FixtureRequest = { method: string; path: string; body: Record<string, unknown>; state: 'pending' | 'completed' | 'aborted'; hasSignal: boolean }
 
 export const fixture = reactive({
+  finishSync: () => {},
   allowed: true, productFailure: false, deviceFailure: false, saveFailure: false, saveDelay: 180, queryDelay: 20,
   requests: [] as FixtureRequest[], submissions: 0, pendingTimers: 0,
   deviceCount: 110, products: Array.from({length:53},(_,i)=>({id:`p-${i}`,name:`产品 ${i}`,classifiedId:i%2?'c-b':'c-a',classifiedName:i%2?'分类 B':'分类 A',state:i%2,
@@ -42,6 +43,7 @@ async function send(method:string,path:string,body:Record<string,unknown>={},opt
     if(options.signal?.aborted)aborted();else options.signal?.addEventListener('abort',aborted,{once:true})
   })
   if(path.includes('/device/category/'))return {status:200,success:true,result:categories}
+  if(path==='/device/product/_count')return {status:200,result:fixture.products.filter(row=>matches(row,body.terms)).length}
   if(path==='/device-product/detail/_query') {
     if(fixture.productFailure)throw new Error('模拟产品查询失败')
     const rows=fixture.products.filter(row=>matches(row,body.terms)),page=Number(body.pageIndex||0),size=Number(body.pageSize||24)
@@ -66,5 +68,17 @@ async function send(method:string,path:string,body:Record<string,unknown>={},opt
 }
 export const request={get:(path:string,body?:Record<string,unknown>,options?:{signal?:AbortSignal})=>send('get',path,body,options),post:(path:string,body?:Record<string,unknown>,options?:{signal?:AbortSignal})=>send('post',path,body,options),put:(path:string,body?:Record<string,unknown>,options?:{signal?:AbortSignal})=>send('put',path,body,options),patch:(path:string,body?:Record<string,unknown>,options?:{signal?:AbortSignal})=>send('patch',path,body,options),delete:(path:string,body?:Record<string,unknown>,options?:{signal?:AbortSignal})=>send('delete',path,body,options)}
 export const createNdJson=()=>({post:()=>({subscribe(){return {unsubscribe(){}}}})})
-export const ndJson=createNdJson()
+export const ndJson = {
+  post(path: string, body: Record<string, unknown>) {
+    if (path !== '/device/product/batch/_deploy') throw new Error(path)
+    const count = fixture.products.filter(row => matches(row, body.terms)).length
+    return { subscribe(observer: { next(item: unknown): void; complete(): void }) {
+      fixture.finishSync = () => {
+        observer.next({ result: [{ success: true, total: count - 1 }, { success: false, total: 0 }] })
+        observer.complete()
+      }
+      return { unsubscribe() { fixture.finishSync = () => {} } }
+    } }
+  },
+}
 export const wsClient={getWebSocket:()=>({pipe(){return this},subscribe(){return {unsubscribe(){}}}})}

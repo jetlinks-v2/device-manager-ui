@@ -1,12 +1,16 @@
 import { nextTick, onScopeDispose, ref, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import { Modal } from 'ant-design-vue'
 import { queryTreeStatistics, deleteTree } from '../../../../api/category'
 import type { ProductCategoryTreeNode } from './useProductCategoryTree'
 interface ProductCategoryContext {
   categoryTree: Ref<ProductCategoryTreeNode[]>
-  selectedCategoryId: Ref<string | undefined>
+  selectedCategoryId: Readonly<Ref<string | undefined>>
+  clearCategory: () => void
+  canAdd: Readonly<Ref<boolean>>
+  canUpdate: Readonly<Ref<boolean>>
+  canDelete: Readonly<Ref<boolean>>
   productUnclassifiedScopeId: string
   changed: () => void
 }
@@ -53,10 +57,11 @@ export function useProductCategoryManagement(context: ProductCategoryContext) {
         totalProductCount.value = Math.max(0, Number(response.result?.total) || 0)
         unclassifiedProductCount.value = Math.max(0, Number(response.result?.unclassified) || 0)
         if (
+          selectedCategoryId.value &&
           selectedCategoryId.value !== productUnclassifiedScopeId &&
           !hasCategory(categoryTree.value, selectedCategoryId.value)
         ) {
-          selectedCategoryId.value = undefined
+          context.clearCategory()
         }
       }
     } catch {
@@ -67,35 +72,40 @@ export function useProductCategoryManagement(context: ProductCategoryContext) {
   }
 
   const openAddRootCategory = () => {
+    if (disposed || !context.canAdd.value) return
     categoryTitle.value = $t('Category.index.779033-15')
     categoryModalMode.value = 0
     categoryModalChildMode.value = 3
-    nextTick(() => categoryModalRef.value?.show({}))
+    nextTick(() => { if (!disposed && context.canAdd.value) categoryModalRef.value?.show({}) })
   }
 
   const openAddChildCategory = (category: ProductCategoryTreeNode) => {
+    if (disposed || !context.canAdd.value) return
     categoryTitle.value = $t('Category.index.779033-8')
     categoryModalMode.value = 0
     categoryModalChildMode.value = category.children?.length ? 1 : 2
-    nextTick(() => categoryModalRef.value?.show(category))
+    nextTick(() => { if (!disposed && context.canAdd.value) categoryModalRef.value?.show(category) })
   }
 
   const openEditCategory = (category: ProductCategoryTreeNode) => {
+    if (disposed || !context.canUpdate.value) return
     categoryTitle.value = $t('Category.index.779033-6')
     categoryModalMode.value = 2
     categoryModalChildMode.value = 0
-    nextTick(() => categoryModalRef.value?.show(category))
+    nextTick(() => { if (!disposed && context.canUpdate.value) categoryModalRef.value?.show(category) })
   }
 
   const confirmDeleteCategory = (category: ProductCategoryTreeNode) => {
+    if (disposed || !context.canDelete.value) return
     Modal.confirm({
       title: $t('Category.index.779033-10'),
       okText: $t('modifyModal.index.177674-0'),
       cancelText: $t('Category.index.779033-12'),
       onOk: async () => {
+        if (disposed || !context.canDelete.value) return
         const response = await deleteTree(category.id)
         if (disposed) return
-      if (response.status === 200) {
+        if (response.status === 200) {
           onlyMessage($t('Category.index.779033-13'))
           await handleCategoryChanged()
         } else {
@@ -107,7 +117,7 @@ export function useProductCategoryManagement(context: ProductCategoryContext) {
 
   const handleCategoryChanged = async () => {
     await refreshCategoryTree()
-    context.changed()
+    if (!disposed) context.changed()
   }
 
   return { categoryLoading, totalProductCount, unclassifiedProductCount, categoryModalRef, categoryModalMode, categoryModalChildMode, categoryTitle,

@@ -1,7 +1,8 @@
-import { onScopeDispose, ref, toRaw } from 'vue'
+import { computed, onScopeDispose, ref, toRaw } from 'vue'
 import { Modal } from 'ant-design-vue'
 import { addProduct, editProduct } from '../../../../api/product'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { useAuthStore } from '@jetlinks-web-core/store'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import { ensureVisualizationDashboardProject } from '../../../../utils/dashboardProject'
 import { isProjectRuntime } from '@jetlinks-web-core/utils/project-runtime'
 import { isPrivateDeployment } from '@jetlinks-web-core/utils/deployment'
@@ -14,6 +15,10 @@ export function useProductSave(props: { isAdd: number }, success: () => void) {
   const { $t, form, formRef, visible } = draft
   const loading = ref(false)
   const isProject = isProjectRuntime() && !isPrivateDeployment()
+  const auth = useAuthStore()
+  const canSave = computed(() => props.isAdd === 1
+    ? !isProject && auth.hasPermission('device/Product:add')
+    : auth.hasPermission('device/Product:update'))
   let version = 0, disposed = false
   const {
     open: createdGuideOpen, state: createdGuideState, enabling: enablingCreatedProduct,
@@ -37,13 +42,13 @@ export function useProductSave(props: { isAdd: number }, success: () => void) {
     } catch { if (!disposed) onlyMessage($t('device.ProductSave.101005-1'), 'warning') }
   }
   async function submitData() {
-    if (loading.value || draft.draftLoading.value || !draft.detailReady.value) return
+    if (!canSave.value || loading.value || draft.draftLoading.value || !draft.detailReady.value) return
     // 校验也受提交锁保护，连续点击不能并发穿过异步 validator。
     loading.value = true
     const current = version
     try {
       try { await formRef.value?.validate() } catch { return }
-      if (disposed || current !== version || !visible.value) return
+      if (disposed || current !== version || !visible.value || !canSave.value) return
       const snapshot = structuredClone(toRaw(form)), mode = props.isAdd
       const { type: _type, ...payload } = snapshot
       const response = mode === 1 ? await addProduct(payload) : await editProduct({ ...snapshot,
@@ -62,7 +67,7 @@ export function useProductSave(props: { isAdd: number }, success: () => void) {
   function close() { version++; loading.value = false; draft.close() }
   function show(...args: Parameters<typeof draft.show>) { version++; loading.value = false; return draft.show(...args) }
   onScopeDispose(() => { disposed = true; version++ })
-  return { ...draft, show, close, retry, loading, submitData, isProject, createdGuideOpen, createdGuideState, enablingCreatedProduct,
+  return { ...draft, canSave, show, close, retry, loading, submitData, isProject, createdGuideOpen, createdGuideState, enablingCreatedProduct,
     resumeCreatedProductGuide, resumePendingCreatedProductGuide, closeCreatedProductGuide, skipCreatedProductGuide,
     configureCreatedProductAccess, configureCreatedProductMetadata, handleEnableCreatedProduct, addCreatedProductDevice, importCreatedProductDevices }
 }

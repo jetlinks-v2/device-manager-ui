@@ -1,8 +1,8 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useMenuStore } from '@jetlinks-web-core/store'
+import { useAuthStore, useMenuStore } from '@jetlinks-web-core/store'
 import { encodeConditionFilterQuery } from '@jetlinks-web-core/components/ConditionFilter'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import { _deploy } from '@device-manager-ui/api/product'
 import { getDeviceListFilterFields } from '../../../../deviceListFilter'
 
@@ -75,6 +75,7 @@ export function clearProductCreatedGuide(productId?: string) {
 export function useProductCreatedGuide() {
   const { t: $t } = useI18n()
   const menu = useMenuStore()
+  const auth = useAuthStore()
   const open = ref(false)
   const state = ref<ProductCreatedGuideState>()
   const enabling = ref(false)
@@ -135,7 +136,7 @@ export function useProductCreatedGuide() {
 
   /** Enables the product inside the guide and unlocks the device handoff steps without a detail-page detour. */
   async function enableProduct() {
-    if (!state.value?.accessConfigured || enabling.value) return false
+    if (!auth.hasPermission('device/Product:action') || !state.value?.accessConfigured || enabling.value) return false
     enabling.value = true
     try {
       const response: any = await _deploy(state.value.id)

@@ -1,14 +1,15 @@
 import { inject, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { useAuthStore } from '@jetlinks-web-core/store'
 import { _deploy, _undeploy, deleteProduct } from '../../../../api/product'
-import { mergeObjectArrays } from '@jetlinks-web-core/utils'
+import { mergeObjectArrays, onlyMessage } from '@jetlinks-web-core/utils'
 import type { ProductListAction } from '../services/productListRequest'
 import type { ProductDirectoryItem } from './useProductDirectory'
 
 /** 操作声明保留运行时扩展合并，写入动作共享逐产品锁并统一报告结果。 */
 export function useProductListActions(isProject: boolean, handleView: (id: string) => void, openExport: (data: ProductDirectoryItem) => void, refresh: () => void) {
   const { t: $t } = useI18n()
+  const auth = useAuthStore()
   const pending = new Set<string>()
   const tableRef = ref<{ reload: () => void }>()
   function reportProductAction(response: { status: number }) {
@@ -45,7 +46,7 @@ export function useProductListActions(isProject: boolean, handleView: (id: strin
         },
         icon: 'EditOutlined',
         onClick: () => {
-          handleView(data.id)
+          if (auth.hasPermission('device/Product:update')) handleView(data.id)
         },
         common: false,
       },
@@ -67,8 +68,9 @@ export function useProductListActions(isProject: boolean, handleView: (id: strin
         },
         icon: data.state !== 0 ? 'StopOutlined' : 'CheckCircleOutlined',
         popConfirm: {
-          title: `确认${data.state !== 0 ? $t('Product.index.660348-3') : $t('Product.index.660348-16')}?`,
+          title: $t(data.state !== 0 ? 'Product.directory.confirmDisable' : 'Product.directory.confirmEnable', { name: data.i18nName || data.name || data.id }),
           onConfirm: () => {
+            if (!auth.hasPermission('device/Product:action')) return
             return perform(data.id, () => data.state !== 0 ? _undeploy(data.id) : _deploy(data.id))
           },
         },
@@ -83,6 +85,7 @@ export function useProductListActions(isProject: boolean, handleView: (id: strin
         popConfirm: {
           title: $t('Product.index.660348-22'),
           onConfirm: () => {
+            if (data.state !== 0 || !auth.hasPermission('device/Product:delete')) return
             return perform(data.id, () => deleteProduct(data.id))
           },
         },
