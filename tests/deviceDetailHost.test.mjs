@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { h, markRaw, reactive, ref, toValue } from 'vue'
-import { flush } from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
+import { flush, walk } from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
 import { detailComponents, detailHostDependencies, shell, translate } from './helpers/detailComponents.mjs'
 import { createDetail } from './iotDeviceDetailP0.test.mjs'
 
@@ -65,6 +65,8 @@ test('独立宿主在异步等待前绑定唯一助手，切页按需创建接�
   await flush()
   assert.equal(f.all('header').length, 1)
   assert.deepEqual(f.all('IotDeviceOverviewTab')[0].props.properties, [{ id: 'picked' }])
+  assert.deepEqual(walk(f.tree, n => ['IotDeviceOverviewTab', 'extensions'].includes(n.type)).map(n => n.type),
+    ['IotDeviceOverviewTab', 'extensions'])
   assert.equal(f.all('IotDeviceAccessDetailTab').length, 0)
   f.all('Tabs')[0].props.onChange('access')
   await flush()
