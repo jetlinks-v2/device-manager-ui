@@ -12,6 +12,7 @@ const assetListTablePath = new URL('../views/device/list/components/IotDeviceAss
 const assetListColumnsPath = new URL('../views/device/list/components/useIotDeviceAssetTableColumns.ts', import.meta.url)
 const deviceScopeSource = await readFile(deviceScopePath, 'utf8')
 const unifiedListSource = await readFile(unifiedListPath, 'utf8')
+const presentation = await readFile(new URL('../views/device/list/unified/deviceListPresentation.ts', import.meta.url), 'utf8')
 const assetListTableSource = await readFile(assetListTablePath, 'utf8')
 const assetListColumnsSource = await readFile(assetListColumnsPath, 'utf8')
 
@@ -44,7 +45,6 @@ test('the unified list hides area operations only after space service absence is
   assert.match(deviceScopeSource, /existsDeviceSpaceAreaSupport_api\(\)/)
   assert.match(deviceScopeSource, /showArea:\s*spaceAreaSupported\.value\s*!==\s*false/)
   const workspace = await readFile(new URL('../views/device/list/unified/useUnifiedDeviceWorkspace.ts', import.meta.url), 'utf8')
-  const presentation = await readFile(new URL('../views/device/list/unified/deviceListPresentation.ts', import.meta.url), 'utf8')
   assert.match(deviceScopeSource, /if \(scopeType\.value === 'area' && spaceAreaSupported\.value !== true\) return \[\]/)
   assert.match(deviceScopeSource, /useIotDeviceScopeCounts\([\s\S]*spaceAreaSupported\)/)
   assert.match(unifiedListSource, /v-if="spaceAreaSupported !== false"/)

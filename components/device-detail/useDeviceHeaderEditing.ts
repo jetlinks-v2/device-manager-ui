@@ -93,7 +93,7 @@ export function useDeviceHeaderEditing(props: {
     if (kind === 'area' && !ids.length) throw new Error(t('IotDeviceList.assignArea.selectRequired'))
     await commit(async id => {
       await saveIotDeviceAreaGroupBindings({ deviceId: id, deviceName: current.name,
-        ...(kind === 'area' ? { areaId: ids[0], previousAreaId: current.areaBindings?.[0]?.areaId || '' }
+        ...(kind === 'area' ? { areaId: ids[0] }
           : { groupIds: ids, previousGroupIds: current.groupBindings?.map(group => group.id) || [] }),
       })
     })
