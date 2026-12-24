@@ -96,9 +96,6 @@
         <section v-else class="dd-tab-shell" :aria-label="$t('IotDeviceDetail.detail.contentAria')">
           <DeviceProcessingTabs v-if="!embedded" :sections="processingSections" :active-key="activeTab" @change="setActiveTab" />
           <div class="dd-tab-content">
-            <div v-if="!embedded" v-show="activeTab === 'overview'">
-              <ObjectExtensionFields ref="extensions" type="device" :id="device.id" :writable="deviceUpdatePermission" />
-            </div>
             <IotDeviceOverviewTab
               v-if="activeTab === 'overview'"
               :device="device"
@@ -182,6 +179,10 @@
               :device="device"
               :logs="device.logs"
             />
+            <!-- 扩展资料保留挂载和离开保护，切换页签时不丢失未保存的编辑。 -->
+            <div v-if="!embedded" v-show="activeTab === 'overview'">
+              <ObjectExtensionFields ref="extensions" type="device" :id="device.id" :writable="deviceUpdatePermission" />
+            </div>
           </div>
         </section>
       </div>
