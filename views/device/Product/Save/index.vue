@@ -149,6 +149,7 @@
         v-model:open="createdGuideOpen"
         :product-id="createdGuideState?.id"
         :product-name="createdGuideState?.name"
+        :access-provider="createdGuideState?.accessProvider"
         :access-configured="createdGuideState?.accessConfigured"
         :metadata-saved="createdGuideState?.metadataSaved"
         :product-enabled="createdGuideState?.enabled"

@@ -7,7 +7,7 @@ const flatten = menus => menus.flatMap(menu => [menu, ...flatten(menu.children ?
 const menus = new Map(flatten(tree).map(menu => [menu.id, menu]))
 const actions = (entry, resource) => entry.permissions.find(p => p.permission === resource)?.actions
 
-for (const id of ['access-center-device-list', 'iot-device-alarm', 'alarm-center-device-alarm']) {
+for (const id of ['access-center-device-list', 'access-center-edge-node-list', 'iot-device-alarm', 'alarm-center-device-alarm']) {
   test(`${id} grants only query on devices and products at menu level`, () => {
     const menu = menus.get(id)
     assert.deepEqual(actions(menu, 'device-instance'), ['query'])
@@ -90,5 +90,43 @@ test('product deploy and delete buttons need only their own product actions', ()
   const buttons = menusByCode.get('device/Product').buttons
   for (const [id, actions] of [['action', ['query', 'save']], ['delete', ['delete']]]) {
     assert.deepEqual(buttons.find(button => button.id === id).permissions, [{ permission: 'device-product', actions }])
+  }
+})
+
+test('节点独立继承设备资产范围，详情和批量操作无需额外勾选设备菜单', () => {
+  const edge = menusByCode.get('iot-user-edge-node-list')
+  const device = menusByCode.get('iot-user-device-list')
+  assert.equal(edge.url, '/resources/devices/edge-nodes')
+  assert.equal(edge.assetType, 'device')
+  assert.equal(edge.supportDataAccess, true)
+  assert.deepEqual(edge.assetTypes, device.assetTypes)
+  assert.deepEqual(edge.accessSupport, device.accessSupport)
+  const button = id => edge.buttons.find(item => item.id === id)
+  for (const id of ['remote', 'algorithms']) {
+    assert.ok(button(id))
+    assert.ok(!device.buttons.some(item => item.id === id))
+  }
+  for (const resource of ['edge-manager', 'agent-job', 'edge-action-sync', 'ai-edge-task', 'ai-edge-task-operation-execution']) {
+    assert.ok(![device, ...device.buttons].some(item => actions(item, resource)))
+  }
+  for (const resource of ['device-instance', 'device-product', 'device-group', 'device-gateway-manager',
+    'space-data-bind', 'space-management', 'media-device', 'media-channel', 'alarm-record', 'alarm-config']) {
+    assert.ok(actions(edge, resource)?.includes('query'), resource)
+  }
+  assert.deepEqual(actions(edge, 'edge-manager'), ['proxy', 'proxy_request'])
+  assert.deepEqual(actions(button('remote'), 'edge-manager'), ['proxy', 'proxy_request'])
+  assert.deepEqual(actions(button('algorithms'), 'ai_scene'), ['query'])
+  assert.deepEqual(actions(edge, 'edge-action-sync'), ['save'])
+  assert.deepEqual(actions(button('delete'), 'edge-action-sync'), ['delete'])
+  assert.ok(actions(edge, 'firmware-upgrade-task-manager').includes('deploy'))
+  for (const id of ['agent-job', 'entity-template']) {
+    assert.deepEqual(actions(button('view'), id), ['query'])
+    assert.deepEqual(actions(button('update'), id), ['query', 'save'])
+  }
+  for (const id of ['add', 'update', 'delete', 'enable', 'action', 'import', 'export', 'view']) {
+    assert.deepEqual(actions(button(id), 'device-instance'), actions(device.buttons.find(item => item.id === id), 'device-instance'), id)
+  }
+  for (const id of ['group-add', 'group-update', 'group-delete']) {
+    assert.deepEqual(actions(button(id), 'device-group'), ['query', id === 'group-delete' ? 'delete' : 'save'])
   }
 })

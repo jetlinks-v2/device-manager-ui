@@ -107,8 +107,8 @@
   <DefineEmpty>
     <div class="device-results__empty">
       <a-skeleton v-if="model.loading" active :title="false" :paragraph="{ rows: 6 }" />
-      <a-result v-else-if="model.error" status="error" :title="t('UnifiedDeviceList.loadFailed')" :sub-title="model.error"><template #extra><a-button @click="$emit('refresh')">{{ t('UnifiedDeviceList.refresh') }}</a-button></template></a-result>
-      <CloudEmpty v-else :search="model.hasSearch" :search-name="t('UnifiedDeviceList.device')"><template #default><slot name="empty-actions" /></template></CloudEmpty>
+      <a-result v-else-if="model.error" status="error" :title="t(model.activeType === 'gateway' ? 'UnifiedDeviceList.gatewayLoadFailed' : 'UnifiedDeviceList.loadFailed')" :sub-title="model.error"><template #extra><a-button @click="$emit('refresh')">{{ t('UnifiedDeviceList.refresh') }}</a-button></template></a-result>
+      <CloudEmpty v-else :search="model.hasSearch" :search-name="model.categoryLabels[model.activeType] || t('UnifiedDeviceList.device')"><template #default><slot name="empty-actions" /></template></CloudEmpty>
     </div>
   </DefineEmpty>
   <SplitterPane class="device-results" :scroll="false" :padding="0">
@@ -161,7 +161,7 @@
     <template #footer>
       <div class="device-results__footer" aria-live="polite">
         <span v-if="model.total !== undefined">{{ t('UnifiedDeviceList.loadedCount', { loaded: model.rows.length, total: model.total }) }}</span><SkeletonText v-else-if="model.loading" :width="104" /><span v-else />
-        <div class="device-results__load-action"><span v-if="model.appendError" role="alert" class="device-results__append-error">{{ t('UnifiedDeviceList.loadFailed') }}</span><span v-else-if="model.selectedIds.length" class="device-results__loaded-hint">{{ t('UnifiedDeviceList.loadedOnly') }}</span><span v-else-if="model.total !== undefined && !model.hasMore">{{ t('UnifiedDeviceList.allLoaded') }}</span>
+        <div class="device-results__load-action"><span v-if="model.appendError" role="alert" class="device-results__append-error">{{ t(model.activeType === 'gateway' ? 'UnifiedDeviceList.gatewayLoadFailed' : 'UnifiedDeviceList.loadFailed') }}</span><span v-else-if="model.selectedIds.length" class="device-results__loaded-hint">{{ t('UnifiedDeviceList.loadedOnly') }}</span><span v-else-if="model.total !== undefined && !model.hasMore">{{ t('UnifiedDeviceList.allLoaded') }}</span>
           <a-button v-if="model.hasMore && !model.error" type="link" :loading="model.loadingMore" :disabled="model.loading" @click="$emit('load-more')">{{ t(model.appendError ? 'UnifiedDeviceList.retry' : 'UnifiedDeviceList.loadMore') }}</a-button>
         </div>
       </div>

@@ -119,7 +119,7 @@ test('普通设备与网关编辑组件互斥且不受导入、导出弹窗开�
       if (kind === 'device') assert.equal(props['initial-template-id'], 'template-a')
       drawers.push([kind, props.device, props.open]) }
     const workspace = {
-      t, tabs: [], providers: [], selectedIds: [], list: { failures: vue.ref([]), productsLoading: vue.ref(false) }, initialTemplateId: 'template-a', canDeviceBatchAction: () => false, sidebarProps: {}, batchOperation: {}, editing, editOpen: true,
+      t, selectedIds: [], list: { failures: vue.ref([]), productsLoading: vue.ref(false) }, initialTemplateId: 'template-a', canDeviceBatchAction: () => false, sidebarProps: {}, batchOperation: {}, editing, editOpen: true,
       edit: row => events.push(['edit', row]), toggle: row => events.push(['toggle', row]), remove: row => events.push(['remove', row]),
       deviceExportOpen: open, deviceImportOpen: open, providerOf: () => ({ editComponent: drawer('gateway') }),
     }

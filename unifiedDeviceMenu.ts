@@ -32,13 +32,14 @@ const normalizeRuntimeMonitorIcon = (item: MenuItem, legacyIcon: string): MenuIt
 )
 
 /** 过滤历史设备分组和健康入口；概览与设备列表保留为物联的一级工作入口。 */
-export const getUnifiedDeviceMenuFilters = (): MenuFilterDefinition[] => [{
+export const getUnifiedDeviceMenuFilters = (edgeInstalled = false): MenuFilterDefinition[] => [{
   code: 'unified-device-list', order: 100,
   filter(menus) {
     const hasRuntime = (items: MenuItem[]): boolean => items.some(item => item.code === 'link/RuntimeMonitor' || hasRuntime(item.children ?? []))
     const runtimeAvailable = hasRuntime(menus)
     const walk = (items: MenuItem[]): MenuItem[] => items
       // 历史分组、健康和边缘网关入口不能再生成与统一设备列表冲突的路由。
+      .filter(item => edgeInstalled || item.code !== 'iot-user-edge-node-list')
       .filter(item => !retiredIotDeviceMenus.has(item.code) && item.code !== 'iot-user/edge-gateway')
       .map(item => {
         const normalizedItem = item.code === 'link/RuntimeMonitor'

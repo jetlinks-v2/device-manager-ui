@@ -107,9 +107,56 @@ test('document list previews through the shared file URL and device metrics sele
   const load = path => readFileSync(new URL(path, import.meta.url), 'utf8')
   const workspace = load('../views/device/Instance/Detail/DeviceDocument/DocumentWorkspace.vue')
   const entry = load('../views/device/metrics/DeviceMetricsTab.vue')
+  const detail = load('../views/device/list/components/IotDeviceDetailView.vue')
   assert.match(workspace, /<a v-if="documentFileId\(record\)" :href="documentFileUrl\(record\)"/)
   assert.match(workspace, /<DocumentFileActions :document="record" download-only/)
+  assert.match(detail, /:update-permission="embeddedDocumentUpdatePermission"/)
+  assert.match(detail, /:delete-permission="embeddedDocumentDeletePermission"/)
   assert.match(entry, /cardPresentation: 'device-detail'/)
+})
+
+test('optional permission boolean props default to undefined at runtime so omitted callers fall back to auth', async () => {
+  const { createRequire } = await import('node:module')
+  const { compileScript, parse } = await import('vue/compiler-sfc')
+  const { transformSync } = await import('esbuild')
+  const vue = await import('vue')
+  const { renderToString } = createRequire(import.meta.url)('vue/server-renderer')
+  const compileProps = (relativePath, id) => {
+    const source = readFileSync(new URL(relativePath, import.meta.url), 'utf8')
+    const { descriptor } = parse(source)
+    const script = compileScript(descriptor, { id })
+    const match = script.content.match(/props:\s*(\{[\s\S]*?\n  \}),/)
+    assert.ok(match, `compiled props block missing for ${id}`)
+    const js = transformSync(`export const props = ${match[1]}`, { loader: 'ts', format: 'cjs' }).code
+    const mod = { exports: {} }
+    Function('module', 'exports', js)(mod, mod.exports)
+    return mod.exports.props
+  }
+  const inspect = async (propsDef, rawProps, propNames) => {
+    let seen
+    const Comp = vue.defineComponent({
+      props: propsDef,
+      setup(props) {
+        seen = Object.fromEntries(propNames.map(name => [name, props[name]]))
+        return () => vue.h('div')
+      },
+    })
+    await renderToString(vue.createSSRApp({ render: () => vue.h(Comp, rawProps) }))
+    return seen
+  }
+  const docProps = compileProps('../views/device/Instance/Detail/DeviceDocument/DocumentWorkspace.vue', 'doc-ws')
+  assert.deepEqual(await inspect(docProps, { target: { kind: 'instance', id: 'd1' } }, ['updatePermission', 'deletePermission']), {
+    updatePermission: undefined,
+    deletePermission: undefined,
+  })
+  assert.deepEqual(await inspect(docProps, { target: { kind: 'instance', id: 'd1' }, updatePermission: false, deletePermission: true }, ['updatePermission', 'deletePermission']), {
+    updatePermission: false,
+    deletePermission: true,
+  })
+  const metricProps = compileProps('../views/device/metrics/DeviceMetricsTab.vue', 'device-metrics')
+  assert.deepEqual(await inspect(metricProps, { deviceId: 'd1' }, ['editable']), { editable: undefined })
+  assert.deepEqual(await inspect(metricProps, { deviceId: 'd1', editable: false }, ['editable']), { editable: false })
+  assert.deepEqual(await inspect(metricProps, { deviceId: 'd1', editable: true }, ['editable']), { editable: true })
 })
 
 test('document browsing reuses the visible document list without full-text requests', () => {

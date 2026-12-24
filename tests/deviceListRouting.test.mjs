@@ -30,7 +30,7 @@ test('keeps the hidden device submenu when it is the active entry', () => {
 })
 
 test('switches to documents inside the same gateway or device detail, not another device', () => {
-  const gateway = { name: 'iot-user-device-list/GatewayDetail', params: { gatewayId: 'gateway-1' } }
+  const gateway = { name: 'iot-user-edge-node-list/GatewayDetail', params: { gatewayId: 'gateway-1' } }
   assert.equal(currentDeviceDocumentsTab(gateway, 'gateway-1'), 'documents')
   assert.equal(currentDeviceDocumentsTab(gateway, 'device-1'), undefined)
   for (const name of ['iot-user-device-list/Detail', 'iot-user/device/list/Detail']) {

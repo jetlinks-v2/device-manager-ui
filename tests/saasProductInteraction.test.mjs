@@ -324,6 +324,7 @@ test('device access permissions remain owned by deployment mode and update permi
       '@jetlinks-web-core/store/menu': { useMenuStore: () => ({ hasMenu: () => true }) },
       '@jetlinks-web-core/utils/project-runtime': { isProjectRuntime: () => true },
       '@jetlinks-web-core/utils/deployment': { isPrivateDeployment: () => !isProject },
+      '../../../../../../deviceListProvider': { getProductDeviceListMenuCode: () => 'iot-user-device-list' },
       '../../../../../../utils/i18n': { getI18nText: item => item?.name },
     })
     for (const allowed of [false, true]) {

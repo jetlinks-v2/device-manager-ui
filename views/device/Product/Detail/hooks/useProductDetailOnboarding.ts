@@ -59,7 +59,7 @@ function promptEnableProduct() {
 function handleAccessConfigured(data: { id?: string }) {
   const productId = typeof route.params.id === 'string' ? route.params.id : productStore.current?.id
   if (!productId || data?.id !== productId || !isCreatedProductOnboarding.value) return
-  updateProductCreatedGuide(productId, { accessConfigured: true })
+  updateProductCreatedGuide(productId, { accessConfigured: true, accessProvider: productStore.current?.accessProvider })
   Modal.confirm({
     title: $t('DialogTips.index.379211-31'),
     content: $t('DialogTips.index.379211-32'),

@@ -104,7 +104,7 @@ test('parent links use the edge gateway provider route, including when clicked b
     const { useIotDeviceParentLink } = await loadParentLink({
       useRoute: () => ({ path: '/resources/devices/list/Detail/child', query: { type: 'device', tab: 'thing-model' }, params: {} }),
       useRouter: () => ({ push: value => paths.push(value) }),
-      useMenuStore: () => ({ jumpPage: (...args) => jumps.push(args) }),
+      useMenuStore: () => ({ hasMenu: code => code === 'iot-user-edge-node-list/GatewayDetail', jumpPage: (...args) => jumps.push(args) }),
       detail: () => response.promise,
     }, [gatewayDeviceListProvider])
     const device = ref({ id: 'child', deviceTypeValue: 'childrenDevice', parentId: 'edge', parentName: 'Edge gateway' })
@@ -116,7 +116,7 @@ test('parent links use the edge gateway provider route, including when clicked b
     await pending
     assert.equal(jumps[0][0], gatewayDeviceListProvider.detailRoute)
     assert.equal(jumps[0][1].params.gatewayId, 'edge')
-    assert.equal(jumps[0][1].query.type, 'gateway')
+    assert.equal(jumps[0][1].query.type, undefined)
     assert.equal(paths.length, 0, 'edge gateways cannot fall through to ordinary detail')
     scope.stop()
   }

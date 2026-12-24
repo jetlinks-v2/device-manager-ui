@@ -156,7 +156,13 @@
               :device="device"
             />
 
-            <DocumentWorkspace v-else-if="activeTab === 'documents'" :key="device.id" :target="documentTarget" />
+            <DocumentWorkspace
+              v-else-if="activeTab === 'documents'"
+              :key="device.id"
+              :target="documentTarget"
+              :update-permission="embeddedDocumentUpdatePermission"
+              :delete-permission="embeddedDocumentDeletePermission"
+            />
 
             <IotDeviceInvalidDataTab
               v-else-if="activeTab === 'invalid'"
@@ -282,6 +288,8 @@ if (!props.embedded) {
 }
 const DocumentWorkspace = defineAsyncComponent(() => import('../../Instance/Detail/DeviceDocument/DocumentWorkspace.vue'))
 const documentTarget = computed<DocumentTarget>(() => ({ kind: 'instance', id: device.value?.id || '', productId: device.value?.productId || device.value?.productKey }))
+const embeddedDocumentUpdatePermission = computed(() => props.embedded ? Boolean(props.embedded.updatePermission) : undefined)
+const embeddedDocumentDeletePermission = computed(() => props.embedded ? Boolean(props.embedded.deletePermission) : undefined)
 
 // 连接观察和助手在异步加载前绑定宿主，设备切换时只跟随当前会话，嵌入时由网关页负责助手。
 const deviceDetailScope = useDeviceDetailScope()

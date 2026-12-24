@@ -10,7 +10,7 @@ SaaS 复用产品列表与详情，产品由运营端设备库通过既有设备
 
 ## 新建产品引导
 
-创建设备后，在引导弹窗确认启用时，`views/device/list/unified/useUnifiedDeviceActions.ts` 复用设备列表的分类 Provider：边缘节点打开专用详情的「设备接入」并携带 `type=gateway`，普通设备（含非边缘网关）仍进入原有接入配置。仅影响新建产品引导的确认跳转，不改变设备创建、启用接口或普通新增流程。
+创建设备后，在引导弹窗确认启用时，`views/device/list/unified/useUnifiedDeviceActions.ts` 复用设备列表的分类 Provider：边缘节点通过 `iot-user-edge-node-list/GatewayDetail` 打开专用详情的「设备接入」，普通设备（含非边缘网关）仍进入原有接入配置。仅影响新建产品引导的确认跳转，不改变设备创建、启用接口或普通新增流程。
 
 验证：引导、接入步骤与统一列表操作的 16 项测试通过，包含两类边缘节点、非边缘网关和普通设备的路由行为；修改文件的 SFC/TS 编译与 `git diff --check` 通过。无独立 lint 脚本；`node node_modules/vue-tsc/bin/vue-tsc.js --noEmit --pretty false -p modules/device-manager-ui/tsconfig.json` 仍有工作区类型诊断，本次改动行无诊断。额外的 `gatewayProductCreateFilter.test.mjs` 有一项既有断言未适配 `create/import` 守卫。未跑产物构建（运行时根目录 `pnpm --config.verify-deps-before-run=false build:modules device-manager-ui`），未在私有化实机创建设备验收。
 

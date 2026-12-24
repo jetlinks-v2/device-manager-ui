@@ -1,5 +1,5 @@
 <template>
-  <SplitterPane class="iot-device-scope" :scroll="false" :padding="0" :aria-label="$t('IotDeviceList.scope.aria')" :aria-busy="loading || countsLoading || undefined">
+  <SplitterPane class="iot-device-scope" :scroll="false" :padding="0" :aria-label="$t(edgeNodes ? 'UnifiedDeviceList.gatewayScope' : 'IotDeviceList.scope.aria')" :aria-busy="loading || countsLoading || undefined">
     <template #header>
     <a-segmented v-model:value="scopeType" block class="iot-device-scope__tabs" :options="scopeOptions">
       <template #label="{ payload }">
@@ -12,7 +12,7 @@
     <slot name="header-action" />
     </template>
     <div class="iot-device-scope__body">
-      <nav class="iot-device-scope__shortcuts" :aria-label="$t('IotDeviceList.scope.aria')">
+      <nav class="iot-device-scope__shortcuts" :aria-label="$t(edgeNodes ? 'UnifiedDeviceList.gatewayScope' : 'IotDeviceList.scope.aria')">
         <a-button v-for="item in quickScopes" :key="item.key" type="text" block class="iot-device-scope__shortcut" :class="{ 'is-selected': activeId === item.key, 'is-zero': item.count === 0 && !countsLoading && !countsError }" :aria-pressed="activeId === item.key" @click="chooseScope(item.key)">
           <IotTreeNodeRow :count="countValue(item.count)" :count-loading="countsLoading" :count-error="countsError">
             <template #icon><AIcon :type="item.icon" /></template>
@@ -31,7 +31,7 @@
           :key="scopeType"
           searchable
           :tree-data="treeData"
-          :aria-label="$t('IotDeviceList.scope.aria')"
+          :aria-label="$t(edgeNodes ? 'UnifiedDeviceList.gatewayScope' : 'IotDeviceList.scope.aria')"
           :search-node-key="rootId"
           :search-label="searchPlaceholder"
           :search-placeholder="searchPlaceholder"
@@ -46,7 +46,7 @@
         >
           <template #node-meta="node">
             <span class="iot-device-scope__meta">
-              <span class="iot-device-scope__count" :class="{ 'is-zero': node.count === 0 && !countsLoading && !countsError }"><SkeletonText v-if="countsLoading" :width="24" /><AIcon v-else-if="countsError" type="ExclamationCircleOutlined" /><template v-else><span v-if="node.isRoot || countValue(node.count) > 0" aria-hidden="true">{{ $t('IotDeviceList.scope.deviceCountShort', { count: countValue(node.count) }) }}</span><span class="iot-device-scope__count-label">{{ $t('IotDeviceList.scope.deviceCountTip', { count: countValue(node.count) }) }}</span></template></span>
+              <span class="iot-device-scope__count" :class="{ 'is-zero': node.count === 0 && !countsLoading && !countsError }"><SkeletonText v-if="countsLoading" :width="24" /><AIcon v-else-if="countsError" type="ExclamationCircleOutlined" /><template v-else><span v-if="node.isRoot || countValue(node.count) > 0" aria-hidden="true">{{ $t(edgeNodes ? 'UnifiedDeviceList.gatewayCount' : 'IotDeviceList.scope.deviceCountShort', { count: countValue(node.count) }) }}</span><span class="iot-device-scope__count-label">{{ $t(edgeNodes ? 'UnifiedDeviceList.gatewayCount' : 'IotDeviceList.scope.deviceCountTip', { count: countValue(node.count) }) }}</span></template></span>
             </span>
           </template>
           <template v-if="scopeType === 'group' && showGroupActions" #node-suffix="node">
@@ -97,6 +97,7 @@ import { resolveGroupDrop, type GroupMoveIntent, type GroupTreeAction } from '..
 import { useIotDeviceScopeSidebar } from '../hooks/useIotDeviceScopeSidebar'
 
 interface IotDeviceScopeSidebarProps {
+  edgeNodes?: boolean
   // 仅消费范围筛选的页面可关闭管理入口；设备页默认保留分组操作。
   showGroupActions?: boolean
   canAddGroup?: boolean

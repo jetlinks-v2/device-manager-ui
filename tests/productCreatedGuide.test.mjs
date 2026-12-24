@@ -15,8 +15,9 @@ test('keeps product onboarding in the current tab until the user skips or select
   assert.match(hookSource, /const activeStorageKey = `\$\{storagePrefix\}active`/)
   assert.match(hookSource, /function resumePending\(\)[\s\S]*readActiveProductId/)
   assert.match(hookSource, /function skip\(\) \{[\s\S]*clearProductCreatedGuide/)
-  assert.match(hookSource, /function addDevice\(\) \{[\s\S]*clearProductCreatedGuide[\s\S]*jumpPage\('iot-user-device-list'/)
-  assert.match(hookSource, /function batchImport\(\) \{[\s\S]*clearProductCreatedGuide[\s\S]*jumpPage\('iot-user-device-list'/)
+  assert.match(hookSource, /function handoff\([\s\S]*getProductDeviceListMenuCode\(state\.value\?\.accessProvider\)[\s\S]*clearProductCreatedGuide[\s\S]*jumpPage\(code, \{ query \}\)/)
+  assert.match(hookSource, /handoff\('create'\)/)
+  assert.match(hookSource, /handoff\('import'\)/)
 })
 
 test('resumes deferred onboarding from the product list and enables products without a detail-page detour', async () => {
@@ -72,13 +73,13 @@ test('guided creation enables the device before navigating to its access page', 
   const path = '/resources/devices/list'
   const component = {}
   const gateway = {
-    id: 'gateway', detailRoute: 'iot-user-device-list/GatewayDetail', detailParam: 'gatewayId',
+    id: 'gateway', detailRoute: 'iot-user-edge-node-list/GatewayDetail', detailParam: 'gatewayId',
     matches: device => ['agent-device-gateway', 'agent-media-device-gateway'].includes(device.accessProvider),
   }
   const router = createRouter({ history: createMemoryHistory(), routes: [
     { path, component },
     { path: `${path}/Detail/:id`, component },
-    { path: `${path}/:gatewayId`, name: gateway.detailRoute, component },
+    { path: '/resources/devices/edge-nodes/detail/:gatewayId', name: gateway.detailRoute, component },
   ] })
   await router.push(path)
   const events = []
@@ -95,7 +96,7 @@ test('guided creation enables the device before navigating to its access page', 
     router, routing.buildIotDeviceDetailPath, { value: 'project' }, router.currentRoute.value,
   )
 
-  const edgePath = `${path}/new-device?type=gateway&tab=access`
+  const edgePath = '/resources/devices/edge-nodes/detail/new-device?tab=access'
   const devicePath = `${path}/Detail/new-device?tab=access&sub=connection`
   for (const [accessProvider, deviceType, expectedPath] of [
     ['agent-device-gateway', 'gateway', edgePath],

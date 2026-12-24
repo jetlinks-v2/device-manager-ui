@@ -105,13 +105,17 @@ import DocumentFileActions from './DocumentFileActions.vue'
 import DocumentKnowledgeStatus from './DocumentKnowledgeStatus.vue'
 import { documentFileId, documentFileUrl, documentName, documentSourceKey, documentTypeKey, documentTypes, knowledgePreviewEnabled, useDeviceDocuments } from './useDeviceDocuments'
 
-const props = defineProps<{ target: DocumentTarget; readOnly?: boolean }>()
+// 显式 default: undefined 避免 Vue 3 将未传可选 Boolean prop 强转为 false 而覆盖权限回退。
+const props = withDefaults(defineProps<{ target: DocumentTarget; readOnly?: boolean; updatePermission?: boolean; deletePermission?: boolean }>(), {
+  updatePermission: undefined,
+  deletePermission: undefined,
+})
 const { t: $t } = useI18n()
 const auth = useAuthStore()
 const permissions = (action: 'update' | 'delete') => props.target.kind === 'product' ? [`device/Product:${action}`]
   : [`device/Instance:${action}`, `iot-user/device/list:${action}`, `iot-user-device-list:${action}`]
-const canUpdate = computed(() => !props.readOnly && auth.hasPermission(permissions('update')))
-const canDelete = computed(() => !props.readOnly && auth.hasPermission(permissions('delete')))
+const canUpdate = computed(() => !props.readOnly && (props.updatePermission ?? auth.hasPermission(permissions('update'))))
+const canDelete = computed(() => !props.readOnly && (props.deletePermission ?? auth.hasPermission(permissions('delete'))))
 const {
   documents, loading, failed, limited,
   filterTerms, submitFilter, tableParams, queryListPage, load, save, remove,

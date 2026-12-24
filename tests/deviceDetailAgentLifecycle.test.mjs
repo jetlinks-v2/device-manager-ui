@@ -295,7 +295,7 @@ test('嵌入禁用时不接管或释放外层助手，独立宿主卸载只清�
 test('unified and legacy routes register the device detail agent', async () => {
   const routes = await readRelative('../index.ts')
   assert.match(routes, /const deviceListExtraRoutes = \[[\s\S]*?pageAgentClientId: 'deviceDetailChat'/)
-  assert.match(routes, /'iot-user-device-list'[\s\S]*?\.\.\.deviceListExtraRoutes/)
+  assert.match(routes, /'iot-user-device-list': \{ children: deviceListExtraRoutes \}/)
   assert.match(routes, /'iot-user\/device\/list': deviceListExtraRoutes/)
   assert.match(routes, /'device\/Instance'[\s\S]*?pageAgentClientId: 'deviceDetailChat'/)
 })
@@ -584,7 +584,7 @@ test('gateway detail extra route and page host own the agent for the page lifeti
 
   assert.match(host, /useDeviceDetailAgent\(\{[\s\S]*deviceId: \(\) => props\.deviceId/)
   assert.match(register, /DeviceDetailAgentHost:/)
-  assert.match(gatewayRoutes, /'iot-user-device-list': \{[\s\S]*code: 'GatewayDetail'[\s\S]*pageAgentClientId: 'deviceDetailChat'/)
+  assert.match(gatewayRoutes, /'iot-user-edge-node-list': \{[\s\S]*code: 'GatewayDetail'[\s\S]*pageAgentClientId: 'deviceDetailChat'/)
   assert.match(host, /tabs: \(\) => props\.tabs/)
   assert.match(gatewayPage, /:tabs="detailTabs"/)
   assert.match(gatewayPage, /:is="deviceDetailAgentHost"[^>]*:tabs="agentTabs"/)

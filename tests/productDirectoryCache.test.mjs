@@ -76,7 +76,7 @@ test('cached product states retain their cursor and only reload after invalidati
   const state = vue.ref(), revision = vue.ref(0), view = createComponentRenderer()
   const app = view.renderer.createApp({ render: () => vue.h(vue.KeepAlive, { max: 3 }, { default: () => vue.h(Results, {
     key: state.value ?? 'all', params: { terms: state.value === undefined ? [] : [{ column: 'state', value: state.value }] },
-    revision: revision.value, getActions: () => [], canViewDevices: false,
+    revision: revision.value, getActions: () => [], canViewDevices: () => false,
   }) }) })
   app.mount(view.root)
   t.after(() => { app.unmount(); Object.assign(globalThis, previous) })

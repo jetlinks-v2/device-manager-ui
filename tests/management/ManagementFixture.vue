@@ -20,7 +20,7 @@
           <a-button data-test="refresh-product" @click="revision++">刷新</a-button>
         </div>
         <KeepAlive v-if="productsMounted">
-        <ProductDirectoryResults v-if="view==='product'" :params="productSearchParams" :revision="revision" :get-actions="actions" :can-view-devices="fixture.allowed" @view="id=>edit(fixture.products.find(p=>p.id===id)!)"><template #empty><CloudEmpty description="没有产品" /></template></ProductDirectoryResults>
+        <ProductDirectoryResults v-if="view==='product'" :params="productSearchParams" :revision="revision" :get-actions="actions" :can-view-devices="() => fixture.allowed" @view="id=>edit(fixture.products.find(p=>p.id===id)!)"><template #empty><CloudEmpty description="没有产品" /></template></ProductDirectoryResults>
         </KeepAlive>
       </div>
     </section>

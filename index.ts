@@ -17,6 +17,7 @@ const getAsyncRoutesMap = () => {
   })
   // Keep the IoT overview route available when Vite has not refreshed its glob after this page was added.
   modules['iot-user/device/overview'] = () => import('./views/device/overview/index.vue')
+  modules['iot-user-edge-node-list'] = () => import('./views/device/list/unified/EdgeNodeListPage.vue')
   modules['iot-user-device-list'] = () => import('./views/device/list/unified/Page.vue')
   // 两个菜单入口都由同一宿主承载，才能让资源中心与物联共用详情子路由。
   modules['iot-user/device/list'] = () => import('./views/device/list/unified/Page.vue')
@@ -45,14 +46,13 @@ const deviceListExtraRoutes = [
 ]
 
 const getExtraRoutesMap = () => ({
-  'iot-user-device-list': {
-    // 统一设备入口直接承载详情，且完整复用统一列表的批量与详情子路由。
+  'iot-user-device-list': { children: deviceListExtraRoutes },
+  'iot-user-edge-node-list': {
     children: [
       {
         code: 'Batch', url: '/batch', name: i18n.global.t('UnifiedDeviceList.batch'),
         component: () => import('./views/device/list/unified/BatchPage.vue'),
       },
-      ...deviceListExtraRoutes,
     ],
   },
   'device/Product': {
@@ -140,6 +140,7 @@ const getComponents = () => ({})
 const getContentPanelOverrides = () => ({
   'system/Region': { padding: 0 },
   'iot-user-device-list': { padding: 0 },
+  'iot-user-edge-node-list': { padding: 0 },
   'iot-user/device/list': { padding: 0 },
   'device/list': { padding: 0 },
   'device/Product': { padding: 0, bordered: true },
@@ -158,7 +159,7 @@ const register = () => {
 }
 
 export default {
-  getMenuFilters: getUnifiedDeviceMenuFilters,
+  getMenuFilters: () => getUnifiedDeviceMenuFilters(moduleRegistry.hasModule('edge-master-ui')),
   getAsyncRoutesMap,
   getExtraRoutesMap,
   getCoreRouteOverrides,

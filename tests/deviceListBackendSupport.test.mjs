@@ -76,7 +76,7 @@ test('sidebar counts share submitted conditions and status without inheriting th
   })
   const scope = vue.effectScope()
   t.after(() => scope.stop())
-  const list = scope.run(useUnifiedDeviceList)
+  const list = scope.run(() => useUnifiedDeviceList(gateway))
   await settle()
   assert.deepEqual(countTerms.value, [{ terms: gateway.terms() }, { terms: [{ terms: alternatives }] }])
   assert.deepEqual(list.filterTerms.value, [...selectedScope.value, { terms: alternatives }])
@@ -113,59 +113,10 @@ test('revoked authorization and disposed pages cannot be restored by old capabil
   assert.deepEqual(actual.value.map(item => item.id), ['device'])
 })
 
-test('unified list hides unsupported gateway, avoids its counts and falls back from a direct gateway URL', async () => {
-  for (const backendPresent of [false, true]) {
-    const scope = vue.effectScope()
-    const counts = []
-    const gateway = { ...provider('gateway', async () => backendPresent), terms: () => [{ column: 'kind', value: 'gateway' }] }
-    const video = provider('video')
-    const route = vue.reactive({ path: '/resources/devices/list', query: { type: 'gateway' } })
-    const { useUnifiedDeviceList } = load(new URL('../views/device/list/unified/useUnifiedDeviceList.ts', import.meta.url), {
-      'vue-router': { useRoute: () => route, useRouter: () => ({ replace() {} }) },
-      'vue-i18n': { useI18n: () => ({ t: key => key }) },
-      '@jetlinks-web-core/store': { useMenuStore: () => ({ hasMenu: () => true }) },
-      '@jetlinks-web-core/utils/deployment': { isPrivateDeployment: () => true },
-      '@jetlinks-web-core/utils/module-registry': { moduleRegistry: {
-        getAllModuleIds: () => ['edge', 'media'],
-        getResource: id => id === 'edge' ? { gateway } : { video },
-      } },
-      '../../../../api/device': {
-        countDevice_api: async (_, terms = []) => { counts.push(terms); return 0 },
-        queryDeviceRows_api: async () => [],
-        aggregateDevices_api: async () => [],
-      },
-      '../../../../api/device-library': { queryDeviceLibraryProductFilterOptions_api: async () => [] },
-      '../../../../api/deviceGroup': { queryRuntimeDevices_api: async () => ({ data: [] }) },
-      '../hooks/useIotDeviceRouting': {
-        isIotDeviceListEntry: () => false, resolveIotProjectId: () => '',
-        getIotDeviceListMenuCode: () => 'iot-user-device-list', buildIotDeviceDetailPath: () => '/',
-      },
-      '../../../../deviceListProvider': { getIotDeviceScopeTerms: () => [] },
-      '../../../../deviceScope': { useDeviceScope: () => ({
-        terms: vue.ref([]), scopeType: vue.ref('area'), scopeId: vue.ref(''),
-        sidebarProps: vue.ref({ areas: [], groups: [] }), ensureReady: async () => {},
-      }) },
-      '@jetlinks-web-core/components/ConditionFilter': { decodeConditionFilterQuery: () => [], encodeConditionFilterQuery: () => '' },
-      '../../../../deviceListFilter': { getDeviceListCommonFilterFields: () => [], getDeviceListFilterFields: () => [], getDeviceListSearchTerms: () => [] },
-      '../hooks/useSupportedDeviceListProviders': { useSupportedDeviceListProviders },
-      vue: { ...vue, onBeforeUnmount: () => {} },
-    })
-    let list
-    scope.run(() => { list = useUnifiedDeviceList() })
-    assert.deepEqual(list.tabs.value.map(tab => tab.key), ['all', 'video'])
-    await settle()
-    assert.deepEqual(list.tabs.value.map(tab => tab.key), backendPresent ? ['all', 'gateway', 'video'] : ['all', 'video'])
-    assert.equal(list.activeType.value, backendPresent ? 'gateway' : 'all')
-    assert.equal(counts.some(terms => terms.some(term => term.value === 'gateway')), backendPresent)
-    assert.equal(list.tabs.value.find(tab => tab.key === 'video')?.count, 0)
-    scope.stop()
-  }
-})
-
 test('detail return restores the reading anchor while capability probes are still pending', async t => {
   const pending = deferred(), providerStates = [], sessions = []
   let requests = 0
-  const gateway = provider('gateway', async () => true)
+  const video = provider('video', async () => true)
   const route = vue.reactive({ path: '/resources/devices/list', query: { type: 'all' } })
   const data = Array.from({ length: 51 }, (_, id) => ({ id: String(id), name: String(id), directoryCursor: `cursor-${id}`, productId: 'p', productName: 'Product' }))
   const { useUnifiedDeviceList } = load(new URL('../views/device/list/unified/useUnifiedDeviceList.ts', import.meta.url), {
@@ -173,8 +124,8 @@ test('detail return restores the reading anchor while capability probes are stil
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
     '@jetlinks-web-core/store': { useMenuStore: () => ({ hasMenu: () => true }) },
     '@jetlinks-web-core/utils/deployment': { isPrivateDeployment: () => true },
-    '@jetlinks-web-core/utils/module-registry': { moduleRegistry: { getAllModuleIds: () => ['edge'], getResource: () => ({ gateway }) } },
-    '../../../../api/device': { countDevice_api: async () => 100, aggregateDevices_api: async () => [{ state: 'online', total: 100 }], queryDeviceRows_api: async () => ++requests === 1 ? data : pending.promise },
+    '@jetlinks-web-core/utils/module-registry': { moduleRegistry: { getAllModuleIds: () => ['media'], getResource: () => ({ video }) } },
+    '../../../../api/device': { aggregateDevices_api: async () => [{ state: 'online', total: 100 }], queryDeviceRows_api: async () => ++requests === 1 ? data : pending.promise },
     '../../../../api/device-library': { queryDeviceLibraryProductFilterOptions_api: async () => [] },
     '../../../../api/deviceGroup': { queryRuntimeDevices_api: async () => ({ data: [] }) },
     '../hooks/useIotDeviceRouting': { isIotDeviceListEntry: () => false, resolveIotProjectId: () => '', getIotDeviceListMenuCode: () => 'devices', buildIotDeviceDetailPath: () => '/' },

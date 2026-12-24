@@ -1,4 +1,11 @@
-# 设备列表范围侧栏
+# 设备与边缘节点列表
+
+## 页面入口与数据范围
+
+- `/resources/devices/list` 打开设备页。旧链接 `type=all` 和 `type=device` 进入同一页。列表排除两种边缘节点接入方式，保留普通网关、子设备和视频设备。视频设备仍可通过 `type=video` 直达。
+- `/resources/devices/edge-nodes` 打开边缘节点页，菜单编码为 `iot-user-edge-node-list`。需要独立的查看权限和边缘服务支持。详情、批量和插件下发分别使用该路径下的 `/detail/:gatewayId`、`/batch`、`/plugin-distribution`。
+- 设备页与边缘节点页独立注册，共用列表布局，均不展示分类页签。旧设备列表的网关收藏链接只做授权后的地址替换，移除类型参数并保留搜索、状态、分组和接入动作。旧设备角色不会自动获得节点权限。
+- 列表、状态计数、空间与分组计数、按筛选范围批量操作共用当前页面的固定条件。产品列表和详情按接入方式选择目标页，继续携带产品 ID 筛选。
 
 ## 当前状态与持续时长
 
@@ -110,7 +117,9 @@
 
 ## 网关设备详情初始化权限
 
-资源中心「设备列表」的网关详情（`iot-user-device-list/GatewayDetail`）由 `edge-master-ui/views/workbench/gateway/GatewayDetailPage.vue` 承载。下列权限统一配置在 `device-manager-ui/baseMenu.json` 的 `iot-user-device-list.permissions`，已有菜单授权的角色无需另勾选操作项。原有按钮、后端鉴权与设备资产范围配置不变。
+节点菜单在 `device-manager-ui/baseMenu.json` 中与「产品与设备」同级，使用设备资产范围。列表、详情和插件下发按 `iot-user-edge-node-list` 的按钮授权校验。远程调试与算法配置分别使用 `remote`、`algorithms`，插件下发使用 `update`。设备菜单的同名按钮不能授权节点操作。
+
+已有项目上线时需同步菜单，为原来管理节点的角色分配「边缘节点」的查看、所需操作及对应数据范围。仅管理设备的角色无需分配节点菜单。重新登录后，用只有节点权限的账号验证列表、状态、分组、详情和已授权操作。节点详情由 `edge-master-ui/views/workbench/gateway/GatewayDetailPage.vue` 承载。
 
 | 网关详情调用 | 补齐的菜单权限 |
 | --- | --- |
@@ -123,11 +132,9 @@
 
 原有的网关启停、边端 API 代理、媒体通道列表、大模型仓库和固件任务查询权限保持不变。网关直播、录像、云台及扫描继续复用原边端代理，不引入独立视频菜单的权限。
 
-已有部署需使用包含该配置的运行时前端重新初始化菜单；已登录的账号需重新登录后验证对应操作。
-
 ## 网关列表引导扩展
 
-当前方案：Provider 提供可选列表引导组件，统一列表传递激活状态与手动接入意图，接收列表刷新事件；弹窗、待办、偏好和轮询由 edge-master-ui 持有。每次进入或切回网关分类均检查待办，仅存在待完善项时显示“网关待完善配置”，无待办时不弹窗，保留“不再提示”偏好；点击“接入网关”或 `action=create` 时优先显示扫码说明，确认、关闭或 Esc 后等待关闭动画完成，再按待办结果决定是否显示配置弹窗。创建后检查、页面恢复和轮询遵循相同规则，已打开弹窗重新查询为空时关闭。普通进入不自动弹扫码说明，筛选／翻页不重开；其他分类沿用原有新增入口。跨模块复用走注册表，不修改菜单权限、后端和运营端。关键入口为 deviceListProvider.ts 与 views/device/list/unified/，弹窗触发及优先级由 edge-master-ui 的 `views/workbench/gateway/guide/useGatewayListGuide.ts` 负责。
+当前方案：Provider 提供可选列表引导组件，统一列表传递激活状态与手动接入意图，接收列表刷新事件；弹窗、待办、偏好和轮询由 edge-master-ui 持有。每次进入或切回边缘节点页均检查待办，仅存在待完善项时显示“网关待完善配置”，无待办时不弹窗，保留“不再提示”偏好；点击“接入网关”或 `action=create` 时优先显示扫码说明，确认、关闭或 Esc 后等待关闭动画完成，再按待办结果决定是否显示配置弹窗。创建后检查、页面恢复和轮询遵循相同规则，已打开弹窗重新查询为空时关闭。普通进入不自动弹扫码说明，筛选／翻页不重开；其他分类沿用原有新增入口。跨模块复用走注册表，不修改菜单权限、后端和运营端。关键入口为 deviceListProvider.ts 与 views/device/list/unified/，弹窗触发及优先级由 edge-master-ui 的 `views/workbench/gateway/guide/useGatewayListGuide.ts` 负责。
 
 当前契约：`DeviceListProvider.listGuide?: Component` 接收 `active`、递增的手动接入 `request`、可选 `projectId`，发出 `refresh`。`useUnifiedDeviceActions.ts` 优先将扩展分类的手动按钮及 `action=create` 交给引导；无扩展时继续使用原组件／路由入口。`unified/index.vue` 传入 `resolveIotProjectId(route, '')`，避免默认示例项目进入偏好键。引导实际逻辑及独立视频详情由 edge 模块负责，查询不附带设备列表的搜索、分页或范围条件。
 
@@ -270,18 +277,6 @@
 实施：复用 `a-button-group`、`a-button` 和 `a-badge`，显示三种状态、各自计数及明确的选中反馈；不改 API、列表字段、范围侧栏或公共 `SwitchGroup`。验证：定向测试、页面逐项点击与重复点击、差异检查；考虑本机性能，不运行全量构建。
 
 验证结果：`node --test modules/device-manager-ui/tests/unifiedDeviceStatusFilter.test.mjs modules/device-manager-ui/tests/unifiedDeviceTabs.test.mjs` 4 项通过，包含页面脚本／模板编译与三状态、再次点击清除筛选的源码契约；本模块 `git diff --check` 通过。`unified/index.vue` 原本已超过 300 行，本次只是局部替换，现为 309 行。浏览器窗口正在由用户操作，本次没有切换或刷新其 SaaS 页签；实际三种状态切换、宽度与颜色仍需在 `http://localhost:9200/#/resources/devices/list?type=gateway` 人工复核。未运行完整 typecheck、lint 或生产构建；发布环境需更新运行时前端静态资源，无后端变更。
-
-## 按部署方式控制视频分类页签（已实施，2026-09-22）
-
-目标：运行时资源中心统一设备列表在私有化构建中展示“视频”页签，在 SaaS 构建中继续隐藏该页签；两种部署方式都保留视频 Provider、设备识别、分类直达和详情能力。
-
-影响范围：`device-manager-ui/deviceListProvider.ts` 的分类可见性契约、`views/device/list/unified/useUnifiedDeviceList.ts` 的页签选项，以及 `jetlinks-media-ui/deviceListProvider.ts` 的视频分类配置。
-
-不做：不删除视频 Provider、设备数据、`?type=video` 直达处理、详情页通道能力或独立的“视频管理 / 视频列表”菜单；不改 `ui/`、后端接口与权限。
-
-实施：保留分类 Provider 现有 `showInTabs` 契约，由 `jetlinks-media-ui/deviceListProvider.ts` 使用 `isPrivateDeployment()` 决定视频页签可见性；分类识别与 `?type=video` 直达仍按原逻辑运行。保持现有表格工作区、筛选和详情承载方式，不引入新的交互壳层。
-
-风险与验证：部署类型由构建时的 `VITE_APP_ENVIRONMENT` 决定，私有化为空字符串，SaaS 为 `saas`；不能用 `!isSaaS` 代替，因为其他非 SaaS 环境也可能使用该构建。`node --test tests/unifiedDeviceTabs.test.mjs tests/deviceDetailContent.test.mjs` 共 11 项通过，覆盖私有化显示契约、SaaS 隐藏契约、隐藏 Provider 仍参与分类与直达，以及既有视频详情内容；`device-manager-ui` 与 `jetlinks-media-ui` 的 `git diff --check` 通过。未执行浏览器、完整 typecheck 或生产构建；生产环境需要重新发布对应部署类型的运行时前端资源。
 
 ## 设备库模板选择弹窗
 

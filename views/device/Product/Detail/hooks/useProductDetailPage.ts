@@ -6,6 +6,7 @@ import { encodeConditionFilterQuery } from '@jetlinks-web-core/components/Condit
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import { useRouterParams } from '@jetlinks-web/hooks'
 import { useAuthStore } from '@jetlinks-web-core/store'
+import { getProductDeviceListMenuCode } from '../../../../../deviceListProvider'
 import { getDeviceListFilterFields } from '../../../../../deviceListFilter'
 import { useProductTransfer } from '../../hooks/useProductTransfer'
 import { useProductDetailNavigation } from './useProductDetailNavigation'
@@ -33,7 +34,8 @@ watch(() => productStore.current?.id === route.params.id && supportsProductCodec
   if (supported) void productCodecSupport.load().catch(() => {})
 }, { immediate: true })
 watch(visibleTabs, () => syncActiveTab(route.query.tab ?? activeTab.value))
-const canViewDevices = computed(() => menuStore.hasMenu('iot-user-device-list'))
+const listMenu = computed(() => getProductDeviceListMenuCode(productStore.current?.accessProvider))
+const canViewDevices = computed(() => menuStore.hasMenu(listMenu.value))
 const canExportProduct = computed(() => (!isProjectRuntime() || isPrivateDeployment()) && permissionStore.hasPermission('device/Product:export'))
 const { failed: detailLoadFailed, load: reloadDetail } = useProductDetailLoad(() => syncActiveTab(route.query.tab ?? routerParams.params?.value.tab))
 const header = useProductHeaderActions(syncActiveTab, backToProductList, () => onboarding.isCreatedProductOnboarding.value)
@@ -42,10 +44,8 @@ function jumpDevice() {
   const productId = typeof route.params.id === 'string' ? route.params.id : productStore.current?.id
   if (!canViewDevices.value || !productId) return
 
-  // SaaS Runtime 已将原 device/Instance 菜单替换为统一设备入口；沿用产品 ID 的精确筛选语义。
-  menuStore.jumpPage('iot-user-device-list', {
+  menuStore.jumpPage(listMenu.value, {
     query: {
-      type: 'device',
       q: encodeConditionFilterQuery(
         [{ column: 'productId', termType: 'eq', value: productId }],
         getDeviceListFilterFields()

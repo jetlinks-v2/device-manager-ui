@@ -251,13 +251,6 @@
                 ]
               },
               {
-                "permission": "ai-edge-task-operation-execution",
-                "actions": [
-                  "query",
-                  "save"
-                ]
-              },
-              {
                 "permission": "marketplace",
                 "actions": [
                   "query",
@@ -336,27 +329,7 @@
                 ]
               },
               {
-                "permission": "edge-manager",
-                "actions": [
-                  "proxy",
-                  "proxy_request"
-                ]
-              },
-              {
-                "permission": "edge-action-sync",
-                "actions": [
-                  "save"
-                ]
-              },
-              {
                 "permission": "media-device",
-                "actions": [
-                  "query",
-                  "save"
-                ]
-              },
-              {
-                "permission": "ai-edge-task",
                 "actions": [
                   "query",
                   "save"
@@ -376,45 +349,6 @@
               }
             ],
             "buttons": [
-                {
-                    "id": "remote",
-                    "name": "远程调试",
-                    "i18nMessages": {
-                        "zh_CN": "远程调试",
-                        "en_US": "Remote Debugging",
-                        "en": "Remote Debugging",
-                        "ja": "リモートデバッグ",
-                        "ja_JP": "リモートデバッグ"
-                    },
-                    "permissions": [
-                        {
-                            "permission": "edge-manager",
-                            "actions": [
-                                "proxy",
-                                "proxy_request"
-                            ]
-                        }
-                    ]
-                },
-                {
-                    "id": "algorithms",
-                    "name": "算法配置",
-                    "i18nMessages": {
-                        "zh_CN": "算法配置",
-                        "en_US": "Algorithm Configuration",
-                        "en": "Algorithm Configuration",
-                        "ja": "アルゴリズム設定",
-                        "ja_JP": "アルゴリズム設定"
-                    },
-                    "permissions": [
-                        {
-                            "permission": "ai_scene",
-                            "actions": [
-                                "query"
-                            ]
-                        }
-                    ]
-                },
                 {
                     "id": "export",
                     "name": "导出",
@@ -512,26 +446,6 @@
                             ]
                         },
                         {
-                            "permission": "agent-job",
-                            "actions": [
-                                "query",
-                                "save"
-                            ]
-                        },
-                        {
-                            "permission": "entity-template",
-                            "actions": [
-                                "query",
-                                "save"
-                            ]
-                        },
-                        {
-                            "permission": "edge-manager",
-                            "actions": [
-                                "proxy"
-                            ]
-                        },
-                        {
                             "permission": "space-data-bind",
                             "actions": [
                                 "query"
@@ -588,24 +502,6 @@
                             ]
                         },
                         {
-                            "permission": "entity-template",
-                            "actions": [
-                                "query"
-                            ]
-                        },
-                        {
-                            "permission": "agent-job",
-                            "actions": [
-                                "query"
-                            ]
-                        },
-                        {
-                            "permission": "edge-manager",
-                            "actions": [
-                                "proxy"
-                            ]
-                        },
-                        {
                             "permission": "space-data-bind",
                             "actions": [
                                 "query"
@@ -643,24 +539,6 @@
                                 "save",
                                 "enable",
                                 "disable"
-                            ]
-                        },
-                        {
-                            "permission": "entity-template",
-                            "actions": [
-                                "query"
-                            ]
-                        },
-                        {
-                            "permission": "agent-job",
-                            "actions": [
-                                "query"
-                            ]
-                        },
-                        {
-                            "permission": "edge-manager",
-                            "actions": [
-                                "proxy"
                             ]
                         },
                         {
@@ -703,26 +581,6 @@
                             ]
                         },
                         {
-                            "permission": "agent-job",
-                            "actions": [
-                                "query",
-                                "delete"
-                            ]
-                        },
-                        {
-                            "permission": "entity-template",
-                            "actions": [
-                                "query",
-                                "delete"
-                            ]
-                        },
-                        {
-                            "permission": "edge-manager",
-                            "actions": [
-                                "proxy"
-                            ]
-                        },
-                        {
                             "permission": "space-data-bind",
                             "actions": [
                                 "query"
@@ -732,12 +590,6 @@
                             "permission": "space-management",
                             "actions": [
                                 "query"
-                            ]
-                        },
-                        {
-                            "permission": "edge-action-sync",
-                            "actions": [
-                                "delete"
                             ]
                         }
                     ]
@@ -1424,6 +1276,686 @@
             "supportDataAccess": false,
             "indirectMenus": [
               "8ddbb67de5f65514105d47b448bfd70e"
+            ]
+          }
+        ]
+      },
+      {
+        "code": "iot-user-edge-node-list",
+        "name": "边缘节点",
+        "i18nMessages": {
+          "name": {
+            "zh_CN": "边缘节点",
+            "en_US": "Edge Nodes",
+            "en": "Edge Nodes",
+            "ja": "エッジノード",
+            "ja_JP": "エッジノード"
+          }
+        },
+        "owner": "iot",
+        "id": "access-center-edge-node-list",
+        "url": "/resources/devices/edge-nodes",
+        "icon": "icon-wangguan",
+        "sortIndex": 20,
+        "accessSupport": {
+          "text": "支持",
+          "value": "support"
+        },
+        "supportDataAccess": true,
+        "assetType": "device",
+        "assetTypes": [
+          "aiScene",
+          "alarmConfig",
+          "device",
+          "deviceCategory",
+          "deviceGroup",
+          "product",
+          "space"
+        ],
+        "options": {},
+        "showPage": [
+          "device-instance",
+          "device-template"
+        ],
+        "permissions": [
+          {
+            "permission": "device-mapping",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "device-instance",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "device-product",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "device-category",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "device-template",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "ai_scene",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "ai-agent-llm-provider",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "ai_model",
+            "actions": [
+              "query",
+              "save"
+            ]
+          },
+          {
+            "permission": "ai-edge-task-operation-execution",
+            "actions": [
+              "query",
+              "save"
+            ]
+          },
+          {
+            "permission": "marketplace",
+            "actions": [
+              "query",
+              "install",
+              "upgrade"
+            ]
+          },
+          {
+            "permission": "system-monitor",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "transparent-codec",
+            "actions": [
+              "query",
+              "save"
+            ]
+          },
+          {
+            "permission": "device-gateway",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "device-gateway-manager",
+            "actions": [
+              "query",
+              "save"
+            ]
+          },
+          {
+            "permission": "space-data-bind",
+            "actions": [
+              "query",
+              "save"
+            ]
+          },
+          {
+            "permission": "media-channel",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "device-group",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "space-management",
+            "actions": [
+              "query",
+              "save"
+            ]
+          },
+          {
+            "permission": "space-type",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "alarm-record",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "alarm-config",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "edge-manager",
+            "actions": [
+              "proxy",
+              "proxy_request"
+            ]
+          },
+          {
+            "permission": "edge-action-sync",
+            "actions": [
+              "save"
+            ]
+          },
+          {
+            "permission": "media-device",
+            "actions": [
+              "query",
+              "save"
+            ]
+          },
+          {
+            "permission": "ai-edge-task",
+            "actions": [
+              "query",
+              "save"
+            ]
+          },
+          {
+            "permission": "ai_device_event_mapping",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "firmware-upgrade-task-manager",
+            "actions": [
+              "deploy"
+            ]
+          }
+        ],
+        "buttons": [
+          {
+            "id": "remote",
+            "name": "远程调试",
+            "i18nMessages": {
+              "zh_CN": "远程调试",
+              "en_US": "Remote Debugging",
+              "en": "Remote Debugging",
+              "ja": "リモートデバッグ",
+              "ja_JP": "リモートデバッグ"
+            },
+            "permissions": [
+              {
+                "permission": "edge-manager",
+                "actions": [
+                  "proxy",
+                  "proxy_request"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "algorithms",
+            "name": "算法配置",
+            "i18nMessages": {
+              "zh_CN": "算法配置",
+              "en_US": "Algorithm Configuration",
+              "en": "Algorithm Configuration",
+              "ja": "アルゴリズム設定",
+              "ja_JP": "アルゴリズム設定"
+            },
+            "permissions": [
+              {
+                "permission": "ai_scene",
+                "actions": [
+                  "query"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "export",
+            "name": "导出",
+            "i18nMessages": {
+              "zh_CN": "导出",
+              "en_US": "Export",
+              "en": "Export",
+              "ja": "エクスポート",
+              "ja_JP": "エクスポート"
+            },
+            "permissions": [
+              {
+                "permission": "device-instance",
+                "actions": [
+                  "query",
+                  "export"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "import",
+            "name": "导入",
+            "i18nMessages": {
+              "zh_CN": "导入",
+              "en_US": "Import",
+              "en": "Import",
+              "ja": "インポート",
+              "ja_JP": "インポート"
+            },
+            "permissions": [
+              {
+                "permission": "device-instance",
+                "actions": [
+                  "query",
+                  "import"
+                ]
+              },
+              {
+                "permission": "file",
+                "actions": [
+                  "upload-static"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "enable",
+            "name": "启用全部边缘节点",
+            "i18nMessages": {
+              "zh_CN": "启用全部边缘节点",
+              "en_US": "Enable All Edge Nodes",
+              "en": "Enable All Edge Nodes",
+              "ja": "すべてのエッジノードを有効化",
+              "ja_JP": "すべてのエッジノードを有効化"
+            },
+            "permissions": [
+              {
+                "permission": "device-instance",
+                "actions": [
+                  "query",
+                  "enable",
+                  "save"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "update",
+            "name": "编辑",
+            "i18nMessages": {
+              "zh_CN": "编辑",
+              "en_US": "Edit",
+              "en": "Edit",
+              "ja": "編集",
+              "ja_JP": "編集"
+            },
+            "permissions": [
+              {
+                "permission": "device-mapping",
+                "actions": [
+                  "save"
+                ]
+              },
+              {
+                "permission": "device-instance",
+                "actions": [
+                  "save"
+                ]
+              },
+              {
+                "permission": "device-gateway-manager",
+                "actions": [
+                  "save"
+                ]
+              },
+              {
+                "permission": "agent-job",
+                "actions": [
+                  "query",
+                  "save"
+                ]
+              },
+              {
+                "permission": "entity-template",
+                "actions": [
+                  "query",
+                  "save"
+                ]
+              },
+              {
+                "permission": "edge-manager",
+                "actions": [
+                  "proxy"
+                ]
+              },
+              {
+                "permission": "space-data-bind",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "space-management",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "file",
+                "actions": [
+                  "upload-static"
+                ]
+              },
+              {
+                "permission": "device-group",
+                "actions": [
+                  "query",
+                  "save"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "view",
+            "name": "查看",
+            "i18nMessages": {
+              "zh_CN": "查看",
+              "en_US": "View",
+              "en": "View",
+              "ja": "表示",
+              "ja_JP": "表示"
+            },
+            "permissions": [
+              {
+                "permission": "device-mapping",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "device-instance",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "device-gateway-manager",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "entity-template",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "agent-job",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "edge-manager",
+                "actions": [
+                  "proxy"
+                ]
+              },
+              {
+                "permission": "space-data-bind",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "space-management",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "firmware-upgrade-task-manager",
+                "actions": [
+                  "query"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "action",
+            "name": "启/禁用",
+            "i18nMessages": {
+              "zh_CN": "启/禁用",
+              "en_US": "Enable/Disable",
+              "en": "Enable/Disable",
+              "ja": "有効化/無効化",
+              "ja_JP": "有効化/無効化"
+            },
+            "permissions": [
+              {
+                "permission": "device-instance",
+                "actions": [
+                  "query",
+                  "save",
+                  "enable",
+                  "disable"
+                ]
+              },
+              {
+                "permission": "entity-template",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "agent-job",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "edge-manager",
+                "actions": [
+                  "proxy"
+                ]
+              },
+              {
+                "permission": "space-data-bind",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "space-management",
+                "actions": [
+                  "query"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "delete",
+            "name": "删除",
+            "i18nMessages": {
+              "zh_CN": "删除",
+              "en_US": "Delete",
+              "en": "Delete",
+              "ja": "削除",
+              "ja_JP": "削除"
+            },
+            "permissions": [
+              {
+                "permission": "device-instance",
+                "actions": [
+                  "query",
+                  "delete"
+                ]
+              },
+              {
+                "permission": "device-group",
+                "actions": [
+                  "query",
+                  "delete"
+                ]
+              },
+              {
+                "permission": "agent-job",
+                "actions": [
+                  "query",
+                  "delete"
+                ]
+              },
+              {
+                "permission": "entity-template",
+                "actions": [
+                  "query",
+                  "delete"
+                ]
+              },
+              {
+                "permission": "edge-manager",
+                "actions": [
+                  "proxy"
+                ]
+              },
+              {
+                "permission": "space-data-bind",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "space-management",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "edge-action-sync",
+                "actions": [
+                  "delete"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "add",
+            "name": "新增",
+            "i18nMessages": {
+              "zh_CN": "新增",
+              "en_US": "Add",
+              "en": "Add",
+              "ja": "追加",
+              "ja_JP": "追加"
+            },
+            "permissions": [
+              {
+                "permission": "device-instance",
+                "actions": [
+                  "query",
+                  "save"
+                ]
+              },
+              {
+                "permission": "file",
+                "actions": [
+                  "upload-static"
+                ]
+              },
+              {
+                "permission": "device-product",
+                "actions": [
+                  "query"
+                ]
+              },
+              {
+                "permission": "device-group",
+                "actions": [
+                  "query",
+                  "save"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "group-add",
+            "name": "新增分组",
+            "i18nMessages": {
+              "zh_CN": "新增分组",
+              "en_US": "Add Group",
+              "en": "Add Group",
+              "ja": "グループを追加",
+              "ja_JP": "グループを追加"
+            },
+            "permissions": [
+              {
+                "permission": "device-group",
+                "actions": [
+                  "query",
+                  "save"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "group-update",
+            "name": "编辑分组",
+            "i18nMessages": {
+              "zh_CN": "编辑分组",
+              "en_US": "Edit Group",
+              "en": "Edit Group",
+              "ja": "グループを編集",
+              "ja_JP": "グループを編集"
+            },
+            "permissions": [
+              {
+                "permission": "device-group",
+                "actions": [
+                  "query",
+                  "save"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "group-delete",
+            "name": "删除分组",
+            "i18nMessages": {
+              "zh_CN": "删除分组",
+              "en_US": "Delete Group",
+              "en": "Delete Group",
+              "ja": "グループを削除",
+              "ja_JP": "グループを削除"
+            },
+            "permissions": [
+              {
+                "permission": "device-group",
+                "actions": [
+                  "query",
+                  "delete"
+                ]
+              }
             ]
           }
         ]

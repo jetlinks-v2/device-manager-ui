@@ -66,10 +66,10 @@
   </DefineBrandModel>
   <DefineDevices v-slot="{ record }">
     <a-button
-      v-if="canViewDevices && record.deviceCount > 0"
+      v-if="canViewDevices(record.accessProvider) && record.deviceCount > 0"
       type="link"
       class="product-results__devices-link"
-      @click="emit('devices', record.id)"
+      @click="emit('devices', record.id, record.accessProvider)"
     >
       <strong>{{ number(record.deviceCount) }}</strong>
       <span>{{ t('Product.directory.deviceUnit', record.deviceCount) }}</span>
@@ -161,9 +161,9 @@
               <ProductDirectoryCard
                 :product="product"
                 :actions="getActions(product)"
-                :can-view-devices="canViewDevices"
+                :can-view-devices="canViewDevices(product.accessProvider)"
                 @view="(id, tab) => emit('view', id, tab)"
-                @devices="emit('devices', $event)"
+                @devices="emit('devices', $event, product.accessProvider)"
               />
             </div>
           </template>
@@ -286,11 +286,11 @@ const props = defineProps<{
   params: ProductListQuery
   revision: number
   getActions: (p: ProductDirectoryItem) => ProductListAction[]
-  canViewDevices: boolean
+  canViewDevices: (accessProvider?: string) => boolean
 }>()
 const emit = defineEmits<{
   (e: 'view', id: string, tab?: string): void
-  (e: 'devices', id: string): void
+  (e: 'devices', id: string, accessProvider?: string): void
   (e: 'total', value: number | undefined): void
   (e: 'loading', value: boolean): void
 }>()

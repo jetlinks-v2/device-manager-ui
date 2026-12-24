@@ -37,8 +37,6 @@ export interface DeviceListProvider {
   isSupported?: () => Promise<boolean>
   /** 可选的接入通道能力；确认支持前隐藏通道列，未声明时沿用原有列规则。 */
   isChannelSupported?: () => Promise<boolean>
-  /** 仅控制顶部分类页签；隐藏后仍参与设备识别和已有分类直达链接。 */
-  showInTabs?: boolean
   terms: () => DeviceQueryTerm[]
   matches: (device: IotDevice) => boolean
   /** 弹窗遵循 open / update:open / saved；路由入口复用原新增页，返回时重载列表。 */
@@ -62,8 +60,18 @@ export interface DeviceListProvider {
   canDelete?: (device: UnifiedDevice) => boolean
 }
 
+const edgeAccessProviders = ['agent-device-gateway', 'agent-media-device-gateway']
+
+export const getProductDeviceListMenuCode = (accessProvider?: string) =>
+  accessProvider && edgeAccessProviders.includes(accessProvider) ? 'iot-user-edge-node-list' : 'iot-user-device-list'
+
+/** 资源中心设备保留视频设备和普通网关，只排除边缘节点。 */
+export function getDeviceListScopeTerms(): DeviceQueryTerm[] {
+  return [{ column: 'productId$product-info', value: `accessProvider nin (${edgeAccessProviders.join(',')})` }]
+}
+
 /** 物联设备范围排除边缘及视频接入，与概览物联统计使用同一产品查询契约。 */
 export function getIotDeviceScopeTerms(): DeviceQueryTerm[] {
-  const excluded = ['agent-device-gateway', 'agent-media-device-gateway', 'official-edge-gateway', 'fixed-media', 'gb28181-2016', 'media-plugin', 'onvif']
+  const excluded = [...edgeAccessProviders, 'official-edge-gateway', 'fixed-media', 'gb28181-2016', 'media-plugin', 'onvif']
   return [{ column: 'productId$product-info', value: `accessProvider nin (${excluded.join(',')})` }]
 }

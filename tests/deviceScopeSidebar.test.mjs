@@ -23,6 +23,18 @@ function sidebar(overrides = {}) {
   return { props, state, changes, stop: () => scope.stop() }
 }
 
+test('边缘节点的空间和分组快捷入口使用各自的节点总数', () => {
+  const h = sidebar({ edgeNodes: true, totalDeviceCount: 0 })
+  try {
+    for (const type of ['area', 'group']) {
+      h.props.activeType = type
+      const [all] = h.state.quickScopes.value
+      assert.equal(all.title, 'UnifiedDeviceList.allGateways')
+      assert.equal(all.count, 0)
+    }
+  } finally { h.stop() }
+})
+
 test('quick scopes stay outside a selectable hierarchy root and use distinct device totals', () => {
   const h = sidebar()
   try {

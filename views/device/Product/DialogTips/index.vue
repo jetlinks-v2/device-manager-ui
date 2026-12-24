@@ -16,7 +16,7 @@
             <a-flex align="center" justify="space-between" :gap="16">
               <strong>{{ $t(step.title) }}</strong>
               <a-tooltip :title="step.ready ? undefined : $t(step.reason)">
-                <j-permission-button :has-permission="step.key === 'enable' ? 'device/Product:action' : true" :type="step.key === 'access' && step.ready ? 'primary' : 'default'" :disabled="!step.ready || step.complete" :loading="step.key === 'enable' && enablingProduct" @click="emitStep(step.key)">
+                <j-permission-button :has-permission="stepPermission(step.key)" :type="step.key === 'access' && step.ready ? 'primary' : 'default'" :disabled="!step.ready || step.complete" :loading="step.key === 'enable' && enablingProduct" @click="emitStep(step.key)">
                   {{ $t(step.complete ? 'DialogTips.index.379211-24' : step.action) }}
                 </j-permission-button>
               </a-tooltip>
@@ -36,11 +36,13 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { getProductDeviceListMenuCode } from '../../../../deviceListProvider'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
   productId: { type: String, default: '' },
   productName: { type: String, default: '' },
+  accessProvider: String,
   accessConfigured: { type: Boolean, default: false },
   metadataSaved: { type: Boolean, default: false },
   productEnabled: { type: Boolean, default: false },
@@ -58,6 +60,12 @@ const emit = defineEmits<{
   (event: 'skip'): void
   (event: 'defer'): void
 }>()
+
+function stepPermission(key: string) {
+  if (key === 'enable') return 'device/Product:action'
+  if (key === 'device' || key === 'import') return getProductDeviceListMenuCode(props.accessProvider) + (key === 'device' ? ':add' : ':import')
+  return true
+}
 
 const steps = computed(() => {
   const accessDone = props.accessConfigured

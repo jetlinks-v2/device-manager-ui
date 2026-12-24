@@ -11,6 +11,7 @@ import { isPrivateDeployment } from '@jetlinks-web-core/utils/deployment'
 import { useProductStateCounts } from './useProductStateCounts'
 import { useEmptyCreateState, useRouterParams } from '@jetlinks-web-core/hooks'
 import { useProductTransfer } from './useProductTransfer'
+import { getProductDeviceListMenuCode } from '../../../../deviceListProvider'
 import { getDeviceListFilterFields } from '../../../../deviceListFilter'
 import { useProductFilters } from './useProductFilters'
 import { useProductListActions } from './useProductListActions'
@@ -25,7 +26,7 @@ export function useProductPage() {
 
   const menuStory = useMenuStore()
   const authStore = useAuthStore()
-  const canViewDevices = computed(() => menuStory.hasMenu('iot-user-device-list'))
+  const canViewDevices = (accessProvider?: string) => menuStory.hasMenu(getProductDeviceListMenuCode(accessProvider))
   const isAdd = ref<number>(0)
   const title = ref<string>('')
   const categoryTree = ref<ProductCategoryTreeNode[]>([])
@@ -133,12 +134,11 @@ export function useProductPage() {
   }
 
   /** 复用统一设备列表的产品筛选编码，确保钻取结果与设备列表的筛选契约一致。 */
-  const jumpDevice = (productId: string) => {
-    if (!canViewDevices.value || !productId) return
+  const jumpDevice = (productId: string, accessProvider?: string) => {
+    if (!canViewDevices(accessProvider) || !productId) return
 
-    menuStory.jumpPage('iot-user-device-list', {
+    menuStory.jumpPage(getProductDeviceListMenuCode(accessProvider), {
       query: {
-        type: 'device',
         q: encodeConditionFilterQuery(
           [{ column: 'productId', termType: 'eq', value: productId }],
           getDeviceListFilterFields()

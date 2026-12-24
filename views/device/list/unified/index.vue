@@ -1,16 +1,18 @@
 <template>
-  <DefineEmptyCreateAction1>
-    <j-permission-button v-if="activeType === 'all' || isIotEntry" type="primary" :disabled="busy" :has-permission="canDeviceBatchAction('add')" @click="openCreateDrawer">
-     <template #icon><AIcon type="PlusOutlined" /></template>
-     {{ t('IotDeviceList.action.create') }}
-    </j-permission-button>
-  </DefineEmptyCreateAction1>
-  <DefineEmptyCreateAction2>
-    <j-permission-button v-if="activeProvider?.create" :key="`create-${activeProvider.id}`" type="primary" :disabled="busy" :has-permission="canCreate(activeProvider)" @click="openCreate(activeProvider)">
-     <template #icon><AIcon type="PlusOutlined" /></template>
-     {{ activeProvider.create.label() }}
-    </j-permission-button>
-  </DefineEmptyCreateAction2>
+  <DefineCreateAction>
+    <template v-if="activeType === 'device'">
+      <j-permission-button type="primary" :disabled="busy" :has-permission="canDeviceBatchAction('add')" @click="openCreateDrawer">
+        <template #icon><AIcon type="PlusOutlined" /></template>
+        {{ t('IotDeviceList.action.create') }}
+      </j-permission-button>
+    </template>
+    <template v-else-if="activeProvider?.create">
+      <j-permission-button type="primary" :disabled="busy" :has-permission="canCreate(activeProvider)" @click="openCreate(activeProvider)">
+        <template #icon><AIcon type="PlusOutlined" /></template>
+        {{ activeProvider.create.label() }}
+      </j-permission-button>
+    </template>
+  </DefineCreateAction>
   <DefineStatuses>
     <div class="unified-device-list__status-scroll">
       <a-segmented
@@ -35,7 +37,7 @@
   </DefineStatuses>
   <DefineActions>
         <RegistryComponent page-code="unified-device-list" code="toolbar-actions" :active-type="activeType" @saved="refresh" is="a-space" :size="8" class="unified-device-list__actions">
-          <EmptyCreateButtonAction1 v-if="activeType === 'all' || isIotEntry" /><EmptyCreateButtonAction2 v-if="activeProvider?.create" :key="`create-${activeProvider.id}`" />
+          <CreateAction :key="`create-${activeType}`" />
           <a-dropdown>
 						      <a-button>
 						        {{ t('UnifiedDeviceList.moreActions') }}
@@ -46,8 +48,8 @@
 					          <a-menu-item :disabled="bulkDisabled || !canDeviceBatchAction('export')" key="export">{{ t('Instance.index.133466-30') }}</a-menu-item>
 					          <a-menu-item v-if="!isSaaS" :disabled="!canDeviceBatchAction('import')" key="import">{{ t('Instance.index.133466-31') }}</a-menu-item>
 					          <a-menu-item :disabled="bulkDisabled || !canDeviceBatchAction('enable')" key="activateAll">{{ t('DeviceBatch.enableFiltered') }}</a-menu-item>
-						          <a-menu-item v-if="activeType === 'gateway'" v-has-menu="'algorithm-center'" :disabled="!canConfigureGatewayAlgorithms" key="algorithms">{{ t('UnifiedDeviceList.batchAlgorithms') }}<DocumentHelp code="iot-user-device-list" help-key="batch.algorithms" /></a-menu-item>
-						          <a-menu-item v-if="activeType === 'gateway'" :disabled="!canConfigureGatewayPlugins" key="plugins">{{ t('UnifiedDeviceList.batchPlugins') }}<DocumentHelp code="iot-user-device-list" help-key="batch.plugins" /></a-menu-item>
+						          <a-menu-item v-if="activeType === 'gateway'" v-has-menu="'algorithm-center'" :disabled="!canConfigureGatewayAlgorithms" key="algorithms">{{ t('UnifiedDeviceList.batchAlgorithms') }}<DocumentHelp code="iot-user-edge-node-list" help-key="batch.algorithms" /></a-menu-item>
+						          <a-menu-item v-if="activeType === 'gateway'" :disabled="!canConfigureGatewayPlugins" key="plugins">{{ t('UnifiedDeviceList.batchPlugins') }}<DocumentHelp code="iot-user-edge-node-list" help-key="batch.plugins" /></a-menu-item>
 						          <a-menu-item :disabled="bulkDisabled || !canDeviceBatchAction('syncStatus')" key="syncStatus">
                         {{ t('IotDeviceList.action.syncStatus') }}
                         <DocumentHelp code="iot-user-device-list" help-key="batch.syncStatus" />
@@ -57,7 +59,6 @@
 						    </a-dropdown>
         </RegistryComponent>
   </DefineActions>
-  <PageChrome v-if="!isIotEntry && tabs.length > 1" flush><SlantedTabs class="unified-device-list__types" :active-key="activeType" :options="tabs" @change="changeType(String($event))" /></PageChrome>
   <div class="unified-device-list-container">
    <div class="unified-device-list">
     <ResponsiveToolbar :dock-target="toolbarTarget" :reference-element="toolbarTarget?.parentElement || undefined" @docked-change="toolbarDocked = $event">
@@ -67,7 +68,7 @@
       <template #leading>
         <Statuses />
       </template>
-      <template #search><IotDeviceAssetSearchBar :aria-busy="list.productsLoading.value" compact v-model:filter-terms="searchTerms" :filter-fields="filterFields" :common-filter-fields="commonFilterFields" @search="search" /></template>
+      <template #search><IotDeviceAssetSearchBar :placeholder="activeType === 'gateway' ? t('UnifiedDeviceList.gatewaySearch') : undefined" :aria-busy="list.productsLoading.value" compact v-model:filter-terms="searchTerms" :filter-fields="filterFields" :common-filter-fields="commonFilterFields" @search="search" /></template>
       <template #actions>
         <Actions />
       </template>
@@ -80,10 +81,10 @@
         <template #action><a-button size="small" @click="failure.retry">{{ t('UnifiedDeviceList.retry') }}</a-button></template>
       </a-alert>
     </div>
-    <ResponsiveSplitter ref="scopePanel" class="unified-device-list__layout" :default-size="248" :min="228" :max="360" :end-min="480" :panel-title="t('IotDeviceList.scope.aria')" collapse-on-drag>
+    <ResponsiveSplitter ref="scopePanel" class="unified-device-list__layout" :default-size="248" :min="228" :max="360" :end-min="480" :panel-title="t(activeType === 'gateway' ? 'UnifiedDeviceList.gatewayScope' : 'IotDeviceList.scope.aria')" collapse-on-drag>
       <template #start="{ compact, close }">
         <div class="unified-device-list__scope" :class="{ 'is-compact': compact }">
-          <IotDeviceScopeSidebar v-bind="sidebarProps" :can-add-group="canAddGroup" :can-update-group="canUpdateGroup" :can-delete-group="canDeleteGroup" :action-busy="groupMoving || groupSaving" @change="value => { handleScopeChange(value); if (compact) close() }" @create-group="openCreateGroup" @create-child-group="openCreateChildGroup" @edit-group="openEditGroup" @delete-group="confirmDeleteGroup" @move-group="moveGroup">
+          <IotDeviceScopeSidebar v-bind="sidebarProps" :edge-nodes="activeType === 'gateway'" :can-add-group="canAddGroup" :can-update-group="canUpdateGroup" :can-delete-group="canDeleteGroup" :action-busy="groupMoving || groupSaving" @change="value => { handleScopeChange(value); if (compact) close() }" @create-group="openCreateGroup" @create-child-group="openCreateChildGroup" @edit-group="openEditGroup" @delete-group="confirmDeleteGroup" @move-group="moveGroup">
             <template v-if="!compact" #header-action><PanelCollapseButton :collapsed="false" :aria-controls="scopePanel?.startId" @toggle="scopePanel?.toggle()" /></template>
           </IotDeviceScopeSidebar>
         </div>
@@ -95,7 +96,7 @@
             <div v-show="toolbarDocked" ref="toolbarTarget" class="unified-device-list__toolbar-target" />
             <template v-if="!toolbarDocked && !batchMode">
               <PanelCollapseButton v-if="collapsed" :collapsed="true" :aria-controls="startId" @toggle="toggleScope" />
-              <span class="unified-device-list__result-total"><SkeletonText v-if="list.statusCountsLoading.value" :width="60" /><template v-else-if="total !== undefined">{{ t('UnifiedDeviceList.totalCount', { count: total }) }}</template></span>
+              <span class="unified-device-list__result-total"><SkeletonText v-if="list.statusCountsLoading.value" :width="60" /><template v-else-if="total !== undefined">{{ t(activeType === 'gateway' ? 'UnifiedDeviceList.gatewayCount' : 'UnifiedDeviceList.totalCount', { count: total }) }}</template></span>
               <a-tooltip :title="t('UnifiedDeviceList.refresh')">
                 <a-button class="unified-device-list__refresh" type="text" :loading="loading" :aria-label="t('UnifiedDeviceList.refresh')" @click="refresh"><template #icon><AIcon type="ReloadOutlined" /></template></a-button>
               </a-tooltip>
@@ -110,22 +111,22 @@
                 <j-permission-button :has-permission="canDeviceBatchAction('enable')" :disabled="!selectedIds.length || busy || selected.some(device => !device.connectionStatus)" @click="batchToggle('disable')">{{ t('IotDeviceList.action.batchDisable') }}</j-permission-button>
                 <j-permission-button danger :has-permission="canDeviceBatchAction('delete')" :disabled="!selectedIds.length || busy || selected.some(device => !device.connectionStatus)" @click="batchRemove">{{ t('Instance.index.133466-35') }}</j-permission-button>
               </template>
-              <j-permission-button v-if="spaceAreaSupported !== false" :has-permission="canDeviceBatchAction('update')" :disabled="!selectedIds.length || busy || spaceAreaSupported !== true" @click="assignAreaOpen = true">{{ t('IotDeviceList.action.assignArea') }}</j-permission-button>
+              <template v-if="spaceAreaSupported !== false">
+                <j-permission-button :has-permission="canDeviceBatchAction('update')" :disabled="!selectedIds.length || busy || spaceAreaSupported !== true" @click="assignAreaOpen = true">{{ t('IotDeviceList.action.assignArea') }}</j-permission-button>
+              </template>
               <j-permission-button :has-permission="canDeviceBatchAction('update')" :disabled="!selectedIds.length || busy" @click="assignGroupOpen = true">{{ t('IotDeviceList.action.assignGroup') }}</j-permission-button>
             </a-flex>
           </template>
-          <template #empty-actions><a-space wrap><EmptyCreateButtonAction1 /><EmptyCreateButtonAction2 /></a-space></template>
+          <template #empty-actions><CreateAction /></template>
         </UnifiedDeviceResults>
         </div>
       </template>
     </ResponsiveSplitter>
    </div>
-    <component v-for="provider in providers.filter(item => item.listGuide)" :key="`guide-${provider.id}`"
-      :is="provider.listGuide" :active="activeType === provider.id" :request="guideRequest"
-      :configuration-request="configurationRequest" :project-id="guideProjectId" @refresh="refresh" />
+    <slot name="guide" :request="guideRequest" :configuration-request="configurationRequest" :project-id="guideProjectId" :refresh="refresh" />
     <component v-if="createEntry" :is="createEntry.component" :open="true" @update:open="createEntry = undefined" @saved="refresh" />
     <IotAddDeviceDrawer v-if="!editing || editing.category === 'device'" v-model:open="editOpen" :allowed="drawerAllowed" :project-id="projectId" :device="editing" :initial-product-id="initialProductId" :initial-template-id="initialTemplateId" :product-filter="createDrawerOptions" @saved="refresh" @created="handleDeviceCreated" />
-    <component v-else-if="editing && providerOf(editing)?.editComponent" :is="providerOf(editing)?.editComponent" v-model:open="editOpen" :gateway="editing" :device="editing" :project-id="projectId" @saved="refresh" />
+    <component v-else-if="editing && providerOf(editing)?.editComponent" :is="providerOf(editing)?.editComponent" v-model:open="editOpen" :allowed="drawerAllowed" :gateway="editing" :device="editing" :project-id="projectId" @saved="refresh" />
     <DeviceImport v-if="deviceImportOpen" :initial-product-id="deviceImportProductId" :auto-advance-initial-product="productOnboardingDeviceImport" @cancel="deviceImportOpen = false" @save="handleDeviceImportSaved" />
     <DeviceExport v-if="deviceExportOpen" :data="bulkQuery" :allowed="canDeviceBatchAction('export')" :disabled="bulkDisabled" @close="deviceExportOpen = false" />
     <component v-if="detailDevice && providerOf(detailDevice)?.detailComponent" :is="providerOf(detailDevice)?.detailComponent" v-bind="providerOf(detailDevice)?.detailProps?.(detailDevice)" @close-drawer="detailDevice = null" @close="detailDevice = null" />
@@ -140,7 +141,6 @@ import DocumentHelp from '@jetlinks-web-core/components/DocumentHelp'
 import { createReusableTemplate } from '@vueuse/core'
 import { ref } from 'vue'
 import { PanelCollapseButton, ResponsiveSplitter } from '@jetlinks-web-core/components'
-import SlantedTabs from '@jetlinks-web-core/components/SlantedTabs'
 import ResponsiveToolbar from '@jetlinks-web-core/components/ResponsiveToolbar'
 import SkeletonText from '@jetlinks-web-core/components/SkeletonText'
 import IotDeviceScopeSidebar from '../components/IotDeviceScopeSidebar.vue'
@@ -155,10 +155,12 @@ import DeviceExport from '../../Instance/Export/index.vue'
 import { isSaaS } from '@jetlinks-web-core/utils/consts'
 import UnifiedDeviceResults from './UnifiedDeviceResults.vue'
 import { useUnifiedDeviceWorkspace } from './useUnifiedDeviceWorkspace'
-const { t, guideProjectId, menu, list, providers, isIotEntry, tabs, activeType, activeProvider, scope, filterFields, commonFilterFields, searchTerms, hasSearch, status, rows, total, loading, error, selectedIds, batchMode, providerOf, changeType, search, changeStatus, refresh, sidebarProps, spaceAreaSupported, scopeLoading, handleScopeChange, scopePanel, projectId, editing, editOpen, drawerAllowed, initialProductId, initialTemplateId, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, edit, toggle, remove, batchToggle, batchRemove, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, configurationRequest, batchOperation, assignmentError, deviceExportOpen, bulkQuery, bulkDisabled, canAddGroup, canUpdateGroup, canDeleteGroup, groupDialogError, groupDialogMode, groupDialogOpen, groupEditing, groupSaving, groupMoving, moveGroup, openCreateChildGroup, openCreateGroup, openEditGroup, saveGroup, statusOptions, handleStatusSegmentedClick, handleStatusSegmentedKeydown, canDeviceBatchAction, canConfigureGatewayPlugins, canConfigureGatewayAlgorithms, handleDeviceCreated, handleBatchChanged, handleBatchMenuClick, handleDeviceImportSaved, openCreateDrawer, confirmDeleteGroup, resultsModel, updateVisibleIds, updateReadingIndex, selectDevices, openDeviceDetail } = useUnifiedDeviceWorkspace()
+import type { DeviceListProvider } from '../../../../deviceListProvider'
+
+const props = defineProps<{ gateway?: DeviceListProvider; video?: boolean }>()
+const { t, guideProjectId, list, activeType, activeProvider, scope, filterFields, commonFilterFields, searchTerms, hasSearch, status, rows, total, loading, error, selectedIds, batchMode, providerOf, search, changeStatus, refresh, sidebarProps, spaceAreaSupported, scopeLoading, handleScopeChange, scopePanel, projectId, editing, editOpen, drawerAllowed, initialProductId, initialTemplateId, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, edit, toggle, remove, batchToggle, batchRemove, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, configurationRequest, batchOperation, assignmentError, deviceExportOpen, bulkQuery, bulkDisabled, canAddGroup, canUpdateGroup, canDeleteGroup, groupDialogError, groupDialogMode, groupDialogOpen, groupEditing, groupSaving, groupMoving, moveGroup, openCreateChildGroup, openCreateGroup, openEditGroup, saveGroup, statusOptions, handleStatusSegmentedClick, handleStatusSegmentedKeydown, canDeviceBatchAction, canConfigureGatewayPlugins, canConfigureGatewayAlgorithms, handleDeviceCreated, handleBatchChanged, handleBatchMenuClick, handleDeviceImportSaved, openCreateDrawer, confirmDeleteGroup, resultsModel, updateVisibleIds, updateReadingIndex, selectDevices, openDeviceDetail } = useUnifiedDeviceWorkspace(props.gateway, props.video)
 const { model: batchModel } = batchOperation
-const [DefineEmptyCreateAction1, EmptyCreateButtonAction1] = createReusableTemplate()
-const [DefineEmptyCreateAction2, EmptyCreateButtonAction2] = createReusableTemplate()
+const [DefineCreateAction, CreateAction] = createReusableTemplate()
 const [DefineStatuses, Statuses] = createReusableTemplate()
 const [DefineActions, Actions] = createReusableTemplate()
 const toolbarTarget = ref<HTMLElement>(), toolbarDocked = ref(false)
@@ -173,7 +175,6 @@ const toolbarTarget = ref<HTMLElement>(), toolbarDocked = ref(false)
 .unified-device-list :deep(.responsive-toolbar:not(.is-stacked)) { flex-wrap:nowrap; }
 .unified-device-list :deep(.responsive-toolbar:not(.is-stacked) .responsive-toolbar__search) { flex:1 1 240px; max-width:440px; }
 .unified-device-list :deep(.responsive-toolbar.is-stacked .responsive-toolbar__search) { max-width:none; flex-basis:100%; }
-.unified-device-list__types { font-variant-numeric:tabular-nums; --slanted-tabs-background:transparent; --slanted-tabs-padding-inline:14px; --slanted-tabs-gap:4px; --slanted-tabs-min-width:0px; }
 .unified-device-list__status-scroll { min-width:0; max-width:100%; overflow-x:auto; overscroll-behavior-inline:contain; scrollbar-width:thin; }
 .unified-device-list__statuses.ant-segmented { width:max-content; --jet-segmented-control-height:36px; }
 .unified-device-list__statuses :deep(.ant-segmented-item-label) { padding-inline: 10px; }

@@ -148,7 +148,7 @@ export default {
     IotCardDetail: defineAsyncComponent(() => import('./views/device/Instance/components/IotCard/index.vue')),
     DeviceDetailAgentHost: defineAsyncComponent(() => import('./views/device/list/agent/DeviceDetailAgentHost.vue')),
     IotAddDeviceDrawer: defineAsyncComponent(() => import('./views/device/list/components/IotAddDeviceDrawer.vue')),
-    UnifiedDeviceList: defineAsyncComponent(() => import('./views/device/list/unified/index.vue')),
+    UnifiedDeviceList: defineAsyncComponent(() => import('./views/device/list/unified/ListEntry.vue')),
     IotDeviceScopeSidebar: defineAsyncComponent(() => import('./views/device/list/components/IotDeviceScopeSidebar.vue')),
     IotDeviceAssetSearchBar: defineAsyncComponent(() => import('./views/device/list/components/IotDeviceAssetSearchBar.vue')),
     // 网关详情复用 2.12 云边子设备映射，设备身份由宿主显式传入。

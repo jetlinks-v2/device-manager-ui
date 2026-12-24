@@ -44,7 +44,7 @@ async function loadList(environment) {
         const fail = name => {
           if (!faults.enabled) return;
           faults.calls.push(name);
-          if (faults.failing && ['video','status','products'].includes(name)) throw new Error(name)
+          if (faults.failing && ['status','products'].includes(name)) throw new Error(name)
         };
         export const request = {post: async () => ({result:[]})};
         export const dictionaryItems=async()=>({status:200,result:[]});
@@ -74,7 +74,6 @@ async function loadList(environment) {
         export const useSupportedDeviceListProviders = source => source;
         export const useDeviceScope = () => ({sidebarProps:sidebar,loadError:ref(false),terms:ref([]),scopeType:ref('area'),scopeId:ref(''),ensureReady:async()=>{}});
         export const queryDeviceLibraryProductFilterOptions_api = async () => {await catalogReady;fail('products');return catalog.value};
-        export const countDevice_api = async (query,terms) => {fail(terms?.[0]?.value || 'all');countCalls.push(query);return terms ? 4 : 0};
         export const queryDeviceRows_api = async ({pageIndex}) => faults.enabled
           ? Array.from({length:pageIndex ? 1 : 51}, (_,i)=>({id:String(pageIndex*50+i),directoryCursor:String(pageIndex*50+i)}))
           : ([{id:'d1',name:'设备',productId:'p1',productName:'风扇产品'}]);
@@ -300,14 +299,13 @@ test('cold canonical links keep complex predicates and shortcut status rewrites 
   } finally { h.stop() }
 })
 
-test('产品与统计失败不阻断追加，局部重试保留成功分类的零值', async () => {
+test('产品与状态统计失败不阻断追加，只重试失败请求并保留零值', async () => {
   const { list, api, stop } = await mountList('saas', undefined, true)
   try {
     api.finishCatalog()
     await settle()
-    assert.deepEqual(list.failures.value.map(item => item.key), ['products', 'categories', 'status'])
+    assert.deepEqual(list.failures.value.map(item => item.key), ['products', 'status'])
     assert.equal(list.error.value, '')
-    assert.deepEqual(list.tabs.value.map(tab => tab.count), [0, '—'])
     assert.equal(list.total.value, undefined)
     assert.equal(list.rows.value.length, 50)
     await list.loadMore()
@@ -316,8 +314,7 @@ test('产品与统计失败不阻断追加，局部重试保留成功分类的�
     api.faults.calls.length = 0
     for (const action of list.failures.value) await action.retry()
     await settle()
-    assert.deepEqual(api.faults.calls.sort(), ['products', 'status', 'video'])
-    assert.deepEqual(list.tabs.value.map(tab => tab.count), [0, 4])
+    assert.deepEqual(api.faults.calls.sort(), ['products', 'status'])
     assert.equal(list.statusCounts.value.offline, 0)
     assert.deepEqual(list.failures.value, [])
     assert.equal(list.rows.value.length, 51)

@@ -2,7 +2,7 @@
   <FullPage flex transparent-background>
     <div class="device-batch-page">
       <a-flex align="center" :gap="16" class="device-batch-page__header">
-        <a-button type="link" @click="back"><AIcon type="ArrowLeftOutlined" />{{ t('UnifiedDeviceList.title') }}</a-button>
+        <a-button type="link" @click="back"><AIcon type="ArrowLeftOutlined" />{{ t('UnifiedDeviceList.gateway') }}</a-button>
         <strong>{{ t('UnifiedDeviceList.batch') }}</strong>
         <a-segmented v-if="tabs.length" v-model:value="activeKey" :options="tabs.map(tab => ({ value: tab.code, label: tab.extraOptions?.label }))" />
       </a-flex>
@@ -47,7 +47,7 @@ watch([tabs, requestedBatchTab], ([items, requested]) => {
 const active = computed(() => tabs.value.find(tab => tab.code === activeKey.value))
 function back() {
   const { gatewayIds: _ids, gatewayScope: _scope, batchTab: _tab, ...query } = route.query
-  menu.jumpPage('iot-user-device-list', { query })
+  menu.jumpPage('iot-user-edge-node-list', { query })
 }
 </script>
 <style scoped>
