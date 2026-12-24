@@ -9,7 +9,7 @@
     @ok="submitData"
     @cancel="close"
     :confirmLoading="loading"
-        :ok-button-props="{ disabled: !ready }"
+    :ok-button-props="{ disabled: !ready || !props.canSave }"
     :okText="$t('modifyModal.index.177674-0')"
     :cancelText="$t('modifyModal.index.177674-1')"
   >

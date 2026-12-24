@@ -7,7 +7,7 @@ const tick = () => new Promise(resolve => setImmediate(resolve))
 function deferred() { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no }); return { promise, resolve, reject } }
 function saveHarness(t, api = {}, isAdd = 1) {
   const writes = [], events = [], messages = [], categoryRequests = []
-  const { queryCategories = async () => ({ status: 200, result: [] }), ...productApi } = api
+  const { hasPermission = () => true, queryCategories = async () => ({ status: 200, result: [] }), ...productApi } = api
   const modules = runtimeModules({
     '../../../../assets': { device: { deviceProduct: 'default-photo' } },
     '@jetlinks-web/core': { request: { post: async (url, data) => {
@@ -21,7 +21,8 @@ function saveHarness(t, api = {}, isAdd = 1) {
       editProduct: async data => { writes.push(data); return { success: true } },
       ...productApi,
     },
-    '@jetlinks-web/utils': { onlyMessage: (...args) => messages.push(args) },
+    '@jetlinks-web-core/store': { useAuthStore: () => ({ hasPermission }) },
+    '@jetlinks-web-core/utils': { onlyMessage: (...args) => messages.push(args) },
     '../../../../utils/dashboardProject': { ensureVisualizationDashboardProject: async () => {} },
     '@jetlinks-web-core/utils/project-runtime': { isProjectRuntime: () => false },
     '@jetlinks-web-core/utils/deployment': { isPrivateDeployment: () => false },
@@ -62,6 +63,17 @@ test('product save locks the asynchronous validator and submits an independent d
   assert.equal('type' in h.writes[0], false)
   assert.equal(h.state.visible.value, false)
   assert.deepEqual(h.events, ['success', 'guide'])
+})
+
+test('product creation rechecks permission after asynchronous validation', async t => {
+  const allowed = vue.ref(true)
+  const h = saveHarness(t, { hasPermission: code => code === 'device/Product:add' && allowed.value })
+  await h.state.show()
+  h.state.formRef.value = { validate: async () => { allowed.value = false } }
+  await h.state.submitData()
+  assert.equal(h.writes.length, 0)
+  assert.equal(h.state.visible.value, true)
+  assert.equal(h.state.canSave.value, false)
 })
 
 test('closing a save session ignores a late successful response and releases the next session', async t => {

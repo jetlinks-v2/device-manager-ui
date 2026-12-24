@@ -93,6 +93,7 @@ export interface IotDevice {
   owner: string
   /** 连接状态真值：设备总览默认只展示这三个状态 */
   connectionStatus?: IotDeviceConnectionStatus
+  connectionStatusText?: string
   /** 扩展业务状态：无数据 / 告警中 / 维护中，可用于后续查询 */
   businessStatuses?: IotDeviceBusinessStatus[]
   status: IotDeviceStatus

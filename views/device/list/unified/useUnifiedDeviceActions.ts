@@ -24,7 +24,7 @@ export function useUnifiedDeviceActions(
   providerOf: (device: UnifiedDevice) => DeviceListProvider | undefined,
   refresh: () => void,
   activeProvider: Ref<DeviceListProvider | undefined>,
-  canDeviceAction: (action: 'add' | 'update' | 'import' | 'enable' | 'delete') => boolean,
+  canDeviceAction: (action: 'add' | 'update' | 'import' | 'enable' | 'delete' | 'syncStatus') => boolean,
   context: { deviceMenuCode: Readonly<Ref<string>>; batchMode: Ref<boolean>; rememberList: () => void },
 ) {
   const { t } = useI18n()
@@ -43,7 +43,8 @@ export function useUnifiedDeviceActions(
   const deviceImportProductId = ref<string>()
   const productOnboardingDeviceImport = ref(false)
   const createDrawerOptions = shallowRef<DeviceCreateDrawerOptions>()
-  // 固定打开时的新增入口，切换列表分类不会替换正在填写的表单。
+  const drawerProvider = shallowRef<DeviceListProvider>()
+  // 固定打开时的新增入口，筛选变化不会替换正在填写的表单。
   const createEntry = shallowRef<Extract<DeviceCreateEntry, { component: unknown }>>()
   const guideRequest = ref(0)
   const canCreate = (provider?: DeviceListProvider) => !!provider?.create
@@ -53,12 +54,13 @@ export function useUnifiedDeviceActions(
   watch([
     () => route.query.action, () => route.query.onboarding, () => route.query.productId,
     activeProvider, () => route.query.type, () => route.query.templateId, () => route.name,
-  ], async ([action, onboarding, productId, provider, requestedType, templateId, routeName]) => {
+  ], async ([action, onboarding, productId, provider, requestedType, templateId, routeName], _, onCleanup) => {
     // 缓存的列表仍能收到其他页面的路由变化，只消费当前列表自己的新增动作。
     if (routeName !== listRouteName) return
     if (action !== 'import' && action !== 'create') return
 
-    const targetCategory = requestedType || (route.path.endsWith('/gateway') ? 'gateway' : route.path.endsWith('/video') ? 'video' : 'device')
+    const targetCategory = provider?.id === 'gateway' ? 'gateway'
+      : requestedType === 'all' ? 'device' : requestedType || (route.path.endsWith('/video') ? 'video' : 'device')
 
     // 如果需要特定分类但对应 provider 尚未就绪，则等待下一轮 watch 触发
     if (targetCategory !== 'device' && (!provider || provider.id !== targetCategory)) {
@@ -69,8 +71,10 @@ export function useUnifiedDeviceActions(
 
     // Product creation is intentionally shown as a short, visible sequence: list first, then its dialog.
     if (onboarding === 'product-created') {
+      let cancelled = false
+      onCleanup(() => { cancelled = true })
       await new Promise<void>((resolve) => window.setTimeout(resolve, 350))
-      if (route.name !== listRouteName || route.query.action !== action || route.query.onboarding !== onboarding || route.query.productId !== productId) return
+      if (cancelled || route.name !== listRouteName || route.query.action !== action || route.query.onboarding !== onboarding || route.query.productId !== productId) return
     }
 
     // Legacy batch import is deliberately unavailable in SaaS; do not consume its route intent there.
@@ -83,7 +87,7 @@ export function useUnifiedDeviceActions(
       return
     }
 
-    // 设备接入（默认全部或明确为 device）：打开设备接入抽屉
+    // 设备页兼容旧 type=all 接入链接。
     if (targetCategory === 'device' || !provider || provider.id === 'device') {
       delete query.templateId
       if (!canDeviceAction('add')) {
@@ -105,16 +109,19 @@ export function useUnifiedDeviceActions(
 
     // 其它扩展分类（如网关、视频等）
     if (canCreate(provider)) {
-      if (provider.listGuide) {
+      if (provider.create && 'drawer' in provider.create) {
+        editing.value = null
+        drawerProvider.value = provider
+        createDrawerOptions.value = provider.create.drawer
+        initialProductId.value = typeof productId === 'string' ? productId : undefined
+        productOnboardingDeviceCreation.value = onboarding === 'product-created'
+        editOpen.value = true
+        void router.replace({ query })
+      } else if (provider.listGuide) {
         guideRequest.value++
         void router.replace({ query })
       } else if (provider.create?.component) {
         createEntry.value = provider.create
-        void router.replace({ query })
-      } else if (provider.create && 'drawer' in provider.create) {
-        editing.value = null
-        createDrawerOptions.value = provider.create.drawer
-        editOpen.value = true
         void router.replace({ query })
       } else if (provider.create) {
         // 路由型新增使用 replace 跳转，避免将中转列表页压入历史栈导致浏览器需要后退两次。
@@ -131,7 +138,10 @@ export function useUnifiedDeviceActions(
   }, { immediate: true })
   const detailDevice = ref<UnifiedDevice | null>(null)
   const busy = ref(false)
-  const batchOperation = useDeviceBatchOperation(completed => { if (completed) clearBatchSelection(); refresh() })
+  const batchOperation = useDeviceBatchOperation(
+    completed => { if (completed) clearBatchSelection(); refresh() },
+    action => canDeviceAction(action === 'sync' ? 'syncStatus' : action === 'disable' ? 'enable' : action),
+  )
   const assignmentError = ref('')
   const assignAreaOpen = ref(false)
   const assignGroupOpen = ref(false)
@@ -140,6 +150,7 @@ export function useUnifiedDeviceActions(
   watch(editOpen, open => {
     if (!open) {
       editing.value = null
+      drawerProvider.value = undefined
       initialProductId.value = undefined
       initialTemplateId.value = undefined
       productOnboardingDeviceCreation.value = false
@@ -154,6 +165,7 @@ export function useUnifiedDeviceActions(
   // 旧物联入口没有完整的按钮定义，仅当前入口为旧菜单时允许用其可见性兼容。
   function canWriteDevice(action: 'update' | 'delete' | 'action') {
     const code = context.deviceMenuCode.value
+    if (code === 'iot-user-edge-node-list') return auth.hasPermission(`${code}:${action}`)
     if (code === 'iot-user/device/list' && menu.hasMenu(code)) return true
     if (action === 'action') {
       return [code, 'iot-user-device-list', 'device/Instance'].some(menuCode =>
@@ -165,16 +177,19 @@ export function useUnifiedDeviceActions(
   function allowed(device: UnifiedDevice, action: 'update' | 'delete') {
     if (!canWriteDevice(action)) return false
     const provider = providerOf(device)
-    // 全部列表仍能识别未开放菜单的扩展设备，不能降级到普通设备的编辑或删除入口。
+    // 设备列表仍能识别未开放菜单的扩展设备，不能降级到普通设备的编辑或删除入口。
     if (!provider) return device.category === 'device'
     if (provider.id === 'device') return true
     return provider.menuCode === 'iot-user/device/list' || auth.hasPermission(`${provider.menuCode}:${action}`)
   }
   const rowDisabled = computed(() => busy.value || context.batchMode.value)
   const canToggle = computed(() => canWriteDevice('action'))
+  const drawerAllowed = computed(() => editing.value
+    ? allowed(editing.value, 'update')
+    : drawerProvider.value ? canCreate(drawerProvider.value) : canDeviceAction('add'))
   const canEdit = (device: UnifiedDevice) => allowed(device, 'update')
   const canDeletePermission = (device: UnifiedDevice) => allowed(device, 'delete')
-  const canDelete = (device: UnifiedDevice) => providerOf(device)?.canDelete?.(device) ?? device.connectionStatus === 'disabled'
+  const canDelete = (device: UnifiedDevice) => !!device.connectionStatus && (providerOf(device)?.canDelete?.(device) ?? device.connectionStatus === 'disabled')
   const rowActions = computed(() => ({
     disabled: rowDisabled.value, canEdit, canToggle: () => canToggle.value, canDeletePermission, canDelete,
   }))
@@ -184,6 +199,7 @@ export function useUnifiedDeviceActions(
     // 私有化网关声明产品新增抽屉时，不能被列表待办引导的扫码入口覆盖。
     if ('drawer' in entry) {
       editing.value = null
+      drawerProvider.value = provider
       createDrawerOptions.value = entry.drawer
       editOpen.value = true
       return
@@ -207,8 +223,7 @@ export function useUnifiedDeviceActions(
     }
     if (provider.detailRoute) menu.jumpPage(provider.detailRoute, {
       params: { [provider.detailParam || 'id']: device.id },
-      // 子菜单也可通过 /video 等路径限定类型；详情返回统一列表时仍需保留该分类。
-      query: { ...route.query, type: route.query.type || device.category },
+      query: provider.id === 'gateway' ? { ...route.query, type: undefined } : { ...route.query, type: route.query.type || device.category },
     })
   }
   function edit(device: UnifiedDevice) {
@@ -234,12 +249,12 @@ export function useUnifiedDeviceActions(
     finally { busy.value = false }
   }
   function toggle(device: UnifiedDevice) {
-    if (rowDisabled.value || !canToggle.value) return
+    if (rowDisabled.value || !canToggle.value || !device.connectionStatus) return
     const enable = device.connectionStatus === 'disabled'
     Modal.confirm({
       title: t(enable ? 'IotDeviceList.confirm.enableOne' : 'IotDeviceList.confirm.disableOne', { name: device.name }),
       onOk: () => {
-        if (rowDisabled.value || !canToggle.value || enable !== (device.connectionStatus === 'disabled')) return
+        if (rowDisabled.value || !canToggle.value || !device.connectionStatus || enable !== (device.connectionStatus === 'disabled')) return
         return execute(() => enable ? deployDevice_api(device.id) : undeployDevice_api(device.id))
       },
     })
@@ -258,13 +273,13 @@ export function useUnifiedDeviceActions(
   function batchToggle(action: 'enable' | 'disable') {
     if (!canDeviceAction('enable')) return
     const ids = selected.value.map(device => device.id)
-    if (!ids.length) return
+    if (busy.value || !ids.length || selected.value.some(device => !device.connectionStatus)) return
     batchOperation.open({ action, ids, terms: [{ column: 'id', termType: 'in', value: ids }], scopeLabel: t('DeviceBatch.selectedScope', { count: ids.length }) })
   }
   function batchRemove() {
     if (!canDeviceAction('delete')) return
     const ids = selected.value.map(device => device.id)
-    if (!ids.length) return
+    if (busy.value || !ids.length || selected.value.some(device => !device.connectionStatus)) return
     batchOperation.open({ action: 'delete', ids, terms: [{ column: 'id', termType: 'in', value: ids }], scopeLabel: t('DeviceBatch.selectedScope', { count: ids.length }) })
   }
   async function assignArea(areaId: string) {
@@ -292,6 +307,7 @@ export function useUnifiedDeviceActions(
 
   /** 将引导创建的设备启用后带到接入配置，普通新增设备不调用此流程。 */
   async function enableOnboardedDeviceAndOpenAccess({ deviceId, device }: IotAddDeviceCreatedPayload) {
+    if (!canDeviceAction('enable')) throw new Error(t('UnifiedDeviceList.unavailable'))
     await deployDevice_api(deviceId)
     refresh()
 
@@ -300,7 +316,7 @@ export function useUnifiedDeviceActions(
     if (device && gateway?.detailRoute && gateway.matches(device)) {
       await menu.jumpPage(gateway.detailRoute, {
         params: { [gateway.detailParam || 'id']: deviceId },
-        query: { type: gateway.id, tab: 'access' },
+        query: { tab: 'access' },
       })
       return
     }
@@ -311,5 +327,5 @@ export function useUnifiedDeviceActions(
     })
   }
 
-  return { projectId, editing, editOpen, initialProductId, initialTemplateId, productOnboardingDeviceCreation, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, rowActions, canToggle, allowed, openDetail, edit, toggle, remove, canDelete, batchToggle, batchRemove, batchOperation, assignmentError, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, openDeviceImport, enableOnboardedDeviceAndOpenAccess }
+  return { projectId, editing, editOpen, drawerAllowed, initialProductId, initialTemplateId, productOnboardingDeviceCreation, createDrawerOptions, createEntry, guideRequest, canCreate, openCreate, detailDevice, busy, selected, rowActions, canToggle, allowed, openDetail, edit, toggle, remove, canDelete, batchToggle, batchRemove, batchOperation, assignmentError, assignAreaOpen, assignGroupOpen, assignArea, assignGroup, deviceImportOpen, deviceImportProductId, productOnboardingDeviceImport, openDeviceImport, enableOnboardedDeviceAndOpenAccess }
 }

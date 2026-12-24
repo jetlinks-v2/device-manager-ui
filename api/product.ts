@@ -304,11 +304,11 @@ export const getTemplate = (id: string, format: string) => `${getBaseApi()}/devi
 
 export const getFileType = () => request.get(`/file/media/types`)
 
-/**
- * 同步产品缓存
- * @returns
- */
-export const syncProductCache = () => ndJson.post('/device/product/batch/_deploy')
+/** 批量启用按查询条件执行，成功项按批次返回 total，失败项逐个返回。 */
+interface ProductDeployResult { success: boolean; total: number; sourceId?: string }
+type ProductDeployResponse = ProductDeployResult | { status?: number; success?: boolean; result: ProductDeployResult[] | ProductDeployResult }
+export const syncProductCache = (params: Record<string, unknown> = {}) =>
+  ndJson.post<ProductDeployResponse>('/device/product/batch/_deploy', params)
 
 /** 上传并读取产品资源包的脱敏摘要。 */
 export const parseProductResourcePackage = (data: FormData) =>

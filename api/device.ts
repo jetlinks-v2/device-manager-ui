@@ -277,8 +277,9 @@ const withDeviceTypeTerm = (terms: DeviceQueryTerm[] = [], deviceType?: string) 
 
 /** Normalize query records once for list rendering and registered device-type consumers. */
 export const toDevice = (item: DeviceDetailResponse): IotDevice => {
-  const state = toEnumValue(item.state)
-  const connectionStatus = deviceStateMap[state] ?? 'disabled'
+  const state = String(typeof item.state === 'object' ? item.state?.value ?? '' : item.state ?? '')
+  const connectionStatus = Object.prototype.hasOwnProperty.call(deviceStateMap, state) ? deviceStateMap[state] : undefined
+  const connectionStatusText = typeof item.state === 'object' && typeof item.state?.text === 'string' ? item.state.text.trim() : undefined
   const deviceTypeValue = toEnumValue(item.deviceType)
   const extension = pickExtension(item.extensions)
   const tags = (item.tags ?? [])
@@ -316,8 +317,9 @@ export const toDevice = (item: DeviceDetailResponse): IotDevice => {
     scenario: extension.scenario || '',
     owner: extension.owner || item.creatorName || item.modifierName || '--',
     connectionStatus,
+    connectionStatusText,
     businessStatuses: [],
-    status: connectionStatus,
+    status: connectionStatus ?? 'no-data',
     risk: 'normal',
     lastSeen: formatTime(lastSeenSource),
     lastSeenTimestamp: lastSeenSource,

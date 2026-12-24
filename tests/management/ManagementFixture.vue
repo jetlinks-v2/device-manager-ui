@@ -16,20 +16,24 @@
         <div class="fixture-actions">
           <PermissionButton data-test="create" :has-permission="fixture.allowed" @click="create">新增产品</PermissionButton>
           <a-segmented :value="status" :options="[{label:'全部',value:'all'},{label:'已启用',value:'1'},{label:'已禁用',value:'0'}]" @change="statusChanged" />
+          <a-button data-test="sync-product" @click="syncOpen=true">同步缓存</a-button>
           <a-button data-test="refresh-product" @click="revision++">刷新</a-button>
         </div>
         <KeepAlive v-if="productsMounted">
-        <ProductDirectoryResults v-if="view==='product'" :params="productSearchParams" :revision="revision" :get-actions="actions" :can-view-devices="fixture.allowed" @view="id=>edit(fixture.products.find(p=>p.id===id)!)"><template #empty><CloudEmpty description="没有产品" /></template></ProductDirectoryResults>
+        <ProductDirectoryResults v-if="view==='product'" :params="productSearchParams" :revision="revision" :get-actions="actions" :can-view-devices="() => fixture.allowed" @view="id=>edit(fixture.products.find(p=>p.id===id)!)"><template #empty><CloudEmpty description="没有产品" /></template></ProductDirectoryResults>
         </KeepAlive>
       </div>
     </section>
     <section v-if="view==='device'" class="fixture-devices" :style="{width:width+'px'}">
       <UnifiedDeviceResults :model="model" v-on="deviceListeners" @selection-change="selectedIds=$event" @load-more="state.loadMore" @visible-change="state.updateVisible" @refresh="reloadDevices" @retry-details="state.retryDetails" />
     </section>
+    <SyncCache v-if="syncOpen" :params="productSearchParams" @close="syncOpen=false" />
     <ProductSave ref="save" :is-add="mode" :title="mode===1?'新增产品':'编辑产品'" @success="success" />
   </main>
 </template>
 <script setup lang="ts">
+import { ref } from 'vue'
+import SyncCache from '../../views/device/Product/components/SyncCache.vue'
 import {useManagementFixture} from './useManagementFixture'
 import ConditionFilter from '@jetlinks-web-core/components/ConditionFilter'
 import PermissionButton from '@jetlinks-web-core/components/PermissionButton'
@@ -38,6 +42,7 @@ import ProductDirectoryResults from '../../views/device/Product/components/Produ
 import ProductCategoryTree from '../../views/device/Product/components/ProductCategoryTree.vue'
 import ProductSave from '../../views/device/Product/Save/index.vue'
 import UnifiedDeviceResults from '../../views/device/list/unified/UnifiedDeviceResults.vue'
+const syncOpen = ref(false)
 const {fixture,view,width,revision,mode,save,productsMounted,categoryTree,filterTerms,filterFields,commonFilterFields,selectedCategoryId,handleCategorySelect,handleUnclassifiedCategorySelect,handleFilterTermsUpdate,handleFilterSearch,productSearchParams,status,model,deviceListeners,actions,create,edit,success,statusChanged,saved,selectedIds,reloadDevices,state,locale}=useManagementFixture()
 </script>
 <style>

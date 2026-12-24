@@ -3,7 +3,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useProductStore } from '../../../../../store/product'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
-import { EventEmitter } from '@jetlinks-web/utils'
+import { useAuthStore } from '@jetlinks-web-core/store'
+import { EventEmitter } from '@jetlinks-web-core/utils'
 import { Modal } from 'ant-design-vue'
 import { _deploy } from '../../../../../api/product'
 import { hasProductCreatedGuide, updateProductCreatedGuide } from '../../hooks/useProductCreatedGuide'
@@ -17,6 +18,7 @@ import type { ProductDetailTabKey } from '../detailTabs'
 export function useProductDetailOnboarding(activeTab: Ref<ProductDetailTabKey>, handleTabChange: (tab: ProductDetailTabKey) => void, refreshCurrent: () => Promise<void>) {
 const { t: $t } = useI18n()
 const route = useRoute(), router = useRouter(), productStore = useProductStore(), menuStore = useMenuStore()
+const auth = useAuthStore()
 const activeTabView = ref<{ openAccessSelector?: () => void }>()
 let openingAccessGuide = false, active = true, subscribed = false
 let timer: ReturnType<typeof setTimeout> | undefined, releaseWait: (() => void) | undefined
@@ -33,20 +35,23 @@ function returnToCreatedProductGuide() {
 /** Handles the only two transitions that may interrupt a newly-created product's detail workflow. */
 function promptEnableProduct() {
   const productId = typeof route.params.id === 'string' ? route.params.id : productStore.current?.id
-  if (!productId || !isCreatedProductOnboarding.value) return
+  const canEnable = () => active && isCreatedProductOnboarding.value &&
+    (route.params.id ?? productStore.current?.id) === productId && auth.hasPermission('device/Product:action')
+  if (!productId || !canEnable()) return
   Modal.confirm({
     title: $t('DialogTips.index.379211-29'),
     content: $t('DialogTips.index.379211-30'),
     okText: $t('DialogTips.index.379211-27'),
     cancelText: $t('DialogTips.index.379211-17'),
-    onOk: () =>
-      _deploy(productId).then(async (response: { status: number }) => {
-        if (response?.status !== 200) return response
-        updateProductCreatedGuide(productId, { enabled: true })
-        await refreshCurrent()
-        returnToCreatedProductGuide()
-        return response
-      }),
+    onOk: async () => {
+      if (!canEnable()) return
+      const response = await _deploy(productId)
+      if (response?.status !== 200 || !canEnable()) return response
+      updateProductCreatedGuide(productId, { enabled: true })
+      await refreshCurrent()
+      if (canEnable()) returnToCreatedProductGuide()
+      return response
+    },
     onCancel: returnToCreatedProductGuide,
   })
 }
@@ -54,7 +59,7 @@ function promptEnableProduct() {
 function handleAccessConfigured(data: { id?: string }) {
   const productId = typeof route.params.id === 'string' ? route.params.id : productStore.current?.id
   if (!productId || data?.id !== productId || !isCreatedProductOnboarding.value) return
-  updateProductCreatedGuide(productId, { accessConfigured: true })
+  updateProductCreatedGuide(productId, { accessConfigured: true, accessProvider: productStore.current?.accessProvider })
   Modal.confirm({
     title: $t('DialogTips.index.379211-31'),
     content: $t('DialogTips.index.379211-32'),

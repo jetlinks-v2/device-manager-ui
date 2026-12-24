@@ -132,7 +132,7 @@
 </template>
 
 <script setup lang="ts">
-import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import CorePagination from '@jetlinks-web-core/components/CorePagination'
 import { useNow } from '@vueuse/core'
 import DeviceLatestValues from './DeviceLatestValues.vue'

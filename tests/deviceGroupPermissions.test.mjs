@@ -293,9 +293,9 @@ test('sidebar and device list hosts wire group permission props and compile clea
   assert.match(sidebarSource, /:permissions="groupPermissions"/)
   assert.match(sidebarSource, /groupPermissions\.value\.update && !props\.actionBusy/)
   for (const permission of ['add', 'update', 'delete']) {
-    assert.ok(groupMenuSource.includes(`v-if="${permission === 'add' ? 'permissions.add' : `permissions.${permission}`}"`))
+    assert.ok(groupMenuSource.includes(`:disabled="disabled || !permissions.${permission}"`))
   }
-  assert.match(sidebarSource, /scopeType === 'group' && groupPermissions\.add/)
+  assert.match(sidebarSource, /j-permission-button[^>]*:has-permission="groupPermissions\.add"/)
 
   for (const host of [unifiedPageSource, legacyPageSource]) {
     assert.match(host, /:can-add-group="canAddGroup"/)
@@ -303,4 +303,16 @@ test('sidebar and device list hosts wire group permission props and compile clea
     assert.match(host, /:can-delete-group="canDeleteGroup"/)
     assert.match(host === unifiedPageSource ? workspaceSource : legacyWorkspaceSource, /function confirmDeleteGroup\([\s\S]*?if \(!canDeleteGroup\.value\) return/)
   }
+})
+
+test('设备与节点各自检查分组授权，不能跨菜单复用', t => {
+  const f = createGroupManagementFixture(['iot-user-device-list:group-add'], '/resources/devices/edge-nodes')
+  t.after(f.stop)
+  assert.equal(f.state.canAddGroup.value, false)
+  f.grants.value = ['iot-user-edge-node-list:group-update']
+  assert.equal(f.state.canAddGroup.value, false)
+  assert.equal(f.state.canUpdateGroup.value, true)
+  assert.equal(f.state.canDeleteGroup.value, false)
+  f.route.path = '/resources/devices/list'
+  assert.equal(f.state.canUpdateGroup.value, false)
 })

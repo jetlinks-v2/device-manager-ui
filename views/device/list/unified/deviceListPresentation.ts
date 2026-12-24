@@ -69,7 +69,7 @@ export function deviceListTableWidth(columns: TableColumnsType<UnifiedDevice>): 
 // 先为必显列和当前设备类型的附加列留足空间，再依次拆分区域、接入和产品信息。
 export function deviceListColumns(model: UnifiedDeviceResultsModel, t: (key: string) => string, availableWidth = 0): TableColumnsType<UnifiedDevice> {
   const columns: TableColumnsType<UnifiedDevice> = [
-    { title: t('UnifiedDeviceList.name'), key: 'name', width: 240, fixed: 'left' },
+    { title: t(model.activeType === 'gateway' ? 'UnifiedDeviceList.gatewayName' : 'UnifiedDeviceList.name'), key: 'name', width: 240, fixed: 'left' },
     { title: t('UnifiedDeviceList.status'), key: 'status', width: 184 },
   ]
   if (model.activeType === 'gateway' && model.monitorCell) columns.push({ title: t('GatewayDeviceCard.monitor'), key: 'monitor', width: 208 })

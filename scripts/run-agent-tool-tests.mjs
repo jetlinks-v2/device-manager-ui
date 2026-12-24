@@ -81,11 +81,6 @@ try {
           loader: 'js',
         }))
         buildApi.onResolve({
-          filter: /^@jetlinks-web-core\/layout\/components\/AiChat\/clientToolApi$/,
-        }, () => ({
-          path: path.join(packageRoot, 'tests/clientToolApi.test-shim.ts'),
-        }))
-        buildApi.onResolve({
           filter: /^@jetlinks-web-core\/locales$/,
         }, () => ({
           path: path.join(packageRoot, 'tests/i18n.test-shim.ts'),
@@ -111,6 +106,7 @@ try {
         }, () => ({
           contents: `
             export const getBaseApi = () => '/api'
+            export const getApplicationAccessContext = () => ({ apiUrl: getBaseApi() })
             export const getRequestBaseApi = getBaseApi
             export const getRequestHeaders = () => ({})
             export const isFromCloud = () => false

@@ -45,7 +45,8 @@ export function buildIotDeviceListPath(projectId: string, route?: IotRouteLike) 
 
 /** 返回当前设备列表入口对应的菜单 code，供父路由和菜单型跳转共享。 */
 export function getIotDeviceListMenuCode(route?: IotRouteLike) {
-  // 资源中心的设备清单实际由 /device 子菜单承载；父菜单只负责容器与跳转。
+  if (typeof route?.name === 'string' && route.name.split('/')[0] === 'iot-user-edge-node-list') return 'iot-user-edge-node-list'
+  if (/^\/resources\/devices\/edge-nodes(?:\/|$)/.test(route?.path || '')) return 'iot-user-edge-node-list'
   return route?.path?.startsWith('/iot-center/') || route?.path?.startsWith('/resources/devices/list/device')
     ? 'iot-user/device/list'
     : 'iot-user-device-list'
@@ -72,7 +73,7 @@ export function buildIotDeviceDiagnosisPath(projectId: string, deviceId: string,
 /** Switch tabs only on the detail route for this device; list and other-device entries need a fresh navigation. */
 export function currentDeviceDocumentsTab(route: IotRouteLike, deviceId: string) {
   if (!deviceId) return undefined
-  if (route.name === 'iot-user-device-list/GatewayDetail') {
+  if (route.name === 'iot-user-edge-node-list/GatewayDetail') {
     return firstRouteValue(route.params?.gatewayId) === deviceId ? 'documents' : undefined
   }
   if (firstRouteValue(route.params?.deviceId ?? route.params?.id) !== deviceId) return undefined

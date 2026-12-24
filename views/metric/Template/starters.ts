@@ -3639,7 +3639,9 @@ export const iotMetricStarters: MetricTemplateStarter[] = [...declarations, scop
     ...item,
     providerId: 'device-iot',
     providerNameI18n: {...item.providerNameI18n,ja:'汎用 IoT テンプレート'},
-    groupNameI18n: {...item.groupNameI18n,ja:starterJapaneseGroups[item.groupId || ''] ?? item.groupNameI18n?.ja},
+    groupNameI18n: starterJapaneseGroups[item.groupId || '']
+      ? { ...item.groupNameI18n, ja: starterJapaneseGroups[item.groupId || ''] }
+      : item.groupNameI18n,
     template: {...item.template,options:{...item.template.options,i18nMessages:Object.fromEntries(
       Object.entries(messages).map(([key,text])=>[key,{...text,ja:starterJapanese[item.id]?.[key] ?? text.ja}]),
     )}},

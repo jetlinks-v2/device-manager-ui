@@ -125,8 +125,9 @@ function mountAssistant(t, props, options = {}) {
   const host = 'views/device/list/agent/DeviceDetailAgentHost.vue'
   // 仅替换网关网络、授权与注册表边界，真实页面决定助手归属、设备来源及可见页签。
   if (options.gateway) Object.assign(dependencies, {
+    '@jetlinks-web-core/locales': { __esModule: true, default: { global: { t: (key, params) => params?.links ?? key } } },
     '@jetlinks-web-core/store': {
-      useMenuStore: () => ({}), useAuthStore: () => ({ hasPermission: () => false }), useSystemStore: () => ({}),
+      useMenuStore: () => ({}), useAuthStore: () => ({ hasPermission: () => false }), useSystemStore: () => ({ showThreshold: options.propertyRules }),
     },
     'ant-design-vue': {}, '@jetlinks-web/utils': {}, 'vue-clipboard3': () => ({}),
     '@jetlinks-web-core/utils/module-registry': { moduleRegistry: {
@@ -138,12 +139,12 @@ function mountAssistant(t, props, options = {}) {
     './hooks/useGatewayFirmwareUpgrade': { useGatewayFirmwareUpgrade: () => ({}) },
     './hooks/useGatewayRuntimeDashboard': { useGatewayRuntimeDashboard: () => ({}) },
     '../services/gatewayConsole.service': { gatewayConsoleService: {
-      loadGateway: async id => ({ ok: true, data: { id, deviceId: 'device-' + id, runtimeDevice: { id: 'device-' + id } } }),
+      loadGateway: async id => ({ ok: true, data: { id, productId: 'product', deviceId: 'device-' + id, runtimeDevice: { id: 'device-' + id } } }),
       loadGatewaySummary: async () => ({ ok: true, data: {} }),
     } },
     '../services/gatewayProjectRuntime.service': {}, '../services/gatewayProjectRuntimeRealtime.service': {},
     '../services/runtimeQueryClient': {},
-    './useGatewayBackendSupport': { useGatewayBackendSupport: () => ({ remoteModes: [] }) },
+    './useGatewayBackendSupport': { useGatewayBackendSupport: () => ({ remoteModes: [], ...options.backendSupport }) },
     './useRuntimeScope': { useRuntimeScope: () => ({ active: vue.ref(false), key: vue.ref('limited') }) },
   })
   const f = detailComponents(t, dependencies)
@@ -294,7 +295,7 @@ test('嵌入禁用时不接管或释放外层助手，独立宿主卸载只清�
 test('unified and legacy routes register the device detail agent', async () => {
   const routes = await readRelative('../index.ts')
   assert.match(routes, /const deviceListExtraRoutes = \[[\s\S]*?pageAgentClientId: 'deviceDetailChat'/)
-  assert.match(routes, /'iot-user-device-list'[\s\S]*?\.\.\.deviceListExtraRoutes/)
+  assert.match(routes, /'iot-user-device-list': \{ children: deviceListExtraRoutes \}/)
   assert.match(routes, /'iot-user\/device\/list': deviceListExtraRoutes/)
   assert.match(routes, /'device\/Instance'[\s\S]*?pageAgentClientId: 'deviceDetailChat'/)
 })
@@ -327,6 +328,22 @@ function createSharedAI(t) {
   }
   return { pinia, useAIStore, store, calls, complete }
 }
+
+test('同一设备的能力更新只替换工具，不关闭助手抽屉或重复查询部署', async t => {
+  const ai = createSharedAI(t)
+  const props = vue.reactive({ deviceId: 'A', deviceDetail: { id: 'A' }, tabs: ['runtime'] })
+  const f = mountAssistant(t, props, { ai })
+  await flush()
+  await ai.complete(0)
+  ai.store.showAiDrawer = true
+  props.tabs.push('commands')
+  await flush()
+  assert.equal(ai.calls.length, 1)
+  assert.equal(ai.store.showAiDrawer, true)
+  assert.equal(f.runtimes[0].disposed, true)
+  assert.deepEqual(ai.store.parameters.clientTools, ['runtime', 'commands'])
+  assert.equal(ai.store.parameters.clientToolHandler, f.runtimes[1].handleClientToolCall)
+})
 
 test('同客户端的空 prepare 保留在途查询，切主体后旧应答不能覆盖新会话', async t => {
   const { store, calls } = createSharedAI(t)
@@ -504,6 +521,9 @@ test('网关在 runtime 挂载页面助手，切页保持会话，切设备只�
   assert.deepEqual(panel().tabs.map(tab => tab.key), [
     'runtime', 'access', 'thing-model', 'data', 'alarm', 'documents', 'messages', 'firmwareTasks',
   ])
+  assert.deepEqual(f.queries[0].clientTools, panel().tabs.map(tab => tab.key))
+  assert.ok(f.queries[0].systemPrompt.includes('[DeviceDocuments.tab](#tab=documents)'))
+  assert.equal(f.link('#tab=channels'), false)
   assert.deepEqual(f.queries.map(p => p.deviceId), ['device-route-only'])
   assert.equal(f.link('#tab=access'), true)
   await flush()
@@ -521,7 +541,33 @@ test('网关在 runtime 挂载页面助手，切页保持会话，切设备只�
   t.after(() => assert.deepEqual(f.releases, ['deviceDetailChat']))
 })
 
-// 网关并未把可导航页签传给助手，下面保留跨仓接线断言，不能用统一详情默认项替代。
+test('从旧视频通道链接进入时，助手链接和工具均通过网关路由切到子设备', async t => {
+  const query = { tab: 'subDevices', edgeType: 'media', keep: 1 }
+  const route = vue.reactive({ params: { gatewayId: 'edge', projectId: 'P' }, query })
+  const f = mountAssistant(t, {}, { gateway: true, route, backendSupport: { media: true, subDevices: true } })
+  const active = () => f.all('GatewayDetailTabs')[0].props['active-key']
+  for (const navigate of [() => assert.ok(f.link('#tab=subDevices')), () => f.services.at(-1).tabSurface.navigate('subDevices')]) {
+    route.query = { ...query }
+    await flush()
+    assert.equal(active(), 'channels')
+    await navigate()
+    await flush()
+    assert.deepEqual(route.query, { tab: 'subDevices', keep: 1 })
+    assert.equal(active(), 'subDevices')
+  }
+})
+
+test('网关助手只导航到可访问的数据处理子页，不能使用分组或未装配的指标页', async t => {
+  const f = mountAssistant(t, {}, { gateway: true, propertyRules: true })
+  await flush()
+  assert.equal(f.link('#tab=data-processing'), false)
+  assert.equal(f.link('#tab=metrics'), false)
+  assert.equal(f.link('#tab=property-rules'), true)
+  await flush()
+  assert.equal(f.all('GatewayDetailTabs')[0].props['active-key'], 'data-processing')
+  assert.ok(f.queries.at(-1).systemPrompt.includes('[PropertyRules.title](#tab=property-rules)'))
+})
+
 test('gateway detail extra route and page host own the agent for the page lifetime', async () => {
   const source = await readRelative('../views/device/list/agent/useDeviceDetailAgent.ts')
   const host = await readRelative('../views/device/list/agent/DeviceDetailAgentHost.vue')
@@ -538,9 +584,10 @@ test('gateway detail extra route and page host own the agent for the page lifeti
 
   assert.match(host, /useDeviceDetailAgent\(\{[\s\S]*deviceId: \(\) => props\.deviceId/)
   assert.match(register, /DeviceDetailAgentHost:/)
-  assert.match(gatewayRoutes, /'iot-user-device-list': \{[\s\S]*code: 'GatewayDetail'[\s\S]*pageAgentClientId: 'deviceDetailChat'/)
+  assert.match(gatewayRoutes, /'iot-user-edge-node-list': \{[\s\S]*code: 'GatewayDetail'[\s\S]*pageAgentClientId: 'deviceDetailChat'/)
   assert.match(host, /tabs: \(\) => props\.tabs/)
-  assert.match(gatewayPage, /:tabs="detailTabsWithExtensions\.map\(tab => tab\.key\)"/)
+  assert.match(gatewayPage, /:tabs="detailTabs"/)
+  assert.match(gatewayPage, /:is="deviceDetailAgentHost"[^>]*:tabs="agentTabs"/)
   assert.doesNotMatch(source, /IOT_GATEWAY_DETAIL_AGENT_ROUTE_NAME|route\.name/)
   assert.match(gatewayPage, /moduleRegistry\.getResourceItem<Component>\(\s*'device-manager-ui',\s*'components',\s*'DeviceDetailAgentHost'/)
   assert.match(gatewayPage, /gateway\.value\?\.deviceId \|\| String\(listRoute\.params\.gatewayId/)

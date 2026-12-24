@@ -60,7 +60,11 @@ const timeText = (time: number, full = false) => latestValueTimeText(time, local
 </template>
 
 <style scoped>
-.device-latest-values { display:grid; gap:4px; min-width:0; }
+.device-latest-values, .device-latest-values__facts, .device-latest-values__all { font-variant-numeric:tabular-nums; }
+.device-latest-values { display:grid; grid-template-columns:minmax(0, 1fr); gap:4px; min-width:0; }
+.device-latest-values .device-latest-values__time { flex-wrap:nowrap; line-height:1.5; }
+.device-latest-values .device-latest-values__time > * { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.device-latest-values .device-latest-values__time > :not(:first-child) { flex-shrink:0; }
 .device-latest-values__item { display:grid; gap:2px; min-width:0; }
 .device-latest-values__reading { display:flex; align-items:baseline; gap:8px; min-width:0; }
 .device-latest-values__name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--color-jet-text-secondary); font-size:12px; }
@@ -74,5 +78,5 @@ const timeText = (time: number, full = false) => latestValueTimeText(time, local
 .device-latest-values__facts dt { color:var(--ant-color-text-secondary, #666); }
 .device-latest-values__facts dd { margin:0 0 4px; overflow-wrap:anywhere; }
 .device-latest-values__hint { max-width:min(420px, 80vw); margin:8px 0 0; color:var(--ant-color-text-secondary, #666); font-size:12px; }
-.device-latest-values__all { display:grid; gap:8px; min-width:240px; max-width:min(420px,80vw); max-height:240px; overflow:auto; }
+.device-latest-values__all { display:grid; gap:8px; min-width:240px; max-width:min(420px,80vw); max-height:240px; overflow:auto; overscroll-behavior:contain; }
 </style>

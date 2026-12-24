@@ -257,10 +257,28 @@ export function useProductFilters(categoryTree: Ref<ProductCategoryTreeNode[]>, 
     // change 输出已完成通配符补齐与转义，直接使用，避免重复处理查询值。
     applyProductSearch(payload.filter)
   }
-  const selectedCategoryId = ref<string>()
+
+  // 抽屉与条件栏共用可编辑条件，避免把展开后的子分类 ID 当作选中项。
+  function categoryIds(terms: ConditionFilterTerm[]): string[] {
+    return terms.flatMap(term => {
+      if (term.terms) return categoryIds(term.terms)
+      return term.column === 'classifiedId' && term.termType === 'eq' && term.value != null
+        ? [String(term.value)] : []
+    })
+  }
+  const selectedCategoryId = computed(() => {
+    const ids = categoryIds(filterTerms.value)
+    return ids.length === 1 ? ids[0] : undefined
+  })
+  function withoutCategory(terms: ConditionFilterTerm[]): ConditionFilterTerm[] {
+    return terms.flatMap(term => {
+      if (!term.terms) return term.column === 'classifiedId' ? [] : [term]
+      const children = withoutCategory(term.terms)
+      return children.length ? [{ ...term, terms: children }] : []
+    })
+  }
   const handleCategorySelect = (id?: string) => {
-    selectedCategoryId.value = id
-    const terms = filterTerms.value.filter((term) => term.column !== 'classifiedId')
+    const terms = withoutCategory(filterTerms.value)
     if (id) terms.push({ column: 'classifiedId', termType: 'eq', value: id })
     filterTerms.value = terms
     applyProductSearch(buildQueryFilter(terms, filterFields.value))
@@ -269,8 +287,6 @@ export function useProductFilters(categoryTree: Ref<ProductCategoryTreeNode[]>, 
   const handleUnclassifiedCategorySelect = () => {
     handleCategorySelect(productUnclassifiedScopeId)
   }
-
-
 
   return {
     productSearchParams, filterFields, commonFilterFields, filterTerms, handleFilterTermsUpdate,

@@ -1,5 +1,6 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { cloneDeep } from 'lodash-es'
 import type { Rule } from 'ant-design-vue/es/form'
 import { updateDeviceBasicInfo_api } from '@device-manager-ui/api/device'
 import { queryDeviceGroupDetailList_api, type DeviceGroup } from '@device-manager-ui/api/deviceGroup'
@@ -13,6 +14,7 @@ import type { IotDevice } from '../types'
 
 export type IotEditDeviceDrawerProps = {
   open: boolean
+  allowed?: boolean
   projectId: string
   device: IotDevice | null
 }
@@ -74,7 +76,7 @@ export function useIotEditDeviceDrawer(props: IotEditDeviceDrawerProps, handlers
     form.groupId = resolveGroupIds(device)
     form.description = device?.summary && device.summary !== '--' ? device.summary : ''
     form.imageUrl = device?.imageUrl || ''
-    form.i18nMessages = device?.i18nMessages || {}
+    form.i18nMessages = cloneDeep(device?.i18nMessages ?? {})
     errorMessage.value = ''
     busy.value = false
     void nextTick(() => formRef.value?.clearValidate?.())
@@ -114,101 +116,118 @@ export function useIotEditDeviceDrawer(props: IotEditDeviceDrawerProps, handlers
     return ids.map((id) => findGroupNameById(id)).filter(Boolean)
   }
 
-  async function loadFormOptions() {
-    const supported = await existsDeviceSpaceAreaSupport_api()
-    spaceAreaSupported.value = supported
-    const [areaSettings, groups] = await Promise.all([
-      supported ? queryProjectSpaceAreaSettings_api(props.projectId).catch(() => ({ areas: [] })) : Promise.resolve({ areas: [] }),
-      queryDeviceGroupDetailList_api().catch(() => []),
-    ])
-    areaOptions.value = areaSettings.areas
-    groupOptions.value = groups
-    syncAreaByName()
-    form.groupId = resolveGroupIds(props.device)
+  let session = 0
+  const optionsLoading = ref(false)
+  const optionsFailed = ref(false)
+  async function loadOptions() {
+    const device = props.device, projectId = props.projectId, owner = session
+    if (!props.open || !device || optionsLoading.value || busy.value) return
+    const initialGroups = resolveGroupIds(device)
+    optionsFailed.value = false
+    errorMessage.value = ''
+    optionsLoading.value = true
+    try {
+      const supported = await existsDeviceSpaceAreaSupport_api()
+      if (owner !== session) return
+      if (supported === undefined) throw new Error()
+      spaceAreaSupported.value = supported
+      const [areaSettings, groups] = await Promise.all([
+        supported ? queryProjectSpaceAreaSettings_api(projectId) : Promise.resolve({ areas: [] }),
+        queryDeviceGroupDetailList_api(),
+      ])
+      if (owner !== session) return
+      areaOptions.value = areaSettings.areas
+      groupOptions.value = groups
+      syncAreaByName()
+      if (initialGroups.length === form.groupId.length && initialGroups.every((id, index) => form.groupId[index] === id)) {
+        form.groupId = resolveGroupIds(device)
+      }
+    } catch {
+      if (owner === session) optionsFailed.value = true
+    } finally {
+      if (owner === session) optionsLoading.value = false
+    }
   }
+  watch([() => props.open, () => props.device, () => props.projectId], ([open, device], _, onCleanup) => {
+    session++
+    onCleanup(() => { session++ })
+    busy.value = optionsLoading.value = optionsFailed.value = false
+    if (!open || !device) return
+    areaOptions.value = []
+    groupOptions.value = []
+    spaceAreaSupported.value = undefined
+    fillForm(device)
+    void loadOptions()
+  }, { immediate: true })
 
   function onUpdateOpen(value: boolean) {
-    handlers.updateOpen(value)
-    if (!value) {
-      setTimeout(() => fillForm(null), 200)
-    }
+    if (!busy.value) handlers.updateOpen(value)
   }
 
   function onClose() {
-    handlers.updateOpen(false)
+    onUpdateOpen(false)
   }
 
+  const canSubmit = () => props.allowed !== false
   async function onSubmit() {
-    if (!props.device) return
+    const device = props.device
+    if (!canSubmit() || !props.open || !device || busy.value || optionsLoading.value || optionsFailed.value) return
+    const owner = session
+    const current = () => owner === session && props.open && props.device === device
+    busy.value = true
     errorMessage.value = ''
     try {
-      await formRef.value?.validate?.()
-    } catch {
-      return
-    }
-
-    busy.value = true
-    try {
-      const imageUrl = form.imageUrl
-      const previousGroupIds = resolveGroupIds(props.device)
-      const selectedGroupNames = findGroupNamesByIds(form.groupId)
+      try {
+        await formRef.value?.validate?.()
+      } catch {
+        return
+      }
+      if (!canSubmit() || !current()) return
+      // 两次写入属于同一设备。回执到达时弹窗可能已被外部路由替换。
+      const { id, productName, status, areaId: previousAreaId } = device
+      const draft = cloneDeep(form)
+      const previousGroupIds = resolveGroupIds(device)
       const savedDevice = await updateDeviceBasicInfo_api({
-        id: props.device.id,
-        projectId: props.device.projectId || props.projectId,
-        productKey: props.device.productId || props.device.productKey,
-        productName: props.device.productName && props.device.productName !== '--' ? props.device.productName : undefined,
-        productDeviceType: props.device.deviceTypeValue || undefined,
-        name: form.name,
-        areaId: form.areaId,
-        area: form.area,
-        // 基础信息扩展仍是单值 scenario；真实多分组归属以后端分组绑定关系为准。
-        scenario: selectedGroupNames[0],
-        description: form.description,
-        imageUrl,
-        i18nMessages: form.i18nMessages,
+        id,
+        projectId: device.projectId || props.projectId,
+        productKey: device.productId || device.productKey,
+        productName: productName && productName !== '--' ? productName : undefined,
+        productDeviceType: device.deviceTypeValue || undefined,
+        name: draft.name,
+        areaId: draft.areaId,
+        area: draft.area,
+        scenario: findGroupNamesByIds(draft.groupId)[0],
+        description: draft.description,
+        imageUrl: draft.imageUrl,
+        i18nMessages: draft.i18nMessages,
       })
       await saveIotDeviceAreaGroupBindings({
-        deviceId: props.device.id,
-        deviceName: form.name,
-        productName: savedDevice.productName || props.device.productName,
-        state: savedDevice.status || props.device.status,
-        areaId: form.areaId,
-        previousAreaId: props.device.areaId || '',
-        groupIds: form.groupId,
+        deviceId: id,
+        deviceName: draft.name,
+        productName: savedDevice.productName || productName,
+        state: savedDevice.status || status,
+        areaId: draft.areaId,
+        previousAreaId: previousAreaId || '',
+        groupIds: draft.groupId,
         previousGroupIds,
       })
+      if (!current()) return
       handlers.updateOpen(false)
-      handlers.saved(props.device.id)
+      handlers.saved(id)
     } catch (error) {
-      // 403 已由请求层在右上角通知；抽屉内不重复渲染错误横幅。
-      if (!isForbiddenRequest(error)) {
+      if (current() && !isForbiddenRequest(error)) {
         errorMessage.value = error instanceof Error ? error.message : $t('IotDeviceDetail.detail.saveFailed')
       }
     } finally {
-      busy.value = false
+      if (owner === session) busy.value = false
     }
   }
 
-  // 分类编辑入口会在 open 已为 true 时动态挂载，首次执行也需回填并加载绑定选项。
-  watch(
-    () => props.open,
-    (next) => {
-      if (!next) return
-      fillForm(props.device)
-      void loadFormOptions()
-    },
-    { immediate: true },
-  )
-
-  watch(
-    () => props.device,
-    (device) => {
-      if (props.open) fillForm(device)
-    },
-  )
-
   return {
     busy,
+    optionsLoading,
+    optionsFailed,
+    loadOptions,
     errorMessage,
     formRef,
     form,

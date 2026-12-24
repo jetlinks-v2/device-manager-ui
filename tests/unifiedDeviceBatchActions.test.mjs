@@ -20,14 +20,15 @@ test('query-only users cannot use the create or batch operations', () => {
   for (const action of ['add', 'delete', 'export', 'import', 'enable', 'syncStatus']) {
     assert.equal(can(action), false, action)
   }
-  assert.ok(source.includes(`:disabled="busy || !canDeviceBatchAction('add')"`))
+  assert.ok(source.includes(`:disabled="busy" :has-permission="canDeviceBatchAction('add')"`))
   for (const [key, action] of Object.entries({ export: 'export', import: 'import', activateAll: 'enable', syncStatus: 'syncStatus' })) {
-    assert.ok(source.includes(`:disabled="!canDeviceBatchAction('${action}')" key="${key}"`))
+    const guard = key === 'import' ? '' : 'bulkDisabled || '
+    assert.ok(source.includes(`:disabled="${guard}!canDeviceBatchAction('${action}')" key="${key}"`))
   }
   assert.match(source, /:disabled="!canConfigureGatewayPlugins" key="plugins"/)
   assert.match(actionsSource, /provider.id !== 'gateway' \|\| canDeviceAction\('add'\)/)
   for (const action of ['enable', 'disable']) {
-    assert.ok(source.includes(`:disabled="!canDeviceBatchAction('enable') || !selectedIds.length || busy" @click="batchToggle('${action}')"`))
+    assert.ok(source.includes(`:has-permission="canDeviceBatchAction('enable')" :disabled="!selectedIds.length || busy || selected.some(device => !device.connectionStatus)" @click="batchToggle('${action}')"`))
   }
 })
 
@@ -44,29 +45,29 @@ test('explicit grants keep their individual operations across menu aliases', () 
 test('状态标签和行操作共享启停授权与禁用态', () => {
   assert.match(source, /useUnifiedDeviceActions\(rows, selectedIds, clearBatchSelection, providerOf, refresh, activeProvider, canDeviceBatchAction,\s*\{\s*deviceMenuCode, batchMode, rememberList: list\.rememberList,?\s*\}\)/)
   assert.match(source, /stateAction: \{ allowed: canToggle\.value, disabled: rowActions\.value\.disabled \}/)
-  assert.match(source, /v-if="model.stateAction.allowed"/)
+  assert.match(source, /:has-permission="model.stateAction.allowed"/)
   assert.match(source, /@toggle="toggle"/)
 })
 
-test('counts all devices without applying category access-provider terms', () => {
-  assert.match(listSource, /countDevice_api\(\{\}, undefined, controller.signal\)\.then\(value => \['all', value\] as const\)/)
-  assert.doesNotMatch(listSource, /allTerms/)
+test('状态统计继承当前页面的范围，不再请求分类计数', () => {
+  assert.doesNotMatch(listSource, /countDevice_api|loadCounts|tabProviders/)
+  assert.match(listSource, /const fixedTerms = baseTerms.value[\s\S]*?aggregateDevices_api\([\s\S]*?fixedTerms, controller.signal/)
 })
 
 // Execute the production hook to verify that opening a dialog does not bypass a revoked grant.
-async function actionFixture(initialGrants = []) {
+async function actionFixture(initialGrants = [], query = {}, provider) {
   const vue = await import('vue')
   const grants = vue.ref(initialGrants), calls = [], confirmations = []
-  const deviceMenuCode = vue.ref('iot-user-device-list'), batchMode = vue.ref(false), legacyVisible = vue.ref(false)
+  const deviceMenuCode = vue.ref(provider?.id === 'gateway' ? 'iot-user-edge-node-list' : 'iot-user-device-list'), batchMode = vue.ref(false), legacyVisible = vue.ref(false)
   const providers = {
     device: { id: 'device', get menuCode() { return deviceMenuCode.value } },
-    gateway: { id: 'gateway', menuCode: 'iot-user-device-list', editComponent: {} },
+    gateway: { id: 'gateway', menuCode: 'iot-user-edge-node-list', editComponent: {} },
     video: { id: 'video', menuCode: 'video/resources', editRoute: 'video/resources/Save',
       canDelete: device => device.connectionStatus === 'disabled', remove: async device => calls.push(['media-delete', device.id]) },
   }
   const imports = {
     vue,
-    'vue-router': {useRoute: () => ({query: {}, path: '/resources/devices/list'}), useRouter: () => ({})},
+    'vue-router': {useRoute: () => ({query, path: '/resources/devices/list'}), useRouter: () => ({ replace: target => calls.push(['replace', target]) })},
     'vue-i18n': {useI18n: () => ({t: key => key})},
     'ant-design-vue': {Modal: {confirm: options => confirmations.push(options)}},
     '@jetlinks-web-core/store': {
@@ -97,11 +98,26 @@ async function actionFixture(initialGrants = []) {
   const scope = vue.effectScope()
   const state = scope.run(() => module.exports.useUnifiedDeviceActions(
     vue.ref([{id: 'device', name: 'Device'}]), vue.ref(['device']), () => calls.push(['clear']), device => providers[device.category],
-    () => calls.push(['refresh']), vue.ref(), action => makePermissionCheck(grants.value)(action),
+    () => calls.push(['refresh']), vue.ref(provider), action => makePermissionCheck(grants.value, deviceMenuCode.value)(action),
     {deviceMenuCode, batchMode, rememberList: () => calls.push(['remember'])},
   ))
   return {grants, calls, state, confirmations, deviceMenuCode, batchMode, legacyVisible, nextTick: vue.nextTick, stop: () => scope.stop()}
 }
+
+test('接入直链分别触发普通设备抽屉、边缘节点引导或私有化产品抽屉', async () => {
+  const restricted = { productOnly: true, accessProviders: ['agent-device-gateway'] }
+  for (const [type, create] of [['all'], ['device'], ['gateway', { component: {} }], ['gateway', { drawer: restricted }]]) {
+    const provider = { id: type === 'gateway' ? 'gateway' : 'device', create, listGuide: create && {} }
+    const query = type === 'gateway' ? {} : { type }
+    const f = await actionFixture([type === 'gateway' ? 'iot-user-edge-node-list:add' : 'iot-user-device-list:add'], { ...query, action: 'create' }, provider)
+    try {
+      assert.equal(f.state.editOpen.value, !create?.component)
+      assert.equal(f.state.guideRequest.value, create?.component ? 1 : 0)
+      assert.deepEqual(f.state.createDrawerOptions.value, create?.drawer)
+      assert.deepEqual(f.calls, [['replace', { query }]])
+    } finally { f.stop() }
+  }
+})
 
 test('batch area/group assignment requires update; unrelated grants cannot submit', async () => {
   for (const grant of ['view', 'add', 'delete', 'enable', 'action', 'export', 'import']) {
@@ -174,6 +190,8 @@ test('普通设备和网关编辑抽屉关闭后清空目标，视频路由跳�
   const f = await actionFixture(writeGrants)
   t.after(f.stop)
   for (const row of [device, gateway]) {
+    f.deviceMenuCode.value = row === gateway ? 'iot-user-edge-node-list' : 'iot-user-device-list'
+    f.grants.value = [f.deviceMenuCode.value + ':update']
     f.state.edit(row)
     await f.nextTick()
     assert.equal(f.state.editOpen.value, true)
@@ -182,6 +200,8 @@ test('普通设备和网关编辑抽屉关闭后清空目标，视频路由跳�
     await f.nextTick()
     assert.equal(f.state.editing.value, null)
   }
+  f.deviceMenuCode.value = 'iot-user-device-list'
+  f.grants.value = writeGrants
   f.state.edit(video)
   f.state.remove(video)
   assert.deepEqual(f.calls, [])
@@ -230,6 +250,8 @@ test('启停与删除确认后仅执行目标设备的操作，视频删除使�
     ['toggle', video, 'enable'], ['toggle', {...gateway, connectionStatus: 'offline'}, 'disable'],
     ['remove', device, 'delete'], ['remove', gateway, 'delete'], ['remove', video, 'media-delete'],
   ]) {
+    f.deviceMenuCode.value = row.category === 'gateway' ? 'iot-user-edge-node-list' : 'iot-user-device-list'
+    f.grants.value = row.category === 'gateway' ? ['iot-user-edge-node-list:action', 'iot-user-edge-node-list:delete'] : [...writeGrants, 'video/resources:delete']
     f.state[method](row)
     assert.deepEqual(f.calls, [])
     const dialog = f.confirmations.shift()
@@ -241,4 +263,66 @@ test('启停与删除确认后仅执行目标设备的操作，视频删除使�
     assert.deepEqual(f.calls.splice(0), [[action, row.id], ['refresh']])
     assert.equal(f.state.rowActions.value.disabled, false)
   }
+})
+
+test('筛选批量动作等待有效范围，拒绝失效授权或已变化的查询，导出保存独立快照', async () => {
+  const { computed, ref } = await import('vue')
+  const { cloneDeep } = await import('lodash-es')
+  const fragment = source.slice(source.indexOf('const scopeReady ='), source.indexOf('function syncGatewayStatus'))
+  const code = ts.transpileModule(fragment, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
+  const calls = []
+  let granted = true
+  const context = {
+    computed, cloneDeep, list: { providersPending: ref(false) }, scopeLoading: ref(true), scopeLoadError: ref(false), spaceAreaSupported: ref(),
+    scope: { scopeType: ref('area'), scopeId: ref('park'), ensureReady: async () => {} },
+    busy: ref(false), syncVisible: ref(false), filterTerms: ref([]), baseTerms: ref([{ column: 'kind', value: 'video' }]),
+    projectId: ref('p'), scopeTitle: ref('park'), t: key => key, canDeviceBatchAction: () => granted,
+    batchOperation: { open: target => calls.push(target) }, deviceExportOpen: ref(false), bulkQuery: ref(),
+  }
+  const open = new Function(...Object.keys(context), code + '; return openFilteredAction')(...Object.values(context))
+  for (const action of ['export', 'syncStatus', 'enable']) await open(action)
+  context.scopeLoading.value = false
+  await open('enable')
+  context.spaceAreaSupported.value = true
+  context.scopeLoadError.value = true
+  await open('syncStatus')
+  context.scopeLoadError.value = false
+  context.list.providersPending.value = true
+  await open('enable')
+  context.list.providersPending.value = false
+  const stale = open('enable')
+  const term = { column: 'id', termType: 'space-bind$device', value: 'park' }
+  context.filterTerms.value = [term]
+  await stale
+  const revoked = open('export')
+  granted = false
+  await revoked
+  assert.deepEqual(calls, [])
+  assert.equal(context.deviceExportOpen.value, false)
+  granted = true
+  await open('syncStatus')
+  assert.deepEqual(calls[0].terms, [...context.baseTerms.value, term])
+  await open('export')
+  context.filterTerms.value[0].value = 'other'
+  assert.equal(context.bulkQuery.value.terms.at(-1).value, 'park')
+})
+
+test('节点的新增、行操作与批量授权均不能借用设备权限', async t => {
+  const code = 'iot-user-edge-node-list'
+  const grants = ['iot-user-device-list', 'iot-user/device/list', 'device/Instance'].flatMap(menu =>
+    ['add', 'update', 'delete', 'enable', 'action', 'export', 'import'].map(action => menu + ':' + action))
+  const f = await actionFixture(grants, { action: 'create' }, { id: 'gateway', menuCode: code, create: { component: {} }, listGuide: {} })
+  t.after(f.stop)
+  assert.equal(f.state.guideRequest.value, 0)
+  assert.equal(f.state.rowActions.value.canEdit(gateway), false)
+  assert.equal(f.state.canToggle.value, false)
+  for (const action of ['add', 'update', 'delete', 'enable', 'syncStatus', 'export', 'import']) {
+    assert.equal(makePermissionCheck(grants, code)(action), false)
+  }
+  f.grants.value = [code + ':enable']
+  assert.equal(f.state.canToggle.value, false)
+  f.grants.value = [code + ':action', code + ':update']
+  assert.equal(f.state.canToggle.value, true)
+  assert.equal(f.state.rowActions.value.canEdit(gateway), true)
+  assert.equal(f.state.rowActions.value.canDeletePermission(gateway), false)
 })

@@ -10,8 +10,8 @@ const source = read('../views/device/list/unified/useUnifiedDeviceBatchNavigatio
 const page = read('../views/device/list/unified/index.vue')
 const flatten = menus => menus.flatMap(menu => [menu, ...flatten(menu.children ?? [])])
 const menuTree = () => JSON.parse(read('../baseMenu.json'))
-const listMenu = menus => flatten(menus).find(menu => menu.code === 'iot-user-device-list')
-const permission = 'iot-user-device-list:algorithms'
+const listMenu = menus => flatten(menus).find(menu => menu.code === 'iot-user-edge-node-list')
+const permission = 'iot-user-edge-node-list:algorithms'
 
 function fixture(initialGrants = [], initialType = 'gateway', hasMenu = true) {
   const grants = ref(initialGrants)
@@ -20,7 +20,7 @@ function fixture(initialGrants = [], initialType = 'gateway', hasMenu = true) {
   const selected = ref([])
   const searchTerms = ref([])
   const calls = []
-  const query = { type: initialType, projectId: 'project', q: 'previous-filter' }
+  const query = { projectId: 'project', q: 'previous-filter' }
   const imports = {
     vue: { computed },
     'vue-router': { useRoute: () => ({ query }) },
@@ -50,7 +50,7 @@ function fixture(initialGrants = [], initialType = 'gateway', hasMenu = true) {
   return { ...state, grants, menuPresent, activeType, selected, searchTerms, calls, query }
 }
 
-test('device list declares one independently assignable algorithms button with localized labels', () => {
+test('edge node list declares one independently assignable algorithms button with localized labels', () => {
   const buttons = listMenu(menuTree()).buttons.filter(button => button.id === 'algorithms')
   assert.equal(buttons.length, 1)
   assert.equal(buttons[0].name, '算法配置')
@@ -83,8 +83,8 @@ test('runtime initialization retains algorithms only when its backend resource i
 
 test('menu access and unrelated button or API grants cannot open algorithms', () => {
   for (const grants of [[], ['algorithm-center:view'], ['ai_scene:query'],
-    ...['view', 'update', 'action', 'enable', 'export', 'import'].map(action => [`iot-user-device-list:${action}`]),
-    ['device/Instance:algorithms'], ['iot-user/device/list:algorithms']]) {
+    ...['view', 'update', 'action', 'enable', 'export', 'import'].map(action => [`iot-user-edge-node-list:${action}`]),
+    ['iot-user-device-list:algorithms'], ['device/Instance:algorithms'], ['iot-user/device/list:algorithms']]) {
     const f = fixture(grants)
     assert.equal(f.canConfigureGatewayAlgorithms?.value, false, JSON.stringify(grants))
     f.openBatchPage({ key: 'algorithms' })
@@ -128,21 +128,24 @@ test('revoking a grant or menu, or changing category, immediately disables and b
 })
 
 test('page binds disabled state to the guarded navigation hook and preserves menu visibility', () => {
-  assert.match(page, /v-if="activeType === 'gateway' && menu\.hasMenu\('algorithm-center'\)" :disabled="!canConfigureGatewayAlgorithms" key="algorithms"/)
+  assert.match(page, /v-if="activeType === 'gateway'" v-has-menu="'algorithm-center'" :disabled="!canConfigureGatewayAlgorithms" key="algorithms"/)
   assert.match(read('../views/device/list/unified/useUnifiedDeviceWorkspace.ts'), /const \{ openBatchPage, canConfigureGatewayAlgorithms \} = useUnifiedDeviceBatchNavigation\(\{ activeType,/)
 })
 
 test('plugin selection/query navigation and status synchronization keep their existing scopes', () => {
-  const f = fixture()
+  const f = fixture(['iot-user-device-list:update'])
+  f.openBatchPage({ key: 'plugins' })
+  assert.deepEqual(f.calls, [])
+  f.grants.value = ['iot-user-edge-node-list:update']
   f.selected.value = [{ id: 'gateway-1', category: 'gateway' }, { id: 'device-1', category: 'device' }]
   f.openBatchPage({ key: 'plugins' })
-  assert.deepEqual(f.calls.pop(), ['iot-user-device-list/Batch', {
+  assert.deepEqual(f.calls.pop(), ['iot-user-edge-node-list/Batch', {
     query: { ...f.query, gatewayIds: ['gateway-1'], gatewayScope: undefined, batchTab: 'plugins' },
   }])
   f.selected.value = []
   f.searchTerms.value = [{ column: 'name', value: 'gateway' }]
   f.openBatchPage({ key: 'plugins' })
-  assert.deepEqual(f.calls.pop(), ['iot-user-device-list/Batch', {
+  assert.deepEqual(f.calls.pop(), ['iot-user-edge-node-list/Batch', {
     query: { ...f.query, q: 'encoded-filter', gatewayIds: undefined, gatewayScope: 'query', batchTab: 'plugins' },
   }])
   f.searchTerms.value = []

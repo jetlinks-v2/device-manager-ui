@@ -9,6 +9,7 @@ type Area = { id: string; name: string; parentId?: string }
 type Scope = { type: 'area' | 'group'; id: string }
 
 export interface IotDeviceScopeSidebarProps {
+  edgeNodes?: boolean
   // 仅消费范围筛选的页面可关闭管理入口；设备页默认保留分组操作。
   showGroupActions?: boolean
   canAddGroup?: boolean
@@ -93,7 +94,7 @@ export function useIotDeviceScopeSidebar(
   const quickScopes = computed(() => scopeType.value === 'area'
     ? [{
       key: '',
-      title: t('IotDeviceList.scope.allAreas'),
+      title: t(props.edgeNodes ? 'UnifiedDeviceList.allGateways' : 'IotDeviceList.scope.allAreas'),
       count: props.totalDeviceCount,
       icon: 'AppstoreOutlined',
     }, {
@@ -104,7 +105,7 @@ export function useIotDeviceScopeSidebar(
     }]
     : [{
       key: '',
-      title: t('IotDeviceList.scope.allGroups'),
+      title: t(props.edgeNodes ? 'UnifiedDeviceList.allGateways' : 'IotDeviceList.scope.allGroups'),
       count: props.totalDeviceCount,
       icon: 'AppstoreOutlined',
     }, {

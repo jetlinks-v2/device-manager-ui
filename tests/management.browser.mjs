@@ -6,13 +6,14 @@ import {mkdtemp,rm,writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {chromium} from '@playwright/test'
 import {createServer} from 'vite'
+import {verifyProductLayout} from './management/productLayout.browser.mjs'
 import {searchProductName,verifyProductKeepAlive,verifyProductQueryDisposal} from './management/productLifecycle.browser.mjs'
 const moduleRoot=resolve(dirname(fileURLToPath(import.meta.url)),'..'),runtimeRoot=resolve(moduleRoot,'../..')
 const require=createRequire(join(runtimeRoot,'jetlinks-web-core/package.json'))
 const vue=require('@vitejs/plugin-vue').default,jsx=require('@vitejs/plugin-vue-jsx').default,auto=require('unplugin-auto-import/vite')
 const core=join(runtimeRoot,'jetlinks-web-core/src'), fixtureRoot=join(moduleRoot,'tests/management'), temp=await mkdtemp(join(tmpdir(),'jetlinks-management-browser-'))
 const transport=join(fixtureRoot,'transport.ts'), locale=join(fixtureRoot,'locales.ts')
-const utils=`export const isNoCommunity=true;export const getBaseApi=()=>'/api';export const accessConfigTypeFilter=items=>items.map(item=>({label:item.name||item.id,value:item.id}));export const filterSelectNode=(value,option,key='name')=>String(option?.[key]||'').includes(value)`
+const utils=`export const onlyMessage=()=>{};export const isNoCommunity=true;export const getBaseApi=()=>'/api';export const accessConfigTypeFilter=items=>items.map(item=>({label:item.name||item.id,value:item.id}));export const filterSelectNode=(value,option,key='name')=>String(option?.[key]||'').includes(value)`
 const fallbacks={
   '@jetlinks-web/core':`export * from '${transport}'`,
   '@jetlinks-web-core/locales':`export {default} from '${locale}'`,
@@ -21,7 +22,7 @@ const fallbacks={
   '@jetlinks-web-core/components/ObjectOverview/ObjectMemberValue.vue':`export default ()=>null`,
   '@jetlinks-web-core/components/RuntimeDiagnostics':`export * from '${core}/components/RuntimeDiagnostics/deviceSessionPresentation.ts'`,
   '@jetlinks-web-core/store/menu':`export const useMenuStore=()=>({hasMenu:()=>true,jumpPage:()=>{},getMenuByCode:()=>undefined})`,
-  '@jetlinks-web-core/store':`export const useMenuStore=()=>({hasMenu:()=>true,jumpPage:()=>{},getMenuByCode:()=>undefined})`,
+  '@jetlinks-web-core/store':`import {fixture} from '${transport}';export const useAuthStore=()=>({hasPermission:()=>fixture.allowed});export const useMenuStore=()=>({hasMenu:()=>true,jumpPage:()=>{},getMenuByCode:()=>undefined})`,
   '@jetlinks-web-core/utils':utils,
   '@jetlinks-web-core/utils/comm':utils,
   '@jetlinks-web-core/utils/deployment':`export const isPrivateDeployment=()=>true;export const isSaasDeployment=()=>false`,
@@ -57,10 +58,41 @@ try {
   page.on('console',message=>{if(message.type()==='error')errors.push(message.text())})
   const address=server.httpServer.address()
   await page.goto(`http://127.0.0.1:${address.port}/management-test`)
+  await Promise.race([page.waitForSelector('.product-results__name',{timeout:30000}),bootstrapError])
+  await verifyProductLayout(page)
+  await page.evaluate(()=>{window.management.width.value=800})
   await Promise.race([page.waitForSelector('.product-directory-card',{timeout:60000}),bootstrapError])
   const productQuery=()=>page.evaluate(()=>window.management.fixture.requests.filter(call=>call.path==='/device-product/detail/_query').at(-1)?.body)
   const waitProducts=()=>page.waitForSelector('.product-directory-card')
   const clearFilters=async()=>{await page.locator('.condition-filter__action--clear').click();await waitProducts()}
+  const card = page.locator('.product-directory-card').nth(1)
+  await page.evaluate(()=>{window.management.locale.value='en'})
+  await page.waitForFunction(()=>window.management.locale.value==='en')
+  assert.match(await card.locator('.product-device-count').innerText(),/^1\s*device$/)
+  assert.match(await page.locator('.product-device-count').nth(2).innerText(),/^2\s*devices$/)
+  const sync = page.locator('[data-test=sync-product]')
+  const dialog = page.getByRole('dialog')
+  await sync.click()
+  await dialog.getByText(/matching the current query: 53/).waitFor({timeout:3000})
+  await dialog.getByRole('button',{name:'Start sync'}).click()
+  await page.keyboard.press('Escape')
+  await dialog.getByText(/Syncing/).waitFor({timeout:3000})
+  await page.evaluate(()=>window.management.fixture.finishSync())
+  await dialog.getByText(/Succeeded: 52. Failed: 1/).waitFor({timeout:3000})
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({state:'hidden',timeout:3000})
+  await sync.click()
+  await dialog.getByRole('button',{name:'Start sync'}).focus({timeout:3000})
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({state:'hidden',timeout:3000})
+  console.log('PASS sync scope, partial failure, Escape and reopening')
+  await page.evaluate(()=>{window.management.locale.value='zh'})
+  const targets = await card.locator('button').evaluateAll(buttons => buttons.map(button => {
+    const rect = button.getBoundingClientRect(), box = button.closest('.product-directory-card').getBoundingClientRect()
+    return {width:rect.width,height:rect.height,inside:rect.top>=box.top && rect.bottom<=box.bottom && rect.right<=box.right}
+  }))
+  assert.equal(targets.length,4)
+  assert.ok(targets.every(target=>target.width>=44 && target.height>=44 && target.inside),JSON.stringify(targets))
   const productRequests=await productQuery()
   assert.equal(productRequests.pageSize,24)
   await page.locator('.product-results__footer button').click()
@@ -73,6 +105,8 @@ try {
   await page.waitForFunction(()=>window.management.filters.filterTerms.value.some(term=>term.column==='state'&&term.value===0))
   assert.ok(JSON.stringify(await productQuery()).includes('c-a'))
   await clearFilters()
+  await page.waitForFunction(()=>window.management.filters.selectedCategoryId.value===undefined)
+  assert.equal(await page.locator('.product-category-tree .ant-tree-node-selected').getByText('全部产品',{exact:true}).count(),1)
   await searchProductName(page,'产品 1')
   await page.waitForFunction(()=>JSON.stringify(window.management.filters.productSearchParams.value).includes('%产品 1%'))
   await waitProducts()
@@ -83,6 +117,7 @@ try {
   await page.evaluate(()=>{window.management.fixture.productFailure=true})
   await page.locator('[data-test=refresh-product]').click()
   await page.locator('.product-results__footer button').filter({hasText:/重\s*试/}).waitFor({timeout:5000})
+  assert.equal(await page.locator('.product-results').getByRole('button',{name:/重\s*试/}).count(),1)
   await page.evaluate(()=>{window.management.fixture.productFailure=false})
   assert.ok(await page.locator('.product-directory-card').count()>0)
   await page.locator('.product-results__footer button').filter({hasText:/重\s*试/}).click();await waitProducts()
@@ -124,6 +159,7 @@ try {
     try {await verify(page)} catch(error) {lifecycleFailures.push(error);console.error('FAIL',verify.name,error)}
   }
 
+  await page.evaluate(()=>{window.management.width.value=1100})
   await page.locator('[data-test=devices]').click()
   await page.waitForFunction(()=>!window.management.state.loading.value)
   await page.waitForSelector('.device-results__name',{timeout:5000})
@@ -149,7 +185,7 @@ try {
     }),'编辑和更多按钮应在同一行居中且完整可见')
   }
   const openMenu=async(actions,labels,disabled)=>{
-    await actions.locator('.table-actions__trigger').click()
+    await actions.locator('button[aria-expanded]').click()
     await panel.waitFor({timeout:3000})
     const buttons=panel.locator('button')
     assert.deepEqual((await buttons.allTextContents()).map(text=>text.trim()),labels)
@@ -196,7 +232,7 @@ try {
   await page.locator('.device-results__cards').waitFor()
   await verifyInline(cardActions,'编辑','更多操作',true)
   await openMenu(cardActions,['禁用','删除'],[true,true])
-  await cardActions.locator('.table-actions__trigger').click()
+  await cardActions.locator('button[aria-expanded]').click()
   await waitMenuClosed()
   const before=await page.evaluate(()=>window.management.selectedIds.value.length)
   await page.locator('.device-results__card input[type=checkbox]').first().click()
@@ -246,7 +282,9 @@ try {
           return Math.abs(title.left-value.left)<=1 && Math.abs(title.right-value.right)<=1
         })
         const range=document.createRange()
-        range.selectNodeContents(th)
+        // 表头文字外层可能有 span，检查文字本身是否换行。
+        const text=document.createTreeWalker(th,NodeFilter.SHOW_TEXT).nextNode()
+        range.selectNodeContents(text)
         const title=range.getBoundingClientRect()
         return {
           head:head.width,cell:cell.width,aligned,
@@ -266,7 +304,7 @@ try {
   }
   await verifyTableLayout('Actions','Edit','More actions')
   await openMenu(tableActions,['Disable','Delete'],[false,true])
-  await tableActions.locator('.table-actions__trigger').click()
+  await tableActions.locator('button[aria-expanded]').click()
   await waitMenuClosed()
   await page.locator('[data-test=locale]').click()
   await verifyTableLayout('操作','编辑','更多操作')
@@ -280,7 +318,7 @@ try {
   await page.locator('.device-results__empty').waitFor()
   console.log('PASS real device failed request retry and empty state')
   assert.deepEqual(errors,[])
-  console.log(`Browser verification complete, 9 scenario groups, ${errors.length} browser exceptions, ${lifecycleFailures.length} lifecycle assertion failures`)
+  console.log(`Browser verification complete, 11 scenario groups, ${errors.length} browser exceptions, ${lifecycleFailures.length} lifecycle assertion failures`)
   assert.equal(lifecycleFailures.length,0,lifecycleFailures.map(error=>error.stack).join('\n'))
   if(process.env.MANAGEMENT_DEBUG==='1') {console.log(await page.locator('body').innerText());console.log(errors);await page.screenshot({path:join(temp,'initial.png')});console.log(temp)}
   assert.deepEqual(errors,[])

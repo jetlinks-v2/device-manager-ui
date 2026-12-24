@@ -23,6 +23,7 @@ export interface IotDeviceDetailViewProps {
     deviceDetail?: Partial<DeviceInstance> & { projectId?: string }
     panel: 'thing-model' | 'data' | 'property-rules' | 'alarm' | 'documents'
     updatePermission: boolean
+    deletePermission?: boolean
   }
 }
 

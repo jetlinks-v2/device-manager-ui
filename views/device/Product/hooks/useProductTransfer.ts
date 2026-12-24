@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { downloadFileByUrl, onlyMessage } from '@jetlinks-web/utils'
-import { downloadJson } from '@jetlinks-web-core/utils'
+import { useAuthStore } from '@jetlinks-web-core/store'
+import { downloadFileByUrl, onlyMessage, downloadJson } from '@jetlinks-web-core/utils'
 import { omit } from 'lodash-es'
 import { exportProductResourcePackage } from '../../../../api/product'
 
@@ -16,11 +16,13 @@ export type ProductTransferRecord = {
 /** 管理产品导入导出弹窗状态，并执行与现有格式兼容的 JSON / ZIP 传输命令。 */
 export const useProductTransfer = () => {
   const { t: $t } = useI18n()
+  const auth = useAuthStore()
   const exportVisible = ref(false)
   const exporting = ref(false)
   const exportRecord = ref<ProductTransferRecord>()
 
   const openExport = (record: ProductTransferRecord) => {
+    if (!auth.hasPermission('device/Product:export')) return
     exportRecord.value = record
     exportVisible.value = true
   }
@@ -40,7 +42,7 @@ export const useProductTransfer = () => {
   /** 保持 JSON 基础信息导出和 ZIP 资源包导出的现有后端契约。 */
   const exportProduct = async (type: ProductTransferType) => {
     const record = exportRecord.value
-    if (!record) return
+    if (!record || exporting.value || !auth.hasPermission('device/Product:export')) return
 
     exporting.value = true
     try {

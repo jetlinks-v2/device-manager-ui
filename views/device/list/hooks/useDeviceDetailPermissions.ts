@@ -20,6 +20,7 @@ export function useDeviceDetailPermissions(device: Ref<IotDevice | null>) {
     const menuCode = getIotDeviceListMenuCode(route)
     // 菜单将设备启停统一定义为 action；详情页仍按当前状态区分启用/禁用文案和调用接口。
     const permissionAction = action === 'enable' || action === 'disable' ? 'action' : action
+    if (menuCode === 'iot-user-edge-node-list') return auth.hasPermission(`${menuCode}:${permissionAction}`)
     const canWriteDevice = auth.hasPermission(`${menuCode}:${permissionAction}`)
       || auth.hasPermission(`device/Instance:${permissionAction}`)
       || (menuCode === 'iot-user/device/list' && menu.hasMenu(menuCode))

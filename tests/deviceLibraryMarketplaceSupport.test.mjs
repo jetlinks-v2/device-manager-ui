@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import ts from 'typescript'
+import { runtimeModules } from './helpers/runtimeModules.mjs'
 import * as vue from 'vue'
 
 const sourcePath = new URL('../api/device-library/index.ts', import.meta.url)
@@ -9,9 +10,8 @@ const source = await readFile(sourcePath, 'utf8')
 const sourceFile = ts.createSourceFile(sourcePath.pathname, source, ts.ScriptTarget.Latest, true)
 const addDrawerSource = await readFile(new URL('../views/device/list/hooks/useIotAddDeviceDrawer.ts', import.meta.url), 'utf8')
 const bizKeyPickerSource = await readFile(new URL('../views/link/AccessConfig/components/DeviceLibraryBizKeyPicker.vue', import.meta.url), 'utf8')
-const networkAccessConfigSource = await readFile(new URL('../views/link/AccessConfig/components/Network/index.vue', import.meta.url), 'utf8')
+const networkAccessConfigSource = await readFile(new URL('../views/link/AccessConfig/components/Network/useNetworkEditor.ts', import.meta.url), 'utf8')
 const templateOptionSource = await readFile(new URL('../views/device/list/hooks/iotAddDeviceProductOptions.ts', import.meta.url), 'utf8')
-const libraryCardSource = await readFile(new URL('../views/device/list/hooks/device-library/useDeviceLibraryCard.ts', import.meta.url), 'utf8')
 const librarySelectionSource = await readFile(new URL('../views/device/list/hooks/device-library/useDeviceLibrarySelection.ts', import.meta.url), 'utf8')
 
 function exportedFunctionBody(name) {
@@ -63,10 +63,11 @@ test('gateway business identifier belongs to the parent configuration instead of
 
 test('network gateway submits the current business identifier', () => {
   const saveDataStart = networkAccessConfigSource.indexOf('const saveData = () => {')
-  const saveDataEnd = networkAccessConfigSource.indexOf('\nconst next = async () => {', saveDataStart)
+  const saveDataEnd = networkAccessConfigSource.indexOf('const next = async () => {', saveDataStart)
   assert.ok(saveDataStart >= 0 && saveDataEnd > saveDataStart, 'Network gateway save handler exists')
   const saveDataSource = networkAccessConfigSource.slice(saveDataStart, saveDataEnd)
   assert.match(saveDataSource, /bizKey:\s*formData\.value\.bizKey/)
+  assert.match(saveDataSource, /if \(route\.query\.provider\) \{[\s\S]*?delete params\.bizKey;/)
 })
 
 test('device library reads card display type from version resources returned by the marketplace search', () => {
@@ -87,7 +88,16 @@ test('device library reads card display type from version resources returned by 
   assert.doesNotMatch(source, /deviceLibraryTemplateDisplayTypeCache/)
   assert.match(templateOptionSource, /deviceType: normalizeDeviceTypeValue\(template\.deviceType\)/)
   assert.match(templateOptionSource, /displayDeviceType: template\.displayDeviceType/)
-  assert.match(libraryCardSource, /subtitle: props\.template\.displayDeviceType/)
+  const { useDeviceLibraryCard } = runtimeModules({
+    '@jetlinks-web-core/api/comm': { getFileReadUrl: url => url },
+  }).load('views/device/list/hooks/device-library/useDeviceLibraryCard.ts')
+  const props = vue.reactive({ template: { displayDeviceType: 'gateway', deviceType: 'device', accessName: 'MQTT' }, compactMeta: false })
+  const { cardData } = useDeviceLibraryCard(props)
+  assert.equal(cardData.value.subtitle, 'IotDeviceList.deviceType.gateway')
+  props.compactMeta = true
+  assert.equal(cardData.value.subtitle, 'IotDeviceList.deviceType.gateway · MQTT')
+  delete props.template.displayDeviceType
+  assert.equal(cardData.value.subtitle, 'IotDeviceList.deviceType.device · MQTT')
   assert.doesNotMatch(librarySelectionSource, /if \(!template\.deviceType\) return true/)
 })
 

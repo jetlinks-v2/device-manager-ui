@@ -1,17 +1,17 @@
 import { computed, nextTick, onActivated, onMounted, onScopeDispose, ref, watch } from 'vue'
-import { onlyMessage } from '@jetlinks-web/utils'
 import { cloneDeep } from 'lodash-es'
 import { encodeConditionFilterQuery } from '@jetlinks-web-core/components/ConditionFilter'
+import { canSyncProductCache } from '../components/useProductCacheSync'
 import { useProductCategoryManagement } from './useProductCategoryManagement'
 import { useMenuStore, useAuthStore } from '@jetlinks-web-core/store'
-import { useRouterParams } from '@jetlinks-web/hooks'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { isProjectRuntime } from '@jetlinks-web-core/utils/project-runtime'
 import { isPrivateDeployment } from '@jetlinks-web-core/utils/deployment'
 import { useProductStateCounts } from './useProductStateCounts'
-import { useEmptyCreateState } from '@jetlinks-web-core/hooks'
+import { useEmptyCreateState, useRouterParams } from '@jetlinks-web-core/hooks'
 import { useProductTransfer } from './useProductTransfer'
+import { getProductDeviceListMenuCode } from '../../../../deviceListProvider'
 import { getDeviceListFilterFields } from '../../../../deviceListFilter'
 import { useProductFilters } from './useProductFilters'
 import { useProductListActions } from './useProductListActions'
@@ -26,7 +26,7 @@ export function useProductPage() {
 
   const menuStory = useMenuStore()
   const authStore = useAuthStore()
-  const canViewDevices = computed(() => menuStory.hasMenu('iot-user-device-list'))
+  const canViewDevices = (accessProvider?: string) => menuStory.hasMenu(getProductDeviceListMenuCode(accessProvider))
   const isAdd = ref<number>(0)
   const title = ref<string>('')
   const categoryTree = ref<ProductCategoryTreeNode[]>([])
@@ -35,10 +35,15 @@ export function useProductPage() {
     selectedCategoryId, handleCategorySelect, handleUnclassifiedCategorySelect, productUnclassifiedScopeId,
   } = useProductFilters(categoryTree, menuStory.hasMenu('system/Department'))
 
+  const canAddCategory = computed(() => authStore.hasPermission('device/Product:category-add'))
+  const canUpdateCategory = computed(() => authStore.hasPermission('device/Product:category-update'))
+  const canDeleteCategory = computed(() => authStore.hasPermission('device/Product:category-delete'))
   const {
     categoryLoading, totalProductCount, unclassifiedProductCount, categoryModalRef, categoryTitle, categoryModalMode, categoryModalChildMode,
     refreshCategoryTree, openAddRootCategory, openAddChildCategory, openEditCategory, confirmDeleteCategory, handleCategoryChanged,
   } = useProductCategoryManagement({ categoryTree, selectedCategoryId, productUnclassifiedScopeId,
+    clearCategory: () => handleCategorySelect(),
+    canAdd: canAddCategory, canUpdate: canUpdateCategory, canDelete: canDeleteCategory,
     changed: () => { directoryRevision.value++; void reloadStateCounts() } })
   const { counts: stateCounts, loading: stateCountsLoading, reload: reloadStateCounts } = useProductStateCounts(() => productSearchParams.value)
   const directoryRevision = ref(0)
@@ -59,9 +64,6 @@ export function useProductPage() {
   const currentForm = ref({})
   const syncCacheVisible = ref(false)
   const resourcePackageRef = ref<{ show: () => void; close: () => void }>()
-  const canAddCategory = computed(() => authStore.hasPermission('device/Product:category-add'))
-  const canUpdateCategory = computed(() => authStore.hasPermission('device/Product:category-update'))
-  const canDeleteCategory = computed(() => authStore.hasPermission('device/Product:category-delete'))
   const canImportBasic = computed(() => !isProject && authStore.hasPermission('device/Product:import'))
   const canImportResourcePackage = computed(
     () => !isProject && authStore.hasPermission('device/Product:resource-package-import')
@@ -88,13 +90,14 @@ export function useProductPage() {
           categoryDrawerOpen.value = true
         },
       },
-      ...(canImportProduct.value
+      ...(!isProject
         ? [
             {
               key: 'import',
               text: $t('Product.index.660348-1'),
               icon: 'UploadOutlined',
-              onClick: () => resourcePackageRef.value?.show(),
+              permission: canImportProduct.value,
+              onClick: () => { if (canImportProduct.value) resourcePackageRef.value?.show() },
             },
           ]
         : []),
@@ -102,9 +105,9 @@ export function useProductPage() {
         key: 'syncCache',
         text: $t('Product.index.660348-41'),
         icon: 'SyncOutlined',
-        permission: 'device/Product:update',
+        permission: canSyncProductCache(authStore),
         onClick: () => {
-          syncCacheVisible.value = true
+          if (canSyncProductCache(authStore)) syncCacheVisible.value = true
         },
       },
     ]
@@ -115,10 +118,11 @@ export function useProductPage() {
    * 新增
    */
   const add = () => {
+    if (isProject || !authStore.hasPermission('device/Product:add')) return
     isAdd.value = 1
     title.value = $t('Product.index.660348-0')
     nextTick(() => {
-      saveRef.value?.show(currentForm.value)
+      if (!disposed && authStore.hasPermission('device/Product:add')) saveRef.value?.show(currentForm.value)
     })
   }
 
@@ -130,12 +134,11 @@ export function useProductPage() {
   }
 
   /** 复用统一设备列表的产品筛选编码，确保钻取结果与设备列表的筛选契约一致。 */
-  const jumpDevice = (productId: string) => {
-    if (!canViewDevices.value || !productId) return
+  const jumpDevice = (productId: string, accessProvider?: string) => {
+    if (!canViewDevices(accessProvider) || !productId) return
 
-    menuStory.jumpPage('iot-user-device-list', {
+    menuStory.jumpPage(getProductDeviceListMenuCode(accessProvider), {
       query: {
-        type: 'device',
         q: encodeConditionFilterQuery(
           [{ column: 'productId', termType: 'eq', value: productId }],
           getDeviceListFilterFields()

@@ -25,7 +25,7 @@
   </div>
 </template>
 <script setup lang="ts">
-import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import { computed, toRef } from 'vue'
 import { Empty } from 'ant-design-vue'
 import StreamList from '@jetlinks-web-core/components/StreamList/index.vue'

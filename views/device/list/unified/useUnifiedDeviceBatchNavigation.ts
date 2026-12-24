@@ -20,7 +20,7 @@ export function useUnifiedDeviceBatchNavigation(options: UnifiedDeviceBatchNavig
   // 菜单访问不能代替快捷按钮授权；响应分类和授权变化，点击时复用同一检查。
   const canConfigureGatewayAlgorithms = computed(() => options.activeType.value === 'gateway'
     && menu.hasMenu('algorithm-center')
-    && auth.hasPermission('iot-user-device-list:algorithms'))
+    && auth.hasPermission('iot-user-edge-node-list:algorithms'))
 
   function openBatchPage({ key }: { key: string | number }) {
     if (key === 'algorithms') {
@@ -32,9 +32,10 @@ export function useUnifiedDeviceBatchNavigation(options: UnifiedDeviceBatchNavig
       options.syncGatewayStatus()
       return
     }
+    if (key !== 'plugins' || options.activeType.value !== 'gateway' || !auth.hasPermission('iot-user-edge-node-list:update')) return
     const gatewayIds = options.selected.value.filter(device => device.category === 'gateway').map(device => device.id)
     const currentQuery = encodeConditionFilterQuery(options.searchTerms.value, options.filterFields.value)
-    menu.jumpPage('iot-user-device-list/Batch', { query: {
+    menu.jumpPage('iot-user-edge-node-list/Batch', { query: {
       ...route.query, q: currentQuery || route.query.q || undefined, gatewayIds: gatewayIds.length ? gatewayIds : undefined,
       gatewayScope: gatewayIds.length ? undefined : 'query',
       batchTab: String(key),

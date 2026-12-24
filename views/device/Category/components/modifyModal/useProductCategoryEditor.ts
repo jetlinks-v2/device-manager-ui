@@ -7,7 +7,7 @@ import { onlyMessage } from '@jetlinks-web-core/utils/comm'
 import { useI18n } from 'vue-i18n'
 interface CategoryRow { id?: string; key?: string; parentId?: string; name?: string; sortIndex?: number; level?: number; description?: string; i18nMessages?: Record<string, Record<string, string>>; children?: CategoryRow[]; _children?: CategoryRow[] }
 interface CategoryDraft { name: string; sortIndex: number; description: string; i18nMessages: Record<string, Record<string, string>> }
-export const ProductCategoryEditorProps = { formData: { type: Object as PropType<CategoryRow>, default: () => ({}) }, title: { type: String, default: '' }, isAdd: { type: Number, default: 0 }, isChild: { type: Number, default: 0 } } as const
+export const ProductCategoryEditorProps = { canSave: { type: Boolean, default: true }, formData: { type: Object as PropType<CategoryRow>, default: () => ({}) }, title: { type: String, default: '' }, isAdd: { type: Number, default: 0 }, isChild: { type: Number, default: 0 } } as const
 export type ProductCategoryEditorProps = ExtractPropTypes<typeof ProductCategoryEditorProps>
 export type ProductCategoryEditorEvents = ['refresh']
 
@@ -43,12 +43,12 @@ export function useProductCategoryEditor(props: Readonly<ProductCategoryEditorPr
     }
   }
   async function submitData() {
-    if (loading.value || !ready.value) return
+    if (!props.canSave || loading.value || !ready.value) return
     const current = version
     loading.value = true; failed.value = false
     try {
       try { await formRef.value?.validate() } catch { return }
-      if (disposed || current !== version) return
+      if (disposed || current !== version || !props.canSave) return
       const draft = cloneDeep(formModel.value)
       const response = props.isAdd === 2 && source.id
         ? await updateTree(source.id, { ...draft, id: source.id, key: source.key, parentId: source.parentId })

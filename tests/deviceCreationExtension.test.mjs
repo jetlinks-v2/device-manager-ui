@@ -18,23 +18,24 @@ const searchBarSource = readFileSync(resolve(directory, 'views/device/list/compo
 
 test('generic device drawer delegates specialized creation through a public extension contract', () => {
   assert.match(drawerView, /useIotDeviceCreationDialog\(props, emit\)/)
+  assert.match(mediaSaveSource, /return formRef\.value\s*\?\.validate\(\)/)
   assert.match(extensionSource, /matches:\s*\(accessProvider\?: string\)/)
   assert.match(drawerSource, /getResource\(moduleId, 'deviceCreationExtensions'\)/)
   assert.match(drawerSource, /selectedProductKey, selectedProduct, selectedTemplateKey/)
-  assert.match(drawerSource, /bindCreatedDevice\(payload.deviceId, selectedProduct.value\)/)
+  assert.match(drawerSource, /bindCreatedDevice\(payload.deviceId, selectedProduct.value, draft\)/)
   assert.doesNotMatch(drawerSource, /media\/device|fixed-media|gb28181-2016|media-plugin|onvif/)
 })
 
 test('guided product preselection enters basic device information while manual selection waits for next step', () => {
   assert.match(drawerSource, /watch\(\s*selectedProduct,\s*async \(product\) => \{[\s\S]*pendingInitialGuideAdvance\.value[\s\S]*product !== null[\s\S]*product\.id === props\.initialProductId[\s\S]*pendingInitialGuideAdvance\.value = false[\s\S]*enterConfigurationStep\(\)/)
-  assert.match(drawerSource, /watch\(\s*\(\) => props\.open,\s*\(open\) => \{[\s\S]*pendingInitialGuideAdvance\.value = Boolean\(open && !isEditMode\.value && props\.initialProductId\)/)
+  assert.match(drawerSource, /watch\(\s*\[\(\) => props\.open,[^\]]+\],\s*\(\[open\]\) => \{[\s\S]*pendingInitialGuideAdvance\.value = Boolean\(open && !isEditMode\.value && props\.initialProductId\)/)
   const productSelectionHandler = drawerSource.slice(drawerSource.indexOf('function handleProductSelect'), drawerSource.indexOf('function handleTemplateSelect'))
   const selectedProductWatchIndex = drawerSource.search(/watch\(\s*selectedProduct\s*,/)
   assert.ok(selectedProductWatchIndex > drawerSource.indexOf('function handleTemplateSelect'))
   const templateSelectionHandler = drawerSource.slice(drawerSource.indexOf('function handleTemplateSelect'), selectedProductWatchIndex)
   assert.doesNotMatch(productSelectionHandler, /enterConfigurationStep\(\)/)
   assert.doesNotMatch(templateSelectionHandler, /enterConfigurationStep\(\)/)
-  assert.match(drawerSource, /currentStep\.value === 0 && !selectedSource\.value/)
+  assert.match(drawerSource, /currentStep\.value === 0\) return initialTemplateLoading\.value \|\| !selectedSource\.value/)
   assert.match(drawerSource, /if \(currentStep\.value === 0\) \{[\s\S]*enterConfigurationStep\(\)/)
   assert.match(drawerSource, /:show-close="isEditMode \|\| isCreating \|\| currentStep === 0"/)
 })
@@ -72,7 +73,7 @@ test('device creation and editing keep group bindings multi-select while preserv
   assert.match(drawerSource, /stack-fields[\s\S]*group-multiple[\s\S]*:on-area-change="onAreaChange"/)
   assert.match(addDrawerHookSource, /groupId:\s*\[\]\s*as string\[\]/)
   assert.match(addDrawerHookSource, /groupId:\s*form\.groupId\[0\][\s\S]*scenario:[\s\S]*form\.groupId\[0\]/)
-  assert.match(addDrawerHookSource, /groupIds:\s*form\.groupId/)
+  assert.match(addDrawerHookSource, /groupIds:\s*\[\.\.\.form\.groupId\]/)
 })
 
 test('device icons reuse product-style upload and searches preserve raw editor terms', () => {

@@ -10,7 +10,7 @@
         :cancelText="$t('Save.index.912481-1')"
         width="960px"
         :confirmLoading="loading || draftLoading"
-        :ok-button-props="{ disabled: draftLoading || !detailReady }"
+        :ok-button-props="{ disabled: !canSave || draftLoading || !detailReady }"
     >
         <template #title>
             <header class="product-save__title">
@@ -149,6 +149,7 @@
         v-model:open="createdGuideOpen"
         :product-id="createdGuideState?.id"
         :product-name="createdGuideState?.name"
+        :access-provider="createdGuideState?.accessProvider"
         :access-configured="createdGuideState?.accessConfigured"
         :metadata-saved="createdGuideState?.metadataSaved"
         :product-enabled="createdGuideState?.enabled"
@@ -174,7 +175,7 @@ import { useProductSave } from './useProductSave'
 const props = withDefaults(defineProps<{ title?: string; isAdd?: number }>(), { title: '', isAdd: 0 })
 const emit = defineEmits<{ success: [] }>()
 const {
-  $t, hasAccessConfiguration, loading, treeList, visible, formRef, form, productName, imageTypes, deviceList, rules,
+  $t, canSave, hasAccessConfiguration, loading, treeList, visible, formRef, form, productName, imageTypes, deviceList, rules,
   valueChange, typeChange, chooseCloudProduct, show, close, submitData, changeDeviceType, loadError, detailReady, draftLoading, retry,
   createdGuideOpen, createdGuideState, enablingCreatedProduct, resumeCreatedProductGuide,
   resumePendingCreatedProductGuide, closeCreatedProductGuide, skipCreatedProductGuide,

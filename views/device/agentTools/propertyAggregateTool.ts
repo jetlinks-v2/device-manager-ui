@@ -2,16 +2,14 @@ import { getPropertiesInfo, getPropertyData } from '@device-manager-ui/api/insta
 import {
   createAiClientToolArrayRecordSource,
   createAiClientToolRecordStream,
+  deliverAiClientToolResult,
+  isCanonicalAiClientToolOutputField,
+  resolveAiClientToolBindingPath,
   withAiClientToolEvidence,
   type AiClientToolEvidence,
-} from '@jetlinks-web-core/layout/components/AiChat/clientTools'
-import {
   type ClientToolInput,
   type CompiledClientTool,
 } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi'
-import { resolveAiClientToolBindingPath } from '@jetlinks-web-core/layout/components/AiChat/clientToolBindingPath'
-import { deliverAiClientToolResult } from '@jetlinks-web-core/layout/components/AiChat/clientToolResultDelivery'
-import { isCanonicalAiClientToolOutputField } from '@jetlinks-web-core/layout/components/AiChat/clientToolResult'
 import {
   createDomainAgentInputError,
   createDomainAgentTimeScopeContract,

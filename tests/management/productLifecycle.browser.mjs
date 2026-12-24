@@ -53,7 +53,7 @@ export async function verifyProductKeepAlive(page) {
   assert.deepEqual(requestsBefore.slice(start).map(call => call.body.pageIndex), [0, 1])
   assert.ok(before.filters.some(term => term.column === 'name' && term.value === '产品'))
   assert.ok(JSON.stringify(before.submitted).includes('%产品%'))
-  assert.equal(before.height, '5568px')
+  assert.equal(before.height, 48 * 232 + 'px')
   assert.ok(before.names.length > 0)
 
   await page.locator('[data-test=devices]').click()
@@ -71,7 +71,7 @@ export async function verifyProductKeepAlive(page) {
   assert.deepEqual(continued.map(call => call.body.pageIndex), [0, 1, 2])
   assert.equal(continued.at(-1).state, 'completed', 'The cached product directory must use a live request signal for the next page')
   assert.match(await page.locator('.product-results__footer').innerText(), /53/)
-  assert.equal(await page.locator('.product-results__scroll .phantom').evaluate(node => node.style.height), '6264px')
+  assert.equal(await page.locator('.product-results__scroll .phantom').evaluate(node => node.style.height), 53 * 232 + 'px')
   console.log('PASS real KeepAlive restores product filters, loaded rows, scroll position and the next page without duplicate requests')
 }
 

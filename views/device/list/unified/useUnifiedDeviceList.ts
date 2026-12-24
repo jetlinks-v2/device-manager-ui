@@ -5,10 +5,10 @@ import { getToken } from '@jetlinks-web/utils'
 import { useMenuStore } from '@jetlinks-web-core/store'
 import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
 import { isPrivateDeployment } from '@jetlinks-web-core/utils/deployment'
-import { aggregateDevices_api, countDevice_api, type DeviceLibraryProductFilterOption, type DeviceQueryTerm } from '../../../../api/device'
+import { aggregateDevices_api, type DeviceLibraryProductFilterOption, type DeviceQueryTerm } from '../../../../api/device'
 import { queryDeviceLibraryProductFilterOptions_api } from '../../../../api/device-library'
 import { buildIotDeviceDetailPath, getIotDeviceListMenuCode, isIotDeviceListEntry, resolveIotProjectId } from '../hooks/useIotDeviceRouting'
-import type { DeviceListProvider, UnifiedDevice } from '../../../../deviceListProvider'
+import { getDeviceListScopeTerms, type DeviceListProvider, type UnifiedDevice } from '../../../../deviceListProvider'
 import { useDeviceScope } from '../../../../deviceScope'
 import { decodeConditionFilterQuery, encodeConditionFilterQuery, type ConditionFilterTerm } from '@jetlinks-web-core/components/ConditionFilter'
 import { getDeviceListCommonFilterFields, getDeviceListFilterFields, getDeviceListSearchTerms } from '../../../../deviceListFilter'
@@ -21,36 +21,39 @@ import { collapseStateDurationTerms, expandStateDurationTerms } from '../hooks/l
 let retainedList: { identity: string; snapshot: DeviceRowsSnapshot; readingIndex: number; readingOffset: number } | undefined
 
 /** 单一设备实例集合，类型 Provider 仅提供限定和字段补充。 */
-export function useUnifiedDeviceList() {
+export function useUnifiedDeviceList(gateway?: DeviceListProvider, video = false) {
   const route = useRoute()
   const router = useRouter()
   const menu = useMenuStore()
   const { t } = useI18n()
   const refreshKey = ref(0)
-  const isIotEntry = computed(() => isIotDeviceListEntry(route))
+  const isIotEntry = isIotDeviceListEntry(route)
   const deviceProvider: DeviceListProvider = {
     id: 'device', label: () => t('UnifiedDeviceList.device'), order: 10, menuCode: getIotDeviceListMenuCode(route),
-    terms: () => [], matches: () => true,
+    terms: isIotEntry ? () => [] : getDeviceListScopeTerms, matches: () => true,
     // 详情继承当前物联或资源中心入口，不能再通过另一个入口的菜单 code 查找。
     detailPath: device => ({
       path: buildIotDeviceDetailPath(resolveIotProjectId(route), device.id, undefined, route),
       query: { ...route.query, type: route.query.type || device.category },
     }),
   }
-  const extensions = moduleRegistry.getAllModuleIds().flatMap(id => Object.values(
+  // 边缘节点页仅可使用已通过服务与菜单检查的 Provider，不回退到设备范围。
+  const extensions = gateway ? [gateway] : moduleRegistry.getAllModuleIds().flatMap(id => Object.values(
     moduleRegistry.getResource(id, 'deviceListProviders') || {},
   ) as DeviceListProvider[])
-  const authorizedProviders = computed(() => [deviceProvider, ...extensions].filter(provider => provider.id === 'device' || menu.hasMenu(provider.menuCode)).sort((a, b) => a.order - b.order))
-  const providers = useSupportedDeviceListProviders(authorizedProviders)
-  // 资源中心的旧 type=device 链接沿用“全部”；只有后端支持且已授权的扩展可以切换分类。
-  const activeType = computed(() => {
-    if (isIotEntry.value) return 'device'
-    const requested = route.query.type || (route.path.endsWith('/gateway') ? 'gateway' : route.path.endsWith('/video') ? 'video' : 'all')
-    return providers.value.some(provider => provider.id !== 'device' && provider.id === requested) ? String(requested) : 'all'
-  })
-  const activeProvider = computed(() => providers.value.find(provider => provider.id === activeType.value))
-  // 当前分类条件同时传入分页、状态统计与左侧范围统计，保持各处统计口径一致。
-  const baseTerms = computed(() => activeType.value === 'all' ? [] : (activeProvider.value?.terms() || []))
+  // 只有历史物联入口和产品创建引导仍需要在设备页解析边缘节点详情。
+  const needsGateway = isIotEntry || route.query.onboarding === 'product-created'
+  const authorizedProviders = computed(() => gateway ? [gateway] : [
+    deviceProvider,
+    ...extensions.filter(provider => (provider.id !== 'gateway' || needsGateway) && menu.hasMenu(provider.menuCode)),
+  ].sort((a, b) => a.order - b.order))
+  const providersPending = ref(false)
+  const providers = gateway ? authorizedProviders : useSupportedDeviceListProviders(authorizedProviders, providersPending)
+  const activeProvider = computed(() => gateway
+    ?? (video ? providers.value.find(provider => provider.id === 'video') : undefined)
+    ?? deviceProvider)
+  const activeType = computed(() => activeProvider.value.id)
+  const baseTerms = computed(() => activeProvider.value.terms())
   const rows = ref<UnifiedDevice[]>([])
   const submittedSearchTerms = computed(() => getDeviceListSearchTerms(route.query.q))
   const stateSelection = computed(() => splitDeviceListStatus(submittedSearchTerms.value))
@@ -79,26 +82,23 @@ export function useUnifiedDeviceList() {
     return getDeviceListCommonFilterFields()
   })
   // 产品选项刷新不重建公共字段，保留用户刚选择的归属名称与候选缓存。
-  const filterFields = computed(() => isPrivateDeployment()
-    ? getDeviceListFilterFields([], [], [], sharedFilterFields.value)
-    : getDeviceListFilterFields([], [], filterProducts.value, sharedFilterFields.value))
+  const filterFields = computed(() => {
+    const fields = getDeviceListFilterFields([], [], isPrivateDeployment() ? [] : filterProducts.value, sharedFilterFields.value)
+    if (!gateway) return fields
+    return fields.map(field => {
+      if (field.dataIndex === 'name') return { ...field, title: t('UnifiedDeviceList.gatewayName') }
+      if (field.dataIndex === 'id') return { ...field, title: t('UnifiedDeviceList.gatewayId') }
+      return field
+    })
+  })
   const commonFilterFields = computed(() => filterFields.value.map(field => String(field.dataIndex)))
   const searchTerms = ref<ConditionFilterTerm[]>([])
-  const counts = ref<Record<string, number>>({})
-  const countsLoading = ref(false)
-  const tabs = computed(() => [
-    { key: 'all', label: t('UnifiedDeviceList.all'), count: counts.value.all, countLoading: countsLoading.value },
-    ...providers.value.filter(provider => provider.id !== 'device' && provider.showInTabs !== false).map(provider => ({
-      key: provider.id, label: provider.label(), count: counts.value[provider.id], countLoading: countsLoading.value,
-    })),
-  ])
   const statusCounts = ref<Record<string, number>>({})
   const statusCountsLoading = ref(false)
+  const statusCountsFailed = ref(false)
   const selectedIds = ref<string[]>([])
   const batchMode = ref(false)
-  let countVersion = 0
   let statusCountVersion = 0
-  let countController: AbortController | undefined
   let statusController: AbortController | undefined
 
   // 搜索以已提交路由条件为准，固定所属范围和输入草稿不影响空态操作。
@@ -110,19 +110,22 @@ export function useUnifiedDeviceList() {
     return terms
   })
   const filterTerms = computed<DeviceQueryTerm[]>(() => [...scope.terms.value, ...queryConditions.value])
-  const classify = (device: UnifiedDevice) => extensions.find(provider => provider.matches(device))?.id || 'device'
+  const classify = (device: UnifiedDevice) => gateway?.id || extensions.find(provider => provider.matches(device))?.id || 'device'
   const providerOf = (device: UnifiedDevice) => providers.value.find(provider => provider.id === device.category)
 
-  const rowState = useUnifiedDeviceRows({ rows, prepare: scope.ensureReady,
+  const rowState = useUnifiedDeviceRows({ rows,
+    prepare: async () => {
+      try { await scope.ensureReady() }
+      catch { throw new Error(t('UnifiedDeviceList.scopeLoadFailed')) }
+    },
     total: computed(() => statusCountsLoading.value || statusCounts.value.all === undefined ? undefined
       : statusCounts.value[status.value]),
     context: () => ({ type: activeType.value, provider: activeProvider.value, terms: filterTerms.value, baseTerms: baseTerms.value }),
-    classify, onRows: rememberProductLabels, errorMessage: () => t('UnifiedDeviceList.loadFailed'),
+    classify, onRows: rememberProductLabels, errorMessage: () => t(gateway ? 'UnifiedDeviceList.gatewayLoadFailed' : 'UnifiedDeviceList.loadFailed'),
   })
-  const error = rowState.error
   const readingIndex = ref(0)
   const readingOffset = ref(0)
-  const cacheIdentity = () => JSON.stringify([getToken(), resolveIotProjectId(route), activeType.value, route.query.q, status.value,
+  const cacheIdentity = () => JSON.stringify([getToken(), resolveIotProjectId(route), route.path, activeType.value, route.query.q, status.value,
     scope.scopeType.value, scope.scopeId.value, authorizedProviders.value.map(provider => provider.id)])
   function load(retain = false) {
     clearBatchSelection()
@@ -139,32 +142,13 @@ export function useUnifiedDeviceList() {
   function rememberList() {
     retainedList = { identity: cacheIdentity(), snapshot: rowState.snapshot(), readingIndex: readingIndex.value, readingOffset: readingOffset.value }
   }
-  async function loadCounts() {
-    countController?.abort()
-    const controller = countController = new AbortController()
-    const version = ++countVersion
-    if (isIotEntry.value) {
-      counts.value = {}
-      countsLoading.value = false
-      return
-    }
-    countsLoading.value = true
-    try {
-      const values = await Promise.all([
-        ...providers.value.filter(provider => provider.id !== 'device').map(async provider => [provider.id, await countDevice_api({}, provider.terms(), controller.signal)] as const),
-        // “全部”统计覆盖所有设备，不能继承边缘节点或视频设备的接入方式限定。
-        countDevice_api({}, undefined, controller.signal).then(value => ['all', value] as const),
-      ])
-      if (version === countVersion) counts.value = Object.fromEntries(values)
-    } catch { if (version === countVersion) counts.value = {} }
-    finally { if (version === countVersion) countsLoading.value = false }
-  }
   // 快捷状态的数量统计整个筛选范围，不受当前页和已点击的状态按钮限制。
   async function loadStatusCounts() {
     statusController?.abort()
     const controller = statusController = new AbortController()
     const version = ++statusCountVersion
     statusCountsLoading.value = true
+    statusCountsFailed.value = false
     statusCounts.value = {}
     try {
       await scope.ensureReady()
@@ -173,19 +157,18 @@ export function useUnifiedDeviceList() {
       const fixedTerms = baseTerms.value
       const values = await aggregateDevices_api({ filter: { terms }, groupBy: [{ column: 'state' }],
         columns: [{ column: 'id', alias: 'total', aggregation: 'COUNT' }] }, fixedTerms, controller.signal)
-      const grouped = new Map(values.map(row => [String(row.state), Number(row.total)]))
+      const grouped = new Map(values.map(row => {
+        const state = row.state
+        const value = state && typeof state === 'object' && 'value' in state ? state.value : state
+        return [String(value), Number(row.total)] as const
+      }))
       if (version === statusCountVersion) statusCounts.value = {
         all: values.reduce((sum, row) => sum + Number(row.total), 0),
         online: grouped.get('online') ?? 0, offline: grouped.get('offline') ?? 0, disabled: grouped.get('notActive') ?? 0,
       }
-    } catch { if (version === statusCountVersion) statusCounts.value = {} }
+    } catch { if (version === statusCountVersion && !scope.loadError.value) statusCountsFailed.value = true }
     finally { if (version === statusCountVersion) statusCountsLoading.value = false }
   }
-  function changeType(type: string) {
-    clearBatchSelection()
-    void router.replace({ query: { ...route.query, type } })
-  }
-
   // 批量命令结束后同时清空表格选中态和操作条开关，避免残留“已选 0 台”。
   function clearBatchSelection() {
     selectedIds.value = []
@@ -220,19 +203,29 @@ export function useUnifiedDeviceList() {
     const q = encodeConditionFilterQuery(expandStateDurationTerms(remaining), filterFields.value) || undefined
     void router.replace({ query: { ...route.query, q, status: value === status.value ? undefined : value } })
   }
-  function refresh() { refreshKey.value++; void loadCounts() }
+  function refresh() { refreshKey.value++ }
   // 产品与接入方式共用原设备列表的选项接口，区域和分组直接复用侧栏数据。
-  watch(() => resolveIotProjectId(route), async (projectId, _, onCleanup) => {
+  const productRetry = ref(0)
+  const productsLoading = ref(false)
+  const productsFailed = ref(false)
+  watch([filterProjectId, productRetry], async ([projectId], previous, onCleanup) => {
     let cancelled = false
     onCleanup(() => { cancelled = true })
-    products.value = []
-    productLabels.value = {}
-    if (!projectId) return
+    if (previous[0] !== projectId) {
+      products.value = []
+      productLabels.value = {}
+    }
+    productsFailed.value = false
+    productsLoading.value = false
+    if (!projectId || isPrivateDeployment()) return
+    productsLoading.value = true
     try {
       const options = await queryDeviceLibraryProductFilterOptions_api(projectId)
       if (!cancelled) products.value = options
-    } catch (reason) {
-      if (!cancelled) error.value = reason instanceof Error ? reason.message : t('UnifiedDeviceList.loadFailed')
+    } catch {
+      if (!cancelled) productsFailed.value = true
+    } finally {
+      if (!cancelled) productsLoading.value = false
     }
   }, { immediate: true })
   watch([activeType, () => route.query.q, status, scope.scopeType, scope.scopeId, () => resolveIotProjectId(route), refreshKey], (current, previous) => {
@@ -243,7 +236,10 @@ export function useUnifiedDeviceList() {
   watch([baseTerms, () => route.query.q, scope.scopeType, scope.scopeId, () => resolveIotProjectId(route), refreshKey], () => {
     void loadStatusCounts()
   }, { immediate: true })
-  watch([isIotEntry, providers], loadCounts, { immediate: true })
-  onBeforeUnmount(() => { countVersion++; statusCountVersion++; countController?.abort(); statusController?.abort() })
-  return { ...rowState, countsLoading, statusCountsLoading, providers, isIotEntry, tabs, activeType, activeProvider, scope, baseTerms, filterTerms, filterFields, commonFilterFields, searchTerms, hasSearch, status, rows, counts, statusCounts, selectedIds, batchMode, providerOf, changeType, search, changeStatus, refresh, clearBatchSelection, readingIndex, readingOffset, rememberList }
+  const failures = computed(() => [
+    ...(productsFailed.value ? [{ key: 'products', message: t('UnifiedDeviceList.productsFailed'), retry: () => { productRetry.value++ } }] : []),
+    ...(statusCountsFailed.value ? [{ key: 'status', message: t(gateway ? 'UnifiedDeviceList.gatewayStatusFailed' : 'UnifiedDeviceList.statusFailed'), retry: loadStatusCounts }] : []),
+  ])
+  onBeforeUnmount(() => { statusCountVersion++; statusController?.abort() })
+  return { ...rowState, failures, productsLoading, providersPending, statusCountsLoading, providers, activeType, activeProvider, scope, baseTerms, filterTerms, filterFields, commonFilterFields, searchTerms, hasSearch, status, rows, statusCounts, selectedIds, batchMode, providerOf, search, changeStatus, refresh, clearBatchSelection, readingIndex, readingOffset, rememberList }
 }

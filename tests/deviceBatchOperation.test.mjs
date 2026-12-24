@@ -17,7 +17,7 @@ function compile(path, dependencies, transform = text => text) {
 }
 const tick = async () => { await Promise.resolve(); await vue.nextTick() }
 const target = (action = 'enable') => ({ action, scopeLabel: 'Selected devices', terms: [{ column: 'id', termType: 'in', value: ['a', 'b'] }], ids: ['a', 'b'] })
-function fixture(preview = async () => 2) {
+function fixture(preview = async () => 2, canExecute) {
   const results = new Subject(), calls = [], closed = []
   const dependencies = { vue, 'vue-i18n': { useI18n: () => ({ t: key => key }) }, '../../../../api/deviceBatch': {
     previewDeviceBatch: preview,
@@ -25,7 +25,7 @@ function fixture(preview = async () => 2) {
   }, 'vue-router': { onBeforeRouteLeave: () => {} }, '@vueuse/core': { useEventListener: () => {} } }
   const module = compile('../views/device/list/hooks/useDeviceBatchOperation.ts', dependencies)
   const scope = vue.effectScope()
-  const operation = scope.run(() => module.useDeviceBatchOperation(value => closed.push(value)))
+  const operation = scope.run(() => module.useDeviceBatchOperation(value => closed.push(value), canExecute))
   return { operation, scope, results, calls, closed }
 }
 
@@ -184,4 +184,17 @@ test('view presents numbers and progress without inventing percentages for ordin
   props.model.processed = 1001; assert.equal(view.percent.value, undefined)
   props.model.target.action = 'delete'; assert.equal(view.percent.value, undefined)
   props.model.target.action = 'enable'; props.model.phase = 'completed'; assert.equal(view.percent.value, 100)
+})
+
+test('revoked permission is checked again immediately before executing a previewed target', async t => {
+  let granted = true
+  const { operation, calls, scope } = fixture(async () => 2, action => granted && action === 'enable')
+  t.after(() => scope.stop())
+  operation.open(target())
+  await tick()
+  assert.equal(operation.allowed.value, true)
+  granted = false
+  operation.start()
+  assert.equal(calls.length, 0)
+  assert.equal(operation.model.value.phase, 'ready')
 })

@@ -35,7 +35,7 @@ const template: MetricTemplate = {
     presentation: { settings: { primaryOutput: 'enduranceState', summaryOutputs: ['activityCount'], resultFactsOutput: batteryFactsId } } },
 }
 
-function parameter(id: string, name: Text, description: Text, valueType: Record<string, unknown>, defaultValue?: number | boolean, expands: Record<string, unknown> = {}) {
+function parameter(id: string, name: Text, description: Text, valueType: MetricTemplate['parameterDefinitions'][number]['valueType'], defaultValue?: number | boolean, expands: Record<string, unknown> = {}) {
   template.parameterDefinitions.push({ id, name: label(`parameter.${id}.name`, name), description: label(`parameter.${id}.description`, description),
     valueType, expands: { editable: true, ...expands, ...(defaultValue === undefined ? {} : { defaultValue }) } })
 }
