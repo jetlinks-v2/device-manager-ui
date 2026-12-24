@@ -2,7 +2,12 @@
   <a-modal
     :open="open"
     :title="$t('DeviceAlarm.restore.title')"
-    width="760px"
+    width="min(760px, calc(100vw - 48px))"
+    :confirm-loading="loading"
+    :closable="!loading"
+    :keyboard="!loading"
+    :mask-closable="false"
+    destroy-on-close
     @update:open="(value) => emit('update:open', value)"
     @ok="emit('confirm')"
   >

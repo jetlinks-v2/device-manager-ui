@@ -73,19 +73,114 @@ const description = computed(() => {
 })
 </script>
 
-<style scoped>
-.iot-target-option { display: flex; gap: var(--space-2, 8px); align-items: center; min-width: 0; width: 100%; padding: var(--space-1, 4px) 0; }
-.iot-target-option__image, .iot-target-option__icon { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-jet-sm, 8px); }
-.iot-target-option__image { object-fit: cover; background: var(--ant-color-fill-quaternary); }
-.iot-target-option__icon { color: var(--ant-color-primary); background: var(--ant-color-primary-bg); font-size: 20px; }
-.iot-target-option__content { display: grid; flex: 1; gap: 6px; min-width: 0; line-height: 1.35; }
-.iot-target-option__heading { display: flex; gap: 8px; align-items: center; min-width: 0; }
-.iot-target-option__title { min-width: 0; overflow: hidden; color: var(--ant-color-text); font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.iot-target-option__heading :deep(.ant-badge) { flex: none; margin-left: auto; }
-.iot-target-option__heading :deep(.ant-badge-status-text) { color: var(--ant-color-text-secondary); font-size: 12px; font-weight: 400; }
-.iot-target-option__description { display: -webkit-box; box-sizing: border-box; width: 100%; max-height: 44px; overflow: hidden; padding: 4px 8px; color: var(--ant-color-text-tertiary, #86909c) !important; background: var(--ant-color-fill-quaternary, #f7f8fa); border-radius: var(--radius-jet-sm, 6px); font-size: 12px; font-weight: 400 !important; line-height: 18px; text-overflow: ellipsis; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.iot-target-option--single-line .iot-target-option__content { display: flex; gap: 10px; align-items: center; }
-.iot-target-option--single-line .iot-target-option__heading { flex: none; max-width: 42%; }
-.iot-target-option--single-line .iot-target-option__description { flex: 1; min-width: 0; width: auto; max-height: 26px; -webkit-line-clamp: 1; }
-.iot-target-option--description-hidden .iot-target-option__heading { flex: 1; width: 100%; max-width: none; }
+<style scoped lang="less">
+.iot-target-option {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+  width: 100%;
+  padding: var(--space-1) 0;
+}
+
+.iot-target-option__image,
+.iot-target-option__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--r-3);
+}
+
+.iot-target-option__image {
+  object-fit: cover;
+  background: var(--shell-surface-subtle, var(--bg-2));
+}
+
+.iot-target-option__icon {
+  color: var(--primary-color);
+  background: var(--primary-color-1);
+  font-size: var(--fs-20);
+}
+
+.iot-target-option__content {
+  display: grid;
+  flex: 1;
+  gap: var(--space-1);
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.iot-target-option__heading {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+}
+
+.iot-target-option__title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-color);
+  font-size: var(--fs-13);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.iot-target-option__heading :deep(.ant-badge) {
+  flex: none;
+  margin-left: auto;
+}
+
+.iot-target-option__heading :deep(.ant-badge-status-text) {
+  color: var(--text-color-secondary);
+  font-size: var(--fs-12);
+  font-weight: 400;
+}
+
+.iot-target-option__description {
+  display: -webkit-box;
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 2.75rem;
+  overflow: hidden;
+  padding: var(--space-1) var(--space-2);
+  color: var(--text-color-secondary);
+  background: var(--shell-surface-subtle, var(--bg-2));
+  border-radius: var(--r-2);
+  font-size: var(--fs-12);
+  font-weight: 400;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.iot-target-option--single-line .iot-target-option__content {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.iot-target-option--single-line .iot-target-option__heading {
+  flex: none;
+  max-width: 42%;
+}
+
+.iot-target-option--single-line .iot-target-option__description {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  max-height: 1.625rem;
+  -webkit-line-clamp: 1;
+}
+
+.iot-target-option--description-hidden .iot-target-option__heading {
+  flex: 1;
+  width: 100%;
+  max-width: none;
+}
 </style>

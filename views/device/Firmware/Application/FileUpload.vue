@@ -15,7 +15,7 @@
 </template>
 
 <script setup lang="ts">
-import { onlyMessage } from '@jetlinks-web-core/utils/comm';
+import { onlyMessage } from '@jetlinks-web-core/utils';
 import { FileUpload as CoreFileUpload } from '@jetlinks-web-core/components';
 import { notification as Notification, Upload } from 'ant-design-vue';
 import type { UploadChangeParam, UploadProps } from 'ant-design-vue';

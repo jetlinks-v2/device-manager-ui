@@ -1,8 +1,16 @@
+.task-editor__alert {
+  margin-bottom: var(--space-4);
+}
+
+.task-editor__count {
+  font-variant-numeric: tabular-nums;
+}
+
 .device-select {
-  :deep(.ant-form-item-label) > label:before {
-    color: #ff4d4f;
+  :deep(.ant-form-item-label) > label::before {
+    color: var(--danger);
     content: "*";
-    font-size: 14px;
-    margin-right: 4px;
+    font-size: var(--fs-14);
+    margin-right: var(--space-1);
   }
 }

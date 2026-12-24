@@ -10573,5 +10573,19 @@
   "DeviceCommunicationEvidence.disabled": "未找到匹配记录；当前设备未开启通信历史保存。",
   "DeviceCommunicationEvidence.loading": "正在读取该设备对应请求的通信历史。",
   "DeviceCommunicationEvidence.loadMore": "加载更多",
-  "DeviceCommunicationEvidence.retryMore": "重试加载更多"
+  "DeviceCommunicationEvidence.retryMore": "重试加载更多",
+  "Firmware.task.totalCount": "任务总数",
+  "Firmware.task.state.all": "全部任务",
+  "Firmware.task.state.success": "全部完成",
+  "Firmware.task.state.processing": "进行中",
+  "Firmware.task.state.canceled": "已停止",
+  "Firmware.task.loadFailed": "升级任务加载失败",
+  "Firmware.task.deleteRow": "删除属性",
+  "Firmware.list.loadFailed": "固件列表加载失败",
+  "Firmware.list.refresh": "刷新",
+  "Firmware.list.moreActions": "更多操作",
+  "Firmware.device.loadFailed": "设备信息加载失败",
+  "Firmware.device.loadingCount": "正在统计设备数量...",
+  "Firmware.device.selectDevices": "选择设备",
+  "Firmware.common.noPermission": "暂无操作权限"
 }

@@ -139,6 +139,10 @@ const getComponents = () => ({})
  */
 const getContentPanelOverrides = () => ({
   'system/Region': { padding: 0 },
+  'device/Firmware': { padding: 0 },
+  'iot-user/device/Firmware': { padding: 0 },
+  'iot-user/device/alarm': { padding: 0 },
+  'device/alarm': { padding: 0 },
   'iot-user-device-list': { padding: 0 },
   'iot-user-edge-node-list': { padding: 0 },
   'iot-user/device/list': { padding: 0 },

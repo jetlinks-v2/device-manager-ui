@@ -10573,5 +10573,19 @@
   "DeviceCommunicationEvidence.disabled": "No matching history; communication saving is currently disabled for this device.",
   "DeviceCommunicationEvidence.loading": "Reading device communication history for this request.",
   "DeviceCommunicationEvidence.loadMore": "Load more",
-  "DeviceCommunicationEvidence.retryMore": "Retry loading more"
+  "DeviceCommunicationEvidence.retryMore": "Retry loading more",
+  "Firmware.task.totalCount": "Total tasks",
+  "Firmware.task.state.all": "All tasks",
+  "Firmware.task.state.success": "All completed",
+  "Firmware.task.state.processing": "In progress",
+  "Firmware.task.state.canceled": "Stopped",
+  "Firmware.task.loadFailed": "Failed to load upgrade tasks",
+  "Firmware.task.deleteRow": "Delete property",
+  "Firmware.list.loadFailed": "Failed to load firmware list",
+  "Firmware.list.refresh": "Refresh",
+  "Firmware.list.moreActions": "More actions",
+  "Firmware.device.loadFailed": "Failed to load device information",
+  "Firmware.device.loadingCount": "Counting devices...",
+  "Firmware.device.selectDevices": "Select devices",
+  "Firmware.common.noPermission": "No permission"
 }

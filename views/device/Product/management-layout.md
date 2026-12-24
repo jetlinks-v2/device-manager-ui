@@ -1,5 +1,7 @@
 # 产品管理交互与布局
 
+> 现状说明：桌面端目录已演进为 `VirtualTable` 透明表头双行实体表格（宽屏动态拆列，`< 640px` 窄容器回退 `VirtualScroll` + `ProductDirectoryCard` 虚拟卡片）；下方 1–2 节中仅卡片展示的描述与 PR #462 为早期迭代记录。
+
 目录卡片使用公共文字状态，启用状态保持产品语义，不作为设备在线状态。接入配置与协议在同一行展示，协议弱化为次级文字，长值省略并保留完整提示。卡片虚拟行、骨架和首屏补齐共用同一个紧凑行高，避免内容压缩后仍保留旧占位；保留原设备数入口、权限及分页契约。
 
 卡片密度验证：目录与状态统计 13 项回归通过，390–2560px 六组尺寸无横向溢出或内容重叠。补齐公共 Markdown 预览后，隔离组合的设备模块构建通过（51.68 秒）；完整类型检查保留 1575 项工作区诊断，本次卡片组件无诊断。实现提交 `f2f5fa4467d98fd8b709799066cc4f5517ee7c7b`，卡片 [PR #462](https://github.com/jetlinks-v2/device-manager-ui/pull/462)，公共正文 [PR #308](https://github.com/jetlinks-v2/jetlinks-web-core/pull/308)，运行端集成 [PR #91](https://github.com/jetlinks-v2/saas-runtime-ui/pull/91)。未操作真实启停、删除或保存。

@@ -41,9 +41,20 @@ export function alarmFixture(test, { keepAlive = false, metricCapability = false
     setup(_, { attrs, slots, expose }) {
       expose({ focus: () => focused.push(name) })
       return () => h(name, { ...attrs }, [
-        ...['title', 'left', 'right', 'default', 'content', 'bottom-tool', 'overlay', 'action', 'footer'].flatMap(slot => slots[slot]?.() ?? []),
+        ...['title', 'trigger', 'start', 'end', 'left', 'right', 'leading', 'search', 'actions', 'utilities', 'selection', 'context', 'default', 'content', 'bottom-tool', 'overlay', 'action', 'footer'].flatMap(slot => {
+          if (slot === 'action' && name === 'JProTable') return []
+          if (slot === 'trigger') return slots.trigger?.({ open: false }) ?? []
+          if (slot === 'start') return slots.start?.({ compact: false, close() {} }) ?? []
+          if (slot === 'end') return slots.end?.({ collapsed: false, toggle() {}, compact: false, overlayOpen: false, startId: 'start-pane' }) ?? []
+          return slots[slot]?.() ?? []
+        }),
         ...(name === 'a-select' && attrs.id?.startsWith('metric-alarm-') ? attrs.options.flatMap(item => slots.option?.(item) ?? []) : []),
-        ...(name === 'JProTable' ? slots.card?.(record) ?? [] : []),
+        ...(name === 'a-segmented' ? (attrs.options ?? []).flatMap(item => slots.label?.(item) ?? []) : []),
+        ...(name === 'JProTable'
+          ? attrs.mode === 'TABLE'
+            ? (attrs.columns ?? []).flatMap(col => slots[col.key || col.dataIndex]?.(record) ?? [])
+            : slots.card?.(record) ?? []
+          : []),
       ])
     },
   })
@@ -55,7 +66,19 @@ export function alarmFixture(test, { keepAlive = false, metricCapability = false
     vue, 'vue-i18n': { useI18n: () => ({ t, locale: ref('zh') }) },
     'vue-router': { useRoute: () => route, useRouter: () => ({ push: path => navigation.push(path) }), onBeforeRouteLeave() {}, onBeforeRouteUpdate() {} },
     'ant-design-vue': { Modal: {}, message: { success() {}, warning() {}, error() {} } },
-    '@vueuse/core': { useNow: () => ref(new Date()), useResizeObserver() {} },
+    '@vueuse/core': {
+      useNow: (options) => options?.controls ? { now: ref(new Date()), pause() {}, resume() {} } : ref(new Date()),
+      useResizeObserver() {},
+    },
+    '@jetlinks-web-core/components': {
+      ResponsiveSplitter: shell('ResponsiveSplitter'),
+      PanelCollapseButton: shell('PanelCollapseButton'),
+      TableActions: shell('TableActions'),
+      TableActionsItem: shell('TableActionsItem'),
+    },
+    '@jetlinks-web-core/components/ResponsiveToolbar': { __esModule: true, default: shell('ResponsiveToolbar') },
+    '../../Instance/Detail/DeviceDocument/useDeviceDiagnosticsPanel': { useDeviceDiagnosticsPanel: () => ({ open() {} }) },
+    '../../Instance/Detail/DeviceDocument/useDeviceDocuments': { knowledgePreviewEnabled: false },
     '@jetlinks-web/core': { request: { get: request, post: request, put: request, remove: request } },
     './views/device/metrics/navigation/MetricObjectNavigator.vue': shell('navigator'), './api/metricNavigation': {},
     '@device-manager-ui/api/device-library': { restoreDeviceLibraryAlarms_api: data => request('restore-library', data) }, '@device-manager-ui/api/instance': { getUnit: () => request('/protocol/units') },
@@ -95,7 +118,7 @@ export function alarmFixture(test, { keepAlive = false, metricCapability = false
       const target = resolve(dirname(filename), id)
       if (id.endsWith('.vue')) {
         const name = basename(id, '.vue')
-        if (id.startsWith('.') && /^(DeviceAlarm(Workspace|EditorModal|Notification.*|Recipient.*|SelectionSummary|TriggerForm|RecordCard|RuleCard)|IotDeviceAlarm.*|PropertyAlarm.*|MetricAlarmTargetForm)$/.test(name)
+        if (id.startsWith('.') && /^(DeviceAlarm(Workspace|EditorModal|Notification.*|Recipient.*|SelectionSummary|TriggerForm|RecordCard|RecordTable|RuleCard)|IotDeviceAlarm.*|PropertyAlarm.*|MetricAlarmTargetForm)$/.test(name)
           && name !== 'DeviceAlarmNotificationHelp') return compile(target)
         return shell(name)
       }
@@ -121,16 +144,16 @@ export function alarmFixture(test, { keepAlive = false, metricCapability = false
     app.mixin({ mounted() { mounted.push(this.$options.__name ?? this.$options.name) } })
     for (const [key, value] of providers) app.provide(key, value)
     app.config.globalProperties.$t = t
-    for (const name of ['a-drawer', 'a-pagination', 'a-popconfirm', 'a-card', 'a-badge', 'a-popover', 'a-alert', 'a-tag', 'a-button', 'a-tooltip', 'a-checkbox', 'a-select', 'a-radio-group',
+    for (const name of ['a-drawer', 'a-pagination', 'a-popconfirm', 'a-card', 'a-badge', 'a-popover', 'a-alert', 'a-tag', 'a-button', 'j-permission-button', 'a-tooltip', 'a-checkbox', 'a-select', 'a-segmented', 'a-radio-group',
       'a-radio-button', 'a-spin', 'a-input', 'a-input-number', 'a-modal', 'a-form', 'a-form-item', 'a-empty', 'a-dropdown',
       'a-menu', 'a-menu-item', 'j-ellipsis', 'j-card-select', 'j-page-container', 'AIcon', 'FullPage', 'PageChrome', 'ContentPanel',
-      'EqualHeightColumns', 'CloudEmpty', 'RegistryComponent', 'JProTable']) app.component(name, shell(name))
+      'EqualHeightColumns', 'ResponsiveSplitter', 'PanelCollapseButton', 'CloudEmpty', 'RegistryComponent', 'JProTable']) app.component(name, shell(name))
     app.mount(tree)
     return { app, instance, active }
   }
   const all = type => walk(tree, node => node.type === type)
   const byClass = name => walk(tree, node => node.props.class?.split(' ').includes(name))
-  const button = key => all('a-button').find(node => textContent(node).trim() === key)
+  const button = key => [...all('a-button'), ...all('j-permission-button')].find(node => textContent(node).trim() === key)
   return { mount, mountDetail, tree, all, byClass, button, mounted, requests, navigation, configured, focused, canHandle, canConfigure,
     response, product, record, route, load: file => load(resolve(root, file)) }
 }

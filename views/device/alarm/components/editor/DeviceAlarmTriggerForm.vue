@@ -22,9 +22,31 @@ import type { DeviceAlarmFormModel, ThingModelProperty } from '../../types'
 defineProps<{ model: DeviceAlarmFormModel; property: ThingModelProperty; preview: string; relievePreview: string; disabled: boolean }>()
 const { t: $t } = useI18n()
 </script>
-<style scoped>
-.alarm-trigger-form { display: grid; gap: var(--space-4); }
-.alarm-trigger-form :deep(.ant-form-item) { margin-bottom: 0; }
-.alarm-condition-preview { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-3); border-radius: var(--r-3); background: var(--jet-theme-primary-bg); color: var(--jet-theme-text-secondary); line-height: 1.6; overflow-wrap: anywhere; }
-.alarm-condition-preview :deep(.anticon) { flex: none; margin-top: 0.3em; color: var(--jet-theme-primary); }
+<style scoped lang="less">
+.alarm-trigger-form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.alarm-trigger-form :deep(.ant-form-item) {
+  margin-bottom: 0;
+}
+
+.alarm-condition-preview {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--r-3);
+  background: var(--primary-color-1);
+  color: var(--text-color-secondary);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.alarm-condition-preview :deep(.anticon) {
+  flex: none;
+  margin-top: 0.3em;
+  color: var(--primary-color);
+}
 </style>

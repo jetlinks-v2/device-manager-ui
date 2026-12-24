@@ -10556,5 +10556,19 @@
   "DeviceCommunicationEvidence.disabled": "該当履歴がなく、現在このデバイスの通信履歴保存は無効です。",
   "DeviceCommunicationEvidence.loading": "この要求のデバイス通信履歴を読み込んでいます。",
   "DeviceCommunicationEvidence.loadMore": "さらに読み込む",
-  "DeviceCommunicationEvidence.retryMore": "追加読み込みを再試行"
+  "DeviceCommunicationEvidence.retryMore": "追加読み込みを再試行",
+  "Firmware.task.totalCount": "タスク総数",
+  "Firmware.task.state.all": "すべてのタスク",
+  "Firmware.task.state.success": "すべて完了",
+  "Firmware.task.state.processing": "進行中",
+  "Firmware.task.state.canceled": "停止済み",
+  "Firmware.task.loadFailed": "アップグレードタスクを読み込めません",
+  "Firmware.task.deleteRow": "プロパティを削除",
+  "Firmware.list.loadFailed": "ファームウェア一覧を読み込めません",
+  "Firmware.list.refresh": "更新",
+  "Firmware.list.moreActions": "その他の操作",
+  "Firmware.device.loadFailed": "デバイス情報を読み込めません",
+  "Firmware.device.loadingCount": "デバイス数を集計中...",
+  "Firmware.device.selectDevices": "デバイスを選択",
+  "Firmware.common.noPermission": "操作権限がありません"
 }

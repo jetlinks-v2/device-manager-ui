@@ -1,55 +1,102 @@
+.detail-alert {
+  margin-bottom: var(--space-4);
+}
+
+.detail-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
 .generalInfo {
-  margin-bottom: 30px;
+  margin-bottom: var(--space-5);
+
+  .detail-description {
+    color: var(--text-color-secondary);
+    font-size: var(--fs-13);
+  }
+
   .progress {
     width: 100%;
-    line-height: 32px;
     display: flex;
+
+    .progress__track {
+      width: 100%;
+    }
   }
+
+  .detail-metrics {
+    margin-bottom: var(--space-4);
+  }
+
   .allOperation {
-    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+  }
+
+  .detail-device-tip {
+    color: var(--text-color-secondary);
+    font-size: var(--fs-13);
   }
 }
+
 .tip {
-  color: rgb(170, 170, 170);
-  margin-right: 10px;
+  color: var(--text-color-secondary);
+  margin-right: var(--space-3);
+  font-size: var(--fs-13);
 }
-.state {
-  display: flex;
-}
+
 .progress--warp {
   height: 6px;
-  border-radius: 3px;
+  border-radius: var(--r-pill);
   position: relative;
-  margin: 16px 0;
+  margin: var(--space-4) 0;
 }
+
 .body-header {
   display: flex;
-  gap: 12px;
-  margin-bottom: 16px;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+
   .header-title {
-    font-size: 16px;
-    color: @font-gray-900;
+    font-size: var(--fs-16);
+    color: var(--text-color);
     font-weight: 500;
-    max-width: 300px;
+    max-width: 18.75rem;
   }
 
-  .header-status {
-    padding: 2px 8px;
-    border-radius: 4px;
-  }
-
-  .header-action {
-    margin-left: auto;
-  }
   .body-count {
     display: flex;
-    padding: 8px 24px;
-    border-radius: 6px;
+    padding: var(--space-2) var(--space-4);
+    border-radius: var(--r-2);
+    background-color: var(--shell-surface-subtle, var(--bg-2));
+
     > div {
       flex: 1;
       min-width: 0;
     }
+
+    .body-count__icon {
+      font-size: var(--fs-16);
+    }
+
+    .body-count__label {
+      color: var(--text-color-secondary);
+    }
+
+    .body-count__value {
+      color: var(--text-color);
+    }
+  }
+}
+
+.detail-table {
+  :deep(.heightLightRow > td) {
+    background-color: var(--primary-color-1);
   }
 }

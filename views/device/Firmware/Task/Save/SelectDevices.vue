@@ -22,7 +22,7 @@
         @cancel="handleCancel"
         @ok="handleOk"
     >
-        <a-alert v-if="failed" type="error" show-icon :message="$t('Product.directory.loadFailed')"><template #action><a-button size="small" @click="loadChoices">{{ $t('Product.directory.retry') }}</a-button></template></a-alert>
+        <a-alert v-if="failed" type="error" show-icon :message="$t('Firmware.device.loadFailed')"><template #action><a-button size="small" @click="loadChoices">{{ $t('Product.directory.retry') }}</a-button></template></a-alert>
         <pro-search
             :columns="columns"
             target="search-select-device"

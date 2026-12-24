@@ -7,9 +7,15 @@
           <strong>{{ scope.name || t('DeviceAlarm.metric.unnamedConfig') }}</strong>
           <div class="metric-alarm-settings__device">{{ scope.ownerLabel || scope.ownerId }}</div>
         </div>
-        <a-button v-if="canAdd" type="primary" :disabled="busy || loading" @click="edit()">
+        <j-permission-button
+          v-if="writable"
+          type="primary"
+          has-permission="iot-user/device/alarm:add"
+          :disabled="busy || loading || !canAdd"
+          @click="edit()"
+        >
           {{ t('DeviceAlarm.action.create') }}
-        </a-button>
+        </j-permission-button>
       </header>
       <a-alert v-if="scope.state !== 'enabled'" type="info" show-icon :message="t('DeviceAlarm.metric.inactive')" />
       <a-alert v-if="failed" type="error" show-icon :message="t('DeviceAlarm.workspace.listError')">
@@ -24,16 +30,39 @@
             </div>
             <p>{{ metricRuleSummary(rule, metricAlarmRow(rule, t), t) }}</p>
             <div v-if="writable" class="metric-alarm-settings__actions">
-              <a-button v-if="rule.reference === 'ready'" type="link" size="small" :disabled="busy" @click="edit(rule)">
+              <j-permission-button
+                v-if="rule.reference === 'ready'"
+                type="link"
+                size="small"
+                has-permission="iot-user/device/alarm:update"
+                :disabled="busy"
+                @click="edit(rule)"
+              >
                 {{ t('DeviceAlarm.action.edit') }}
-              </a-button>
-              <a-button v-if="rule.enabled || rule.reference === 'ready'" type="link" size="small" :disabled="busy"
-                        @click="mutate(rule, 'toggle')">
+              </j-permission-button>
+              <j-permission-button
+                v-if="rule.enabled || rule.reference === 'ready'"
+                type="link"
+                size="small"
+                has-permission="iot-user/device/alarm:update"
+                :disabled="busy"
+                @click="mutate(rule, 'toggle')"
+              >
                 {{ t(rule.enabled ? 'DeviceAlarm.metric.disable' : 'DeviceAlarm.metric.enable') }}
-              </a-button>
-              <a-popconfirm :title="t('DeviceAlarm.confirm.delete', { name: rule.name })" @confirm="mutate(rule, 'delete')">
-                <a-button type="link" size="small" danger :disabled="busy">{{ t('DeviceAlarm.action.delete') }}</a-button>
-              </a-popconfirm>
+              </j-permission-button>
+              <j-permission-button
+                type="link"
+                size="small"
+                danger
+                has-permission="iot-user/device/alarm:delete"
+                :disabled="busy"
+                :popConfirm="{
+                  title: t('DeviceAlarm.confirm.delete', { name: rule.name }),
+                  onConfirm: () => mutate(rule, 'delete'),
+                }"
+              >
+                {{ t('DeviceAlarm.action.delete') }}
+              </j-permission-button>
             </div>
           </section>
         </div>
@@ -103,16 +132,16 @@ async function saveRule() {
 defineExpose({ open })
 </script>
 
-<style scoped>
+<style scoped lang="less">
 .metric-alarm-settings { display: grid; gap: var(--space-4); min-width: 0; }
 .metric-alarm-settings__header, .metric-alarm-settings__summary, .metric-alarm-settings__actions {
   display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center;
 }
 .metric-alarm-settings__header { justify-content: space-between; }
 .metric-alarm-settings__header strong, .metric-alarm-settings__summary strong { overflow-wrap: anywhere; }
-.metric-alarm-settings__device, .metric-alarm-settings__rule p { color: var(--jet-theme-text-secondary); overflow-wrap: anywhere; }
+.metric-alarm-settings__device, .metric-alarm-settings__rule p { color: var(--text-color-secondary); overflow-wrap: anywhere; }
 .metric-alarm-settings__rules { min-width: 0; }
-.metric-alarm-settings__rule { padding-block: var(--space-3); border-bottom: 1px solid var(--jet-theme-border-color-1); }
+.metric-alarm-settings__rule { padding-block: var(--space-3); border-bottom: 1px solid var(--line); }
 .metric-alarm-settings__rule p { margin: var(--space-1) 0 0; }
 .metric-alarm-settings__actions { margin-top: var(--space-1); }
 </style>

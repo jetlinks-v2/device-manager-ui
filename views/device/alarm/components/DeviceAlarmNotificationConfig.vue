@@ -40,8 +40,17 @@
                     <a-button v-if="model.autoRelieve && model.notification.includeRelieve && model.notification.relieveTopicProvider !== 'alarm-device'" type="text" size="small" class="notification-block__template-action" :disabled="disabled"
                       @click="configureTemplate('alarm-device-relieve', block.channelId)">{{ $t('DeviceAlarm.notification.configureRelieveTemplate') }}</a-button>
                   </template>
-                  <a-button v-if="block.channelId || view.items.length > 1" type="text" size="small" :disabled="blocked"
-                    :aria-label="$t('DeviceAlarm.notification.removeChannelBlock', { index: index + 1 })" @click="view.remove(block.key)"><AIcon :type="compact ? 'CloseOutlined' : 'DeleteOutlined'" /></a-button>
+                  <a-tooltip v-if="block.channelId || view.items.length > 1" :title="$t('DeviceAlarm.notification.removeChannelBlock', { index: index + 1 })">
+                    <a-button
+                      type="text"
+                      size="small"
+                      :disabled="blocked"
+                      :aria-label="$t('DeviceAlarm.notification.removeChannelBlock', { index: index + 1 })"
+                      @click="view.remove(block.key)"
+                    >
+                      <AIcon :type="compact ? 'CloseOutlined' : 'DeleteOutlined'" />
+                    </a-button>
+                  </a-tooltip>
                 </div>
               </div>
               <a-select v-if="!compact" :id="`iot-alarm-channel-${block.key}`" :value="block.channelId" :options="block.channelOptions" size="large"

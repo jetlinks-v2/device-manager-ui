@@ -1,4 +1,6 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { message } from 'ant-design-vue'
+import i18n from '@jetlinks-web-core/locales'
 import type { useDeviceAlarmPage } from './useDeviceAlarmPage'
 import { useMetricAlarmRuleList } from './useMetricAlarmRuleList'
 import { changeMetricAlarmState, deleteMetricAlarm, queryMetricAlarmCapabilities } from '../../../../api/metricAlarm'
@@ -77,6 +79,7 @@ export function useDeviceAlarmWorkspace(page: Pick<ReturnType<typeof useDeviceAl
 
   async function load(index = 0, size = page.pageSize.value) {
     const current = ++sequence
+    countSequence += 1
     activeCounts.value = undefined
     exhausted.value = false
     loadMoreError.value = false
@@ -122,6 +125,7 @@ export function useDeviceAlarmWorkspace(page: Pick<ReturnType<typeof useDeviceAl
   /** 编辑/删除后重取已加载页范围，保留用户的滚动深度。 */
   async function reloadLoaded() {
     const current = ++sequence
+    countSequence += 1
     loadingMore.value = false
     loadMoreError.value = false
     page.invalidateList()
@@ -162,8 +166,12 @@ export function useDeviceAlarmWorkspace(page: Pick<ReturnType<typeof useDeviceAl
     running.value = true
     try {
       await action(...args)
-    } catch {
-      // 接口错误由全局请求层统一通知，避免重复弹出居中提示。
+    } catch (error) {
+      // HTTP 4xx/5xx 由请求层统一通知；HTTP 200 业务失败需在此反馈给用户，避免静默无提示。
+      if (!(error && typeof error === 'object' && 'isAxiosError' in error)) {
+        const raw = error instanceof Error ? error.message : ''
+        message.error(raw && raw !== 'PropertyRules.saveFailed' ? raw : i18n.global.t('PropertyRules.saveFailed'))
+      }
     } finally {
       running.value = false
     }

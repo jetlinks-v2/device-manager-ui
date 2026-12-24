@@ -70,7 +70,8 @@ test('zero-total firmware progress never renders NaN and an empty task cannot qu
   const queries = []
   const modules = runtimeModules({
     'ant-design-vue': { theme: { useToken: () => ({ token: vue.ref({ colorPrimary: 'blue', colorWarning: 'orange', colorSuccess: 'green', colorError: 'red' }) }) } },
-    '@jetlinks-web/utils': { onlyMessage() {} },
+    '@jetlinks-web-core/utils': { onlyMessage() {} },
+    '@jetlinks-web-core/store': { useAuthStore: () => ({ hasPermission: () => true }) },
     '../../../../../api/firmware': { historyPaginateNot: async query => { queries.push(query); return { status: 200, result: [] } } },
   })
   const { state } = scoped(t, modules, 'views/device/Firmware/Task/Detail/useFirmwareTaskDetail.ts', module => module.useFirmwareTaskDetail({ data: { total: 0 }, taskState: [], types: 'product' }, () => {}))
