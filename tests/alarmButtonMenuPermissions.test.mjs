@@ -18,11 +18,11 @@ const { default: initializeMenu } = await import(`data:text/javascript;base64,${
 const flatten = menus => menus.flatMap(menu => [menu, ...flatten(menu.children ?? [])])
 const menus = flatten(initializeMenu()).filter(menu => menu.code === 'iot-user/device/alarm')
 
-test('both alarm entries retain query access and expose a view grant and four independently assignable actions', () => {
+test('the unified iot alarm entry retains query access and exposes a view grant and four independently assignable actions', () => {
   const entries = initializeMenu().filter(root => flatten([root]).some(menu => menu.code === 'iot-user/device/alarm'))
-  assert.deepEqual(entries.map(root => root.code).sort(), ['alarm-center', 'app-alarm-center'])
+  assert.deepEqual(entries.map(root => root.code), ['alarm-center'])
   assert.ok(entries.every(root => root.owner === 'iot'))
-  assert.equal(menus.length, 2)
+  assert.equal(menus.length, 1)
   assert.ok(menus.every(menu => menu.owner === 'iot'))
   for (const menu of menus) {
     assert.ok(menu.permissions.every(permission => permission.actions.every(action => action === 'query')))
@@ -36,7 +36,7 @@ test('both alarm entries retain query access and expose a view grant and four in
   }
 })
 
-// 两个真实入口的卡片、处理弹窗与响应式授权联动由 alarmWorkspaceView 的挂载测试核验。
+// 告警工作区的卡片、处理弹窗与响应式授权联动由 alarmWorkspaceView 的挂载测试核验。
 // 使用运行时初始化页面的真实过滤函数，确认按钮不会在生成初始化请求时丢失。
 const initPage = readFileSync(new URL('../../../jetlinks-web-core/src/views/init-home/Menu/index.vue', import.meta.url), 'utf8')
 const { descriptor } = parse(initPage)
@@ -51,6 +51,6 @@ test('runtime menu initialization retains view and the four alarm actions for su
   const resources = [...new Set(menus.flatMap(menu => menu.permissions.map(permission => permission.permission)))]
   const result = flatten(filterMenuByPermission(resources, initializeMenu(), true))
     .filter(menu => menu.code === 'iot-user/device/alarm')
-  assert.equal(result.length, 2)
+  assert.equal(result.length, 1)
   for (const menu of result) assert.deepEqual(menu.buttons.map(button => button.id), ['view', 'add', 'update', 'delete', 'handle'])
 })
