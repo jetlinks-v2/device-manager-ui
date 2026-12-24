@@ -2693,11 +2693,7 @@
           "text": "不支持",
           "value": "unsupported"
         },
-        "supportDataAccess": false,
-        "options": {
-          "previousParent": "link-Access",
-          "previousSortIndex": 30
-        }
+        "supportDataAccess": false
       },
       {
         "code": "link/plugin",
