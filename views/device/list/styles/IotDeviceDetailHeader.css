@@ -33,3 +33,21 @@
   vertical-align: top;
 }
 .dd-summary-device-id > .dd-summary-action { min-width: 0; }
+
+.dd-information {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.dd-information-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  width: min(26rem, 80vw);
+  max-height: 60vh;
+  overflow: auto;
+}
+.dd-information-fields { width: 100%; }
+.dd-information-panel .dd-information-fields:empty::before {
+  content: attr(data-empty);
+  color: var(--ink-2);
+}

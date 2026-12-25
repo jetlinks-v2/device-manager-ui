@@ -47,6 +47,7 @@ function host(t, options = {}) {
       setup(_, { slots, attrs }) { return () => h('identifier', { ...attrs }, slots.after?.()) },
     } },
     '@jetlinks-web-core/components/DetailMetaItem': shell('meta'),
+    '@jetlinks-web-core/components/InlineEditSurface': shell('surface'),
     '../../../../../deviceDetailConnection': { useDeviceConnectionHeader: () => ({}) },
     '../../hooks/useIotDeviceMeta': { useIotDeviceMeta: () => ({ statusMeta: () => ({}) }), getIotDeviceTypeIcon: () => '' },
   }, ['IotDeviceDetailHeader'])
@@ -65,10 +66,15 @@ test('独立宿主在异步等待前绑定唯一助手，切页按需创建接�
   await flush()
   assert.equal(f.all('header').length, 1)
   assert.deepEqual(f.all('IotDeviceOverviewTab')[0].props.properties, [{ id: 'picked' }])
+  const extension = f.all('extensions')[0]
+  let parent = extension.parent
+  while (parent && parent.type !== 'header') parent = parent.parent
+  assert.equal(parent, f.all('header')[0])
   assert.equal(f.all('IotDeviceAccessDetailTab').length, 0)
   f.all('Tabs')[0].props.onChange('access')
   await flush()
   const access = f.all('IotDeviceAccessDetailTab')[0]
+  assert.equal(f.all('extensions')[0], extension)
   assert.deepEqual(access.props.properties, [{ id: 'all' }])
   access.props.onConfigSaved('first')
   assert.equal(f.guards.length, 2)

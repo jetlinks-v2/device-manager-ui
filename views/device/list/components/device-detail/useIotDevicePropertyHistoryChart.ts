@@ -183,6 +183,11 @@ export function useIotDevicePropertyHistoryChart(props: Readonly<IotDeviceProper
     if (typeof value === 'number' && typeof target === 'number') return value === target
     return String(value) === String(target)
   }
+  const values = computed(() => chartsList.value.map(item => normalizeSeriesValue(item.value)))
+  function isolated(index: number) {
+    const data = values.value
+    return data[index] != null && data[index - 1] == null && data[index + 1] == null
+  }
   const chartOption = computed(() => ({
     grid: { top: 48, right: 48, bottom: 72, left: 56 },
     xAxis: {
@@ -205,14 +210,14 @@ export function useIotDevicePropertyHistoryChart(props: Readonly<IotDeviceProper
     },
     series: [
       {
-        data: chartsList.value.map((item) => normalizeSeriesValue(item.value)),
+        data: values.value,
         type: 'line',
         symbol: 'circle',
-        showSymbol: true,
+        showSymbol: values.value.some((_, index) => isolated(index)),
         showAllSymbol: true,
-        symbolSize: 7,
+        symbolSize: (_: unknown, { dataIndex }: { dataIndex: number }) => isolated(dataIndex) ? 5 : 0,
         connectNulls: false,
-        areaStyle: {},
+        areaStyle: { opacity: 0.08 },
       },
     ],
   }))

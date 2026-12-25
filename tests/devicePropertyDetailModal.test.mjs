@@ -71,6 +71,7 @@ function mount(t, kind = 'DetailModal', initial = {}) {
   const app = renderer.createApp({ render: () => vue.h(vue.KeepAlive, { max: 1 }, {
     default: () => visible.value ? vue.h(component, kind === 'DetailModal' ? {
       key: props.routeKey, open: props.open, deviceId: props.deviceId, property: props.property, tone: props.tone,
+      initialMode: props.initialMode,
       'onUpdate:open': value => { props.open = value },
     } : kind === 'Cards' ? {
       deviceId: props.deviceId, properties: [], filteredProperties: [], keyword: '', accessFilter: 'all',
@@ -415,6 +416,23 @@ for (const kind of ['DetailModal', 'HistoryChart', 'Trajectory', 'Cards']) {
   })
 }
 
+test('overview can open the chart without loading the list first', async t => {
+  const { view, calls } = mount(t, 'DetailModal', { initialMode: 'chart' })
+  await settle()
+  assert.equal(view.detailMode.value, 'chart')
+  assert.equal(calls.length, 0)
+  view.detailMode.value = 'list'
+  await settle()
+  assert.deepEqual(calls.map(call => call.method), ['queryPropertyData'])
+})
+
+test('continuous lines hide markers while isolated readings stay visible', async t => {
+  const { view, calls } = mount(t, 'HistoryChart')
+  calls[0].resolve(page(0, 1))
+  await settle()
+  assert.equal(view.chartOption.value.series[0].showSymbol, false)
+})
+
 test('chart preserves numeric boundaries, aggregates and non-numeric count without phantom empty points', async t => {
   const { view, calls, props } = mount(t, 'HistoryChart')
   assert.equal(calls[0].method, 'queryPropertyNoPaging')
@@ -422,6 +440,10 @@ test('chart preserves numeric boundaries, aggregates and non-numeric count witho
   calls[0].resolve(page(0))
   await settle()
   assert.deepEqual(view.chartOption.value.series[0].data, [null, 0, null])
+  const series = view.chartOption.value.series[0]
+  assert.equal(series.showSymbol, true)
+  assert.ok(series.symbolSize(0, { dataIndex: 1 }) > 0)
+  assert.equal(series.symbolSize(null, { dataIndex: 0 }), 0)
   for (const [minutes, cycle] of [[60, '*'], [1440, '1h'], [43200, '1d']]) {
     props.timeRange = range(minutes)
     await settle()

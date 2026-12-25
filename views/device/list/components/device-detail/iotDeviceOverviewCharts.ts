@@ -92,11 +92,12 @@ export function formatCount(value: number) {
   return new Intl.NumberFormat(i18n.global.locale.value || undefined).format(value)
 }
 
-export function formatBytes(value: number) {
+export function formatBytes(value: number, maximumFractionDigits = 1) {
   if (value <= 0) return '0B'
-  if (value >= 1024 * 1024) return `${Math.round(value / 1024 / 102.4) / 10}MB`
-  if (value >= 1024) return `${Math.round(value / 102.4) / 10}KB`
-  return `${Math.round(value)}B`
+  if (value < 1024) return `${Math.round(value)}B`
+  const mb = value >= 1024 ** 2
+  const size = value / (mb ? 1024 ** 2 : 1024)
+  return size.toLocaleString(i18n.global.locale.value || undefined, { maximumFractionDigits }) + (mb ? 'MB' : 'KB')
 }
 
 export function formatDuration(value: number) {

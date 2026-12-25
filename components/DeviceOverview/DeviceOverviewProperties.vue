@@ -51,7 +51,14 @@
       </div>
       <aside v-if="slots.panels" class="device-overview-properties__aside"><slot name="panels" :range="range" /></aside>
     </div>
-    <PropertyDetail v-if="detailOpen && historyProperty" v-model:open="detailOpen" :device-id="deviceId" :property="historyProperty" tone="primary" />
+    <PropertyDetail
+      v-if="detailOpen && historyProperty"
+      v-model:open="detailOpen"
+      :device-id="deviceId"
+      :property="historyProperty"
+      :initial-mode="isNumeric(historyProperty) ? 'chart' : 'list'"
+      tone="primary"
+    />
   </section>
 </template>
 
