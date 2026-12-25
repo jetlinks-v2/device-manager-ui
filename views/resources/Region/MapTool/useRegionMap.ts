@@ -3,6 +3,7 @@ import { useI18n } from 'vue-i18n'
 import { randomNumber, onlyMessage } from '@jetlinks-web/utils'
 import { useHistory, useRegion } from '../hooks'
 import { MAP_TOOL } from '../util'
+import { regionRectangleBounds } from './regionGeoJson'
 
 export function useRegionMap() {
   const { t: $t } = useI18n();
@@ -40,13 +41,13 @@ export function useRegionMap() {
     return regionState.type === MAP_TOOL.geoJson
   })
 
-  const toolDraw = (e: any) => {
-
-    regionState.type = toolType.value
+  const toolDraw = (e: unknown) => {
+    const type = toolType.value
+    regionState.type = type
     isEdit.value = true
     pathData.value = e
 
-    handleGeoJson(toolType.value, e)
+    handleGeoJson(type, e)
 
     showTool.value = false
     toolType.value = undefined
@@ -57,7 +58,7 @@ export function useRegionMap() {
     addRecord({
       isEdit: isEdit.value,
       pathData: e,
-      toolType: toolType.value,
+      toolType: type,
       id: randomNumber()
     })
   }
@@ -69,15 +70,11 @@ export function useRegionMap() {
       paths = e.getPath()
     } else if(e.target?.getPath){
       paths = e.target.getPath()
-    } if (e.bounds) {
-      const { northEast, southWest} = e.bounds
-      paths = [
-        [northEast.lng, northEast.lat],
-        [southWest.lng, southWest.lat],
-      ]
     }
+    recordEdit(paths)
+  }
 
-
+  const recordEdit = (paths: unknown) => {
     addRecord({
       isEdit: isEdit.value,
       pathData: paths,
@@ -88,19 +85,24 @@ export function useRegionMap() {
   }
 
 
-  const handleGeoJson = (type: string | undefined, data: any) => {
+  const handleGeoJson = (type: string | undefined, data: unknown) => {
+    let coordinates = type === MAP_TOOL.polygon ? [data] : data
+    if (type === MAP_TOOL.rectangle) {
+      const bounds = regionRectangleBounds(data)
+      if (!bounds) {
+        toolDrawCache.value = undefined
+        return
+      }
+      const [[west, south], [east, north]] = bounds
+      coordinates = [[[west, south], [east, south], [east, north], [west, north], [west, south]]]
+    }
     toolDrawCache.value = {
-      type: 'Feature',
+      type: 'FeatureCollection',
       toolType: type,
       features: [{
-        type: 'FeatureCollection',
-        properties: {
-          type: type
-        },
-        geometry: {
-          type:"Polygon",
-          coordinates: type === MAP_TOOL.polygon ? [data] : data
-        }
+        type: 'Feature',
+        properties: { type },
+        geometry: { type: 'Polygon', coordinates }
       }]
     }
   }
@@ -114,6 +116,11 @@ export function useRegionMap() {
 
   const showToolFn = (geoJson?: Record<string, any>) => {
     toolDrawCache.value = geoJson
+    const feature = geoJson?.features?.[0]
+    const coordinates = feature?.geometry?.coordinates
+    if (feature?.properties?.type === MAP_TOOL.rectangle && coordinates?.length === 2) {
+      handleGeoJson(MAP_TOOL.rectangle, coordinates)
+    }
     showToolDom.value = true
   }
 
@@ -136,11 +143,11 @@ export function useRegionMap() {
   }
 
   const showGeoJsonFn = (geoJson: any) => {
-    pathData.value = geoJson
+    pathData.value = regionState.type === MAP_TOOL.rectangle ? regionRectangleBounds(geoJson) : geoJson
 
     addRecord({
       isEdit: true,
-      pathData: geoJson,
+      pathData: pathData.value,
       toolType: regionState.type,
       id: randomNumber()
     })
@@ -173,6 +180,10 @@ export function useRegionMap() {
 
   const onRevoke = () => {
     const item = revoke()
+    if (regionState.type === MAP_TOOL.rectangle || item?.toolType === MAP_TOOL.rectangle) {
+      if (item?.toolType) handleGeoJson(item.toolType, item.pathData)
+      else toolDrawCache.value = undefined
+    }
 
     isEdit.value = item?.isEdit || false
     pathData.value = item?.pathData || []
@@ -206,5 +217,5 @@ export function useRegionMap() {
   init: init,
   readOnly: readOnly,
 }
-  return { mapRef, showPolygon, pathData, isEdit, layerId, dragend, polygonInit, showCircle, showRectangle, showDistrict, adbode, showGeoJson, showTool, toolType, toolDraw, showToolDom, toolSave, toolClose, changeToolType, hasHistory, onRevoke, onDelete, mapActions }
+  return { mapRef, showPolygon, pathData, isEdit, layerId, dragend, updateRectangle: recordEdit, polygonInit, showCircle, showRectangle, showDistrict, adbode, showGeoJson, showTool, toolType, toolDraw, showToolDom, toolSave, toolClose, changeToolType, hasHistory, onRevoke, onDelete, mapActions }
 }

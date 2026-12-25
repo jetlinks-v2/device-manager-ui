@@ -7,12 +7,78 @@ import { transformSync } from 'esbuild'
 import * as vue from 'vue'
 
 const require = createRequire(import.meta.url), root = resolve(import.meta.dirname, '..')
-function load(path, dependencies = {}) {
+function load(path, dependencies = {}, globals = {}) {
   const { code } = transformSync(readFileSync(resolve(root, path), 'utf8'), { loader: 'ts', format: 'cjs' })
   const module = { exports: {} }
-  new Function('require', 'module', 'exports', code)(name => dependencies[name] || require(name), module, module.exports)
+  new Function('require', 'module', 'exports', ...Object.keys(globals), code)(name => dependencies[name] || require(name), module, module.exports, ...Object.values(globals))
   return module.exports
 }
+const regionMapToolPath = 'views/resources/Region/MapTool/'
+const regionGeoJson = load(`${regionMapToolPath}regionGeoJson.ts`)
+const mapTool = load('views/resources/Region/util.ts').MAP_TOOL
+
+function rectangleEditor() {
+  const saved = [], warnings = []
+  const state = { openSave: value => saved.push(JSON.parse(JSON.stringify(value))) }
+  const { useHistory } = load('views/resources/Region/hooks.ts', { vue, '@device-manager-ui/api/geo/region': {} }, { computed: vue.computed })
+  const editor = load(`${regionMapToolPath}useRegionMap.ts`, {
+    vue, 'vue-i18n': { useI18n: () => ({ t: value => value }) },
+    '@jetlinks-web/utils': { randomNumber: () => 1, onlyMessage: value => warnings.push(value) },
+    '../hooks': { useRegion: () => state, useHistory }, '../util': { MAP_TOOL: mapTool }, './regionGeoJson': regionGeoJson,
+  }).useRegionMap()
+  return { editor, saved, state, warnings }
+}
+
+const box = (west, south, east, north) => [[[west, south], [east, south], [east, north], [west, north], [west, south]]]
+const savedCoordinates = item => item.features[0].geometry.coordinates
+
+test('drawing, resizing and undoing a rectangle submit a closed Polygon instead of diagonal points', () => {
+  const { editor, saved } = rectangleEditor()
+  editor.changeToolType(mapTool.rectangle)
+  editor.toolDraw([[106.6, 29.6], [106.4, 29.4]])
+  editor.toolSave()
+  assert.equal(saved[0].type, 'FeatureCollection')
+  assert.equal(saved[0].features[0].type, 'Feature')
+  assert.equal(saved[0].features[0].properties.type, mapTool.rectangle)
+  assert.equal(saved[0].features[0].geometry.type, 'Polygon')
+  assert.deepEqual(savedCoordinates(saved[0]), box(106.4, 29.4, 106.6, 29.6))
+  assert.ok(regionGeoJson.regionGeoJson(saved[0]))
+  editor.updateRectangle([[106.3, 29.3], [106.7, 29.7]])
+  editor.toolSave()
+  assert.deepEqual(savedCoordinates(saved[1]), box(106.3, 29.3, 106.7, 29.7))
+  editor.onRevoke()
+  editor.toolSave()
+  assert.deepEqual(savedCoordinates(saved[2]), savedCoordinates(saved[0]))
+})
+
+test('saved rectangles reopen as two corners and legacy rectangles are normalized on resave', () => {
+  const { editor, state, saved } = rectangleEditor()
+  state.type = mapTool.rectangle
+  const coordinates = box(106.4, 29.4, 106.6, 29.6)
+  const bounds = [[106.4, 29.4], [106.6, 29.6]]
+  editor.mapActions.showGeoJson(coordinates)
+  assert.deepEqual(editor.pathData.value, bounds)
+  editor.mapActions.showTool({ features: [{ properties: { type: mapTool.rectangle }, geometry: { type: 'Polygon', coordinates: bounds } }] })
+  editor.mapActions.showGeoJson(bounds)
+  assert.deepEqual(editor.pathData.value, bounds)
+  editor.toolSave()
+  assert.deepEqual(savedCoordinates(saved[0]), coordinates)
+})
+
+test('degenerate rectangles are not submitted and polygon point paths keep their existing format', () => {
+  const { editor, saved, warnings } = rectangleEditor()
+  editor.changeToolType(mapTool.rectangle)
+  editor.toolDraw([[106.4, 29.4], [106.4, 29.6]])
+  editor.toolSave()
+  assert.equal(saved.length, 0)
+  assert.equal(warnings.length, 1)
+  editor.changeToolType(mapTool.polygon)
+  const points = [[106.4, 29.4], [106.6, 29.4], [106.6, 29.6]]
+  editor.toolDraw(points)
+  editor.toolSave()
+  assert.deepEqual(savedCoordinates(saved[0]), [points])
+})
+
 const apiDependencies = { '@jetlinks-web/core': { request: {} }, '@jetlinks-web/constants': { TOKEN_KEY: 'X-Access-Token' },
   '@jetlinks-web/utils': { getToken: () => 'local-test' }, '@jetlinks-web-core/utils': { getBaseApi: () => '/api' } }
 const api = load('api/geo/map.ts', apiDependencies)

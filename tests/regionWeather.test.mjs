@@ -451,6 +451,7 @@ test('map save and cancel keep the same region editing session after extraction'
   const calls = [], warnings = []
   const { useRegionMap } = load(resolve(root, 'views/resources/Region/MapTool/useRegionMap.ts'), {
     vue,
+    './regionGeoJson': load(resolve(root, 'views/resources/Region/MapTool/regionGeoJson.ts')),
     '../hooks': {
       useRegion: () => ({ openSave: value => calls.push(value) }),
       useHistory: () => ({ revoke: () => {}, addRecord: () => {}, reset: () => {}, hasHistory: vue.ref(false) }),
