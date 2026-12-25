@@ -42,6 +42,10 @@ const DEVICE_ALARM_NOTIFY_PROVIDER = 'alarm-device'
 
 const unwrapResult = <T>(response: ApiResponse<T>): T => {
   if (response && typeof response === 'object') {
+    const envelope = response as { success?: unknown; status?: unknown; message?: unknown }
+    if (envelope.success === false || ('status' in envelope && Number(envelope.status) >= 400)) {
+      throw new Error(typeof envelope.message === 'string' && envelope.message ? envelope.message : 'DeviceAlarm request failed')
+    }
     if ('result' in response) return response.result as T
     if ('data' in response) return response.data as T
   }

@@ -1,4 +1,5 @@
 import { request } from '@jetlinks-web/core'
+import type { AxiosRequestConfig } from 'axios'
 
 /**
  * 获取产品列表
@@ -30,7 +31,8 @@ export const query = (data:any) => request.post('/alarm/record/_query/',data);
  * @param data
  * @returns
  */
-export const queryByDevice = (data:any) => request.post(`/alarm/record/device/_query`,data)
+export const queryByDevice = (data: any, config?: Pick<AxiosRequestConfig, 'signal'>) =>
+  request.post(`/alarm/record/device/_query`, data, config)
 
 /**
  * 告警处理

@@ -8,20 +8,17 @@ import { alarmFixture } from './helpers/alarmWorkspaceMount.mjs'
 const page = await readFile(new URL('../views/device/alarm/DeviceAlarmWorkspace.vue', import.meta.url), 'utf8')
 const pageStyle = await readFile(new URL('../views/device/alarm/DeviceAlarmWorkspace.less', import.meta.url), 'utf8')
 const recordCard = await readFile(new URL('../views/device/alarm/components/DeviceAlarmRecordCard.vue', import.meta.url), 'utf8')
+const recordTable = await readFile(new URL('../views/device/alarm/components/DeviceAlarmRecordTable.vue', import.meta.url), 'utf8')
 const editorStyle = await readFile(new URL('../views/device/alarm/components/DeviceAlarmEditorModal.less', import.meta.url), 'utf8')
 
-test('alarm sidebar top rows use the visual alarm dimensions and spacing', () => {
+test('alarm sidebar uses quiet borderless rows and pill search styling', () => {
   assert.match(pageStyle, /\.alarm-rule-heading \{[\s\S]*?min-height: var\(--visual-alarm-control-row-height\);[\s\S]*?align-items: center;/)
   assert.match(pageStyle, /\.alarm-rule-heading__content \{[\s\S]*?align-items: baseline;[\s\S]*?gap: var\(--space-2\);/)
-  assert.match(pageStyle, /\.alarm-rule-heading__content strong \{[^}]*font-size: var\(--fs-18\);[^}]*font-weight: 700;/)
-  assert.match(pageStyle, /\.alarm-rule-search \{ height: var\(--visual-alarm-control-row-height\); flex: none; \}/)
-  assert.match(pageStyle, /\.alarm-rule-search :deep\(\.ant-input-affix-wrapper\) \{ height: 100%; \}/)
-  assert.match(pageStyle, /\.alarm-all-records \{[\s\S]*?display: grid;/)
-  assert.match(pageStyle, /grid-template-columns: auto minmax\(0, 1fr\);/)
-  assert.match(pageStyle, /min-height: 3\.5rem;/)
-  assert.match(pageStyle, /padding: 0\.875rem;/)
-  assert.match(pageStyle, /\.alarm-all-records__icon \{[\s\S]*?width: 1\.5rem;[\s\S]*?height: 1\.5rem;[\s\S]*?font-size: var\(--fs-18\);/)
-  assert.match(pageStyle, /\.alarm-all-records__content strong \{[^}]*font-size: var\(--fs-14\);[^}]*font-weight: 600;/)
+  assert.match(pageStyle, /\.alarm-rule-heading__content strong \{[^}]*font-size: var\(--fs-14\);[^}]*font-weight: 600;/)
+  assert.match(pageStyle, /\.alarm-rule-search \{[\s\S]*?height: var\(--visual-alarm-control-row-height\);[\s\S]*?flex: none;/)
+  assert.match(pageStyle, /\.alarm-rule-search :deep\(\.ant-input-affix-wrapper\) \{[\s\S]*?height: 100%;[\s\S]*?border-radius: var\(--r-pill\);/)
+  assert.match(pageStyle, /\.alarm-all-records \{[\s\S]*?border: 0;[\s\S]*?border-radius: var\(--r-5\);/)
+  assert.match(pageStyle, /\.alarm-all-records__title \{[^}]*font-size: var\(--fs-13\);[^}]*font-weight: 500;/)
 })
 
 test('alarm editor retains the responsive grid and modal header styles', () => {
@@ -39,9 +36,9 @@ test('release code excludes local metric demos and preview-only branches', async
   assert.doesNotMatch(page + recordCard, /:preview|demoState|v-if="!preview"/)
 })
 
-test('record cards are top-aligned in the workspace scroll region', () => {
-  assert.match(pageStyle, /\.alarm-record-table \{ flex: 1 1 0; height: 0; min-height: 0; \}/)
-  assert.match(pageStyle, /\.alarm-record-filter \{ flex: none; min-width: 0;/)
+test('record table fills the workspace scroll region beneath the toolbar', () => {
+  assert.match(recordTable, /\.alarm-record-table \{[\s\S]*?flex: 1 1 0;[\s\S]*?height: 0;[\s\S]*?min-height: 0;/)
+  assert.match(pageStyle, /\.alarm-record-filter \{[\s\S]*?flex: none;[\s\S]*?min-width: 0;/)
 })
 
 function notificationFixture(f) {
@@ -149,7 +146,7 @@ test('shared alarm editor mounts four sections, trigger/recovery and the form re
   f.mount('alarm/components/DeviceAlarmEditorModal.vue', props)
   await flush()
   assert.equal(f.mounted.includes('DeviceAlarmSelectionSummary'), false)
-  assert.equal(f.all('a-modal')[0].props.width, 'min(100rem, calc(100vw - 2.25rem))')
+  assert.equal(f.all('a-modal')[0].props.width, 'min(1200px, calc(100vw - 48px))')
   assert.equal(f.byClass('device-alarm-editor__section').length, 4)
   assert.equal(f.byClass('device-alarm-editor__setting').length, 4)
   f.button('DeviceAlarm.editor.trigger').props.onClick()
@@ -200,7 +197,7 @@ test('unified detail forwards the device permission, model and identity and remo
   await flush()
   assert.equal(f.all('PropertyRulesPanel').length, 0)
   assert.equal(f.all('DeviceAlarmHandleModal').length, 0)
-  assert.equal(f.button('DeviceAlarm.workspace.handle'), undefined)
+  assert.equal(f.button('DeviceAlarm.workspace.handle')?.props['has-permission'], 'iot-user/device/alarm:handle')
   f.canHandle.value = true
   state.device = { id: 'd3', productKey: 'p3' }
   await flush()
@@ -212,7 +209,7 @@ test('unified detail forwards the device permission, model and identity and remo
   assert.ok(f.button('DeviceAlarm.workspace.handle'))
   f.canHandle.value = false
   await flush()
-  assert.equal(f.button('DeviceAlarm.workspace.handle'), undefined)
+  assert.equal(f.button('DeviceAlarm.workspace.handle')?.props['has-permission'], 'iot-user/device/alarm:handle')
   assert.equal(f.all('DeviceAlarmHandleModal').length, 0)
 })
 
@@ -236,23 +233,33 @@ test('global route opens the shared editor, drills into device records, and forw
   await flush()
   assert.equal(f.byClass('alarm-rule-create').length, 1)
   assert.ok(f.mounted.includes('DeviceAlarmWorkspace'))
+  assert.ok(f.mounted.includes('DeviceAlarmRecordTable'))
   assert.ok(f.mounted.includes('DeviceAlarmEditorModal'))
   assert.ok(f.mounted.includes('DeviceAlarmNotificationConfig'))
   assert.equal(f.all('a-radio-group').some(group => group.props['aria-label'] === 'DeviceAlarm.metric.source'), false)
   assert.equal(f.byClass('alarm-rule-heading__content')[0].children[0].type, 'strong')
-  assert.equal(f.byClass('alarm-all-records__icon')[0].children[0].props.type, 'AlertOutlined')
-  assert.equal(f.byClass('alarm-all-records__title')[0].children[0].type, 'strong')
-  assert.equal(f.byClass('alarm-record-filter')[0].children[0].type, 'filter')
-  assert.equal(f.byClass('alarm-record-table')[0].props.mode, 'CARD')
-  assert.equal(f.byClass('alarm-record-actions').length, 1)
-  assert.equal(f.byClass('alarm-record-device-link').length, 1)
-  assert.equal(f.byClass('alarm-record-device-link')[0].children[0].type, 'j-ellipsis')
+  assert.equal(f.byClass('alarm-all-records__title').length, 1)
+  assert.equal(f.all('ResponsiveToolbar').length, 1)
+  assert.equal(f.all('filter').length, 1)
+  assert.equal(f.all('filter')[0].props.fields.some(field => field.dataIndex === 'state'), false)
+  assert.equal(f.all('a-segmented')[0].props.value, 'all')
+  assert.equal(f.byClass('alarm-record-table')[0].props.mode, 'TABLE')
+  assert.equal(f.byClass('alarm-record-table__device-link').length, 1)
+  assert.equal(f.byClass('alarm-record-table__device-link')[0].children[0].type, 'j-ellipsis')
   assert.equal(f.all('DeviceAlarmHandleModal').length, 0)
-  assert.equal(f.button('DeviceAlarm.workspace.handle'), undefined)
-  const page = await f.byClass('alarm-record-table')[0].props.request({ pageIndex: 0, pageSize: 8 })
+  assert.equal(f.button('DeviceAlarm.record.handle')?.props['has-permission'], 'iot-user/device/alarm:handle')
+  const page = await f.byClass('alarm-record-table')[0].props.request({ pageIndex: 0, pageSize: 12 })
   assert.equal(page.success, true)
   assert.equal(f.requests.at(-1).url, 'records/_query')
-  assert.equal(f.requests.at(-1).body.pageSize, 8)
+  assert.equal(f.requests.at(-1).body.pageSize, 12)
+  f.all('a-segmented')[0].props.onChange('warning')
+  await flush()
+  await f.byClass('alarm-record-table')[0].props.request({ pageIndex: 0, pageSize: 12 })
+  const statusRequestTerms = f.requests.at(-1).body.terms
+  assert.ok(statusRequestTerms.slice(0, -1).some(term => term.column === 'state' && term.value === 'warning'))
+  assert.equal(statusRequestTerms.at(-1).terms.some(term => term.column === 'state'), false)
+  f.all('a-segmented')[0].props.onChange('all')
+  await flush()
   for (const tab of ['logs', 'handles']) {
     f.button('DeviceAlarm.workspace.' + tab).props.onClick()
     await flush()
@@ -261,7 +268,7 @@ test('global route opens the shared editor, drills into device records, and forw
     f.all('a-modal')[0].props.onCancel()
   }
   for (const id of ['d1', 'd2']) {
-    f.byClass('alarm-record-device-link')[0].props.onClick()
+    f.byClass('alarm-record-table__device-link')[0].props.onClick()
     assert.deepEqual(f.navigation.at(-1), ['p', id, { tab: 'alarm' }, f.route])
     Object.assign(f.record, { sourceType: 'product', targetType: 'device', targetId: 'd2' })
     await flush()
@@ -269,10 +276,10 @@ test('global route opens the shared editor, drills into device records, and forw
   f.record.targetType = 'product'
   f.canHandle.value = true
   await flush()
-  assert.equal(f.byClass('alarm-record-device-link').length, 0)
+  assert.equal(f.byClass('alarm-record-table__device-link').length, 0)
   assert.ok(textContent(f.tree).includes('Sensor'))
   assert.equal(f.all('DeviceAlarmHandleModal').length, 1)
-  f.button('DeviceAlarm.workspace.handle').props.onClick()
+  f.button('DeviceAlarm.record.handle').props.onClick()
   await flush()
   assert.equal(f.all('DeviceAlarmHandleModal')[0].props.state.record.id, 'r1')
   f.byClass('alarm-rule-create')[0].props.onClick()
@@ -445,7 +452,7 @@ test('the global edit action retries a failed PUT with the same draft and closes
   await flush()
   const modal = () => f.all('a-modal').find(node => node.props['wrap-class-name'] === 'device-alarm-editor-modal-wrap')
   const nameInput = () => f.all('a-input').find(node => node.props.placeholder === 'DeviceAlarm.placeholder.name')
-  f.all('a-menu-item').find(node => textContent(node).trim() === 'DeviceAlarm.action.edit').props.onClick()
+  f.button('DeviceAlarm.action.edit').props.onClick()
   await flush()
   assert.equal(modal().props.open, true)
   assert.equal(nameInput().props.value, 'High')

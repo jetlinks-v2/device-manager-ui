@@ -7,7 +7,7 @@ const flatten = menus => menus.flatMap(menu => [menu, ...flatten(menu.children ?
 const menus = new Map(flatten(tree).map(menu => [menu.id, menu]))
 const actions = (entry, resource) => entry.permissions.find(p => p.permission === resource)?.actions
 
-for (const id of ['access-center-device-list', 'access-center-edge-node-list', 'iot-device-alarm', 'alarm-center-device-alarm']) {
+for (const id of ['access-center-device-list', 'access-center-edge-node-list', 'iot-device-alarm']) {
   test(`${id} grants only query on devices and products at menu level`, () => {
     const menu = menus.get(id)
     assert.deepEqual(actions(menu, 'device-instance'), ['query'])

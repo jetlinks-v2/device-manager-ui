@@ -17,11 +17,21 @@
     <template v-if="rich" #option="option">
       <IotAlarmTargetOption :option="productOption(option)" :type="optionType" />
     </template>
+    <template #dropdownRender="{ menuNode: menu }">
+      <div v-if="loadError" class="iot-target-select__error">
+        <span>{{ $t('DeviceAlarm.workspace.listError') }}</span>
+        <a-button type="link" size="small" @mousedown.prevent @click.stop="load">
+          {{ $t('DeviceAlarm.workspace.retry') }}
+        </a-button>
+      </div>
+      <component :is="menu" />
+    </template>
   </a-select>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch, type PropType } from 'vue'
+import { useI18n } from 'vue-i18n'
 import IotAlarmTargetOption from './IotAlarmTargetOption.vue'
 
 export type IotAlarmTargetSelectOption = {
@@ -55,11 +65,15 @@ const emit = defineEmits<{
   (event: 'change', value: string | undefined, option?: IotAlarmTargetSelectOption): void
 }>()
 
+const { t: $t } = useI18n()
 const loading = ref(false)
 const loaded = ref(false)
+const loadError = ref(false)
 const keyword = ref('')
 const remoteOptions = ref<IotAlarmTargetSelectOption[]>([])
 let searchTimer: ReturnType<typeof setTimeout> | undefined
+let requestSequence = 0
+let disposed = false
 
 const dropdownMatchSelectWidth = computed(() => props.rich ? 336 : true)
 
@@ -80,23 +94,32 @@ const productOption = (option: any): IotAlarmTargetSelectOption =>
   option?.data?.label ? option.data : option
 
 const filterOption = (input: string, option: any) => {
-  const keyword = input.trim().toLocaleLowerCase()
-  if (!keyword) return true
+  const query = input.trim().toLocaleLowerCase()
+  if (!query) return true
   const current = productOption(option)
   const product = current?.data as Record<string, any> || {}
   return [current?.label, current?.value, product.id]
     .filter(Boolean)
-    .some(value => String(value).toLocaleLowerCase().includes(keyword))
+    .some(value => String(value).toLocaleLowerCase().includes(query))
 }
 
 async function load() {
+  const sequence = ++requestSequence
   loading.value = true
+  loadError.value = false
   try {
     const page = await props.request({ keyword: keyword.value, pageIndex: 0, pageSize: 100 })
-    remoteOptions.value = page.data
+    if (disposed || sequence !== requestSequence) return
+    remoteOptions.value = Array.isArray(page?.data) ? page.data : []
     loaded.value = true
+  } catch {
+    if (!disposed && sequence === requestSequence) {
+      loadError.value = true
+    }
   } finally {
-    loading.value = false
+    if (!disposed && sequence === requestSequence) {
+      loading.value = false
+    }
   }
 }
 
@@ -111,26 +134,51 @@ function handleSearch(value: string) {
 }
 
 function handleChange(value: unknown) {
+  if (searchTimer) clearTimeout(searchTimer)
   const nextValue = typeof value === 'string' ? value : undefined
   emit('update:modelValue', nextValue)
   emit('change', nextValue, nextValue ? options.value.find((item) => item.value === nextValue) : undefined)
 }
 
 function handleClear() {
+  requestSequence += 1
+  if (searchTimer) clearTimeout(searchTimer)
   keyword.value = ''
   loaded.value = false
+  loadError.value = false
+  loading.value = false
   remoteOptions.value = []
 }
 
 watch(
   () => props.reloadKey,
   () => {
+    requestSequence += 1
+    if (searchTimer) clearTimeout(searchTimer)
     keyword.value = ''
     loaded.value = false
+    loadError.value = false
+    loading.value = false
     remoteOptions.value = []
     if (props.loadOnReload) void load()
   },
 )
 
-onBeforeUnmount(() => searchTimer && clearTimeout(searchTimer))
+onBeforeUnmount(() => {
+  disposed = true
+  requestSequence += 1
+  if (searchTimer) clearTimeout(searchTimer)
+})
 </script>
+
+<style scoped lang="less">
+.iot-target-select__error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-color-secondary);
+  font-size: var(--fs-12);
+}
+</style>

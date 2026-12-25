@@ -14,7 +14,8 @@ export const update = (data: object) => request.patch(`/firmware`, data);
 
 export const remove = (id: string) => request.remove(`/firmware/${id}`);
 
-export const query = (data: object) => request.post(`/firmware/_query/`, data);
+export const query = (data: object, config?: Pick<AxiosRequestConfig, 'signal'>) =>
+    request.post(`/firmware/_query/`, data, config);
 
 export const queryPaginateNot = (data: object) => request.post('/firmware/_query/no-paging',data)
 

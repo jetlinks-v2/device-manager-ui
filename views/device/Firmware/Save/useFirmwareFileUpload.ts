@@ -1,6 +1,6 @@
 import { ref, watch, type Ref } from 'vue';
 import { notification, type UploadChangeParam, type UploadFile } from 'ant-design-vue';
-import { onlyMessage } from '@jetlinks-web/utils';
+import { onlyMessage } from '@jetlinks-web-core/utils';
 import { useI18n } from 'vue-i18n';
 import { useSystemStore } from '@jetlinks-web-core/store/system';
 

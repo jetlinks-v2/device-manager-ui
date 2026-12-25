@@ -33,19 +33,33 @@ export async function queryConfiguredPropertyIds(target: Pick<DeviceAlarmTargetO
   return new Set(rows.filter(isDeviceAlarmPreprocess).map(row => row.property).filter(Boolean))
 }
 
+function assertWriteSuccess(response: unknown, fallbackMessage: string) {
+  if (response && typeof response === 'object') {
+    const envelope = response as { success?: unknown; status?: unknown; message?: unknown }
+    if (envelope.success === false || ('status' in envelope && Number(envelope.status) >= 400)) {
+      throw new Error(typeof envelope.message === 'string' && envelope.message ? envelope.message : fallbackMessage)
+    }
+  }
+}
+
 /** 整卡按解析快照编码，告警局部更新则传入已合并的链。仅空产品链使用 DELETE，设备空链仍需 PUT。 */
 export async function saveRule(scope: RuleScope, property: string, input: ThingPropertyPreprocess | { parsed: ParsedRule; draft: RuleDraft }) {
   const raw = 'parsed' in input ? buildRule(input.parsed, input.draft) : input
-  if (scope.deviceId) await deviceAlarmApi.saveDeviceAlarm(scope.productId, scope.deviceId, property, raw)
-  else if (isEmptyRule(raw)) await deviceAlarmApi.deleteProductAlarm(scope.productId, property)
-  else await deviceAlarmApi.saveProductAlarm(scope.productId, property, raw)
+  const response = scope.deviceId
+    ? await deviceAlarmApi.saveDeviceAlarm(scope.productId, scope.deviceId, property, raw)
+    : isEmptyRule(raw)
+      ? await deviceAlarmApi.deleteProductAlarm(scope.productId, property)
+      : await deviceAlarmApi.saveProductAlarm(scope.productId, property, raw)
+  assertWriteSuccess(response, 'PropertyRules.saveFailed')
   return raw
 }
 
 /** 恢复继承只删除设备覆盖，不能删除产品配置。确认框与二次授权校验在编辑会话内完成。 */
-export function restoreRule(scope: RuleScope, property: string) {
+export async function restoreRule(scope: RuleScope, property: string) {
   if (!scope.deviceId) throw new Error('Device scope required')
-  return deviceAlarmApi.deleteDeviceAlarm(scope.productId, scope.deviceId, property)
+  const response = await deviceAlarmApi.deleteDeviceAlarm(scope.productId, scope.deviceId, property)
+  assertWriteSuccess(response, 'PropertyRules.saveFailed')
+  return response
 }
 
 /**

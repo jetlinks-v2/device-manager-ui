@@ -4,16 +4,17 @@
         :ok-text="$t('Save.index.978508-2')"
         :cancel-text="$t('Save.index.978508-3')"
         :open="true"
-        width="700px"
+        width="min(720px, calc(100vw - 48px))"
         :confirm-loading="loading"
         :ok-button-props="{ disabled: uploading }"
-        :maskClosable="false"
+        :mask-closable="false"
+        destroy-on-close
         @cancel="handleCancel"
         @ok="handleOk"
     >
-        <a-spin :spinning="_loading">
+        <div class="firmware-save__body">
             <a-form
-                class="form"
+                class="firmware-save__form"
                 layout="vertical"
                 :model="formData"
                 name="basic"
@@ -30,33 +31,37 @@
                                 :label="$t('Application.index.385271-3')"
                                 :i18n-max-length="64"
                                 :maxlength="64"
-                        /></a-form-item>
+                            />
+                        </a-form-item>
                     </a-col>
-                    <a-col :span="24"
-                        ><a-form-item
+                    <a-col :span="24">
+                        <a-form-item
                             :label="$t('Save.index.978508-6')"
                             v-bind="validateInfos.productId"
                         >
                             <a-select
                                 v-model:value="formData.productId"
-                                :options="productOptions"
+                                :options="resolvedProductOptions"
                                 :placeholder="$t('Save.index.978508-7')"
-                                allowClear
+                                allow-clear
                                 show-search
                                 :filter-option="filterOption"
-                            /> </a-form-item
-                    ></a-col>
-                    <a-col :span="12"
-                        ><a-form-item
+                            />
+                        </a-form-item>
+                    </a-col>
+                    <a-col :span="12">
+                        <a-form-item
                             :label="$t('Save.index.978508-8')"
                             v-bind="validateInfos.version"
                         >
                             <a-input
                                 :placeholder="$t('Save.index.978508-9')"
-                                v-model:value="formData.version" /></a-form-item
-                    ></a-col>
-                    <a-col :span="12"
-                        ><a-form-item
+                                v-model:value="formData.version"
+                            />
+                        </a-form-item>
+                    </a-col>
+                    <a-col :span="12">
+                        <a-form-item
                             :label="$t('Save.index.978508-10')"
                             v-bind="validateInfos.versionOrder"
                         >
@@ -65,12 +70,12 @@
                                 style="width: 100%"
                                 :min="1"
                                 :max="99999"
-                                v-model:value="
-                                    formData.versionOrder
-                                " /></a-form-item
-                    ></a-col>
-                    <a-col :span="12"
-                        ><a-form-item
+                                v-model:value="formData.versionOrder"
+                            />
+                        </a-form-item>
+                    </a-col>
+                    <a-col :span="12">
+                        <a-form-item
                             :label="$t('Save.index.978508-12')"
                             v-bind="validateInfos.signMethod"
                         >
@@ -81,30 +86,30 @@
                                     { label: 'SHA256', value: 'sha256' },
                                 ]"
                                 :placeholder="$t('Save.index.978508-13')"
-                                allowClear
+                                allow-clear
                                 show-search
                                 :filter-option="filterOption"
                                 @change="changeSignMethod"
                             />
                         </a-form-item>
                     </a-col>
-                    <a-col :span="12"
-                        ><a-form-item v-bind="validateInfos.sign">
+                    <a-col :span="12">
+                        <a-form-item v-bind="validateInfos.sign">
                             <template #label>
                                 {{ $t('Save.index.978508-14') }}
-                                <a-tooltip
-                                    :title="$t('Save.index.978508-15')"
-                                >
+                                <a-tooltip :title="$t('Save.index.978508-15')">
                                     <AIcon
                                         type="QuestionCircleOutlined"
-                                        style="margin-left: 2px"
+                                        class="firmware-save__hint-icon"
                                     />
                                 </a-tooltip>
                             </template>
                             <a-input
                                 :placeholder="$t('Save.index.978508-16')"
-                                v-model:value="formData.sign" /></a-form-item
-                    ></a-col>
+                                v-model:value="formData.sign"
+                            />
+                        </a-form-item>
+                    </a-col>
                     <a-col :span="24">
                         <a-form-item
                             :label="$t('Save.index.978508-17')"
@@ -114,11 +119,18 @@
                                 v-model:modelValue="formData.url"
                                 v-model:extraValue="extraValue"
                                 v-model:uploading="uploading"
-                            /> </a-form-item
-                    ></a-col>
+                            />
+                        </a-form-item>
+                    </a-col>
                     <a-col :span="24">
                         <a-form-item :label="$t('Save.index.978508-35')" v-bind="validateInfos.size">
-                            <a-input-number style="width: 100%;" v-model:value="formData.size" :placeholder="$t('Save.index.978508-34')" :min="0" addon-after="Byte"></a-input-number>
+                            <a-input-number
+                                style="width: 100%"
+                                v-model:value="formData.size"
+                                :placeholder="$t('Save.index.978508-34')"
+                                :min="0"
+                                addon-after="Byte"
+                            />
                         </a-form-item>
                     </a-col>
                     <a-col :span="24">
@@ -127,24 +139,19 @@
                             v-bind="validateInfos.properties"
                         >
                             <a-form
-                                :class="
-                                    dynamicValidateForm.properties.length !==
-                                        0 && 'formRef'
-                                "
+                                :class="{ 'firmware-save__properties': dynamicValidateForm.properties.length > 0 }"
                                 ref="formRef"
                                 name="dynamic_form_nest_item"
                                 :model="dynamicValidateForm"
                             >
                                 <div
-                                    class="formRef-content"
-                                    v-for="(
-                                        propertie, index
-                                    ) in dynamicValidateForm.properties"
-                                    :key="propertie.keyid"
+                                    class="firmware-save__property-row"
+                                    v-for="(property, index) in dynamicValidateForm.properties"
+                                    :key="property.keyid"
                                 >
                                     <a-form-item
-                                        :label="index === 0 && 'Key'"
-                                        class="formRef-form-item"
+                                        :label="index === 0 ? 'Key' : undefined"
+                                        class="firmware-save__property-field"
                                         :name="['properties', index, 'id']"
                                         :rules="{
                                             required: true,
@@ -152,13 +159,13 @@
                                         }"
                                     >
                                         <a-input
-                                            v-model:value="propertie.id"
+                                            v-model:value="property.id"
                                             :placeholder="$t('Save.index.978508-19')"
                                         />
                                     </a-form-item>
                                     <a-form-item
-                                        :label="index === 0 && 'Value'"
-                                        class="formRef-form-item"
+                                        :label="index === 0 ? 'Value' : undefined"
+                                        class="firmware-save__property-field"
                                         :name="['properties', index, 'value']"
                                         :rules="{
                                             required: true,
@@ -166,39 +173,39 @@
                                         }"
                                     >
                                         <a-input
-                                            v-model:value="propertie.value"
+                                            v-model:value="property.value"
                                             :placeholder="$t('Save.index.978508-20')"
                                         />
                                     </a-form-item>
                                     <a-form-item
-                                        :label="index === 0 && $t('Save.index.978508-21')"
-                                        class="formRef-form-item-action"
+                                        :label="index === 0 ? $t('Save.index.978508-21') : undefined"
+                                        class="firmware-save__property-action"
                                     >
-                                        <j-permission-button
-                                            type="text"
-                                            :popConfirm="{
-                                                title: $t('Save.index.978508-22'),
-                                                onConfirm: () =>
-                                                    removeList(propertie),
-                                            }"
+                                        <a-popconfirm
+                                            :title="$t('Save.index.978508-22')"
+                                            @confirm="removeList(property)"
                                         >
-                                            <AIcon type="DeleteOutlined"
-                                        /></j-permission-button>
+                                            <a-tooltip :title="$t('Firmware.task.deleteRow')">
+                                                <a-button
+                                                    type="text"
+                                                    danger
+                                                    :aria-label="$t('Firmware.task.deleteRow')"
+                                                >
+                                                    <template #icon><AIcon type="DeleteOutlined" /></template>
+                                                </a-button>
+                                            </a-tooltip>
+                                        </a-popconfirm>
                                     </a-form-item>
                                 </div>
-                                <a-form-item class="formRef-form-item-add">
-                                    <a-button
-                                        type="dashed"
-                                        block
-                                        @click="addList"
-                                    >
+                                <a-form-item class="firmware-save__property-add">
+                                    <a-button type="dashed" block @click="addList">
                                         <AIcon type="PlusOutlined" />
                                         {{ $t('Save.index.978508-23') }}
                                     </a-button>
                                 </a-form-item>
                             </a-form>
-                        </a-form-item></a-col
-                    >
+                        </a-form-item>
+                    </a-col>
                     <a-col :span="24">
                         <a-form-item
                             :label="$t('Save.index.978508-24')"
@@ -213,290 +220,80 @@
                                 textarea
                                 :maxlength="200"
                                 :rows="3"
-                                showCount
-                            /> </a-form-item
-                    ></a-col>
+                                show-count
+                            />
+                        </a-form-item>
+                    </a-col>
                 </a-row>
             </a-form>
-        </a-spin>
+        </div>
     </a-modal>
 </template>
+
 <script lang="ts" setup>
-import { Form } from 'ant-design-vue';
-import { cloneDeep } from 'lodash-es';
-import { I18nTextField, type I18nMessages } from '@jetlinks-web-core/components';
-import { useValidateInfosBlur } from '@device-manager-ui/hooks/useValidateInfosBlur';
+import { I18nTextField } from '@jetlinks-web-core/components';
 import FileUpload from './FileUpload.vue';
-import {
-    save,
-    update,
-    validateVersion,
-} from '../../../../api/firmware';
-import type { FormInstance } from 'ant-design-vue';
-import type { Properties } from '../type';
-import { onlyMessage } from '@jetlinks-web-core/utils/comm';
-import { useI18n } from 'vue-i18n';
-import { getI18nText } from '../../../../utils/i18n';
+import { FirmwareSaveProps, useFirmwareSave } from './useFirmwareSave';
 
-const { t: $t } = useI18n();
-const formRef = ref<FormInstance>();
-const dynamicValidateForm = reactive<{ properties: Properties[] }>({
-    properties: [],
-});
+defineOptions({ name: 'FirmwareSaveModal' });
 
-const removeList = (item: Properties) => {
-    let index = dynamicValidateForm.properties.indexOf(item);
-    if (index !== -1) {
-        dynamicValidateForm.properties.splice(index, 1);
-    }
-};
-const addList = () => {
-    dynamicValidateForm.properties.push({
-        id: '',
-        value: '',
-        keyid: Date.now(),
-    });
-};
+const props = defineProps(FirmwareSaveProps);
+const emit = defineEmits<{ (event: 'change', saved: boolean): void }>();
 
-const loading = ref(false);
-const uploading = ref(false);
-const _loading = ref(false);
-const useForm = Form.useForm;
-
-const props = defineProps({
-    data: {
-        type: Object,
-        default: () => {},
-    },
-    productOptions: {
-        type: Array,
-        default: [],
-    },
-});
-
-const emit = defineEmits(['change']);
-
-const id = props.data.id;
-const VersionOrder = props.data.versionOrder;
-const VersionSign = props.data.sign;
-const VersionUrl = props.data.url;
-
-const formData: any = ref({
-    name: '',
-    productId: undefined,
-    version: '',
-    versionOrder: '',
-    signMethod: undefined,
-    sign: '',
-    url: '',
-    properties: [],
-    description: '',
-    i18nMessages: {} as I18nMessages,
-    size: ''
-});
-
-const extraValue: any = ref({});
-
-const validatorSign = async (_: Record<string, any>, value: string) => {
-    const { signMethod, url } = formData.value;
-    if (id && VersionSign === value && VersionUrl === url) {
-        return Promise.resolve();
-    } else {
-        if (value && !!signMethod && !!url && !!extraValue.value) {
-            return extraValue.value[signMethod] !== value
-                ? Promise.reject($t('Save.index.978508-26'))
-                : Promise.resolve();
-        }
-    }
-};
-const validatorVersionOrder = async (_: Record<string, any>, value: string) => {
-    if (id && VersionOrder === value) {
-        return Promise.resolve();
-    } else {
-        const { signMethod, productId } = formData.value;
-        if (value && !!signMethod && productId) {
-            const res = await validateVersion(productId, value);
-            if (res.status === 200) {
-                return res.result
-                    ? Promise.reject($t('Save.index.978508-27'))
-                    : Promise.resolve();
-            }
-        }
-    }
-};
-
-const validatorProductExist = async (_: Record<string, any>, value: string) => {
-    if (!value) {
-        return Promise.resolve();
-    } else {
-        const dt = props.productOptions.find((i: any) => i.value === value);
-        if (dt) {
-            return Promise.resolve();
-        } else {
-            return Promise.reject($t('Save.index.978508-28'));
-        }
-    }
-};
-
-const validatorVersionValue = async (_rule: any, value: any) => {
-    return new Promise(async (resolve, reject) => {
-        const posReg = /^[1-9]\d*$/;
-        if (posReg.test(value.toString())) {
-            return resolve('');
-        } else {
-            return reject($t('Save.index.978508-29'));
-        }
-    });
-};
-const { resetFields, validate, validateInfos, rulesRef } = useForm(
+const {
+    $t,
+    formRef,
+    dynamicValidateForm,
+    loading,
+    uploading,
     formData,
-    reactive({
-        name: [
-            { required: true, message: $t('Application.index.385271-4') },
-            { max: 64, message: $t('Save.index.978508-30') },
-        ],
-        productId: [
-            { required: true, message: $t('Save.index.978508-7') },
-            { validator: validatorProductExist, trigger: 'blur' },
-        ],
-        version: [
-            { required: true, message: $t('Save.index.978508-9') },
-            { max: 64, message: $t('Save.index.978508-30'), trigger: 'change' },
-        ],
-        versionOrder: [
-            { required: true, message: $t('Save.index.978508-11') },
-            { validator: validatorVersionOrder, trigger: 'blur' },
-            { validator: validatorVersionValue, trigger: 'change' },
-        ],
-        size:[
-            {
-                required: true, message: $t('Save.index.978508-34')
-            }
-        ],
-        signMethod: [{ required: true, message: $t('Save.index.978508-13') }],
-        sign: [
-            { required: true, message: $t('Save.index.978508-16') },
-            // { validator: validatorSign },
-        ],
-        url: [{ required: true, message: $t('Save.index.978508-31') }],
-        description: [{ max: 200, message: $t('Save.index.978508-32') }],
-    }),
-);
-useValidateInfosBlur({ validateInfos, validate, rulesRef });
-
-const filterOption = (input: string, option: any) => {
-    return option.label.toLowerCase().indexOf(input.toLowerCase()) >= 0;
-};
-
-const handleOk = async () => {
-    const { properties }: any = await formRef.value?.validate();
-
-    validate()
-        .then(async (res: any) => {
-            const product: any = props.productOptions.find(
-                (item: any) => item?.value === res.productId,
-            );
-            const productName = product?.label || props.data?.url;
-            const params = {
-                ...toRaw(formData.value),
-                properties: !!properties ? properties : [],
-                productName,
-            };
-            loading.value = true;
-            const response = !id
-                ? await save(params).catch(() => {})
-                : await update({ ...props.data, ...params }).catch(() => {});
-            if (response?.status === 200) {
-                onlyMessage($t('Save.index.978508-33'), 'success');
-
-                emit('change', true);
-            }
-            loading.value = false;
-        })
-        .catch((err) => {
-            loading.value = false;
-        });
-};
-
-const handleCancel = () => {
-    emit('change', false);
-};
-
-const changeSignMethod = () => {
-    formData.value.sign = '';
-    formData.value.url = '';
-    formData.value.size = undefined
-};
-
-watch(
-    () => props.data,
-    (value) => {
-        // 新增时也接收解析失败前的数据，缺失字段沿用表单默认值。
-        // 协议化固件不返回旧式 properties，统一使用空数组。
-        const properties = Array.isArray(value.properties)
-            ? value.properties
-            : [];
-        // 展示值按当前请求语言初始化，翻译独立复制以保留其他语言并隔离取消操作。
-        formData.value = {
-            ...formData.value,
-            ...value,
-            name: getI18nText(value, 'name'),
-            description: getI18nText(value, 'description'),
-            i18nMessages: cloneDeep(value.i18nMessages || {}),
-            properties,
-        };
-        dynamicValidateForm.properties = properties;
-    },
-    { immediate: true, deep: true },
-);
-watch(
-    () => extraValue.value,
-    () => {
-        validate('sign')
-        formData.value.size = extraValue.value?.length
-    },
-    { deep: true },
-);
+    extraValue,
+    resolvedProductOptions,
+    validateInfos,
+    removeList,
+    addList,
+    filterOption,
+    handleOk,
+    handleCancel,
+    changeSignMethod,
+} = useFirmwareSave(props, emit);
 </script>
 
 <style lang="less" scoped>
-.form {
-    .form-radio-button {
-        width: 148px;
-        height: 80px;
-        padding: 0;
-        img {
-            width: 100%;
-            height: 100%;
-        }
-    }
-    .form-url-button {
-        margin-top: 10px;
-    }
-    .form-submit {
-        background-color: @primary-color !important;
-    }
+.firmware-save__body {
+    max-height: min(68vh, 640px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: var(--space-1);
 }
-.formRef {
-    border: 1px dashed #d9d9d9;
-    .formRef-title {
-        display: flex;
-        justify-content: space-between;
-    }
-    .formRef-content {
-        padding: 10px;
-        display: flex;
-        margin-bottom: 10px;
-        .formRef-form-item {
-            width: 47%;
-            padding-right: 10px;
-        }
-        .formRef-form-item-action {
-            width: 10%;
-        }
-    }
-    .formRef-form-item-add {
-        margin-top: 20px;
-    }
+
+.firmware-save__hint-icon {
+    margin-left: var(--space-1);
+}
+
+.firmware-save__properties {
+    border: 1px dashed var(--line-strong);
+    border-radius: var(--r-3);
+    padding: var(--space-3);
+}
+
+.firmware-save__property-row {
+    display: flex;
+    gap: var(--space-3);
+    align-items: flex-start;
+    margin-bottom: var(--space-2);
+}
+
+.firmware-save__property-field {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.firmware-save__property-action {
+    flex: none;
+}
+
+.firmware-save__property-add {
+    margin-bottom: 0;
 }
 </style>

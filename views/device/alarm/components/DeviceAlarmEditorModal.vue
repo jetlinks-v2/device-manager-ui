@@ -1,11 +1,10 @@
 <template>
   <a-modal
     :open="open"
-    width="min(100rem, calc(100vw - 2.25rem))"
+    width="min(1200px, calc(100vw - 48px))"
     :mask-closable="false"
     :closable="!saving"
     :keyboard="!saving"
-    :body-style="{ padding: 0 }"
     wrap-class-name="device-alarm-editor-modal-wrap"
     centered
     @cancel="close"

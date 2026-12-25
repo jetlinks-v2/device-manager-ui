@@ -3,7 +3,9 @@
     <div v-for="group in view.groups" :key="group.id" class="notification-group">
       <div v-if="!summaryOnly" class="notification-group__heading">
         <a-button type="link" size="small" :disabled="disabled" @click="$emit('edit', group.id)"><img v-if="group.key === 'wechat' || group.key === 'dingtalk'" class="notification-group__icon" :src="group.key === 'wechat' ? WeixinCorp : DingTalk" alt="" />{{ group.label }}</a-button>
-        <a-button type="text" size="small" :disabled="disabled" :aria-label="$t('DeviceAlarm.notification.removeChannel', { channel: group.label })" @click="$emit('remove', { channelId: group.id })"><AIcon type="CloseOutlined" /></a-button>
+        <a-tooltip :title="$t('DeviceAlarm.notification.removeChannel', { channel: group.label })">
+          <a-button type="text" size="small" :disabled="disabled" :aria-label="$t('DeviceAlarm.notification.removeChannel', { channel: group.label })" @click="$emit('remove', { channelId: group.id })"><AIcon type="CloseOutlined" /></a-button>
+        </a-tooltip>
       </div>
       <span v-if="group.fixed" class="notification-group__hint">{{ $t('DeviceAlarm.notification.fixedRecipientHint') }}</span>
       <template v-else>
@@ -33,7 +35,7 @@ const view = reactive(useAlarmNotificationGroups(props))
 const visible = computed(() => !props.summaryOnly || view.groups.some(group => group.fixed || group.users.length || group.dimensions)
   || view.directory.selectedFailed || view.targets.failedKinds.length > 0)
 </script>
-<style scoped>
+<style scoped lang="less">
 .notification-groups { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .notification-group { min-width: 0; }
 .notification-group__heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
@@ -41,5 +43,5 @@ const visible = computed(() => !props.summaryOnly || view.groups.some(group => g
 .notification-group__icon { width: 16px; height: 16px; margin-inline-end: var(--space-1); object-fit: contain; vertical-align: middle; }
 .notification-group__users { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .notification-group__users :deep(.ant-tag) { max-width: 100%; margin: 0; white-space: normal; overflow-wrap: anywhere; }
-.notification-group__hint { color: var(--jet-theme-text-secondary); font-size: var(--fs-12); overflow-wrap: anywhere; }
+.notification-group__hint { color: var(--text-color-secondary); font-size: var(--fs-12); overflow-wrap: anywhere; }
 </style>

@@ -14,7 +14,17 @@ export interface AlarmQuery {
 const iotRuleSource = () => ({ column: 'alarmConfigSource', termType: 'in',
   value: ['device-property-preprocessor', METRIC_ALARM_SOURCE] })
 
+function assertApiSuccess(response: unknown, fallbackMessage: string) {
+  if (response && typeof response === 'object') {
+    const envelope = response as { success?: unknown; status?: unknown; message?: unknown }
+    if (envelope.success === false || ('status' in envelope && Number(envelope.status) >= 400)) {
+      throw new Error(typeof envelope.message === 'string' && envelope.message ? envelope.message : fallbackMessage)
+    }
+  }
+}
+
 function unwrap(response: unknown): unknown {
+  assertApiSuccess(response, 'Alarm request failed')
   return response && typeof response === 'object' && 'result' in response ? response.result : response
 }
 
@@ -26,15 +36,23 @@ function pageOf(response: unknown): { data: DeviceAlarmEvent[]; total: number } 
 }
 
 /** 预处理 id 由产品、设备范围和属性生成；缺失时不能降级为按名称或设备匹配。 */
-export async function queryRuleRecords(ruleId: string | undefined, query: AlarmQuery, deviceId?: string) {
-  return pageOf(await queryByDevice({ ...query, terms: [
+export async function queryRuleRecords(
+  ruleId: string | undefined,
+  query: AlarmQuery,
+  deviceId?: string,
+  signal?: AbortSignal,
+  state?: 'warning' | 'normal',
+) {
+  const payload = { ...query, terms: [
     ...(ruleId ? [{ column: 'alarmConfigId', termType: 'eq', value: ruleId }] : []),
     ...(deviceId ? [
       { column: 'sourceId', termType: 'eq', value: deviceId },
       { column: 'targetType', termType: 'eq', value: 'device' },
     ] : [iotRuleSource()]),
+    ...(state ? [{ column: 'state', termType: 'eq', value: state }] : []),
     { terms: query.terms || [] },
-  ] }))
+  ] }
+  return pageOf(await (signal ? queryByDevice(payload, { signal }) : queryByDevice(payload)))
 }
 
 export async function queryRecordHistory(recordId: string, tab: HistoryTab, query: AlarmQuery) {
@@ -74,6 +92,7 @@ export async function handleDeviceAlarm(record: DeviceAlarmEvent, description: s
     || !describe || describe.length > 200) throw new Error('Invalid alarm handling input')
   const response = await handlePreconditioning({ alarmRecordId: record.id, alarmConfigId: record.alarmConfigId,
     alarmTime: record.alarmTime, describe, type: 'user', state: 'normal' })
+  assertApiSuccess(response, 'Alarm handling failed')
   if (response && typeof response === 'object' && 'status' in response && response.status !== 200) {
     throw new Error('Alarm handling failed')
   }
