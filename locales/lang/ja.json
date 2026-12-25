@@ -10037,6 +10037,7 @@
   "Region.edit.division": "行政区画",
   "Region.edit.change": "変更",
   "Region.edit.search": "名称またはコードで検索",
+  "Region.edit.parentRestricted": "上位地域を表示できません",
   "Region.edit.root": "なし（最上位）",
   "Region.edit.draw": "地図で描画",
   "Region.edit.drawUnavailable": "高徳地図を設定して境界を描画するか、GeoJSON をインポートしてください。",

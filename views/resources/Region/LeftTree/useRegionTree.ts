@@ -68,7 +68,9 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
       const response = await getRegionDetail(node.id);
       if (sequence !== detailGeneration) return;
       if (!response.success || !response.result) throw new Error('Region detail unavailable');
-      emit('select', response.result.code, response.result);
+      const detail = response.result;
+      const hiddenParent = detail.parentId && !findNodeById(treeData.value, detail.parentId);
+      emit('select', detail.code, hiddenParent ? { ...detail, parentId: undefined } : detail);
     } catch {
       if (sequence === detailGeneration) { selectedReadId = undefined; detailFailed.value = true; emit('select'); }
     } finally { if (sequence === detailGeneration) emit('loading', false); }
@@ -167,7 +169,7 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
     if (regionState.treeMask) return;
     editGeneration++;
     mode.value = "add";
-    const _children = _data ? _data.children || [] : treeData.value;
+    const _children = _data ? _data.children || [] : treeData.value.filter(node => !node.parentId);
     const lastItem = _children.length ? _children[_children.length - 1] : null;
     const sortIndex = lastItem ? lastItem.sortIndex + 1 : 1;
     current.value = _data
@@ -196,19 +198,20 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
       }
     };
     const source = locate(data, info.dragNode.key);
-    if (!source || source.node.id === info.node.key || locate(source.node.children || [], info.node.key)) return;
+    if (!source || (!source.parent && source.node.parentId) || source.node.id === info.node.key || locate(source.node.children || [], info.node.key)) return;
     source.nodes.splice(source.index, 1);
     const target = locate(data, info.node.key);
     if (!target) return;
     const position = info.dropPosition - Number(info.node.pos.split('-').at(-1));
     const inside = !info.dropToGap || (position === 1 && info.node.expanded && target.node.children?.length);
+    if (!inside && !target.parent && target.node.parentId) return;
     const destination = inside ? (target.node.children ||= []) : target.nodes;
     source.node.parentId = inside ? target.node.id : (target.node.parentId || '');
     destination.splice(inside ? 0 : target.index + (position < 0 ? 0 : 1), 0, source.node);
     if (source.parent) source.parent.isLeaf = source.nodes.length === 0;
     if (inside) target.node.isLeaf = false;
     const updates = new Map<string, { id: string; parentId: string; sortIndex: number }>();
-    for (const siblings of new Set<any[]>([source.nodes, destination])) siblings.forEach((node, index) => {
+    for (const siblings of new Set<any[]>([source.nodes, destination])) siblings.filter(node => siblings !== data || !node.parentId).forEach((node, index) => {
       node.sortIndex = index + 1;
       const original = locate(treeData.value, node.id)?.node;
       if (original?.sortIndex !== node.sortIndex || (original?.parentId || '') !== (node.parentId || ''))
@@ -235,14 +238,17 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
   const selectById = (id: string) => {
     const node = findNodeById(treeData.value, id);
     searchValue.value = undefined;
-    let parentId = node?.parentId;
+    if (!node) return;
+    let parentId = node.parentId;
     const visited = new Set<string>();
     while (parentId && !visited.has(parentId)) {
+      const parent = findNodeById(treeData.value, parentId);
+      if (!parent) break;
       visited.add(parentId);
-      parentId = findNodeById(treeData.value, parentId)?.parentId;
+      parentId = parent.parentId;
     }
     expandedKeys.value = [...new Set([...expandedKeys.value, ...visited])];
-    return selectRegion(node || { id });
+    return selectRegion(node);
   };
 
   const treeLoading = ref(false);
@@ -279,7 +285,8 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
       ? nodes.filter(node => node.level <= INITIAL_EXPAND_DEPTH && !node.isLeaf).map(node => node.id)
       : expandedKeys.value.filter(id => indexed.get(id)?.children?.length);
     // Commit a complete tree once; network chunks must not insert/reflow rows under the reader.
-    treeData.value = nodes.filter(node => node.level === 1);
+    // A directly granted node can be visible without any of its ancestors.
+    treeData.value = nodes.filter(node => !indexed.has(node.parentId));
     const selected = indexed.get(String(selectedKeys.value[0])) || treeData.value[0];
     if (selected) void selectRegion(selected);
     else {

@@ -10210,6 +10210,7 @@
   "Region.edit.division": "行政区划",
   "Region.edit.change": "更换",
   "Region.edit.search": "按名称或区划代码搜索",
+  "Region.edit.parentRestricted": "上级地区不可见",
   "Region.edit.root": "无上级（顶级地区）",
   "Region.edit.draw": "地图绘制",
   "Region.edit.drawUnavailable": "配置高德地图后可绘制，也可导入 GeoJSON。",

@@ -91,9 +91,10 @@ export function useRegionSave(props: EditorProps, emit: (event: 'close' | 'save'
     return modelRef.parentId ? find(props.treeData) : undefined
   })
   const displayName = (row: DirectoryNode) => i18nText(row.name, row.i18nMessages?.name, locale.value)
+  const parentRestricted = computed(() => !!modelRef.parentId && !parent.value)
   const parentValue = computed(() => modelRef.parentId ? {
     value: modelRef.parentId,
-    label: parent.value ? displayName(parent.value) : original.parentFullName || modelRef.parentId,
+    label: parent.value ? displayName(parent.value) : t('Region.edit.parentRestricted'),
   } : undefined)
   const areaList = computed(() => {
     const project = (rows: DirectoryNode[]): ParentOption[] => rows
@@ -107,6 +108,7 @@ export function useRegionSave(props: EditorProps, emit: (event: 'close' | 'save'
     return project(props.treeData)
   })
   function changeParent(value?: { value: string }) {
+    if (parentRestricted.value) return
     modelRef.parentId = value?.value
     const siblings = value ? parent.value?.children : props.treeData
     modelRef.sortIndex = modelRef.parentId === original.parentId && original.sortIndex != null
@@ -173,7 +175,9 @@ export function useRegionSave(props: EditorProps, emit: (event: 'close' | 'save'
     const data = omit(modelRef, ['parentFullName', 'features'])
     data.parentId = modelRef.parentId || ''
     const changed = original.name !== data.name || (original.parentId || '') !== data.parentId
-    const prefix = parent.value?.fullName ?? parent.value?.name ?? (data.parentId ? original.parentFullName : '')
+    const originalPrefix = original.name && original.fullName?.endsWith(original.name)
+      ? original.fullName.slice(0, -original.name.length) : original.parentFullName
+    const prefix = parent.value?.fullName ?? parent.value?.name ?? (data.parentId ? originalPrefix : '')
     data.fullName = !changed && original.fullName ? original.fullName : (prefix || '') + data.name
     data.properties = { ...modelRef.properties }
     if (isBuiltin.value) {
@@ -221,7 +225,7 @@ export function useRegionSave(props: EditorProps, emit: (event: 'close' | 'save'
     }
   }
 
-  return { areaList, parentOpen, parentValue, changeParent, loading, failed, geoJsonVisible, formRef, modelRef,
+  return { areaList, parentOpen, parentRestricted, parentValue, changeParent, loading, failed, geoJsonVisible, formRef, modelRef,
     updateGeoJson, handleCancel, changeSource, isBuiltin, changingSource, builtinName, scope, selectBuiltin,
     showEditMap, handleSave, weatherLocations, weatherSummary, weatherOpen, canImport }
 }

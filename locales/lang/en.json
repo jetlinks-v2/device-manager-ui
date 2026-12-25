@@ -10209,6 +10209,7 @@
   "Region.edit.division": "Administrative division",
   "Region.edit.change": "Change",
   "Region.edit.search": "Search by name or code",
+  "Region.edit.parentRestricted": "Parent region unavailable",
   "Region.edit.root": "None (top level)",
   "Region.edit.draw": "Draw on map",
   "Region.edit.drawUnavailable": "Configure AMap to draw boundaries, or import GeoJSON.",

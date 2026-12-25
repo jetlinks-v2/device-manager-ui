@@ -102,14 +102,14 @@ test('deleting the selected region ancestor restores a surviving selection', asy
   mounted.unmount()
 })
 
-test('directory API selects basic columns and preserves detail and bounded partial-update endpoints', async () => {
+test('directory API selects basic columns and sends one atomic position update', async () => {
   const calls = []
   const { ConcurrencyControl } = load(resolve(root, '../../jetlinks-web-core/src/utils/concurrency-control.ts'))
   const api = load(resolve(root, 'api/geo/region.ts'), {
     '@jetlinks-web/core': { request: {
       post: async (...args) => { calls.push(['post', ...args]); return { success: true } },
       get: async (...args) => { calls.push(['get', ...args]); return { success: true } },
-      put: async (...args) => { calls.push(['put', ...args]); return { success: true } },
+      patch: async (...args) => { calls.push(['patch', ...args]); return { success: true } },
     } }, '@jetlinks-web-core/utils/concurrency-control': { ConcurrencyControl },
     '@jetlinks-web-core/utils/ndjson-precision': {},
   })
@@ -118,8 +118,9 @@ test('directory API selects basic columns and preserves detail and bounded parti
   assert.deepEqual(calls[0][2].includes, ['id', 'parentId', 'name', 'state', 'fullName', 'i18nMessages', 'code', 'sortIndex', 'level'])
   assert.equal(calls[0][2].includes.includes('geoJson'), false)
   await api.getRegionDetail('a/b'); assert.equal(calls[1][1], '/area/a%2Fb')
-  await api.updateRegionOrder([{ id: 'a', parentId: '', sortIndex: 1 }])
-  assert.deepEqual(calls[2], ['put', '/area/a', { id: 'a', parentId: '', sortIndex: 1 }])
+  const order = [{ id: 'a', parentId: '', sortIndex: 1 }, { id: 'b', parentId: '', sortIndex: 2 }]
+  await api.updateRegionOrder(order)
+  assert.deepEqual(calls.slice(2), [['patch', '/area/_sort', order]])
 })
 
 function regionDirectoryFixture(api, events = [], regionState = {}) {
@@ -134,6 +135,24 @@ function regionDirectoryFixture(api, events = [], regionState = {}) {
   })
   return mount(() => useRegionTree((...args) => events.push(args)))
 }
+
+test('a directly granted descendant remains selectable without exposing navigation to its missing parent', async () => {
+  const row = { id: 'child', name: 'Visible', parentId: 'hidden', level: 3, code: '123' }
+  const reads = [], events = []
+  const mounted = regionDirectoryFixture({
+    getRegionList: async () => ({ success: true, result: [row] }),
+    getRegionDetail: async id => { reads.push(id); return { success: true, result: row } },
+  }, events)
+  await flush()
+  const tree = mounted.state
+  assert.deepEqual(tree.treeData.value.map(node => node.id), ['child'])
+  assert.equal(events.find(event => event[0] === 'select')[2].parentId, undefined)
+  await tree.selectById('hidden')
+  assert.deepEqual(reads, ['child'])
+  await tree.editSelected()
+  assert.equal(tree.current.value.parentId, 'hidden')
+  mounted.unmount()
+})
 
 test('disabled regions stay readable and state actions patch only the selected row without cascading', async () => {
   let disabled = true
@@ -517,6 +536,10 @@ test('region entry belongs to resources and keeps the original component and are
   const resource = menus.find(menu => menu.code === 'resources')
   const region = resource.children.find(menu => menu.code === 'system/Region')
   assert.equal(region.id, 'area-management')
+  assert.equal(region.accessSupport.value, 'support')
+  assert.equal(region.supportDataAccess, true)
+  assert.equal(region.assetType, 'area')
+  assert.deepEqual(region.assetTypes, ['area', 'device'])
   assert.equal(region.owner, 'iot')
   assert.equal(region.url, '/resources/regions')
   assert.equal(region.options.componentCode, 'system/Region')

@@ -1,5 +1,4 @@
 import { request } from '@jetlinks-web/core';
-import { ConcurrencyControl } from '@jetlinks-web-core/utils/concurrency-control';
 import { postRuntimeNdJson } from '@jetlinks-web-core/utils/ndjson-precision';
 import { bufferTime, firstValueFrom, fromEvent, takeUntil, type Subscription } from 'rxjs';
 
@@ -120,10 +119,5 @@ export const getRegionList = (data: Record<string, unknown>): Promise<any> => ge
 });
 export const getRegionDetail = (id: string): Promise<any> => request.get(`/area/${encodeURIComponent(id)}`);
 
-export async function updateRegionOrder(rows: { id: string; parentId: string; sortIndex: number }[]) {
-  const control = new ConcurrencyControl();
-  const results = await Promise.allSettled(rows.map(row => control.add<{ success: boolean }>(() => request.put(`/area/${encodeURIComponent(row.id)}`, row))));
-  const failed = results.find(result => result.status === 'rejected');
-  if (failed?.status === 'rejected') throw failed.reason;
-  return { success: results.every(result => result.status === 'fulfilled' && result.value.success) };
-}
+export const updateRegionOrder = (rows: { id: string; parentId: string; sortIndex: number }[]): Promise<any> =>
+  request.patch('/area/_sort', rows);

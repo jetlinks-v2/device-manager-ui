@@ -17,6 +17,7 @@
         <a-tree-select
           show-search allow-clear label-in-value
           :value="parentValue"
+          :disabled="loading || parentRestricted"
           :tree-data="parentOpen ? areaList : []"
           tree-node-filter-prop="title"
           :placeholder="t('Region.edit.root')"
@@ -132,7 +133,7 @@ const emit = defineEmits<{ (event: 'close' | 'save'): void }>()
 const { t } = useI18n()
 const system = useSystemStore()
 const canDraw = computed(() => !!system.systemInfo.amap?.apiKey)
-const { areaList, parentOpen, parentValue, changeParent, loading, failed, geoJsonVisible, formRef, modelRef,
+const { areaList, parentOpen, parentRestricted, parentValue, changeParent, loading, failed, geoJsonVisible, formRef, modelRef,
   updateGeoJson, handleCancel, changeSource, isBuiltin, changingSource, builtinName, scope, selectBuiltin,
   showEditMap, handleSave, weatherLocations, weatherSummary, weatherOpen, canImport } = useRegionSave(props, emit)
 </script>
