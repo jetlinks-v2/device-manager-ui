@@ -12,6 +12,7 @@ import type {
   DeviceLibraryGatewayDetail,
   DeviceLibraryInstallOptions,
   DeviceLibraryInstallProgress,
+  DeviceLibraryInstallRecovery,
   DeviceLibraryProductFilterOption,
   DeviceLibraryTemplatePageResult,
   DeviceLibraryTemplateQueryInput,
@@ -752,11 +753,25 @@ const extractCreatedDeviceId = (payload: any): string => {
   return raw != null && raw !== '' ? String(raw) : ''
 }
 
+const installedResourceProgressKeys = new Map([
+  ['device-template', 'IotDeviceApi.installProgress.product'],
+  ['device-instance', 'IotDeviceApi.installProgress.device'],
+  ['thing-property-preprocessor', 'IotDeviceApi.installProgress.preprocessor'],
+  ['metric-template', 'IotDeviceApi.installProgress.metricTemplate'],
+  ['metric-config', 'IotDeviceApi.installProgress.metricConfig'],
+])
+
 const toDeviceLibraryInstallProgress = (payload: any): DeviceLibraryInstallProgress | null => {
-  const message = firstString(payload?.message, payload?.msg)
+  const type = firstString(payload?.type) || 'log'
+  const resource = payload?.extra
+  // 能力市场逐个返回安装资源；按其类型显示，而不是按文案去重或判定整包成功。
+  const key = type === 'progress' && payload.success !== false && isRecord(resource) && resource.dataId
+    ? installedResourceProgressKeys.get(resource.type)
+    : undefined
+  const message = key ? t(key) : firstString(payload?.message, payload?.msg)
   if (!message) return null
   return {
-    type: firstString(payload?.type) || 'log',
+    type,
     message,
     extra: payload?.extra,
     payload,
@@ -924,42 +939,55 @@ type DeviceLibraryInstallResult = {
 
 type DeviceLibraryInstallMode = '_install' | '_upgrade'
 
+type DeviceLibraryCreateOptions = DeviceLibraryInstallOptions & {
+  recovery?: DeviceLibraryInstallRecovery
+  onBaseInstalled?: (installation: DeviceLibraryInstallRecovery) => void
+  onUnconfirmed?: () => void
+}
+
+type InstallStreamObservers = DeviceLibraryInstallOptions & {
+  onResource?: (resource: { type: string; dataId: string }) => void
+  onInterrupted?: (error: unknown) => unknown
+}
+
 const waitDeviceLibraryInstall = (
   source: RuntimeInstallSource,
-  options: DeviceLibraryInstallOptions = {},
+  options: InstallStreamObservers = {},
 ): Promise<DeviceLibraryInstallResult> =>
   new Promise((resolve, reject) => {
     let productId = ''
     let deviceId = ''
     let settled = false
-    const finish = () => {
-      if (settled) return
-      settled = true
-      resolve({ productId, deviceId })
-    }
     source.subscribe({
       next(payload: any) {
-        // 安装进度只透传后端流消息，避免前端根据本地步骤推断安装状态。
+        if (settled) return
+        // 仅在收到后端进度事件时更新，不根据本地步骤推断安装状态。
         const progress = toDeviceLibraryInstallProgress(payload)
         if (progress) options.onProgress?.(progress)
-        productId = extractInstalledProductId(payload) || productId
-        deviceId = extractCreatedDeviceId(payload) || deviceId
-        const message = payload?.message || payload?.msg
         const failed = payload?.success === false || payload?.type === 'error'
         if (failed) {
           settled = true
-          reject(new Error(message || t('IotDeviceApi.error.joinLibraryFailed')))
+          reject(new Error(payload?.message || payload?.msg || t('IotDeviceApi.error.joinLibraryFailed')))
+          return
+        }
+        const nextProductId = extractInstalledProductId(payload)
+        const nextDeviceId = extractCreatedDeviceId(payload)
+        productId = nextProductId || productId
+        deviceId = nextDeviceId || deviceId
+        const resource = payload?.extra
+        if (payload?.type === 'progress' && isRecord(resource) && resource.type && resource.dataId) {
+          options.onResource?.({ type: String(resource.type), dataId: String(resource.dataId) })
         }
       },
       error(error: unknown) {
-        if (productId) {
-          finish()
-          return
-        }
-        reject(error)
+        if (settled) return
+        settled = true
+        reject(options.onInterrupted ? options.onInterrupted(error) : error)
       },
       complete() {
-        finish()
+        if (settled) return
+        settled = true
+        resolve({ productId, deviceId })
       },
     })
   })
@@ -1155,14 +1183,17 @@ export const joinDeviceLibraryToProject_api = async (
 
 export const installDeviceLibraryAndCreateDevice_api = async (
   input: JoinDeviceLibraryInput,
-  options: DeviceLibraryInstallOptions = {},
+  options: DeviceLibraryCreateOptions = {},
 ): Promise<{
   product: IotDeviceProductTemplate
   device: IotDevice
 }> => {
   const { productId, deviceId } = await installDeviceLibrary(input, options)
+  if (!deviceId) {
+    options.onUnconfirmed?.()
+    throw new Error(t('IotDeviceApi.error.installResultUnknown'))
+  }
   const product = await resolveInstalledDeviceLibraryProduct(input, productId)
-  if (!deviceId) throw new Error(t('IotDeviceApi.error.installDeviceIdMissing'))
   const { getDeviceDetail_api } = await import('../device')
   const device = await getDeviceDetail_api(deviceId)
   if (!device) throw new Error(t('IotDeviceApi.error.installedDeviceMissing'))
@@ -1211,40 +1242,73 @@ export const restoreDeviceLibraryAlarms_api = async (
 
 const installDeviceLibrary = async (
   input: JoinDeviceLibraryInput,
-  options: DeviceLibraryInstallOptions = {},
+  options: DeviceLibraryCreateOptions = {},
 ): Promise<DeviceLibraryInstallResult> => {
   const context = getProjectRuntimeContext(true)
-  const versions = unwrapArray<MarketplaceVersion>(
-    await getMarketplaceCapabilityVersions(input.template.id),
-  )
-  const version = latestPublishedVersion(versions)
-  if (!version?.version) throw new Error(t('IotDeviceApi.error.installVersionMissing'))
+  const capabilityId = input.template.id
+  const recovery = options.recovery
+  if (recovery && (recovery.projectId !== context.projectId || recovery.capabilityId !== capabilityId)) {
+    throw new Error(t('IotDeviceApi.error.installRecoveryScopeChanged'))
+  }
 
-  const installed = await queryInstalledDeviceLibraryRecord(context, input.template.id)
-  const operation: DeviceLibraryInstallMode = installed ? '_upgrade' : '_install'
-  const installedProductId = installed ? installedDeviceLibraryProductId(installed) : ''
+  let version = recovery?.version
+  let installedProductId = recovery?.productId
+  if (!recovery) {
+    const versions = unwrapArray<MarketplaceVersion>(await getMarketplaceCapabilityVersions(capabilityId))
+    version = latestPublishedVersion(versions)?.version
+    const installed = await queryInstalledDeviceLibraryRecord(context, capabilityId)
+    installedProductId = installed ? installedDeviceLibraryProductId(installed) : ''
+  }
+  if (!version) throw new Error(t('IotDeviceApi.error.installVersionMissing'))
+  const targetVersion = String(version)
+  const operation: DeviceLibraryInstallMode = installedProductId ? '_upgrade' : '_install'
+  const projectInstall = !isPrivateDeployment() || Boolean(context.projectId)
+  const installPath = projectInstall ? '/marketplace/device-library' : '/marketplace/capabilities'
   const source: RuntimeInstallSource = marketplaceNdJson.post(
-    `/marketplace/capabilities/${encodeURIComponent(input.template.id)}/${encodeURIComponent(String(version.version))}/${operation}`,
+    `${installPath}/${encodeURIComponent(capabilityId)}/${encodeURIComponent(targetVersion)}/${operation}`,
     {
       configuration: {
         projectId: context.projectId,
-        updateProduct: Boolean(options.updateProduct),
-        device: buildInstallDeviceBody(input),
+        updateProduct: !recovery && Boolean(options.updateProduct),
+        // 重试已确认的安装时只补装附属资源，不再次下发创建设备请求。
+        ...(recovery ? { requiredProductId: recovery.productId } : { device: buildInstallDeviceBody(input) }),
       },
-      ...(installedProductId
-        ? {
-            upgrade: {
-              targetDataIds: [installedProductId],
-            },
-          }
-        : {}),
+      ...(installedProductId ? { upgrade: { targetDataIds: [installedProductId] } } : {}),
     },
   )
-  const result = await waitDeviceLibraryInstall(source, options)
+  let baseInstalled = Boolean(recovery)
+  let baseProductId = ''
+  let baseDeviceId = ''
+  const result = await waitDeviceLibraryInstall(source, {
+    onProgress: options.onProgress,
+    onResource: ({ type, dataId }) => {
+      if (!projectInstall || baseInstalled) return
+      if (type === 'device-template') baseProductId = dataId
+      if (type === 'device-instance') baseDeviceId = dataId
+      if (baseProductId && baseDeviceId) {
+        baseInstalled = true
+        options.onBaseInstalled?.({ capabilityId, projectId: context.projectId, version: targetVersion,
+          productId: baseProductId, deviceId: baseDeviceId })
+      }
+    },
+    onInterrupted: (error) => {
+      if (!input.device && !recovery) return error
+      if (baseInstalled) return new Error(t('IotDeviceApi.error.installConnectionLost'))
+      options.onUnconfirmed?.()
+      return new Error(t('IotDeviceApi.error.installResultUnknown'))
+    },
+  })
+  if (recovery && result.productId !== recovery.productId) {
+    throw new Error(t('IotDeviceApi.error.installRecoveryScopeChanged'))
+  }
   if (!result.productId) {
+    if (input.device && !baseInstalled) {
+      options.onUnconfirmed?.()
+      throw new Error(t('IotDeviceApi.error.installResultUnknown'))
+    }
     throw new Error(t('IotDeviceApi.error.installProductIdMissing'))
   }
-  return result
+  return recovery ? { productId: result.productId, deviceId: recovery.deviceId } : result
 }
 
 async function queryInstalledDeviceLibraryRecord(context: ProjectRuntimeContext,

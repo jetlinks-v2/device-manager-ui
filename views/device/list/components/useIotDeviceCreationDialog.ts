@@ -99,6 +99,8 @@ export function useIotDeviceCreationDialog(props: Readonly<IotAddDeviceDrawerPro
     form,
     formRules,
     installProgressState,
+    installRecovery,
+    installUnconfirmed,
     areaTreeData,
     groupTreeData,
     spaceAreaSupported,
@@ -175,7 +177,7 @@ export function useIotDeviceCreationDialog(props: Readonly<IotAddDeviceDrawerPro
     isEditMode.value ? editBusy.value : busy.value || extensionSubmitting.value || extensionBinding.value,
   )
   const activeSubmitDisabled = computed(() => {
-    if (optionsFailed.value || activePrimaryBusy.value) return true
+    if (optionsFailed.value || activePrimaryBusy.value || (!isEditMode.value && installUnconfirmed.value)) return true
     if (isEditMode.value) return !props.device || editOptionsLoading.value
     if (currentStep.value === 0) return initialTemplateLoading.value || !selectedSource.value
     return configOptionsLoading.value || Boolean(creationExtension.value && !selectedProduct.value)
@@ -189,10 +191,12 @@ export function useIotDeviceCreationDialog(props: Readonly<IotAddDeviceDrawerPro
   const activeGroupTreeData = computed(() => (isEditMode.value ? editGroupTreeData.value : groupTreeData.value))
   const activeOnAreaChange = computed(() => (isEditMode.value ? onEditAreaChange : onAreaChange))
   const isCreating = computed(() => !isEditMode.value && busy.value && submitAction.value === 'install')
+  const showInstallProgress = computed(() => !isEditMode.value && (isCreating.value || Boolean(installRecovery.value) || installUnconfirmed.value))
   const creationExtensionRef = ref<CreationExtensionExpose | null>(null)
   const activeSubmitText = computed(() => {
     if (isEditMode.value) return editBusy.value ? $t('IotDeviceList.add.saving') : $t('IotDeviceList.add.save')
     if (currentStep.value === 0) return $t('IotDeviceList.add.next')
+    if (installRecovery.value) return $t('IotDeviceList.add.retryLibraryInstall')
     return busy.value ? $t('IotDeviceList.add.creating') : $t('IotDeviceList.add.confirm')
   })
   function setActiveFormRef(value: Element | ComponentPublicInstance | null) {
@@ -394,6 +398,9 @@ export function useIotDeviceCreationDialog(props: Readonly<IotAddDeviceDrawerPro
     activeGroupTreeData,
     activeOnAreaChange,
     isCreating,
+    showInstallProgress,
+    installRecovery,
+    installUnconfirmed,
     creationExtensionRef,
     activeSubmitText,
     setActiveFormRef,

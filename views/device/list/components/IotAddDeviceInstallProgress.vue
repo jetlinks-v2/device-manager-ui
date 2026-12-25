@@ -15,8 +15,8 @@
     <a-button v-if="unseenCount" type="link" size="small" class="add-device-confirm__install-latest" @click="scrollToLatest">
       {{ $t('IotDeviceList.add.installProgressLatest', { count: unseenCount }) }}
     </a-button>
-    <p class="add-device-confirm__install-hint">
-      {{ $t('IotDeviceList.add.installProgressDetailHint') }}
+    <p v-if="!unconfirmed" class="add-device-confirm__install-hint">
+      {{ $t(recovering && state.hasError ? 'IotDeviceList.add.installProgressRetryHint' : 'IotDeviceList.add.installProgressDetailHint') }}
     </p>
   </section>
 </template>
@@ -47,6 +47,8 @@ const props = defineProps({
     }),
   },
   deviceName: { type: String, default: '' },
+  recovering: { type: Boolean, default: false },
+  unconfirmed: { type: Boolean, default: false },
 })
 
 const { t: $t } = useI18n()
@@ -61,7 +63,7 @@ const statusIcon = computed(() => {
 })
 const statusTitle = computed(() => {
   if (props.state.hasError) return $t('IotDeviceList.add.installProgressFailed')
-  if (props.state.running) return $t('IotDeviceList.add.installProgressCreating')
+  if (props.state.running) return $t(props.recovering ? 'IotDeviceList.add.installProgressRetrying' : 'IotDeviceList.add.installProgressCreating')
   return $t('IotDeviceList.add.installProgressDone')
 })
 

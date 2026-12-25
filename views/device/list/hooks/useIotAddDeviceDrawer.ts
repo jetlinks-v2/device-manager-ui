@@ -12,6 +12,7 @@ import {
   type DeviceQueryTerm,
   type DeviceLibraryCapabilityState,
   type DeviceLibraryInstallProgress,
+  type DeviceLibraryInstallRecovery,
   type DeviceLibraryTemplateQueryInput,
   type DeviceTemplateProductInput,
   type IotDeviceLibraryTagGroup,
@@ -119,6 +120,8 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   const busy = ref(false)
   const submitAction = ref<'create' | 'install' | ''>('')
   const installProgressLogs = ref<IotAddDeviceInstallProgressLog[]>([])
+  const installRecovery = ref<DeviceLibraryInstallRecovery>()
+  const installUnconfirmed = ref(false)
   const areaOptions = ref<ProjectArea[]>([])
   const groupOptions = ref<DeviceGroup[]>([])
   const spaceAreaSupported = ref<boolean>()
@@ -488,6 +491,7 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
     areaOptions.value = []; groupOptions.value = []
     productMessage.value = ''; libraryMessage.value = ''; errorMessage.value = ''; installProgressLogs.value = []
     busy.value = false; submitAction.value = ''
+    installRecovery.value = undefined; installUnconfirmed.value = false
     form.id = ''; form.name = ''; form.areaId = ''; form.area = ''; form.groupId = []; form.description = ''; form.i18nMessages = {}
     form.imageUrl = ''
     form.libraryImageUrl = ''
@@ -529,7 +533,7 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
 
   const canSubmit = () => props.allowed !== false
   async function onSubmit() {
-    if (!canSubmit() || !props.open || busy.value || configOptionsLoading.value || configOptionsFailed.value) return
+    if (!canSubmit() || !props.open || busy.value || installUnconfirmed.value || configOptionsLoading.value || configOptionsFailed.value) return
     errorMessage.value = ''
     if (!selectedSource.value) {
       errorMessage.value = $t('IotDeviceList.add.selectSourceFirst')
@@ -541,7 +545,7 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
     submitAction.value = 'create'
     try {
       try {
-        await formRef.value?.validate?.()
+        if (!installRecovery.value) await formRef.value?.validate?.()
       } catch {
         return
       }
@@ -552,6 +556,9 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
       const imageUrl = form.imageUrl
       let product: IotDeviceProductTemplate | null = null
       let device: IotDevice
+      if (installRecovery.value && (creationSource.value !== 'library' || !selectedTemplate.value)) {
+        throw new Error($t('IotDeviceApi.error.installRecoveryScopeChanged'))
+      }
       if (creationSource.value === 'library' && selectedTemplate.value) {
         // 设备库始终沿用 install/update 闭环，由后端自动创建或更新产品并创建设备。
         submitAction.value = 'install'
@@ -560,7 +567,12 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
           template: selectedTemplate.value,
           productName: selectedTemplate.value.name,
           device: buildDeviceCreateInput(undefined, imageUrl),
-        }, { onProgress: (progress) => appendInstallProgress(progress, requestSequence) })
+        }, {
+          recovery: installRecovery.value,
+          onProgress: (progress) => appendInstallProgress(progress, requestSequence),
+          onBaseInstalled: (installation) => { if (isCurrent()) installRecovery.value = installation },
+          onUnconfirmed: () => { if (isCurrent()) installUnconfirmed.value = true },
+        })
         if (!isCurrent()) return
         product = result.product
         device = result.device
@@ -598,9 +610,12 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
     } catch (error) {
       if (!isCurrent()) return
       // 403 已由请求层在右上角通知；抽屉内不重复渲染错误横幅。
-      if (!isForbiddenRequest(error)) {
+      if (installRecovery.value || installUnconfirmed.value || !isForbiddenRequest(error)) {
         errorMessage.value = error instanceof Error && error.message ? error.message : $t('IotDeviceList.add.createFailed')
-        if (creationSource.value === 'library') appendInstallProgress({ type: 'error', message: errorMessage.value })
+        const last = installProgressLogs.value.at(-1)
+        if ((creationSource.value === 'library' || installRecovery.value) && (last?.type !== 'error' || last.message !== errorMessage.value)) {
+          appendInstallProgress({ type: 'error', message: errorMessage.value })
+        }
       }
     } finally {
       if (requestSequence === submitSequence) {
@@ -647,7 +662,7 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
     creationSource, creationMode, marketplaceCapability, isLibraryAvailable, productMenuAvailable,
     selectedProductKey, selectedTemplateKey, selectedProduct, selectedTemplate, selectedSource,
     productMessage, libraryMessage, errorMessage, productLoading, productFilterTerms, libraryLoading, libraryTagLoading, initialTemplateLoading,
-    busy, submitAction, installProgressState,
+    busy, submitAction, installProgressState, installRecovery, installUnconfirmed,
     formRef, form, formRules, areaTreeData, groupTreeData, spaceAreaSupported,
     configOptionsLoading, configOptionsFailed,
     categoryTree, categoryLoading, categoryFailed, loadProductCategories, totalProductCount, unclassifiedProductCount, selectedCategoryId, productCandidates, productTotal, productPageIndex, productPageSize,

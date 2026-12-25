@@ -23,6 +23,182 @@ function exportedFunctionBody(name) {
   return statement.getText(sourceFile)
 }
 
+test('installation progress labels installed resources without treating them as overall success', async () => {
+  const product = { type: 'device-template', capabilityId: 'cap-1', dataId: 'product-1' }
+  let observer
+  const { restoreDeviceLibraryAlarms_api } = runtimeModules({
+    '@jetlinks-web/core': {
+      createNdJson: () => ({ post: () => ({ subscribe: (value) => {
+        observer = value
+        return { unsubscribe() {} }
+      } }) }),
+      request: { post: async (url) => url.endsWith('/installed') ? [product] : [{ id: 'product-1' }] },
+    },
+    '@jetlinks-web/constants': { TOKEN_KEY: 'token' },
+    '@jetlinks-web-core/utils/project-runtime': { getProjectIdFromLocation: () => '' },
+    '@jetlinks-web-core/utils/request-context': { getRequestBaseApi: () => '', getRequestHeaders: () => ({ token: 'test' }) },
+    '@jetlinks-web-core/utils/project-storage': { getProjectStorage: () => undefined },
+    '@jetlinks-web-core/utils/consts': { langKey: 'lang' },
+    '@jetlinks-web-core/utils/deployment': { isPrivateDeployment: () => true },
+  }).load('api/device-library/index.ts')
+  const progress = []
+  let complete = false
+  const result = restoreDeviceLibraryAlarms_api({ templateId: 'cap-1', version: '1.0.0' }, {
+    onProgress: (event) => progress.push(event),
+  }).then(value => {
+    complete = true
+    return value
+  })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.ok(observer, 'The device library is listening to the install stream')
+  observer.next({ type: 'log', message: '开始安装' })
+  const resources = [
+    product,
+    { type: 'device-instance', dataId: 'device-1' },
+    { type: 'thing-property-preprocessor', dataId: 'product-1' },
+    { type: 'metric-template', dataId: 'template-1' },
+    { type: 'metric-config', dataId: 'metric-1' },
+    { type: 'other-resource', dataId: 'other-1' },
+  ]
+  for (const extra of resources) observer.next({ type: 'progress', message: '安装成功', extra })
+  await Promise.resolve()
+  assert.equal(complete, false)
+  assert.deepEqual(progress.map(event => [event.type, event.message]), [
+    ['log', '开始安装'],
+    ['progress', 'IotDeviceApi.installProgress.product'],
+    ['progress', 'IotDeviceApi.installProgress.device'],
+    ['progress', 'IotDeviceApi.installProgress.preprocessor'],
+    ['progress', 'IotDeviceApi.installProgress.metricTemplate'],
+    ['progress', 'IotDeviceApi.installProgress.metricConfig'],
+    ['progress', '安装成功'],
+  ])
+  observer.complete()
+  assert.deepEqual(await result, { productId: 'product-1', deviceId: 'device-1' })
+
+  const failure = restoreDeviceLibraryAlarms_api({ templateId: 'cap-1', version: '1.0.0' }, {
+    onProgress: (event) => progress.push(event),
+  })
+  await new Promise(resolve => setImmediate(resolve))
+  const rejection = assert.rejects(failure, /指标安装失败/)
+  observer.next({ type: 'progress', message: '安装成功', extra: product })
+  observer.next({ type: 'error', message: '指标安装失败', extra: { type: 'metric-config', dataId: 'metric-1' } })
+  observer.complete()
+  await rejection
+  assert.equal(progress.at(-1).message, '指标安装失败')
+})
+
+function mockDeviceLibraryInstall(privateDeployment = false) {
+  const requests = []
+  const deviceLookups = []
+  const dependencies = {
+    '@jetlinks-web/core': {
+      createNdJson: () => ({ post: (url, body) => ({ subscribe: (observer) => {
+        requests.push({ url, body, observer })
+        return { unsubscribe() {} }
+      } }) }),
+      request: {
+        get: async () => [{ version: '1.0.0' }],
+        post: async () => [],
+      },
+    },
+    '@jetlinks-web/constants': { TOKEN_KEY: 'token' },
+    '@jetlinks-web-core/utils/project-runtime': { getProjectIdFromLocation: () => '' },
+    '@jetlinks-web-core/utils/request-context': { getRequestBaseApi: () => '', getRequestHeaders: () => ({ token: 'test' }) },
+    '@jetlinks-web-core/utils/project-storage': { getProjectStorage: () => undefined },
+    '@jetlinks-web-core/utils/consts': { langKey: 'lang' },
+    '@jetlinks-web-core/utils/deployment': { isPrivateDeployment: () => privateDeployment },
+    '@jetlinks-web-core/locales': { default: { global: { t: (key) => key } } },
+    '../device': {
+      queryDeviceProducts_api: async () => [{ id: 'product-1' }],
+      getDeviceDetail_api: async (id) => {
+        deviceLookups.push(id)
+        return { id }
+      },
+    },
+  }
+  const exports = {}
+  const js = ts.transpileModule(source.replaceAll('import.meta.env', '{}'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText
+  new Function('require', 'exports', js)(id => {
+    assert.ok(Object.hasOwn(dependencies, id), `Known dependency ${id}`)
+    return dependencies[id]
+  }, exports)
+  return { install: exports.installDeviceLibraryAndCreateDevice_api, requests, deviceLookups }
+}
+
+const createInput = { projectId: '', template: { id: 'cap-1', name: 'Device library' }, device: { name: 'Sensor' } }
+const installationResource = (type, dataId) => ({ type: 'progress', extra: { type, dataId } })
+const waitForRequest = () => new Promise(resolve => setImmediate(resolve))
+
+for (const failure of ['metric error', 'connection lost']) {
+  test(`device-library retry reuses the committed device after ${failure}`, async () => {
+    const { install, requests, deviceLookups } = mockDeviceLibraryInstall()
+    let recovery
+    const first = install(createInput, { onBaseInstalled: (installed) => { recovery = installed } })
+    await waitForRequest()
+    const firstRequest = requests[0]
+    assert.equal(firstRequest.url, '/marketplace/device-library/cap-1/1.0.0/_install')
+    assert.equal(firstRequest.body.configuration.device.name, 'Sensor')
+    firstRequest.observer.next(installationResource('device-template', 'product-1'))
+    firstRequest.observer.next(installationResource('device-instance', 'device-1'))
+    const firstFailure = assert.rejects(first, failure === 'metric error' ? /metric failed/ : /installConnectionLost/)
+    if (failure === 'metric error') firstRequest.observer.next({ type: 'error', message: 'metric failed' })
+    else firstRequest.observer.error(new Error('network timeout'))
+    await firstFailure
+    assert.deepEqual(recovery, { projectId: '', capabilityId: 'cap-1', version: '1.0.0', productId: 'product-1', deviceId: 'device-1' })
+    assert.deepEqual(deviceLookups, [])
+
+    const second = install(createInput, { recovery })
+    await waitForRequest()
+    const secondRequest = requests[1]
+    assert.match(secondRequest.url, /1.0.0\/_upgrade$/)
+    assert.deepEqual(secondRequest.body, {
+      configuration: { projectId: '', updateProduct: false, requiredProductId: 'product-1' },
+      upgrade: { targetDataIds: ['product-1'] },
+    })
+    secondRequest.observer.next(installationResource('device-template', 'product-1'))
+    secondRequest.observer.next(installationResource('metric-template', 'template-1'))
+    secondRequest.observer.next(installationResource('metric-config', 'metric-1'))
+    secondRequest.observer.complete()
+    assert.deepEqual(await second, { product: { id: 'product-1' }, device: { id: 'device-1' } })
+    assert.deepEqual(deviceLookups, ['device-1'])
+  })
+}
+
+test('private deployment keeps the generic install endpoint and does not treat raw progress as committed', async () => {
+  const { install, requests } = mockDeviceLibraryInstall(true)
+  let committed = false
+  const result = install(createInput, { onBaseInstalled: () => { committed = true } })
+  await waitForRequest()
+  assert.equal(requests[0].url, '/marketplace/capabilities/cap-1/1.0.0/_install')
+  const { observer } = requests[0]
+  observer.next(installationResource('device-template', 'product-1'))
+  observer.next(installationResource('device-instance', 'device-1'))
+  observer.complete()
+  assert.equal(committed, false)
+  assert.deepEqual(await result, { product: { id: 'product-1' }, device: { id: 'device-1' } })
+})
+
+test('device creation does not assume commitment from a device ID in an action log', async () => {
+  const { install, requests } = mockDeviceLibraryInstall()
+  let baseInstalled = false
+  let unconfirmed = false
+  const result = install(createInput, {
+    onBaseInstalled: () => { baseInstalled = true },
+    onUnconfirmed: () => { unconfirmed = true },
+  })
+  await waitForRequest()
+  const { observer } = requests[0]
+  const rejection = assert.rejects(result, /installResultUnknown/)
+  observer.next({ type: 'log', attributes: { deviceId: 'not-yet-confirmed' } })
+  observer.next(installationResource('device-template', 'product-1'))
+  observer.error(new Error('network timeout'))
+  await rejection
+  assert.equal(baseInstalled, false)
+  assert.equal(unconfirmed, true)
+})
+
 test('device library uses the marketplace command service as its availability probe', () => {
   const probe = exportedFunctionBody('probeDeviceLibraryCapability_api')
   assert.match(probe, /command-supports\/service\/\$\{MARKETPLACE_SERVICE_ID\}\/exists/)
