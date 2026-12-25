@@ -77,7 +77,7 @@ test('device creation and editing keep group bindings multi-select while preserv
 })
 
 test('device icons reuse product-style upload and searches preserve raw editor terms', () => {
-  assert.match(basicFieldsSource, /<pro-upload v-model="props\.form\.imageUrl"/)
+  assert.match(basicFieldsSource, /<pro-upload\s+v-model="props\.form\.imageUrl"/)
   assert.match(basicFieldsSource, /props\.showName !== false[\s\S]*props\.showArea !== false[\s\S]*props\.showGroup !== false/)
   assert.match(basicFieldsSource, /showName: true,[\s\S]*showArea: true,[\s\S]*showGroup: true,[\s\S]*showDescription: true/)
   assert.match(basicFieldsSource, /props\.stackFields/)

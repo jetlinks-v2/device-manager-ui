@@ -88,11 +88,15 @@ test('device library reads card display type from version resources returned by 
   assert.doesNotMatch(source, /deviceLibraryTemplateDisplayTypeCache/)
   assert.match(templateOptionSource, /deviceType: normalizeDeviceTypeValue\(template\.deviceType\)/)
   assert.match(templateOptionSource, /displayDeviceType: template\.displayDeviceType/)
-  const { useDeviceLibraryCard } = runtimeModules({
-    '@jetlinks-web-core/api/comm': { getFileReadUrl: url => url },
-  }).load('views/device/list/hooks/device-library/useDeviceLibraryCard.ts')
+  const { useDeviceLibraryCard } = runtimeModules().load('views/device/list/hooks/device-library/useDeviceLibraryCard.ts')
   const props = vue.reactive({ template: { displayDeviceType: 'gateway', deviceType: 'device', accessName: 'MQTT' }, compactMeta: false })
   const { cardData } = useDeviceLibraryCard(props)
+  props.template.photoUrl = 'https://catalog.example/api/file/device.png'
+  props.imageSource = 'external'
+  assert.equal(cardData.value.avatar.src, props.template.photoUrl)
+  assert.equal(cardData.value.avatar.imageSource, 'external')
+  props.imageSource = 'platform'
+  assert.equal(cardData.value.avatar.imageSource, 'platform')
   assert.equal(cardData.value.subtitle, 'IotDeviceList.deviceType.gateway')
   props.compactMeta = true
   assert.equal(cardData.value.subtitle, 'IotDeviceList.deviceType.gateway · MQTT')

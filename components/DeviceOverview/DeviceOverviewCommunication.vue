@@ -8,7 +8,13 @@
     </header>
     <div v-if="summary && !isUnavailable" class="overview-communication__totals">
       <span>{{ t('deviceOverviewVisual.messages') }} <strong>{{ displayCount(totals.messages) }}</strong><small>{{ t('IotDeviceDetail.overview.unit.message') }}</small></span>
-      <span>{{ t('deviceOverviewVisual.totalTraffic') }} <strong>{{ displayBytes(totals.traffic) }}</strong></span>
+      <span>
+        {{ t('deviceOverviewVisual.totalTraffic') }}
+        <a-tooltip v-if="exactBytes" :title="exactBytes" :trigger="['hover', 'focus']">
+          <strong tabindex="0" :aria-label="exactBytes">{{ displayBytes }}</strong>
+        </a-tooltip>
+        <strong v-else>{{ displayBytes }}</strong>
+      </span>
     </div>
     <div class="overview-communication__body">
       <slot name="current" />
@@ -45,7 +51,11 @@ const { summary, loading, error, retry } = useDeviceDetailWidget('MessageTrend',
 const { hasChart, isZeroActivity, totals, option } = useDeviceOverviewCommunication(summary, t)
 const rangeLabel = computed(() => t({ '1h': 'IotDeviceDetail.dataTable.range.lastHour', '24h': 'IotDeviceDetail.dataTable.range.last24Hours', '7d': 'IotDeviceDetail.timeFilter.week' }[props.range]))
 const displayCount = (value: number | undefined) => value === undefined ? '--' : formatCount(value)
-const displayBytes = (value: number | undefined) => value === undefined ? '--' : formatBytes(value)
+const displayBytes = computed(() => totals.value.traffic === undefined ? '--' : formatBytes(totals.value.traffic, 2))
+const exactBytes = computed(() => {
+  const bytes = totals.value.traffic
+  return bytes !== undefined && bytes >= 1024 ? `${formatCount(bytes)} B` : ''
+})
 const activeDuration = computed(() => summary.value?.activeDuration.total === undefined ? '--' : formatDuration(summary.value.activeDuration.total))
 </script>
 
@@ -58,6 +68,11 @@ const activeDuration = computed(() => summary.value?.activeDuration.total === un
 .overview-communication__totals { display: flex; flex-wrap: wrap; align-content: start; min-width: 0; gap: var(--space-2) var(--space-4); color: var(--jet-theme-text-secondary); font-size: var(--fs-12); }
 .overview-communication__totals > span { display: inline-flex; align-items: baseline; gap: var(--space-1); }
 .overview-communication__totals strong { color: var(--jet-theme-text); font-size: var(--fs-18); font-weight: 500; font-variant-numeric: tabular-nums; }
+.overview-communication__totals strong[tabindex] {
+  cursor: help;
+  text-decoration: underline dotted var(--jet-theme-border);
+  text-underline-offset: var(--space-1);
+}
 .overview-communication__totals small { font-size: var(--fs-12); }
 .overview-communication__chart { height: 13rem; min-width: 0; width: 100%; }
 .overview-communication__body { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: var(--space-3); container: overview-communication / inline-size; }

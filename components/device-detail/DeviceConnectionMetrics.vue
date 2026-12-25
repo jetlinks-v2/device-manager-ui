@@ -1,5 +1,5 @@
 <template>
-  <button type="button" class="device-connection-metrics" :aria-label="accessibleLabel" :title="hint" @click="$emit('open')">
+  <button v-if="!readable || !idle" type="button" class="device-connection-metrics" :aria-label="accessibleLabel" :title="hint" @click="$emit('open')">
     <template v-if="showMetrics">
       <span v-for="metric in visibleMetrics" :key="metric.key" class="device-connection-metrics__item" :class="[`device-connection-metrics__item--${metric.key}`, { 'device-connection-metrics__item--nonzero': metric.nonzero }]" :title="`${t(`IotDeviceDetail.connection.${metric.key}`)} · ${metric.loading ? t('IotDeviceDetail.connection.waiting') : metric.value}`">
         <AIcon :type="metric.icon" aria-hidden="true" /><span class="device-connection-metrics__value"><SkeletonText v-if="metric.loading" :width="24" :height="10" /><span v-else>{{ metric.value }}</span></span>
@@ -18,7 +18,7 @@ import { useDeviceConnectionMetrics } from './useDeviceConnectionMetrics'
 const props = defineProps<{ observation: DeviceConnectionObservation }>()
 defineEmits<{ open: [] }>()
 const { t } = useI18n()
-const { metrics, traffic } = useDeviceConnectionMetrics(props.observation)
+const { metrics, traffic, idle } = useDeviceConnectionMetrics(props.observation)
 const visibleMetrics = computed(() => [traffic.value, ...metrics.value.filter(metric => metric.key !== 'pending')])
 const readable = computed(() => props.observation.access.allowed && !['forbidden','unsupported'].includes(props.observation.state.status))
 const hasMetricReadings = computed(() => visibleMetrics.value.some(metric => metric.loading || metric.available))

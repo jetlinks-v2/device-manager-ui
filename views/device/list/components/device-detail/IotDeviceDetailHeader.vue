@@ -25,6 +25,19 @@
       <DetailMetaItem v-if="parentDeviceId" kind="category" :show-label="expanded" merged-tooltip :label="$t('IotDeviceDetail.detail.parentDevice')" :tooltip="parentDeviceName">
         <a-button type="link" class="dd-summary-action" @click="openParentDevice">{{ parentDeviceName }}</a-button>
       </DetailMetaItem>
+      <div v-if="$slots.information" class="dd-information">
+        <InlineEditSurface :open="!expanded && informationOpen" :label="$t('IotDeviceDetail.header.information')">
+          <template v-if="!expanded" #display="{ contentId }">
+            <a-button type="text" size="small" :aria-controls="contentId" :aria-expanded="informationOpen" @click="informationOpen = !informationOpen">
+              {{ $t('IotDeviceDetail.header.information') }}
+            </a-button>
+          </template>
+          <div :class="{ 'dd-information-panel': !expanded }" @keydown.esc.stop="informationOpen = false">
+            <a-button v-if="!expanded" type="text" size="small" :aria-label="$t('IotDeviceDetail.connection.close')" @click="informationOpen = false"><AIcon type="CloseOutlined" /></a-button>
+            <div class="dd-information-fields" :data-empty="$t('IotDeviceDetail.header.emptyInformation')"><slot name="information" /></div>
+          </div>
+        </InlineEditSurface>
+      </div>
     </template>
     <template v-if="$slots.tags" #auxiliary="{ inline }">
       <slot name="tags" :inline="inline" />
@@ -44,7 +57,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, toRefs, type PropType } from 'vue'
+import { computed, ref, toRefs, type PropType } from 'vue'
+import InlineEditSurface from '@jetlinks-web-core/components/InlineEditSurface'
 import DetailHeader from '@jetlinks-web-core/components/DetailHeader/index.vue'
 import { DetailIdentifier } from '@jetlinks-web-core/components/DetailHeader'
 import DetailMetaItem from '@jetlinks-web-core/components/DetailMetaItem'
@@ -71,7 +85,8 @@ type HeaderSummary = Pick<IotDeviceDetailViewState,
   | 'confirmDeleteDevice' | 'onDetailContentChanged'
 >
 const props = defineProps({ summary: { type: Object as PropType<HeaderSummary>, required: true } })
-defineSlots<{ tags?(scope: { inline: boolean }): unknown }>()
+defineSlots<{ tags?(scope: { inline: boolean }): unknown; information?(): unknown }>()
+const informationOpen = ref(false)
 const {
   $t,
   device,

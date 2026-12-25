@@ -22,6 +22,7 @@ export type IotDevicePropertyDetailModalProps = {
   open: boolean
   deviceId: string
   property: RealtimePropertyRow | null
+  initialMode?: 'list' | 'chart'
   tone: string
 }
 export type IotDevicePropertyDetailModalEvents = {
@@ -38,7 +39,7 @@ export function useIotDevicePropertyDetailModal(
   emit: SetupContext<IotDevicePropertyDetailModalEvents>['emit'],
 ) {
   const { t: $t } = useI18n()
-  const detailMode = ref<'list' | 'chart' | 'trajectory'>('list')
+  const detailMode = ref<'list' | 'chart' | 'trajectory'>(props.initialMode ?? 'list')
   const detailRange = ref<DetailRange>('today')
   const detailTimeRange = ref<[Dayjs, Dayjs]>(getShortcutRange('today'))
   const detailRows = ref<DetailRow[]>([])

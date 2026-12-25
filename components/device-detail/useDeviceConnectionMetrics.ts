@@ -22,5 +22,8 @@ export function useDeviceConnectionMetrics(source: { history: DeviceObservationS
     const value = point.value?.receive !== undefined && point.value.send !== undefined ? point.value.receive + point.value.send : undefined
     return { key: 'traffic' as const, icon: metricIcons.traffic, value: format(value, 'receive'), available: value !== undefined, loading: waiting('receive') || waiting('send'), nonzero: value !== undefined && value > 0 }
   })
-  return { metrics, traffic }
+  // 只折叠已确认的全零采样，缺项、等待首对采样和积压仍按原读数展示。
+  const idle = computed(() => source.state.status === 'ready' && !source.paused
+    && metrics.value.every(metric => metric.available && !metric.nonzero))
+  return { metrics, traffic, idle }
 }

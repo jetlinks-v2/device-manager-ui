@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import ts from 'typescript'
 import * as vue from 'vue'
+import { parse } from 'vue/compiler-sfc'
+import { renderToString } from 'vue/server-renderer'
 
 const flush = () => new Promise(setImmediate)
 const noop = () => {}
@@ -95,7 +97,6 @@ function openDrawer(t, lookup, initial = {}) {
       }),
       installDeviceLibraryAndCreateDevice_api: () => events.push('install'),
     },
-    './useIotDeviceImageUpload': { useIotDeviceImageUpload: () => ({ clearImage: noop, setExistingImage: noop }) },
     './iotAddDeviceProductOptions': { toTemplateProductOption: template => template },
   })
   const state = scope.run(() => useIotAddDeviceDrawer(props, {
@@ -112,6 +113,7 @@ test('an off-page template opens editable configuration without installing and s
   assert.equal(state.selectedSource.value.id, 'template-8')
   assert.equal(state.form.name, 'Sensor')
   assert.equal(state.form.imageUrl, 'sensor.png')
+  assert.equal(state.form.libraryImageUrl, 'sensor.png')
   state.form.name = 'My sensor'
   state.browseTemplates()
   await flush()
@@ -119,6 +121,58 @@ test('an off-page template opens editable configuration without installing and s
   state.selectTemplate('first', true)
   assert.equal(state.selectedSource.value.id, 'first')
   assert.equal(state.form.name, 'My sensor')
+  assert.equal(state.form.libraryImageUrl, 'sensor.png')
+  assert.deepEqual(events, ['configure'])
+})
+
+test('the upload preview follows the retained image after going back, replacing it or selecting a project product', async t => {
+  const file = new URL('../views/device/list/components/IotDeviceBasicFields.vue', import.meta.url)
+  const { descriptor } = parse(readFileSync(file, 'utf8'))
+  const original = 'https://catalog.example/api/file/sensor.png'
+  const { state, events } = openDrawer(t, async id => ({ id, name: 'Sensor', photoUrl: original }))
+  await flush()
+  const preview = async () => {
+    let upload
+    await renderToString(vue.createSSRApp({
+      template: descriptor.template.content,
+      setup: () => ({ props: {
+        form: state.form, showIcon: true, showName: false, showId: false,
+        showGroup: false, showArea: false, showDescription: false,
+      } }),
+      components: {
+        AFormItem: (_, { slots }) => slots.default(),
+        AInput: noop,
+        ATreeSelect: noop,
+        I18nTextField: noop,
+        ProUpload: {
+          props: ['modelValue', 'imageSource'],
+          setup(props, { emit }) {
+            upload = { ...props, replace: value => emit('update:modelValue', value) }
+            return () => null
+          },
+        },
+      },
+    }))
+    return upload
+  }
+  assert.equal((await preview()).imageSource, 'external')
+  state.browseTemplates()
+  await flush()
+  state.selectTemplate('first', true)
+  const retained = await preview()
+  assert.equal(retained.modelValue, original)
+  assert.equal(retained.imageSource, 'external')
+  retained.replace('/api/file/replacement.png')
+  assert.equal((await preview()).imageSource, 'platform')
+  state.selectSource('product')
+  await flush()
+  state.productCandidates.value = [{ id: 'local', name: 'Local', photoUrl: original }]
+  state.selectProduct('local', true)
+  assert.equal((await preview()).modelValue, '/api/file/replacement.png')
+  state.selectProduct('local')
+  const product = await preview()
+  assert.equal(product.modelValue, original)
+  assert.equal(product.imageSource, 'platform')
   assert.deepEqual(events, ['configure'])
 })
 
