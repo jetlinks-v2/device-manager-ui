@@ -1262,8 +1262,10 @@ const installDeviceLibrary = async (
   if (!version) throw new Error(t('IotDeviceApi.error.installVersionMissing'))
   const targetVersion = String(version)
   const operation: DeviceLibraryInstallMode = installedProductId ? '_upgrade' : '_install'
+  const projectInstall = !isPrivateDeployment() || Boolean(context.projectId)
+  const installPath = projectInstall ? '/marketplace/device-library' : '/marketplace/capabilities'
   const source: RuntimeInstallSource = marketplaceNdJson.post(
-    `/marketplace/capabilities/${encodeURIComponent(capabilityId)}/${encodeURIComponent(targetVersion)}/${operation}`,
+    `${installPath}/${encodeURIComponent(capabilityId)}/${encodeURIComponent(targetVersion)}/${operation}`,
     {
       configuration: {
         projectId: context.projectId,
@@ -1280,7 +1282,7 @@ const installDeviceLibrary = async (
   const result = await waitDeviceLibraryInstall(source, {
     onProgress: options.onProgress,
     onResource: ({ type, dataId }) => {
-      if (baseInstalled) return
+      if (!projectInstall || baseInstalled) return
       if (type === 'device-template') baseProductId = dataId
       if (type === 'device-instance') baseDeviceId = dataId
       if (baseProductId && baseDeviceId) {

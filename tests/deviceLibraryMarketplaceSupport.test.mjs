@@ -87,7 +87,7 @@ test('installation progress labels installed resources without treating them as 
   assert.equal(progress.at(-1).message, '指标安装失败')
 })
 
-function mockDeviceLibraryInstall() {
+function mockDeviceLibraryInstall(privateDeployment = false) {
   const requests = []
   const deviceLookups = []
   const dependencies = {
@@ -106,7 +106,7 @@ function mockDeviceLibraryInstall() {
     '@jetlinks-web-core/utils/request-context': { getRequestBaseApi: () => '', getRequestHeaders: () => ({ token: 'test' }) },
     '@jetlinks-web-core/utils/project-storage': { getProjectStorage: () => undefined },
     '@jetlinks-web-core/utils/consts': { langKey: 'lang' },
-    '@jetlinks-web-core/utils/deployment': { isPrivateDeployment: () => true },
+    '@jetlinks-web-core/utils/deployment': { isPrivateDeployment: () => privateDeployment },
     '@jetlinks-web-core/locales': { default: { global: { t: (key) => key } } },
     '../device': {
       queryDeviceProducts_api: async () => [{ id: 'product-1' }],
@@ -138,7 +138,7 @@ for (const failure of ['metric error', 'connection lost']) {
     const first = install(createInput, { onBaseInstalled: (installed) => { recovery = installed } })
     await waitForRequest()
     const firstRequest = requests[0]
-    assert.match(firstRequest.url, /1.0.0\/_install$/)
+    assert.equal(firstRequest.url, '/marketplace/device-library/cap-1/1.0.0/_install')
     assert.equal(firstRequest.body.configuration.device.name, 'Sensor')
     firstRequest.observer.next(installationResource('device-template', 'product-1'))
     firstRequest.observer.next(installationResource('device-instance', 'device-1'))
@@ -165,6 +165,20 @@ for (const failure of ['metric error', 'connection lost']) {
     assert.deepEqual(deviceLookups, ['device-1'])
   })
 }
+
+test('private deployment keeps the generic install endpoint and does not treat raw progress as committed', async () => {
+  const { install, requests } = mockDeviceLibraryInstall(true)
+  let committed = false
+  const result = install(createInput, { onBaseInstalled: () => { committed = true } })
+  await waitForRequest()
+  assert.equal(requests[0].url, '/marketplace/capabilities/cap-1/1.0.0/_install')
+  const { observer } = requests[0]
+  observer.next(installationResource('device-template', 'product-1'))
+  observer.next(installationResource('device-instance', 'device-1'))
+  observer.complete()
+  assert.equal(committed, false)
+  assert.deepEqual(await result, { product: { id: 'product-1' }, device: { id: 'device-1' } })
+})
 
 test('device creation does not assume commitment from a device ID in an action log', async () => {
   const { install, requests } = mockDeviceLibraryInstall()
