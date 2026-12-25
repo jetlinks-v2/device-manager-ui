@@ -51,6 +51,12 @@
             "actions": [
               "query"
             ]
+          },
+          {
+            "permission": "geo-manager",
+            "actions": [
+              "find-geo"
+            ]
           }
         ],
         "showPage": [

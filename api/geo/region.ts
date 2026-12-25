@@ -4,7 +4,7 @@ import { postRuntimeNdJson } from '@jetlinks-web-core/utils/ndjson-precision';
 import { bufferTime, type Subscription } from 'rxjs';
 
 export interface RegionStatus { value: 'enabled' | 'disabled'; text: string }
-export interface RegionDirectoryRow { id: string; parentId?: string; name: string; state?: RegionStatus; code?: string; level: number; sortIndex?: number; i18nMessages?: Record<string, Record<string, string>> }
+export interface RegionDirectoryRow { id: string; parentId?: string; name: string; fullName?: string; state?: RegionStatus; code?: string; level: number; sortIndex?: number; i18nMessages?: Record<string, Record<string, string>> }
 const directoryFields = ['id', 'parentId', 'name', 'state', 'fullName', 'i18nMessages', 'code', 'sortIndex', 'level'];
 
 /** Reuse the original no-paging endpoint and platform auth/cancellation; batch transport rows before updating the tree. */
@@ -52,8 +52,22 @@ export const saveRegion = (data: any): Promise<any> => request.post(`/area`, dat
 // 更新
 export const updateRegion = (data: any): Promise<any> => request.patch(`/area`, data);
 
-// 获取全部内置地区(树结构)
-export const getBuiltinRegionTree = (data: any): Promise<any> => request.post(`/area/builtin/_all/tree`, data);
+export interface BuiltinRegion {
+  id: string
+  name: string
+  fullName?: string
+  code: string
+  level: number
+  leaf: boolean
+}
+
+export const getBuiltinOptions = (params: { parentId?: string; keyword?: string; pageIndex: number }, signal: AbortSignal):
+  Promise<{ success: boolean; status?: number; result: BuiltinRegion[] }> =>
+  request.get('/area/builtin/_options', params, { signal, hiddenError: true })
+
+export const importBuiltinRegion = (data: Record<string, unknown>, recursive: boolean):
+  Promise<{ success: boolean; status: number }> =>
+  request.patch(`/area/builtin/_import?recursive=${recursive}`, data, { hiddenError: true })
 
 export const initializeBuiltinRegions = (): Promise<any> => request.post('/area/builtin/_initialize', {}, { hiddenError: true, timeout: 5 * 60 * 1000 });
 

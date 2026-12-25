@@ -122,10 +122,10 @@ test('directory API selects basic columns and preserves detail and bounded parti
   assert.deepEqual(calls[2], ['put', '/area/a', { id: 'a', parentId: '', sortIndex: 1 }])
 })
 
-function regionDirectoryFixture(api, events = []) {
+function regionDirectoryFixture(api, events = [], regionState = {}) {
   const { useRegionTree } = load(resolve(root, 'views/resources/Region/LeftTree/useRegionTree.ts'), {
     vue, '@device-manager-ui/api/geo/region': { getRegionList: async () => ({ success: true, result: [] }), ...api },
-    '../hooks': { useArea: () => ({ areaTree: vue.ref([]) }), useRegion: () => ({}) },
+    '../hooks': { useArea: () => ({ areaTree: vue.ref([]) }), useRegion: () => regionState },
     '@jetlinks-web/utils': { onlyMessage: () => {} },
     '@jetlinks-web/hooks': { usePermission: () => ({ hasPerm: vue.ref(true) }) },
     '@jetlinks-web-core/components': { i18nText: (name, messages, locale) => messages?.[locale] || name },
@@ -269,21 +269,90 @@ test('late or failed editor reads preserve the current selection and reading con
   mounted.unmount()
 })
 
-test('an in-flight built-in catalog read is shared across editor openings', async () => {
-  let calls = 0, complete
+test('only the map can reopen its draft while drawing, including after a late detail response', async () => {
+  const requests = [], session = { treeMask: false }
+  const mounted = regionDirectoryFixture({
+    getRegionDetail: id => new Promise(resolve => requests.push({ id, resolve })),
+  }, [], session)
+  await flush()
+  const tree = mounted.state
+  tree.treeData.value = [{ id: 'a', name: 'A' }]
+  tree.selectedKeys.value = ['a']
+  const late = tree.editSelected()
+  session.treeMask = true
+  session.saveCache = { id: 'b', name: 'B' }
+  requests[0].resolve({ success: true, result: { id: 'a' } })
+  await late
+  assert.equal(tree.visible.value, false)
+  tree.editSelected()
+  tree.onAdd()
+  assert.equal(requests.length, 1)
+  assert.equal(tree.visible.value, false)
+  tree.openSave({ features: [] })
+  assert.equal(tree.visible.value, true)
+  assert.equal(session.treeMask, false)
+  assert.deepEqual(session.saveCache, { id: 'b', name: 'B', geoJson: { features: [] } })
+  mounted.unmount()
+})
+
+test('catalog loads only expanded branches, deduplicates and reuses completed requests', async () => {
+  const calls = []
   const { useArea } = load(resolve(root, 'views/resources/Region/hooks.ts'), {
     vue, '@device-manager-ui/api/geo/region': {
-      getBuiltinRegionTree: () => { calls++; return new Promise(resolve => { complete = resolve }) },
+      getBuiltinOptions: (params, signal) => new Promise(done => calls.push({ params, signal, done })),
     },
   })
-  const mounted = mount(() => useArea())
-  const first = mounted.state.loadBuiltin()
+  const mounted = mount(useArea)
+  const state = mounted.state
+  assert.equal(calls.length, 0)
+  const first = state.loadBuiltin()
+  const again = state.loadBuiltin()
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].params.parentId, undefined)
+  calls[0].done({ success: true, result: [{ id: 'country', name: 'China', code: '100000', leaf: false }] })
+  await Promise.all([first, again])
+  assert.equal(vue.isProxy(state.roots.value[0]), false)
+  const branch = state.loadBuiltin({ id: 'country' })
+  assert.equal(calls[1].params.parentId, 'country')
+  calls[1].done({ success: true, result: [{ id: 'city', code: '110000', name: 'Beijing', leaf: true }] })
+  await branch
+  state.close()
+  await state.loadBuiltin()
+  await state.loadBuiltin({ id: 'country' })
+  assert.equal(calls.length, 2)
+  assert.equal(state.nodes.value[0].children[0].isLeaf, true)
+  state.keyword.value = 'old'
+  const old = state.searchPage(0)
+  state.keyword.value = '110'
+  const latest = state.searchPage(0)
+  assert.equal(calls[2].signal.aborted, true)
+  calls[3].done({ success: true, result: [{ id: 'latest', code: '110000', name: 'Beijing', fullName: 'China Beijing', leaf: true }] })
+  calls[2].done({ success: true, result: [] })
+  await Promise.all([old, latest])
+  assert.equal(state.nodes.value[0].title, 'China Beijing · 110000')
+  const disposed = state.searchPage(1)
+  mounted.unmount()
+  assert.equal(calls[4].signal.aborted, true)
+  calls[4].done({ success: true, result: [] })
+  await disposed
+})
+
+test('empty directory, unsupported service and retry are distinct and never default to a region', async () => {
+  const responses = [{ success: false, status: 404 }, { success: true, result: [] }, { success: true, result: [{ id: 'root' }] }]
+  const { useArea } = load(resolve(root, 'views/resources/Region/hooks.ts'), {
+    vue, '@device-manager-ui/api/geo/region': {
+      getBuiltinOptions: async () => responses.shift(), initializeBuiltinRegions: async () => ({ success: true }),
+    },
+  })
+  const mounted = mount(useArea)
   await mounted.state.loadBuiltin()
-  assert.equal(calls, 1)
-  complete({ success: true, result: [{ id: 'country', name: 'China' }] })
-  await first
-  assert.equal(mounted.state.builtinLoading.value, false)
-  assert.equal(mounted.state.areaTree.value[0].id, 'country')
+  assert.equal(mounted.state.unsupported.value, true)
+  assert.equal(mounted.state.roots.value, undefined)
+  await mounted.state.retry()
+  assert.equal(mounted.state.failed.value, false)
+  assert.deepEqual(mounted.state.nodes.value, [])
+  await mounted.state.initializeBuiltin()
+  assert.equal(mounted.state.nodes.value[0].id, 'root')
   mounted.unmount()
 })
 
@@ -344,12 +413,19 @@ test('region entry belongs to resources and keeps the original component and are
   assert.equal(authenticationMenus.flatMap(menu => menu.children || []).some(menu => menu.code === 'system/Region'), false)
   assert.equal(existsSync(resolve(authenticationRoot, 'views/system/Region/index.vue')), false)
   assert.equal(existsSync(resolve(authenticationRoot, 'api/system/region.ts')), false)
-  assert.deepEqual(region.permissions, [{ permission: 'area', actions: ['query'] }])
+  assert.deepEqual(region.permissions, [
+    { permission: 'area', actions: ['query'] },
+    { permission: 'geo-manager', actions: ['find-geo'] },
+  ])
   assert.deepEqual(region.buttons.map(button => [button.id, button.permissions[0].actions]), [
     ['add', ['save']], ['update', ['save']], ['delete', ['delete']],
   ])
   for (const language of ['zh', 'en', 'ja']) {
     const messages = JSON.parse(readFileSync(resolve(root, `locales/lang/${language}.json`), 'utf8'))
+    for (const file of ['Save/index.vue', 'Save/BuildIn.vue', 'Save/useRegionSave.ts']) {
+      const source = readFileSync(resolve(root, 'views/resources/Region', file), 'utf8')
+      for (const [, key] of source.matchAll(/['"](Region\.edit\.[\w]+)['"]/g)) assert.ok(messages[key], language + ': ' + key)
+    }
     assert.ok(messages['Region.weather.forecast'])
     assert.ok(messages['Region.weather.noLocations'])
     const weatherView = readFileSync(resolve(root, 'components/Weather/WeatherView.vue'), 'utf8')
@@ -472,19 +548,76 @@ test('map save and cancel keep the same region editing session after extraction'
   mounted.unmount()
 })
 
-test('turning off built-in child synchronization keeps the save contract boolean', () => {
-  const filename = resolve(root, 'views/resources/Region/Save/BuildIn.vue')
-  const script = compileScript(parse(readFileSync(filename, 'utf8'), { filename }).descriptor, { id: filename }).content
-  const { code } = transformSync(script, { loader: 'ts', format: 'cjs' })
-  const module = { exports: {} }
-  new Function('require', 'module', 'exports', code)(name => name === 'vue-i18n'
-    ? { useI18n: () => ({ t: key => key }) } : require(name), module, module.exports)
-  const events = []
-  const setup = module.exports.default.setup({ value: '001', name: '', children: [], areaTree: [], sync: true, syncAll: true },
-    { emit: (...args) => events.push(args), expose: () => {} })
-  setup.onCheckChange(false)
-  assert.equal(setup.radioValue.value, false)
-  assert.deepEqual(events, [['update:sync', false], ['update:syncAll', false]])
+test('ordinary edits never import children, changing sources isolates values and explicit import submits only the scope', async () => {
+  const saved = [], imported = [], events = []
+  const data = { id: 'region', name: 'Beijing', code: '110000', parentId: 'country', fullName: 'ChinaBeijing',
+    properties: { type: 'builtin', sync: true, syncAll: true, catalogLevel: 2, other: 'retain' },
+    children: [{ id: 'child' }] }
+  const { useRegionSave } = load(resolve(root, 'views/resources/Region/Save/useRegionSave.ts'), {
+    vue,
+    '@device-manager-ui/api/geo/region': {
+      updateRegion: async row => { saved.push(row); return { status: 200 } },
+      importBuiltinRegion: async (row, recursive) => { imported.push({ row, recursive }); return { status: 200 } },
+    },
+    '@jetlinks-web/utils': { onlyMessage: () => {} },
+    '@jetlinks-web-core/components': { i18nText: value => value },
+    '../hooks': { useRegion: () => ({ stateInit: () => {} }) },
+    '../weather/useWeatherLocations': { useWeatherLocations: () => ({ available: vue.ref(false) }) },
+    'vue-i18n': { useI18n: () => ({ t: key => key, locale: vue.ref('en') }) },
+  })
+  const treeData = [{ id: 'country', name: 'China', children: [data] }, { id: 'new', name: 'New', fullName: 'PathNew' }]
+  const mounted = mount(() => useRegionSave({ data, treeData, mode: 'edit' }, event => events.push(event)))
+  const editor = mounted.state
+  editor.formRef.value = { validate: async () => {}, clearValidate() {} }
+  assert.equal(editor.changingSource.value, false)
+  assert.equal(editor.areaList.value[0].children.length, 0)
+  assert.equal(editor.scope.value, 'none')
+  editor.modelRef.name = 'Display'
+  editor.changeParent({ value: 'new' })
+  await Promise.all([editor.handleSave(), editor.handleSave()])
+  assert.equal(imported.length, 0)
+  assert.equal(saved.length, 1)
+  assert.equal(saved[0].fullName, 'PathNewDisplay')
+  assert.equal('children' in saved[0], false)
+  assert.equal('sync' in saved[0].properties, false)
+  assert.equal('syncAll' in saved[0].properties, false)
+  assert.equal(data.properties.syncAll, true)
+  editor.changeSource('custom')
+  assert.equal(editor.modelRef.code, undefined)
+  editor.modelRef.code = 'custom'
+  editor.modelRef.properties.partition = 'manual'
+  editor.modelRef.geoJson = { features: [{ id: 'drawing' }] }
+  editor.changeSource('builtin')
+  assert.equal(editor.modelRef.code, '110000')
+  editor.selectBuiltin({ name: 'Other', code: '120000', level: 2 })
+  assert.equal(editor.modelRef.name, 'Display')
+  editor.scope.value = 'all'
+  await editor.handleSave()
+  assert.equal(imported.length, 1)
+  assert.equal(imported[0].recursive, true)
+  assert.equal(imported[0].row.properties.other, 'retain')
+  assert.equal(imported[0].row.geoJson, undefined)
+  assert.equal(imported[0].row.children, undefined)
+  editor.changeSource('custom')
+  assert.equal(editor.modelRef.code, 'custom')
+  assert.equal(editor.scope.value, 'none')
+  await editor.handleSave()
+  assert.equal(saved[1].geoJson.features[0].id, 'drawing')
+  assert.equal(saved[1].properties.catalogLevel, undefined)
+  assert.deepEqual(events, ['save', 'save', 'save'])
+  mounted.unmount()
+
+  // A historical province may be a project root even though its built-in directory level is 2.
+  const legacy = { id: 'province', level: 1, code: '110000', name: 'Beijing', properties: { type: 'builtin' } }
+  const moved = mount(() => useRegionSave({ data: legacy, treeData, mode: 'edit' }, () => {}))
+  moved.state.formRef.value = { validate: async () => {}, clearValidate() {} }
+  moved.state.changeParent({ value: 'country' })
+  await moved.state.handleSave()
+  assert.equal(saved.at(-1).properties.catalogLevel, 2)
+  moved.state.selectBuiltin({ code: '110101', name: 'Dongcheng', level: 4 })
+  await moved.state.handleSave()
+  assert.equal(saved.at(-1).properties.catalogLevel, 4)
+  moved.unmount()
 })
 
 test('switching region discards old results, expiry uses source deadline, and reload stays a snapshot read', async () => {
@@ -654,21 +787,6 @@ test('weather capability is discovered from enabled providers and retains known 
   mounted.unmount()
 })
 
-test('an empty built-in catalog never silently selects an unseen region', () => {
-  const filename = resolve(root, 'views/resources/Region/Save/BuildIn.vue')
-  const script = compileScript(parse(readFileSync(filename, 'utf8'), { filename }).descriptor, { id: filename }).content
-  const { code } = transformSync(script, { loader: 'ts', format: 'cjs' })
-  const module = { exports: {} }, events = []
-  new Function('require', 'module', 'exports', code)(name => name === 'vue-i18n'
-    ? { useI18n: () => ({ t: key => key }) } : require(name), module, module.exports)
-  const setup = module.exports.default.setup({ value: '', name: '', areaTree: [], sync: true, syncAll: false },
-    { emit: (...args) => events.push(args), expose: () => {} })
-  assert.equal(setup._value.value, undefined)
-  assert.deepEqual(events, [])
-  setup.onSelect('009991', { name: 'Selected', code: '009991', level: 3 })
-  assert.deepEqual(events, [['update:name', 'Selected'], ['update:catalogLevel', 3], ['update:value', '009991']])
-})
-
 test('region translation drafts keep other languages and cancel without mutating the loaded entity', async () => {
   const original = { id: 'area', name: 'Name', code: '009991', fullName: 'Stable path',
     state: { value: 'disabled', text: 'Disabled' }, parentId: 'old-parent',
@@ -681,12 +799,11 @@ test('region translation drafts keep other languages and cancel without mutating
     '@jetlinks-web/utils': { onlyMessage: () => {} },
     '@jetlinks-web-core/components': { i18nText: value => value },
     '../hooks': { useRegion: () => ({ mapReadOnly: () => {}, stateInit: () => {} }) },
-    '../util': { syncChildren: () => [] },
     '../weather/useWeatherLocations': { useWeatherLocations: () => ({ available: vue.ref(false) }) },
     'vue-i18n': { useI18n: () => ({ t: key => key, locale: vue.ref('en') }) },
   })
   const parent = { id: 'old-parent', name: 'Old parent', state: { value: 'disabled', text: 'Disabled' }, children: [{ id: 'active-child', name: 'Child', state: { value: 'enabled', text: 'Enabled' } }] }
-  const mounted = mount(() => useRegionSave({ data: original, treeData: [parent], areaTree: [], mode: 'edit' }, (...args) => events.push(args)))
+  const mounted = mount(() => useRegionSave({ data: original, treeData: [parent], mode: 'edit' }, (...args) => events.push(args)))
   assert.equal(mounted.state.areaList.value[0].disabled, true)
   assert.equal(mounted.state.areaList.value[0].children[0].disabled, false)
   assert.equal(mounted.state.modelRef.parentId, 'old-parent')
@@ -706,7 +823,7 @@ test('region translation drafts keep other languages and cancel without mutating
   assert.equal(original.state.value, 'disabled')
   mounted.unmount()
   const legacy = { ...original, properties: null }
-  const legacyMounted = mount(() => useRegionSave({ data: legacy, treeData: [], areaTree: [], mode: 'edit' }, () => {}))
+  const legacyMounted = mount(() => useRegionSave({ data: legacy, treeData: [], mode: 'edit' }, () => {}))
   assert.equal(legacyMounted.state.modelRef.properties.type, 'builtin')
   assert.equal(legacyMounted.state.modelRef.properties.partition, 'none')
   assert.equal(legacy.properties, null, 'Applying form defaults must not mutate the source record')

@@ -1,169 +1,79 @@
 <template>
-  <a-skeleton v-if="loading || initializing" active :paragraph="{ rows: 1 }" />
-  <a-alert v-else-if="!areaTree.length" :type="failed ? 'warning' : 'info'" :message="$t(failed ? 'Region.builtin.failed' : 'Region.builtin.empty')">
-    <template #action>
-      <a-space>
-        <a-button type="link" @click="$emit('retry')">{{ $t('Region.weather.retry') }}</a-button>
-        <j-permission-button hasPermission="system/Region:add" @click="$emit('initialize')">{{ $t('Region.builtin.load') }}</j-permission-button>
-      </a-space>
-    </template>
-  </a-alert>
-  <a-tree-select v-else
-      showSearch
-      :placeholder="$t('Region.builtin.select')"
-      :tree-data="areaTree"
-      :value="_value ? { value: _value, label: name ? `${name} | ${_value}` : _value } : undefined"
-      label-in-value
-      :field-names="{
-            label: 'name',
-            value: 'code'
-        }"
-      tree-node-filter-prop="name"
-      @select="onSelect"
+  <a-tree-select
+    show-search
+    label-in-value
+    :value="value ? { value, label: name ? name + ' · ' + value : value } : undefined"
+    :placeholder="t('Region.edit.search')"
+    :tree-data="nodes"
+    :field-names="fields"
+    :filter-tree-node="false"
+    :loading="loading || initializing"
+    :load-data="onLoad"
+    :dropdown-render="renderMenu"
+    @dropdown-visible-change="onVisible"
+    @search="search"
+    @select="onSelect"
   >
-    <template #title="{ name, code }">
-      <span v-if="code">{{ name }} | {{ code }}</span>
-      <span v-else>{{ props.name ? `${props.name} | ${_value}` : _value }}</span>
+    <template #notFoundContent>
+      <a-spin v-if="loading || initializing" size="small" />
+      <span v-else-if="failed">{{ t(unsupported ? 'Region.edit.upgrade' : 'Region.builtin.failed') }}</span>
+      <span v-else>{{ t(keyword ? 'Region.edit.noMatch' : 'Region.builtin.empty') }}</span>
     </template>
   </a-tree-select>
   <a-form-item-rest>
-  <a-space v-if="areaTree.length" size="middle" align="top" style="margin-top: 0.5rem;">
-    <a-switch
-        v-model:checked="mySync"
-        @change="onCheckChange"
-    ></a-switch>
-    <div>
-      <div>
-        {{ $t('Save.BuildIn.317807-1') }}
-      </div>
-      <a-radio-group v-if="mySync" v-model:value="radioValue" size="small" style="margin-top: 0.3125rem;" @change="onRadioChange">
-        <a-radio-button :value="false">{{ $t('Save.BuildIn.317807-3') }}</a-radio-button>
-        <a-radio-button :value="true">{{ $t('Save.BuildIn.317807-4') }}</a-radio-button>
-      </a-radio-group>
-    </div>
-  </a-space>
+    <a-alert v-if="failed || roots?.length === 0" class="catalog-message" :type="failed ? 'warning' : 'info'"
+      :message="t(failed ? unsupported ? 'Region.edit.upgrade' : 'Region.builtin.failed' : 'Region.builtin.empty')">
+      <template #action>
+        <a-button type="link" size="small" :loading="loading" @click="retry">{{ t('Region.weather.retry') }}</a-button>
+        <j-permission-button v-if="!failed" :has-permission="['system/Region:add', 'system/Region:update']"
+          :loading="initializing" @click="initializeBuiltin">{{ t('Region.builtin.load') }}</j-permission-button>
+      </template>
+    </a-alert>
   </a-form-item-rest>
 </template>
 
-<script lang="ts" setup>
-import { ref, watch } from 'vue';
-import type { PropType } from 'vue';
-import type { TreeSelectProps } from 'ant-design-vue';
-import { useI18n } from 'vue-i18n';
+<script setup lang="ts">
+import { h, onScopeDispose } from 'vue'
+import { Button, type TreeSelectProps } from 'ant-design-vue'
+import { useI18n } from 'vue-i18n'
+import type { BuiltinRegion } from '@device-manager-ui/api/geo/region'
+import type { useArea } from '../hooks'
 
-const { t: $t } = useI18n();
-const props = defineProps({
-  loading: Boolean,
-  failed: Boolean,
-  initializing: Boolean,
-  value: {
-    type: String,
-    default: '',
-  },
-  name: {
-    type: String,
-    default: '',
-  },
-  children: {
-    type: Array,
-    default: () => [],
-  },
-  areaTree: {
-    type: Array as PropType<NonNullable<TreeSelectProps['treeData']>>,
-    default: () => [],
-  },
-  sync: {
-    type: Boolean,
-    default: true
-  },
-  syncAll: {
-    type: Boolean,
-    default: false,
-  }
-});
+const props = defineProps<{ value?: string; name?: string; catalog: ReturnType<typeof useArea> }>()
+const emit = defineEmits<{ select: [row: BuiltinRegion] }>()
+const { t } = useI18n()
+const { roots, nodes, loading, failed, unsupported, initializing, keyword, page, more,
+  loadBuiltin, search, searchPage, retry, initializeBuiltin, close } = props.catalog
+const fields = { value: 'code', label: 'title' }
 
-const emits = defineEmits(['update:value', 'update:name', 'update:catalogLevel', 'update:children', 'update:sync', 'update:syncAll', 'retry', 'initialize']);
-
-const features = ref<any>({});
-const _value = ref<string>();
-const mySync = ref<boolean>(props.sync);
-const radioValue = ref<boolean>(props.syncAll);
-
-
-const findChildren = (data: any, code: string) => {
-  let children: any[] = []
-
-  data.some((item: any) => {
-    if (item.code === code) {
-      children = item.children
-      return true
-    }
-
-    if (item.children) {
-      children = findChildren(item.children, code)
-      return !!children.length
-    }
-
-    return false
-  })
-
-  return children
+function onVisible(open: boolean) {
+  if (open) void loadBuiltin()
+  else search('')
 }
 
-const onCheckChange = (e: any) => {
-  emits('update:sync', e)
-  if (!e) {
-    radioValue.value = false
-    emits('update:syncAll', radioValue.value)
-  }
-};
+const onLoad: NonNullable<TreeSelectProps['loadData']> = node => loadBuiltin({ id: node.id })
+function onSelect(_value: unknown, node: unknown) {
+  emit('select', node as BuiltinRegion)
+}
 
-const onRadioChange = (e: any) => {
-  emits('update:syncAll', e.target.value)
-};
+// 搜索分页只更新弹层里的候选，翻页时保留输入焦点和已选择的值。
+const renderMenu: NonNullable<TreeSelectProps['dropdownRender']> = options => {
+  const menuNode = options?.menuNode
+  if (!keyword.value || (!more.value && !page.value)) return menuNode
+  const action = (step: number, disabled: boolean, key: string) => h(Button, {
+    type: 'link', size: 'small', disabled: loading.value || disabled,
+    onClick: () => searchPage(page.value + step),
+  }, () => t(key))
+  return h('div', [menuNode, h('div', { onMousedown: (event: MouseEvent) => event.preventDefault() }, [
+    action(-1, !page.value, 'Region.edit.previous'), String(page.value + 1), action(1, !more.value, 'Region.edit.next'),
+  ])])
+}
 
-const getObj = (node: any): any => {
-  const _children = (node?.children || []).map((item: any) => {
-    return {
-      code: item.code,
-      name: item.name,
-      parentId: item.parentId,
-    };
-  });
-  return {
-    code: node.code,
-    name: node.name,
-    parentId: node.parentId,
-    children: _children,
-  };
-};
-
-const onSelect = (_val: unknown, node: any) => {
-
-  _value.value = node.code;
-
-  emits('update:name', node.name);
-  emits('update:catalogLevel', node.level);
-  emits('update:value', node.code);
-};
-
-
-watch(
-    () => props.value,
-    () => {
-      if (props.value) {
-        _value.value = props.value as string
-      } else {
-        _value.value = undefined;
-      }
-    },
-    {
-      deep: true,
-      immediate: true,
-    },
-);
-
-watch(() => props.sync, () => {
-  mySync.value = props.sync
-}, { immediate: true})
+onScopeDispose(close)
 </script>
+
+<style scoped>
+.catalog-message {
+  margin-top: var(--space-2);
+}
+</style>

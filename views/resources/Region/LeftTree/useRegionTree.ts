@@ -29,7 +29,6 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
 
 
   const builtin = useArea();
-  const { areaTree } = builtin;
   const displayName = (node: Record<string, any>) => i18nText(node.name, node.i18nMessages?.name, locale.value);
 
 
@@ -110,10 +109,12 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
   };
 
   const onEdit = async (node: Record<string, any>) => {
+    // 绘图草稿只能从地图的 openSave 返回，普通编辑不能接管这次会话。
+    if (regionState.treeMask) return;
     const sequence = ++editGeneration;
     try {
       const response = await getRegionDetail(node.id);
-      if (sequence !== editGeneration || !response.success || !response.result) return;
+      if (sequence !== editGeneration || regionState.treeMask || !response.success || !response.result) return;
       mode.value = 'edit';
       current.value = response.result;
       visible.value = true;
@@ -163,6 +164,7 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
   };
 
   const onAdd = (_data?: any) => {
+    if (regionState.treeMask) return;
     editGeneration++;
     mode.value = "add";
     const _children = _data ? _data.children || [] : treeData.value;
@@ -292,7 +294,7 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
     if (geoJson && regionState.saveCache) {
       regionState.saveCache.geoJson = geoJson;
     }
-    current.value = regionState.saveCache;
+    // 保留原详情用于取消和变更比较，草稿由编辑会话恢复。
     visible.value = true;
     regionState.treeMask = false;
   };
@@ -325,5 +327,5 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
       onOk: () => onRemove(node.id),
     });
   };
-  return { builtin, displayName, searchValue, filteredTreeData, treeExpandedKeys, detailFailed, retrySelection, reordering, changingStateId, onAdd, treeData, expandedKeys, selectedKeys, onDrop, areaSelect, selectById, visible, mode, current, areaTree, onSave, onClose, openSave, hasPerm, canAdd, canDelete, onNodeAction, editSelected, treeLoading, treeFailed, handleSearch };
+  return { builtin, displayName, searchValue, filteredTreeData, treeExpandedKeys, detailFailed, retrySelection, reordering, changingStateId, onAdd, treeData, expandedKeys, selectedKeys, onDrop, areaSelect, selectById, visible, mode, current, onSave, onClose, openSave, hasPerm, canAdd, canDelete, onNodeAction, editSelected, treeLoading, treeFailed, handleSearch };
 }
