@@ -7,6 +7,9 @@
         width="min(720px, calc(100vw - 48px))"
         :confirm-loading="loading"
         :ok-button-props="{ disabled: uploading }"
+        :cancel-button-props="{ disabled: loading }"
+        :closable="!loading"
+        :keyboard="!loading"
         :mask-closable="false"
         destroy-on-close
         @cancel="handleCancel"
@@ -17,6 +20,7 @@
                 class="firmware-save__form"
                 layout="vertical"
                 :model="formData"
+                :disabled="loading"
                 name="basic"
                 autocomplete="off"
             >
@@ -24,6 +28,7 @@
                     <a-col :span="24">
                         <a-form-item :label="$t('Application.index.385271-3')" v-bind="validateInfos.name">
                             <I18nTextField
+                                :disabled="loading"
                                 :placeholder="$t('Application.index.385271-4')"
                                 v-model:value="formData.name"
                                 v-model:i18nMessages="formData.i18nMessages"
@@ -116,6 +121,7 @@
                             v-bind="validateInfos.url"
                         >
                             <FileUpload
+                                :disabled="loading"
                                 v-model:modelValue="formData.url"
                                 v-model:extraValue="extraValue"
                                 v-model:uploading="uploading"
@@ -143,6 +149,7 @@
                                 ref="formRef"
                                 name="dynamic_form_nest_item"
                                 :model="dynamicValidateForm"
+                                :disabled="loading"
                             >
                                 <div
                                     class="firmware-save__property-row"
@@ -182,11 +189,13 @@
                                         class="firmware-save__property-action"
                                     >
                                         <a-popconfirm
+                                            :disabled="loading"
                                             :title="$t('Save.index.978508-22')"
                                             @confirm="removeList(property)"
                                         >
                                             <a-tooltip :title="$t('Firmware.task.deleteRow')">
                                                 <a-button
+                                                    :disabled="loading"
                                                     type="text"
                                                     danger
                                                     :aria-label="$t('Firmware.task.deleteRow')"
@@ -198,7 +207,7 @@
                                     </a-form-item>
                                 </div>
                                 <a-form-item class="firmware-save__property-add">
-                                    <a-button type="dashed" block @click="addList">
+                                    <a-button type="dashed" block :disabled="loading" @click="addList">
                                         <AIcon type="PlusOutlined" />
                                         {{ $t('Save.index.978508-23') }}
                                     </a-button>
@@ -212,6 +221,7 @@
                             v-bind="validateInfos.description"
                         >
                             <I18nTextField
+                                :disabled="loading"
                                 :placeholder="$t('Save.index.978508-25')"
                                 v-model:value="formData.description"
                                 v-model:i18nMessages="formData.i18nMessages"

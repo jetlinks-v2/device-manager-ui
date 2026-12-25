@@ -94,6 +94,7 @@ export function useFirmwareSave(
     const nextPropertyKey = () => ++propertyKeySeed;
 
     const removeList = (item: Properties) => {
+        if (loading.value) return;
         const index = dynamicValidateForm.properties.indexOf(item);
         if (index !== -1) {
             dynamicValidateForm.properties.splice(index, 1);
@@ -101,6 +102,7 @@ export function useFirmwareSave(
     };
 
     const addList = () => {
+        if (loading.value) return;
         dynamicValidateForm.properties.push({
             id: '',
             value: '',
@@ -201,6 +203,7 @@ export function useFirmwareSave(
             let nestedProperties: Properties[] = [];
             if (formRef.value) {
                 const nestedResult = (await formRef.value.validate()) as { properties?: Properties[] } | undefined;
+                if (disposed || currentSession !== sessionGeneration) return;
                 nestedProperties = Array.isArray(nestedResult?.properties) ? nestedResult.properties : [];
             }
             const validated = (await validate()) as Record<string, unknown>;
@@ -246,11 +249,14 @@ export function useFirmwareSave(
     };
 
     const handleCancel = () => {
+        if (loading.value) return;
         sessionGeneration += 1;
         emit('change', false);
     };
 
     const changeSignMethod = () => {
+        if (loading.value) return;
+        extraValue.value = {};
         formData.value.sign = '';
         formData.value.url = '';
         formData.value.size = undefined;
@@ -260,6 +266,8 @@ export function useFirmwareSave(
         () => props.data,
         (value) => {
             sessionGeneration += 1;
+            loading.value = false;
+            extraValue.value = {};
             const rawProperties = Array.isArray(value?.properties) ? value.properties : [];
             const properties: Properties[] = rawProperties.map((item) => ({
                 id: item?.id ?? '',
@@ -283,7 +291,7 @@ export function useFirmwareSave(
             };
             dynamicValidateForm.properties = properties;
         },
-        { immediate: true, deep: true },
+        { immediate: true },
     );
 
     watch(

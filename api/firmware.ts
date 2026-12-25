@@ -112,9 +112,11 @@ export const parseApplicationFirmware = (data: ApplicationFirmwareParseRequest) 
 export const saveApplicationFirmware = (data: ApplicationFirmwareCreateRequest) =>
     request.post('/firmware/_create', data);
 
-export const queryDetailList = (data: Record<string, unknown>, params?: Record<string, unknown>) => {
-    return request.post(`/device-instance/detail/_query`, data, {params});
-}
+export const queryDetailList = (
+    data: Record<string, unknown>,
+    params?: Record<string, unknown>,
+    config?: Pick<AxiosRequestConfig, 'signal'>,
+) => request.post('/device-instance/detail/_query', data, { ...config, params });
 
 export const queryDetailListNoPaging = (data: Record<string, unknown>) =>
     request.post(`/device-instance/detail/_query/no-paging`, data);

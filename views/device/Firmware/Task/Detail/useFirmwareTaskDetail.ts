@@ -46,6 +46,7 @@ export function useFirmwareTaskDetail(props: Readonly<FirmwareTaskDetailProps>, 
   const failed = ref(false)
   const busy = ref(false)
   let generation = 0
+  let operationGeneration = 0
   let disposed = false
 
   const colorMap = computed<Record<string, string>>(() => ({
@@ -138,25 +139,26 @@ export function useFirmwareTaskDetail(props: Readonly<FirmwareTaskDetailProps>, 
       onlyMessage($t('Firmware.common.noPermission'), 'error')
       return
     }
-    const id = props.data.id
+    const current = ++operationGeneration
+    const isCurrent = () => !disposed && current === operationGeneration
     busy.value = true
     try {
       const response = await request()
-      if (disposed || id !== props.data.id) return
+      if (!isCurrent()) return
       if (!isFirmwareApiSuccess(response)) {
         throw new Error(response?.message || 'firmware-operation')
       }
       onlyMessage($t('Detail.index.805835-16'), 'success')
       await queryHistoryList()
-      emit('refresh')
+      if (isCurrent()) emit('refresh')
     } catch (error) {
-      if (!disposed && id === props.data.id) {
+      if (isCurrent()) {
         failed.value = true
         const message = error instanceof Error && error.message !== 'firmware-operation' ? error.message : ''
         if (message) onlyMessage(message, 'error')
       }
     } finally {
-      if (!disposed) busy.value = false
+      if (isCurrent()) busy.value = false
     }
   }
 
@@ -167,12 +169,14 @@ export function useFirmwareTaskDetail(props: Readonly<FirmwareTaskDetailProps>, 
   const stopUpgrades = (id?: string) => (id ? perform(() => stopOneTask([id])) : undefined)
 
   async function deleteUpgrades(id?: string) {
-    if (!id) return
+    if (!id || busy.value || !props.data.id) return
     if (!authStore.hasPermission('device/Firmware:update')) {
       onlyMessage($t('Firmware.common.noPermission'), 'error')
       return
     }
-    if (historyList.value.length === 1) {
+    // 设备详情只查询当前设备的记录，单行不能证明整个升级任务只剩一条。
+    const unfiltered = !props.deviceId && props.types !== 'device'
+    if (unfiltered && historyList.value.length === 1 && (props.data.total == null || props.data.total <= 1)) {
       emit('delete', props.data.id)
       return
     }
@@ -185,7 +189,11 @@ export function useFirmwareTaskDetail(props: Readonly<FirmwareTaskDetailProps>, 
     return parsed.isValid() ? parsed.format('YYYY-MM-DD HH:mm:ss') : '--'
   }
 
-  watch(() => [props.data.id, props.deviceId], () => {
+  watch([() => props.data.id, () => props.deviceId], () => {
+    operationGeneration++
+    busy.value = false
+    failed.value = false
+    historyList.value = []
     void queryHistoryList()
   }, { immediate: true })
 

@@ -5,7 +5,7 @@
             :size="Infinity"
             :multiple="false"
             :max-count="1"
-            :disabled="uploading"
+            :disabled="props.disabled || uploading"
             :custom-request="uploadByRequest"
             drag
             @upload-change="handleChange"
@@ -23,6 +23,10 @@ import { useFirmwareFileUpload } from './useFirmwareFileUpload';
 defineOptions({ name: 'FirmwareFileUpload', inheritAttrs: false });
 
 const props = defineProps({
+    disabled: {
+        type: Boolean,
+        default: false,
+    },
     modelValue: {
         type: String,
         default: '',

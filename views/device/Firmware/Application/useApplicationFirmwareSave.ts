@@ -67,7 +67,7 @@ export function useApplicationFirmwareSave(
             emit('fallback', {
                 ...formData,
                 ...file.value,
-                signMethod: file.value?.signMethod.toLowerCase(),
+                signMethod: file.value?.signMethod?.toLowerCase(),
             });
         }
     };
@@ -99,11 +99,13 @@ export function useApplicationFirmwareSave(
     };
 
     const handleProductChange = () => {
+        if (submitting.value) return;
         resetPreview();
         void parseFirmware();
     };
 
     const handleFileChange = (value?: ApplicationFirmwareFile) => {
+        if (submitting.value) return;
         file.value = value;
         resetPreview();
         void parseFirmware();
@@ -152,6 +154,7 @@ export function useApplicationFirmwareSave(
     };
 
     const handleCancel = () => {
+        if (submitting.value) return;
         parseRequestId += 1;
         emit('change', false);
     };

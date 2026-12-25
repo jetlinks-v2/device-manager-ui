@@ -3,8 +3,9 @@ import { useI18n } from 'vue-i18n'
 import dayjs from 'dayjs'
 import { onlyMessage } from '@jetlinks-web-core/utils'
 import { queryDetailList } from '@device-manager-ui/api/firmware'
+import type { ProTableRequestContext } from '@jetlinks-web-core/components'
 import type { ConditionFilterTerm, ConditionFilterLegacySearchPayload } from '@jetlinks-web-core/components/ConditionFilter'
-import { isFirmwareApiSuccess } from '../../../firmwareShared'
+import { isFirmwareApiSuccess, type FirmwareApiEnvelope } from '../../../firmwareShared'
 import type { FirmwareQuery, FirmwareDeviceChoice } from '../../firmwareTaskTypes'
 import { firmwareDeviceColumns, firmwareSelectionTerms, firmwareProductScope, useFirmwareRowSelection } from '../firmwareDeviceSelection'
 
@@ -26,6 +27,9 @@ export function useFirmwareDeviceSelectionTable(
   const params = ref<FirmwareQuery>({})
   const tableRef = ref<{ dataSource?: FirmwareDeviceChoice[]; reload?: () => void }>()
   const loadError = ref(false)
+  const requesting = ref(false)
+  const hasVerifiedData = ref(false)
+  let queryGeneration = 0
   let disposed = false
 
   const defaultParams = computed(() => firmwareProductScope(props.productId))
@@ -36,27 +40,52 @@ export function useFirmwareDeviceSelectionTable(
     ['notActive', 'warning'],
   ])
 
-  function handleSearch(query: ConditionFilterLegacySearchPayload) {
+  // ProTable 在参数变更到请求完成前可能仍展示旧行，不能据此确认新的升级范围。
+  function invalidateQuery() {
+    queryGeneration++
+    hasVerifiedData.value = false
+    requesting.value = false
     loadError.value = false
+  }
+
+  function handleSearch(query: ConditionFilterLegacySearchPayload) {
+    invalidateQuery()
     params.value = { terms: firmwareSelectionTerms(query.terms || []) }
   }
 
-  async function tableRequest(query: FirmwareQuery) {
-    loadError.value = false
-    const response = (await queryDetailList(query, { permission: 'save' })) as { status?: number; success?: boolean; message?: string }
-    if (!isFirmwareApiSuccess(response)) {
-      if (!disposed) loadError.value = true
-      throw new Error(response?.message || 'firmware-device-query-failed')
+  async function tableRequest(query: FirmwareQuery, context?: ProTableRequestContext) {
+    invalidateQuery()
+    const current = queryGeneration
+    const signal = context?.signal
+    const isCurrent = () => !disposed && current === queryGeneration && !signal?.aborted
+    requesting.value = true
+    try {
+      const response = await queryDetailList(query, { permission: 'save' }, { signal }) as FirmwareApiEnvelope
+      if (!isFirmwareApiSuccess(response)) {
+        if (isCurrent()) loadError.value = true
+        return { success: false, result: { data: [], total: 0 } }
+      }
+      if (isCurrent()) hasVerifiedData.value = true
+      return { ...response, success: true }
+    } catch (error) {
+      const cause = error as { name?: string; code?: string } | null
+      const canceled = cause?.name === 'AbortError' || cause?.name === 'CanceledError' || cause?.code === 'ERR_CANCELED'
+      if (isCurrent() && !canceled) loadError.value = true
+      // 由 ProTable 统一忽略取消异常，其他异常进入 request-error。
+      throw error
+    } finally {
+      if (!disposed && current === queryGeneration) requesting.value = false
     }
-    return response
   }
 
   function handleRequestError() {
-    if (!disposed) loadError.value = true
+    if (disposed) return
+    hasVerifiedData.value = false
+    loadError.value = true
   }
 
   function handleRetry() {
-    loadError.value = false
+    invalidateQuery()
     tableRef.value?.reload?.()
   }
 
@@ -66,18 +95,23 @@ export function useFirmwareDeviceSelectionTable(
     return parsed.isValid() ? parsed.format('YYYY-MM-DD HH:mm:ss') : $t('comm.table.empty-2')
   }
 
-  watch(() => props.data, (value) => {
-    if (!value.length) return
-    if (value[0]?.column === 'id' && Array.isArray(value[0].value)) {
-      selection._selectedRowKeys.value = value[0].value.filter((id: unknown): id is string => typeof id === 'string')
-    } else if (props.type === 'All') {
-      params.value = { terms: firmwareSelectionTerms(value) }
+  watch([() => props.data, () => props.productId], ([value]) => {
+    const selectedIds = value[0]?.column === 'id' && Array.isArray(value[0].value) ? value[0].value : undefined
+    if (props.type === 'All') {
+      invalidateQuery()
+      // 自选设备的 ID 只用于勾选回显，不带入按条件选择的查询。
+      params.value = value.length && !selectedIds ? { terms: firmwareSelectionTerms(value) } : {}
+    } else if (selectedIds) {
+      selection._selectedRowKeys.value = selectedIds.filter((id: unknown): id is string => typeof id === 'string')
     }
   }, { immediate: true, deep: true })
 
   async function onSave(): Promise<string[] | FirmwareQuery | false> {
     if (props.type === 'Self' && selection._selectedRowKeys.value.length) return [...selection._selectedRowKeys.value]
-    if (props.type === 'All' && tableRef.value?.dataSource?.length) return { ...params.value }
+    if (
+      props.type === 'All' && !disposed && !loadError.value && !requesting.value &&
+      hasVerifiedData.value && tableRef.value?.dataSource?.length
+    ) return { ...params.value }
     onlyMessage($t('Save.SelectDevices.386303-19'), 'error')
     return false
   }

@@ -6,6 +6,9 @@
         :cancel-text="$t('Application.index.385271-2')"
         :confirm-loading="submitting"
         :ok-button-props="{ disabled: okDisabled }"
+        :cancel-button-props="{ disabled: submitting }"
+        :closable="!submitting"
+        :keyboard="!submitting"
         :mask-closable="false"
         destroy-on-close
         width="min(720px, calc(100vw - 48px))"
@@ -13,12 +16,13 @@
         @cancel="handleCancel"
     >
         <div class="firmware-application__body">
-            <a-form layout="vertical" :model="formData">
+            <a-form layout="vertical" :model="formData" :disabled="submitting">
                 <a-form-item
                     :label="$t('Application.index.385271-3')"
                     v-bind="validateInfos.name"
                 >
                     <I18nTextField
+                        :disabled="submitting"
                         v-model:value="formData.name"
                         v-model:i18nMessages="formData.i18nMessages"
                         field="name"
@@ -51,7 +55,7 @@
                     "
                 >
                     <FileUpload
-                        :disabled="!formData.productId"
+                        :disabled="!formData.productId || submitting"
                         v-model:uploading="uploading"
                         @change="handleFileChange"
                     />
@@ -96,6 +100,7 @@
                     v-bind="validateInfos.description"
                 >
                     <I18nTextField
+                        :disabled="submitting"
                         v-model:value="formData.description"
                         v-model:i18nMessages="formData.i18nMessages"
                         field="description"
