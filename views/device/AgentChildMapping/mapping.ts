@@ -1,4 +1,4 @@
-import { gatewayCatalog, localCollectorCatalog, getMetadataMapById, metadataMapById, query as queryDevices } from '../../../api/instance'
+import { gatewayCatalog, readGatewayPoint, localCollectorCatalog, getMetadataMapById, metadataMapById, query as queryDevices } from '../../../api/instance'
 import type { ConditionFilterTerm } from '@jetlinks-web-core/components/ConditionFilter'
 
 export interface PropertyRule {
@@ -18,12 +18,17 @@ export interface CatalogItem {
   channelId?: string
   channelName?: string
   pointKey?: string
+  pointRead?: 'report' | 'driver'
+  valueType?: 'number' | 'boolean' | 'string' | 'array'
+  lastValue?: unknown
+  lastTimestamp?: number
   pointNumber?: number
   collectorNumber?: number
   interval?: number
   accessModes?: (string | { value: string; text?: string })[]
 }
 export interface CatalogPage {
+  collectorContextSearch?: boolean
   data: CatalogItem[]
   total: number
 }
@@ -95,9 +100,29 @@ export async function catalog(
   if (kind === 'gateway') return result(await queryDevices(query))
   if (gateway === null) return result(await localCollectorCatalog(kind, query))
   // 精简网关和完整 Edge 都提供数采命令，只有完整 Edge 装配了 HTTP 代理。
+  if (kind === 'point') query.includes = [...includes, 'pointRead', 'valueType']
   const [page] = result(await gatewayCatalog<CatalogPage>(gateway, kind, query))
   if (!page) throw new Error()
   return result(page)
+}
+
+export async function pointSample(gateway: string, collector: string, id: string, live: boolean) {
+  if (live) {
+    const [response] = result(await readGatewayPoint(gateway, collector, id))
+    if (!response) throw new Error()
+    const samples = result(response)
+    if (!Array.isArray(samples)) throw new Error()
+    const sample = samples.find((item) => item.pointId === id)
+    if (!sample || sample.parsedData == null || sample.timestamp == null) throw new Error()
+    return { value: sample.parsedData, timestamp: sample.timestamp }
+  }
+  const page = await catalog('point', gateway, collector, 0, 1, [{ column: 'id', value: id }], [
+    'id', 'collectorId', 'lastValue', 'lastTimestamp'
+  ])
+  const point = page.data[0]
+  if (point?.id !== id || point.collectorId !== collector || !point.pointRead) throw new Error()
+  if (point.lastTimestamp == null) return
+  return { value: point.lastValue, timestamp: point.lastTimestamp }
 }
 
 /** 分批按名称查所选采集器，并读完每组的全部页；不能把当前页的第一个同名点判成唯一。 */

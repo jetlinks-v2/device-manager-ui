@@ -537,6 +537,18 @@ export const gatewayCatalog = <T>(thingId: string, kind: 'point' | 'collector' |
     { thingType: 'device', thingId, requestId: `collectorService:${kind}`, commandId: 'QueryPager', params }
   ])
 
+export const readGatewayPoint = (thingId: string, collectorId: string, pointId: string) =>
+  request.post<{ success: boolean; result: { pointId: string; parsedData: unknown; timestamp: number }[]; message?: string }[]>(
+    '/edge/command/_batch',
+    [{
+      thingType: 'device',
+      thingId,
+      requestId: 'collectorService:runtime',
+      commandId: 'ReadPoint',
+      params: { collectorId, pointIds: [pointId] }
+    }]
+  )
+
 /**
  * 查询属性详情
  * @param deviceId

@@ -86,7 +86,8 @@
                 class="name-block"
               >
                 <strong>{{ record.hits[0].name }}</strong>
-                <code>{{ record.hits[0].pointKey || record.hits[0].id }}</code>
+                <code v-if="record.hits[0].pointKey && record.hits[0].pointKey !== record.hits[0].id">{{ record.hits[0].pointKey }}</code>
+                <code>ID: {{ record.hits[0].id }}</code>
               </div>
               <span
                 v-else

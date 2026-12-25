@@ -66,7 +66,8 @@
               <small v-if="item.provider">{{ t('AgentMapping.protocol') }}: {{ item.provider }}</small>
             </span>
             <small :title="item.id">
-              {{ item.pointKey ? t('AgentMapping.pointKey') : 'ID' }}: {{ item.pointKey || item.id }}
+              <template v-if="item.pointKey && item.pointKey !== item.id">{{ t('AgentMapping.pointKey') }}: {{ item.pointKey }} · </template>
+              ID: {{ item.id }}
             </small>
           </span>
           <small
@@ -143,9 +144,13 @@ const props = defineProps<{
 const emit = defineEmits<{ pick: [item: CatalogItem] }>()
 const { t } = useI18n()
 const title = computed(() => t(`AgentMapping.pick.${props.kind}`))
-const placeholder = computed(() => t(props.kind === 'point' ? 'AgentMapping.pointSearch' : 'AgentMapping.sourceSearch'))
+const contextSearch = ref(false)
+const placeholder = computed(() => {
+  if (props.kind === 'point') return t('AgentMapping.pointSearch')
+  return t(contextSearch.value ? 'AgentMapping.collectorSearch' : 'AgentMapping.sourceSearch')
+})
 const icon = computed(() => (props.kind === 'point' ? 'AimOutlined' : 'ClusterOutlined'))
-const fields = computed(() => searchFields(props.kind, t))
+const fields = computed(() => searchFields(props.kind, t, contextSearch.value))
 const editorTerms = ref<ConditionFilterTerm[]>([]),
   terms = shallowRef<ConditionFilterTerm[]>([])
 const page = ref(1),
@@ -181,6 +186,7 @@ watch(
     try {
       const result = await fetch(pageNumber - 1)
       if (!active) return
+      contextSearch.value = props.kind === 'collector' && props.gateway !== null && result.collectorContextSearch === true
       total.value = result.total
       const last = Math.max(1, Math.ceil(result.total / pageSize.value))
       if (page.value > last) {

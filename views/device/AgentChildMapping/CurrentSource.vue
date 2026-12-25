@@ -65,6 +65,13 @@
           </li>
         </ol>
       </template>
+      <PointReadings
+        v-if="!compact && fromParent && sourceId && point?.pointRead && point.collectorId && point.id === rule.originalId"
+        :key="JSON.stringify([sourceId, point.collectorId, point.id])"
+        :gateway="sourceId"
+        :collector="point.collectorId"
+        :point="point"
+      />
       <a-spin
         v-if="loading"
         size="small"
@@ -102,6 +109,7 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import PointReadings from './PointReadings.vue'
 import type { IotDevice } from '../list/types'
 import { catalog, reportType, type CatalogItem, type CatalogKind, type PropertyRule } from './mapping'
 const props = defineProps<{ rule: PropertyRule; compact: boolean; device: IotDevice; local?: boolean }>()

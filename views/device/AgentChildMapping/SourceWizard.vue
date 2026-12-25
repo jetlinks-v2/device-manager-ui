@@ -55,6 +55,13 @@
         :disabled="busy"
         @select="batchChanges = $event"
       />
+      <PointReadings
+        v-if="step === 1 && !batch && gatewayId && point?.pointRead && point.collectorId === collector?.id && point.collectorId"
+        :key="JSON.stringify([gatewayId, point.collectorId, point.id])"
+        :gateway="gatewayId"
+        :collector="point.collectorId"
+        :point="point"
+      />
       <footer>
         <span
           v-if="batch"
@@ -108,6 +115,7 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import PointReadings from './PointReadings.vue'
 import BatchPreview from './BatchPreview.vue'
 import CatalogList from './CatalogList.vue'
 import { binding, reportType, sameSource, type Binding, type CatalogItem, type PropertyRule } from './mapping'

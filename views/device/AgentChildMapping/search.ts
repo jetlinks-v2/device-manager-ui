@@ -1,13 +1,20 @@
 import type { ConditionFilterField, ConditionFilterTerm } from '@jetlinks-web-core/components/ConditionFilter'
 import type { CatalogKind, PropertyRule } from './mapping'
 
-export function searchFields(kind: CatalogKind | 'property', t: (key: string) => string): ConditionFilterField[] {
+export function searchFields(kind: CatalogKind | 'property', t: (key: string) => string, contextSearch = false): ConditionFilterField[] {
   const columns =
     kind === 'property'
       ? ['metadataName', 'metadataId']
       : kind === 'point'
       ? ['name', 'pointKey', 'id']
+      : kind === 'collector' && contextSearch
+      ? ['name', 'id', 'channelName', 'provider']
       : ['name', 'id']
+  const labels: Record<string, string> = {
+    pointKey: 'AgentMapping.pointKey',
+    channelName: 'AgentMapping.channel',
+    provider: 'AgentMapping.protocol'
+  }
   return [
     {
       dataIndex: 'keyword',
@@ -31,7 +38,7 @@ export function searchFields(kind: CatalogKind | 'property', t: (key: string) =>
       dataIndex,
       title: ['metadataId', 'id'].includes(dataIndex)
         ? 'ID'
-        : t(dataIndex === 'pointKey' ? 'AgentMapping.pointKey' : 'AgentMapping.name'),
+        : t(labels[dataIndex] || 'AgentMapping.name'),
       search: { type: 'string' as const, defaultTermType: 'like', termTypeOptions: ['like', 'eq'] }
     }))
   ]
