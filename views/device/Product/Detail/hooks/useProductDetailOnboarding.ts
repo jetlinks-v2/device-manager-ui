@@ -16,7 +16,7 @@ export const productAccessSelectorRegisterKey: InjectionKey<(open: () => void) =
   Symbol('productAccessSelectorRegister')
 
 /** 产品创建引导只在显式 onboarding 路由中订阅事件，停用时释放监听和延迟任务。 */
-export function useProductDetailOnboarding(activeTab: Ref<ProductDetailTabKey>, handleTabChange: (tab: ProductDetailTabKey) => void, refreshCurrent: () => Promise<void>) {
+export function useProductDetailOnboarding(activeTab: Ref<ProductDetailTabKey>, handleTabChange: (tab: ProductDetailTabKey) => void, refreshCurrent: () => Promise<unknown>) {
 const { t: $t } = useI18n()
 const route = useRoute(), router = useRouter(), productStore = useProductStore(), menuStore = useMenuStore()
 const auth = useAuthStore()

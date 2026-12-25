@@ -62,9 +62,10 @@ export function useProductDetailLoad(accepted: () => void) {
     }
   })
 
-  function applyRefreshResult(result?: ProductDetailLoadResult) {
+  function applyRefreshResult(result?: ProductDetailLoadResult, targetId?: string) {
     if (disposed || !active) return
     const id = String(route.params.id || '')
+    if (targetId && targetId !== id) return
     if (result === 'not-found') {
       loadedId = ''
       status.value = 'not-found'

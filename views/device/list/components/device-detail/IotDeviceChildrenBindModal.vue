@@ -15,24 +15,27 @@
   >
     <div class="children-bind__filters">
       <a-input
-        v-model:value="filters.id"
+        :value="filters.id"
         allow-clear
         :placeholder="$t('IotDeviceChildren.bind.idPlaceholder')"
+        @update:value="(value) => updateFilter('id', String(value ?? ''))"
         @press-enter="emit('search')"
       />
       <a-input
-        v-model:value="filters.name"
+        :value="filters.name"
         allow-clear
         :placeholder="$t('IotDeviceChildren.bind.namePlaceholder')"
+        @update:value="(value) => updateFilter('name', String(value ?? ''))"
         @press-enter="emit('search')"
       />
       <a-select
-        v-model:value="filters.productId"
+        :value="filters.productId"
         allow-clear
         show-search
         option-filter-prop="label"
         :placeholder="$t('IotDeviceChildren.bind.productPlaceholder')"
         :options="productOptions"
+        @update:value="(value) => updateFilter('productId', value ? String(value) : undefined)"
       />
       <a-space>
         <a-button type="primary" @click="emit('search')">{{ $t('IotDeviceChildren.bind.search') }}</a-button>
@@ -84,7 +87,7 @@ import { CorePagination } from '@jetlinks-web-core/components'
 
 defineOptions({ name: 'IotDeviceChildrenBindModal' })
 
-defineProps<{
+const props = defineProps<{
   open: boolean
   confirmLoading: boolean
   listLoading: boolean
@@ -96,11 +99,12 @@ defineProps<{
   rows: any[]
   rowSelection: Record<string, any>
   pagination: { current: number; pageSize: number; total: number }
-  stateStatus: (state?: string) => any
-  formatTime: (value?: unknown) => string
+  stateStatus: (state: string) => any
+  formatTime: (value?: string) => string
 }>()
 
 const emit = defineEmits<{
+  'update:filters': [filters: { id: string; name: string; productId?: string }]
   ok: []
   cancel: []
   search: []
@@ -110,6 +114,10 @@ const emit = defineEmits<{
 }>()
 
 const { t: $t } = useI18n()
+
+function updateFilter<K extends 'id' | 'name' | 'productId'>(key: K, value: { id: string; name: string; productId?: string }[K]) {
+  emit('update:filters', { ...props.filters, [key]: value })
+}
 </script>
 
 <style scoped lang="less">

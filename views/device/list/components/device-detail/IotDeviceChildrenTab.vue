@@ -184,6 +184,7 @@
       :pagination="bindPagination"
       :state-status="stateStatus"
       :format-time="formatTime"
+      @update:filters="onBindFiltersUpdate"
       @ok="bindSelected"
       @cancel="closeBind"
       @search="searchBindable"
@@ -284,6 +285,12 @@ const {
 defineExpose({
   refresh,
 })
+
+function onBindFiltersUpdate(next: { id: string; name: string; productId?: string }) {
+  bindFilters.id = next.id
+  bindFilters.name = next.name
+  bindFilters.productId = next.productId
+}
 
 const [DefineEmptyCreateAction1, EmptyCreateButtonAction1] = createReusableTemplate()
 const [DefineEmptyCreateAction2, EmptyCreateButtonAction2] = createReusableTemplate()

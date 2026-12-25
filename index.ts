@@ -42,6 +42,7 @@ const deviceListExtraRoutes = [
     meta: {
       pageAgentClientId: 'deviceDetailChat',
       routeLoadingComponent: DetailWorkspaceSkeleton,
+      routeLoadingOnQueryChange: false,
     },
     component: () => import('./views/device/list/Detail/index.vue'),
   }
@@ -65,6 +66,7 @@ const getExtraRoutesMap = () => ({
         name: i18n.global.t('device-manager-ui.index.106686-0'),
         meta: {
           routeLoadingComponent: DetailWorkspaceSkeleton,
+          routeLoadingOnQueryChange: false,
         },
         component: () => import('./views/device/Product/Detail/index.vue'),
       },

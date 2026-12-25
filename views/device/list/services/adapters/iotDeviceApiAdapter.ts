@@ -32,6 +32,7 @@ const t = (key: string, params?: Record<string, unknown>) => i18n.global.t(key, 
 
 type ApiResponse<T = unknown> = {
   status?: number
+  success?: boolean
   result?: T
   message?: string
 }

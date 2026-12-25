@@ -14,7 +14,7 @@ export function useProductHeaderActions(
   syncActiveTab: () => void,
   backToProductList: () => void,
   isOnboarding: () => boolean,
-  onRefreshStatus?: (result?: ProductDetailLoadResult) => void,
+  onRefreshStatus?: (result?: ProductDetailLoadResult, targetId?: string) => void,
 ) {
 const { t: $t } = useI18n()
 const route = useRoute(), productStore = useProductStore(), permissionStore = useAuthStore()
@@ -23,10 +23,16 @@ let disposed = false
 onScopeDispose(() => { disposed = true })
 const isCreatedProductOnboarding = { get value() { return isOnboarding() } }
 function refreshCurrent() {
-  // 保存或启停后只刷新当前产品摘要，不重置用户正在查看的一级入口；对象已删除时同步回 404 状态。
-  return productStore.refresh(route.params.id as string).then((result) => {
-    if (disposed) return result
-    onRefreshStatus?.(result)
+  const targetId = String(route.params.id || '')
+  if (!targetId) return Promise.resolve(undefined)
+  // 保存或启停后只刷新当前产品摘要，不重置用户正在查看的一级入口；仅当前实体且最新请求才同步 404 状态。
+  const refreshPromise = productStore.refresh(targetId)
+  const requestId = productStore.detailRequest
+  return refreshPromise.then((result) => {
+    if (disposed || String(route.params.id || '') !== targetId || productStore.detailRequest !== requestId) {
+      return result
+    }
+    onRefreshStatus?.(result, targetId)
     if (result !== 'not-found') syncActiveTab()
     return result
   })

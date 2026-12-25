@@ -111,11 +111,22 @@ export function useIotDeviceInvalidData(getDevice: () => IotDevice) {
         description: invalidRecordDescription(item, $t),
         value: item.value == null || item.value === '' ? '--' : String(item.value),
       }))
-      rows.value = nextRows
       const rawTotal = result?.total ?? result?.page?.total
       const hasKnownTotal = rawTotal !== undefined && rawTotal !== null && rawTotal !== '' && Number.isFinite(Number(rawTotal))
       const resolvedPageIndex = Number(result?.pageIndex ?? pageCurrent.value - 1)
       const resolvedPageSize = Number(result?.pageSize ?? pageSize.value) || 12
+      if (!nextRows.length && pageCurrent.value > 1) {
+        const fallbackPage = hasKnownTotal
+          ? Math.max(1, Math.ceil(Number(rawTotal) / resolvedPageSize))
+          : pageCurrent.value - 1
+        const nextPage = Math.min(pageCurrent.value - 1, fallbackPage)
+        if (nextPage < pageCurrent.value) {
+          pageCurrent.value = nextPage
+          void loadRows()
+          return
+        }
+      }
+      rows.value = nextRows
       totalKnown.value = hasKnownTotal
       total.value = hasKnownTotal
         ? Number(rawTotal)

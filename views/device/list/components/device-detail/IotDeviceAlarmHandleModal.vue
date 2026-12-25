@@ -5,7 +5,7 @@
     :ok-text="$t('DeviceAlarm.record.confirm')"
     :cancel-text="$t('DeviceAlarm.action.cancel')"
     :confirm-loading="loading"
-    :closable="!loading"
+    :closable="readonly || !loading"
     :cancel-button-props="{ disabled: loading }"
     :mask-closable="false"
     destroy-on-close
