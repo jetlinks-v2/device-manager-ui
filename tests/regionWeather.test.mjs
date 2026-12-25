@@ -295,11 +295,49 @@ test('only the map can reopen its draft while drawing, including after a late de
   mounted.unmount()
 })
 
+test('built-in options use projected query terms, emit partial NDJSON batches and release the reader on abort', async () => {
+  const { Subject } = require('rxjs'), calls = []
+  const api = load(resolve(root, 'api/geo/region.ts'), {
+    '@jetlinks-web/core': { request: {} }, '@jetlinks-web-core/utils/concurrency-control': {},
+    '@jetlinks-web-core/utils/ndjson-precision': { postRuntimeNdJson: (url, query) => {
+      const source = new Subject()
+      calls.push({ url, query, source })
+      return source
+    } },
+  })
+  const controller = new AbortController(), batches = []
+  const read = params => api.streamBuiltinOptions({ pageIndex: 0, pageSize: 100, ...params }, rows => batches.push(rows), controller.signal)
+  const rootPage = read({})
+  assert.equal(calls[0].url, '/area/builtin/_query/no-paging')
+  assert.deepEqual(calls[0].query.terms, [{ column: 'level', value: 1 }])
+  assert.deepEqual(calls[0].query.includes, ['id', 'code', 'name', 'fullName', 'level'])
+  calls[0].source.complete()
+  await rootPage
+  const branch = read({ parentId: 'country' })
+  assert.deepEqual(calls[1].query.terms, [{ column: 'parentId', value: 'country' }])
+  calls[1].source.complete()
+  await branch
+  const search = read({ keyword: 'town', pageIndex: 1 })
+  const { query, source } = calls[2]
+  assert.deepEqual(query.terms, [{ terms: [
+    { column: 'name', termType: 'like', value: '%town%' },
+    { column: 'code', termType: 'like', type: 'or', value: '%town%' },
+  ] }])
+  assert.deepEqual([query.paging, query.pageIndex, query.pageSize], [true, 1, 100])
+  assert.deepEqual(query.sorts.map(sort => sort.name), ['sortIndex', 'id'])
+  for (let i = 0; i < 33; i++) source.next({ id: String(i), name: 'Town', code: String(i), level: 3, leaf: true })
+  assert.equal(batches[0].length, 32)
+  controller.abort()
+  await assert.rejects(search, { name: 'AbortError' })
+  assert.equal(source.observed, false)
+  assert.equal(batches.length, 1)
+})
+
 test('catalog loads only expanded branches, deduplicates and reuses completed requests', async () => {
   const calls = []
   const { useArea } = load(resolve(root, 'views/resources/Region/hooks.ts'), {
     vue, '@device-manager-ui/api/geo/region': {
-      getBuiltinOptions: (params, signal) => new Promise(done => calls.push({ params, signal, done })),
+      streamBuiltinOptions: (params, batch, signal) => new Promise(done => calls.push({ params, batch, signal, done })),
     },
   })
   const mounted = mount(useArea)
@@ -309,12 +347,14 @@ test('catalog loads only expanded branches, deduplicates and reuses completed re
   const again = state.loadBuiltin()
   assert.equal(calls.length, 1)
   assert.equal(calls[0].params.parentId, undefined)
-  calls[0].done({ success: true, result: [{ id: 'country', name: 'China', code: '100000', leaf: false }] })
+  calls[0].batch([{ id: 'country', name: 'China', code: '100000', leaf: false }])
+  calls[0].done()
   await Promise.all([first, again])
   assert.equal(vue.isProxy(state.roots.value[0]), false)
   const branch = state.loadBuiltin({ id: 'country' })
   assert.equal(calls[1].params.parentId, 'country')
-  calls[1].done({ success: true, result: [{ id: 'city', code: '110000', name: 'Beijing', leaf: true }] })
+  calls[1].batch([{ id: 'city', code: '110000', name: 'Beijing', leaf: true }])
+  calls[1].done()
   await branch
   state.close()
   await state.loadBuiltin()
@@ -326,22 +366,55 @@ test('catalog loads only expanded branches, deduplicates and reuses completed re
   state.keyword.value = '110'
   const latest = state.searchPage(0)
   assert.equal(calls[2].signal.aborted, true)
-  calls[3].done({ success: true, result: [{ id: 'latest', code: '110000', name: 'Beijing', fullName: 'China Beijing', leaf: true }] })
-  calls[2].done({ success: true, result: [] })
+  calls[3].batch([{ id: 'latest', code: '110000', name: 'Beijing', fullName: 'China Beijing', leaf: true }])
+  assert.equal(state.nodes.value[0].title, 'China Beijing · 110000')
+  calls[2].batch([{ id: 'late', name: 'Old', code: 'old' }])
+  calls[3].done()
+  calls[2].done()
   await Promise.all([old, latest])
   assert.equal(state.nodes.value[0].title, 'China Beijing · 110000')
   const disposed = state.searchPage(1)
   mounted.unmount()
   assert.equal(calls[4].signal.aborted, true)
-  calls[4].done({ success: true, result: [] })
+  calls[4].done()
   await disposed
 })
 
-test('empty directory, unsupported service and retry are distinct and never default to a region', async () => {
-  const responses = [{ success: false, status: 404 }, { success: true, result: [] }, { success: true, result: [{ id: 'root' }] }]
+test('retry resumes the failed search page and discards rows from the interrupted stream', async () => {
+  const pages = []
   const { useArea } = load(resolve(root, 'views/resources/Region/hooks.ts'), {
     vue, '@device-manager-ui/api/geo/region': {
-      getBuiltinOptions: async () => responses.shift(), initializeBuiltinRegions: async () => ({ success: true }),
+      streamBuiltinOptions: async ({ pageIndex }, batch) => {
+        pages.push(pageIndex)
+        batch([{ id: 'street', name: 'Street', code: '100001', leaf: true }])
+        if (pages.length === 2) throw new Error('stream interrupted')
+      },
+    },
+  })
+  const mounted = mount(useArea)
+  const state = mounted.state
+  state.keyword.value = 'Street'
+  await state.searchPage(0)
+  await state.searchPage(1)
+  assert.equal(state.failed.value, true)
+  assert.equal(state.nodes.value.length, 0)
+  await state.retry()
+  assert.deepEqual(pages, [0, 1, 1])
+  assert.equal(state.failed.value, false)
+  assert.equal(state.nodes.value.length, 1)
+  mounted.unmount()
+})
+
+test('empty directory, unsupported service and retry are distinct and never default to a region', async () => {
+  const responses = [Object.assign(new Error('unsupported'), { status: 404 }), [], [{ id: 'root' }]]
+  const { useArea } = load(resolve(root, 'views/resources/Region/hooks.ts'), {
+    vue, '@device-manager-ui/api/geo/region': {
+      streamBuiltinOptions: async (_params, batch) => {
+        const next = responses.shift()
+        if (next instanceof Error) throw next
+        batch(next)
+      },
+      initializeBuiltinRegions: async () => ({ success: true }),
     },
   })
   const mounted = mount(useArea)

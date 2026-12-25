@@ -7,8 +7,10 @@ export interface RegionStatus { value: 'enabled' | 'disabled'; text: string }
 export interface RegionDirectoryRow { id: string; parentId?: string; name: string; fullName?: string; state?: RegionStatus; code?: string; level: number; sortIndex?: number; i18nMessages?: Record<string, Record<string, string>> }
 const directoryFields = ['id', 'parentId', 'name', 'state', 'fullName', 'i18nMessages', 'code', 'sortIndex', 'level'];
 
-/** Reuse the original no-paging endpoint and platform auth/cancellation; batch transport rows before updating the tree. */
-export function streamRegionList(data: Record<string, unknown>, onBatch: (rows: RegionDirectoryRow[]) => void, signal: AbortSignal): Promise<void> {
+/** 项目目录与内置区划共用平台 NDJSON 传输，取消订阅时释放正在读取的响应。 */
+function streamRegionRows<T extends RegionDirectoryRow>(
+  url: string, query: Record<string, unknown>, onBatch: (rows: T[]) => void, signal: AbortSignal, batchSize: number,
+): Promise<void> {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
     let subscription: Subscription | undefined;
@@ -21,8 +23,8 @@ export function streamRegionList(data: Record<string, unknown>, onBatch: (rows: 
     };
     const abort = () => finish(new DOMException('Aborted', 'AbortError'));
     signal.addEventListener('abort', abort, { once: true });
-    subscription = postRuntimeNdJson<RegionDirectoryRow>('/area/_query/no-paging', { ...data, paging: false, includes: directoryFields })
-      .pipe(bufferTime(50, undefined, 128)).subscribe({
+    subscription = postRuntimeNdJson<T>(url, query)
+      .pipe(bufferTime(50, undefined, batchSize)).subscribe({
         next: rows => {
           if (finished || signal.aborted || !rows.length) return;
           if (rows.some(row => !row || typeof row.id !== 'string' || typeof row.name !== 'string' || typeof row.level !== 'number'))
@@ -32,6 +34,10 @@ export function streamRegionList(data: Record<string, unknown>, onBatch: (rows: 
       });
     if (finished) subscription.unsubscribe();
   });
+}
+
+export function streamRegionList(data: Record<string, unknown>, onBatch: (rows: RegionDirectoryRow[]) => void, signal: AbortSignal): Promise<void> {
+  return streamRegionRows('/area/_query/no-paging', { ...data, paging: false, includes: directoryFields }, onBatch, signal, 128)
 }
 
 // 获取全部地区(树结构)
@@ -61,9 +67,21 @@ export interface BuiltinRegion {
   leaf: boolean
 }
 
-export const getBuiltinOptions = (params: { parentId?: string; keyword?: string; pageIndex: number }, signal: AbortSignal):
-  Promise<{ success: boolean; status?: number; result: BuiltinRegion[] }> =>
-  request.get('/area/builtin/_options', params, { signal, hiddenError: true })
+/** 以标准查询条件限定当前层或检索窗口，叶子标识由服务端按启用子级计算。 */
+export function streamBuiltinOptions(
+  { parentId, keyword, pageIndex, pageSize }: { parentId?: string; keyword?: string; pageIndex: number; pageSize: number },
+  onBatch: (rows: BuiltinRegion[]) => void, signal: AbortSignal,
+): Promise<void> {
+  const value = `%${keyword}%`
+  const terms = keyword
+    ? [{ terms: [{ column: 'name', termType: 'like', value }, { column: 'code', termType: 'like', type: 'or', value }] }]
+    : [parentId ? { column: 'parentId', value: parentId } : { column: 'level', value: 1 }]
+  return streamRegionRows<BuiltinRegion>('/area/builtin/_query/no-paging', {
+    terms, pageIndex, pageSize, paging: true,
+    sorts: [{ name: 'sortIndex', order: 'asc' }, { name: 'id', order: 'asc' }],
+    includes: ['id', 'code', 'name', 'fullName', 'level'],
+  }, onBatch, signal, 32)
+}
 
 export const importBuiltinRegion = (data: Record<string, unknown>, recursive: boolean):
   Promise<{ success: boolean; status: number }> =>

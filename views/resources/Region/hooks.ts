@@ -1,4 +1,4 @@
-import { getBuiltinOptions, initializeBuiltinRegions, type BuiltinRegion } from '@device-manager-ui/api/geo/region';
+import { streamBuiltinOptions, initializeBuiltinRegions, type BuiltinRegion } from '@device-manager-ui/api/geo/region';
 import { onScopeDispose, ref, shallowRef, computed, inject } from 'vue'
 import type { InjectionKey, Raw } from 'vue'
 import type { useWeatherLocations } from './weather/useWeatherLocations'
@@ -80,12 +80,17 @@ export function useArea() {
     }
 
     async function options(signal: AbortSignal, pageIndex: number, parentId?: string, text?: string) {
-        const result = await getBuiltinOptions({ parentId, keyword: text, pageIndex }, signal)
+        const rows: CatalogNode[] = []
+        await streamBuiltinOptions({ parentId, keyword: text, pageIndex, pageSize }, batch => {
+            if (signal.aborted) return
+            for (const row of batch) {
+                rows.push({ ...row, isLeaf: !!text || row.leaf, title: (text && row.fullName || row.name) + ' · ' + row.code })
+            }
+            // 搜索可分批展示，树分支只在全部页成功后入缓存。
+            if (text) matches.value = rows.slice()
+        }, signal)
         signal.throwIfAborted()
-        if (!result.success || !Array.isArray(result.result)) throw result
-        return result.result.map(row => ({
-            ...row, isLeaf: !!text || row.leaf, title: (text && row.fullName || row.name) + ' · ' + row.code,
-        }))
+        return rows
     }
 
     function loadBuiltin(node?: Pick<CatalogNode, 'id'>): Promise<void> {
@@ -135,6 +140,9 @@ export function useArea() {
         searchRequest?.abort()
         const request = new AbortController()
         searchRequest = request
+        page.value = index
+        matches.value = []
+        more.value = false
         loading.value = true
         failed.value = false
         try {
@@ -142,9 +150,12 @@ export function useArea() {
             if (request.signal.aborted) return
             matches.value = rows
             more.value = rows.length === pageSize
-            page.value = index
         } catch (error) {
-            if (!request.signal.aborted) fail(error)
+            if (!request.signal.aborted) {
+                matches.value = []
+                more.value = false
+                fail(error)
+            }
         } finally {
             if (!request.signal.aborted) loading.value = false
         }
