@@ -10054,6 +10054,7 @@
   "Region.edit.collapse": "折りたたむ",
   "Region.edit.save": "保存",
   "Region.edit.saveFailed": "保存できませんでした。地域の設定とサービスの状態を確認して再試行してください。",
+  "Region.edit.permissionDenied": "この地域または変更対象の下位地域を保存する権限がありません。地域の権限設定を確認してください。",
   "Region.edit.noMatch": "一致する行政区画がありません",
   "Region.edit.previous": "前へ",
   "Region.edit.next": "次へ",

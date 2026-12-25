@@ -6,6 +6,7 @@ import { onlyMessage } from '@jetlinks-web/utils'
 import { i18nText } from '@jetlinks-web-core/components'
 import { importBuiltinRegion, updateRegion, type BuiltinRegion, type RegionDirectoryRow } from '@device-manager-ui/api/geo/region'
 import { useRegion, type RegionForm, type useArea } from '../hooks'
+import { legacyCatalogLevel } from '../util'
 import { useWeatherLocations } from '../weather/useWeatherLocations'
 
 export interface DirectoryNode extends RegionDirectoryRow {
@@ -37,7 +38,7 @@ export function useRegionSave(props: EditorProps, emit: (event: 'close' | 'save'
   const weatherOpen = ref(false)
   const parentOpen = ref(false)
   const loading = ref(false)
-  const failed = ref(false)
+  const saveError = ref<string>()
   const geoJsonVisible = ref(false)
   const formRef = ref<FormInstance>()
   const scope = ref<'none' | 'direct' | 'all'>('none')
@@ -116,7 +117,7 @@ export function useRegionSave(props: EditorProps, emit: (event: 'close' | 'save'
       : (siblings || []).reduce((max, row) => Math.max(max, row.sortIndex ?? 0), 0) + 1
   }
 
-  function changeSource(type: 'custom' | 'builtin') {
+  function changeSource(type: RegionForm['properties']['type']) {
     if (modelRef.properties.type === type) return
     if (isBuiltin.value) {
       builtin = { code: modelRef.code, name: builtinName.value, level: modelRef.properties.catalogLevel, id: selectedId.value }
@@ -185,7 +186,7 @@ export function useRegionSave(props: EditorProps, emit: (event: 'close' | 'save'
       // 旧地区按项目层级加一解析边界。移动前固定原目录层级，避免边界随上级变化。
       if (original.id && original.code === data.code && original.level != null
         && (original.properties?.type ?? 'builtin') === 'builtin') {
-        data.properties.catalogLevel ??= original.level + 1
+        data.properties.catalogLevel ??= legacyCatalogLevel(original.level)
       }
     } else delete data.properties.catalogLevel
     // PATCH 忽略缺省字段。显式移除原边界时提交空集合，避免继续遮蔽新选的内置边界。
@@ -201,7 +202,7 @@ export function useRegionSave(props: EditorProps, emit: (event: 'close' | 'save'
   async function handleSave() {
     if (loading.value || !formRef.value) return
     loading.value = true
-    failed.value = false
+    saveError.value = undefined
     try {
       try {
         await formRef.value.validate()
@@ -212,20 +213,25 @@ export function useRegionSave(props: EditorProps, emit: (event: 'close' | 'save'
       const data = payload()
       const response = canImport.value && scope.value !== 'none'
         ? await importBuiltinRegion(data, scope.value === 'all')
-        : await updateRegion(data)
-      if (response.status !== 200 || response.success === false) throw new Error('Region save failed')
+        : await updateRegion(data, { hiddenError: true })
+      if (response.status !== 200 || response.success === false) throw response
       regionState.showGeoJson = true
       regionState.stateInit()
       onlyMessage(t('Save.index.968210-20'))
       emit('save')
-    } catch {
-      failed.value = true
+    } catch (error) {
+      const failure = error as { status?: number; message?: string; response?: { status?: number; data?: { message?: string } } }
+      const status = failure?.response?.status ?? failure?.status
+      const message = failure?.response?.data?.message ?? failure?.message
+      if (status === 403) saveError.value = t('Region.edit.permissionDenied')
+      else if ((status === 400 || status === 409) && message) saveError.value = message
+      else saveError.value = t('Region.edit.saveFailed')
     } finally {
       loading.value = false
     }
   }
 
-  return { areaList, parentOpen, parentRestricted, parentValue, changeParent, loading, failed, geoJsonVisible, formRef, modelRef,
+  return { areaList, parentOpen, parentRestricted, parentValue, changeParent, loading, saveError, geoJsonVisible, formRef, modelRef,
     updateGeoJson, handleCancel, changeSource, isBuiltin, changingSource, builtinName, scope, selectBuiltin,
     showEditMap, handleSave, weatherLocations, weatherSummary, weatherOpen, canImport }
 }

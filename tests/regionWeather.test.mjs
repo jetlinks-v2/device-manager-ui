@@ -10,13 +10,6 @@ import { compileScript, parse } from 'vue/compiler-sfc'
 const require = createRequire(import.meta.url)
 const root = resolve(import.meta.dirname, '..')
 function load(filename, dependencies = {}) {
-  const regions = dependencies['@device-manager-ui/api/geo/region']
-  if (regions?.getRegionList && !regions.streamRegionList) regions.streamRegionList = async (query, batch, signal) => {
-    const response = await regions.getRegionList(query)
-    signal.throwIfAborted()
-    if (!response.success) throw Error('Regions unavailable')
-    batch(response.result || [])
-  }
   const { code } = transformSync(readFileSync(filename, 'utf8'), { loader: 'ts', format: 'cjs' })
   const module = { exports: {} }
   new Function('require', 'module', 'exports', code)(name => dependencies[name] || require(name), module, module.exports)
@@ -82,7 +75,7 @@ test('deleting the selected region ancestor restores a surviving selection', asy
     vue,
     '@jetlinks-web-core/components': { i18nText: value => value },
     '@device-manager-ui/api/geo/region': {
-      getRegionList: async () => ({ success: true, result: [{ id: 'parent', level: 1 }, { ...child, level: 2, parentId: 'parent' }, { id: 'other', code: '002', level: 1 }] }),
+      streamRegionList: async (_query, batch) => batch([{ id: 'parent', level: 1 }, { ...child, level: 2, parentId: 'parent' }, { id: 'other', code: '002', level: 1 }]),
       getRegionDetail: async id => ({ success: true, result: { id, code: id === 'other' ? '002' : '001' } }),
       delRegion: async () => ({ success: true }),
     },
@@ -104,13 +97,12 @@ test('deleting the selected region ancestor restores a surviving selection', asy
 
 test('directory API selects basic columns and sends one atomic position update', async () => {
   const calls = []
-  const { ConcurrencyControl } = load(resolve(root, '../../jetlinks-web-core/src/utils/concurrency-control.ts'))
   const api = load(resolve(root, 'api/geo/region.ts'), {
     '@jetlinks-web/core': { request: {
       post: async (...args) => { calls.push(['post', ...args]); return { success: true } },
       get: async (...args) => { calls.push(['get', ...args]); return { success: true } },
       patch: async (...args) => { calls.push(['patch', ...args]); return { success: true } },
-    } }, '@jetlinks-web-core/utils/concurrency-control': { ConcurrencyControl },
+    } },
     '@jetlinks-web-core/utils/ndjson-precision': {},
   })
   await api.getRegionList({ paging: false, terms: [{ column: 'parentId', value: 'root' }] })
@@ -125,7 +117,7 @@ test('directory API selects basic columns and sends one atomic position update',
 
 function regionDirectoryFixture(api, events = [], regionState = {}) {
   const { useRegionTree } = load(resolve(root, 'views/resources/Region/LeftTree/useRegionTree.ts'), {
-    vue, '@device-manager-ui/api/geo/region': { getRegionList: async () => ({ success: true, result: [] }), ...api },
+    vue, '@device-manager-ui/api/geo/region': { streamRegionList: async (_query, batch) => batch([]), ...api },
     '../hooks': { useArea: () => ({ areaTree: vue.ref([]) }), useRegion: () => regionState },
     '@jetlinks-web/utils': { onlyMessage: () => {} },
     '@jetlinks-web/hooks': { usePermission: () => ({ hasPerm: vue.ref(true) }) },
@@ -140,7 +132,7 @@ test('a directly granted descendant remains selectable without exposing navigati
   const row = { id: 'child', name: 'Visible', parentId: 'hidden', level: 3, code: '123' }
   const reads = [], events = []
   const mounted = regionDirectoryFixture({
-    getRegionList: async () => ({ success: true, result: [row] }),
+    streamRegionList: async (_query, batch) => batch([row]),
     getRegionDetail: async id => { reads.push(id); return { success: true, result: row } },
   }, events)
   await flush()
@@ -160,7 +152,7 @@ test('disabled regions stay readable and state actions patch only the selected r
   const row = () => ({ id: 'root', name: 'Old region', level: 1, code: '500105', state: { value: disabled ? 'disabled' : 'enabled', text: disabled ? 'Disabled' : 'Enabled' } })
   const child = { id: 'child', parentId: 'root', name: 'Child', level: 2, state: { value: 'enabled', text: 'Enabled' } }
   const mounted = regionDirectoryFixture({
-    getRegionList: async () => ({ success: true, result: [row(), child] }),
+    streamRegionList: async (_query, batch) => batch([row(), child]),
     getRegionDetail: async () => ({ success: true, result: row() }),
     updateRegion: async data => { writes.push(data); disabled = data.state === 'disabled'; return { success: true } },
   }, events)
@@ -186,7 +178,7 @@ test('directory streams all basic rows once, opens two levels and identifies ter
     { id: 'county', parentId: 'city', name: 'County', level: 3 },
   ]
   const mounted = regionDirectoryFixture({
-    getRegionList: async query => { queries.push(query); return { success: true, result: rows } },
+    streamRegionList: async (query, batch) => { queries.push(query); batch(rows) },
     getRegionDetail: id => new Promise(resolve => details.push({ id, resolve })),
   })
   await flush()
@@ -438,6 +430,30 @@ test('catalog loads only expanded branches, deduplicates and reuses completed re
   await disposed
 })
 
+test('closing search keeps the failed tree branch available for retry', async () => {
+  const { useArea } = load(resolve(root, 'views/resources/Region/hooks.ts'), {
+    vue, '@device-manager-ui/api/geo/region': {
+      streamBuiltinOptions: async ({ parentId }, batch) => {
+        if (parentId && !retrying) throw new Error('branch failed')
+        batch([{ id: parentId ? 'child' : 'root' }])
+      },
+    },
+  })
+  let retrying = false
+  const { state, unmount } = mount(useArea)
+  await state.loadBuiltin()
+  await state.loadBuiltin({ id: 'root' })
+  state.search('query')
+  assert.equal(state.failed.value, false)
+  state.search('')
+  assert.equal(state.failed.value, true)
+  retrying = true
+  await state.retry()
+  assert.equal(state.nodes.value[0].children[0].id, 'child')
+  assert.equal(state.failed.value, false)
+  unmount()
+})
+
 test('retry resumes the failed search page and discards rows from the interrupted stream', async () => {
   const pages = []
   const { useArea } = load(resolve(root, 'views/resources/Region/hooks.ts'), {
@@ -687,6 +703,7 @@ test('child checks are lazy and stale responses cannot change the selected impor
   const pending = []
   const builtin = { hasChildren: (id, signal) => new Promise(done => pending.push({ id, signal, done })) }
   const { useRegionSave } = load(resolve(root, 'views/resources/Region/Save/useRegionSave.ts'), {
+    '../util': load(resolve(root, 'views/resources/Region/util.ts')),
     vue, '@device-manager-ui/api/geo/region': {}, '@jetlinks-web/utils': {},
     '@jetlinks-web-core/components': { i18nText: value => value },
     '../hooks': { useRegion: () => ({}) },
@@ -715,12 +732,48 @@ test('child checks are lazy and stale responses cannot change the selected impor
   assert.equal(pending[3].signal.aborted, true)
 })
 
+test('save and import distinguish permission errors, business validation and transport failures', async () => {
+  let failure
+  const save = async () => { throw failure }
+  const { useRegionSave } = load(resolve(root, 'views/resources/Region/Save/useRegionSave.ts'), {
+    vue,
+    '../util': load(resolve(root, 'views/resources/Region/util.ts')),
+    '@device-manager-ui/api/geo/region': { updateRegion: save, importBuiltinRegion: save },
+    '@jetlinks-web/utils': { onlyMessage: assert.fail },
+    '@jetlinks-web-core/components': { i18nText: value => value },
+    '../hooks': { useRegion: () => ({}) },
+    '../weather/useWeatherLocations': { useWeatherLocations: () => ({ available: vue.ref(false) }) },
+    'vue-i18n': { useI18n: () => ({ t: key => key, locale: vue.ref('en') }) },
+  })
+  const mounted = mount(() => useRegionSave({
+    data: { id: 'region', name: 'Test', code: '110000' }, treeData: [], mode: 'edit',
+  }, assert.fail))
+  const editor = mounted.state
+  editor.formRef.value = { validate: async () => {} }
+  for (const scope of ['none', 'all']) {
+    editor.scope.value = scope
+    for (const [reason, message] of [
+      [{ response: { status: 403 } }, 'Region.edit.permissionDenied'],
+      [{ status: 403, message: 'Forbidden' }, 'Region.edit.permissionDenied'],
+      [{ response: { status: 400, data: { message: 'Parent disabled' } } }, 'Parent disabled'],
+      [new Error('Network Error'), 'Region.edit.saveFailed'],
+    ]) {
+      failure = reason
+      await editor.handleSave()
+      assert.equal(editor.saveError.value, message)
+      assert.equal(editor.loading.value, false)
+    }
+  }
+  mounted.unmount()
+})
+
 test('ordinary edits never import children, changing sources isolates values and explicit import submits only the scope', async () => {
   const saved = [], imported = [], events = []
   const data = { id: 'region', name: 'Beijing', code: '110000', parentId: 'country', fullName: 'ChinaBeijing',
     properties: { type: 'builtin', sync: true, syncAll: true, catalogLevel: 2, other: 'retain' },
     children: [{ id: 'child' }] }
   const { useRegionSave } = load(resolve(root, 'views/resources/Region/Save/useRegionSave.ts'), {
+    '../util': load(resolve(root, 'views/resources/Region/util.ts')),
     vue,
     '@device-manager-ui/api/geo/region': {
       updateRegion: async row => { saved.push(row); return { status: 200 } },
@@ -961,6 +1014,7 @@ test('region translation drafts keep other languages and cancel without mutating
     properties: { type: 'custom', partition: 'none', sync: false, syncAll: false, weatherLocationId: 'retained' } }
   const events = [], saved = []
   const { useRegionSave } = load(resolve(root, 'views/resources/Region/Save/useRegionSave.ts'), {
+    '../util': load(resolve(root, 'views/resources/Region/util.ts')),
     vue,
     '@device-manager-ui/api/geo/region': { updateRegion: async data => { saved.push(data); return { status: 200 } } },
     '@jetlinks-web/utils': { onlyMessage: () => {} },

@@ -10226,6 +10226,7 @@
   "Region.edit.collapse": "Collapse",
   "Region.edit.save": "Save",
   "Region.edit.saveFailed": "Could not save. Check the region settings and service status, then retry.",
+  "Region.edit.permissionDenied": "You don’t have permission to save this region or one of the affected subregions. Check your region access.",
   "Region.edit.noMatch": "No matching divisions",
   "Region.edit.previous": "Previous",
   "Region.edit.next": "Next",

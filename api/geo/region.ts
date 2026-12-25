@@ -1,42 +1,35 @@
 import { request } from '@jetlinks-web/core';
 import { postRuntimeNdJson } from '@jetlinks-web-core/utils/ndjson-precision';
-import { bufferTime, firstValueFrom, fromEvent, takeUntil, type Subscription } from 'rxjs';
+import { bufferTime, firstValueFrom, fromEvent, lastValueFrom, takeUntil, tap } from 'rxjs';
 
 export interface RegionStatus { value: 'enabled' | 'disabled'; text: string }
 export interface RegionDirectoryRow { id: string; parentId?: string; name: string; fullName?: string; state?: RegionStatus; code?: string; level: number; sortIndex?: number; i18nMessages?: Record<string, Record<string, string>> }
 const directoryFields = ['id', 'parentId', 'name', 'state', 'fullName', 'i18nMessages', 'code', 'sortIndex', 'level'];
 
+const BATCH_INTERVAL_MS = 50
+const DIRECTORY_BATCH_SIZE = 128
+const BUILTIN_BATCH_SIZE = 32
+
 /** 项目目录与内置区划共用平台 NDJSON 传输，取消订阅时释放正在读取的响应。 */
-function streamRegionRows<T extends RegionDirectoryRow>(
+async function streamRegionRows<T extends RegionDirectoryRow>(
   url: string, query: Record<string, unknown>, onBatch: (rows: T[]) => void, signal: AbortSignal, batchSize: number,
 ): Promise<void> {
-  return new Promise((resolve, reject) => {
-    signal.throwIfAborted();
-    let subscription: Subscription | undefined;
-    let finished = false;
-    const finish = (error?: unknown) => {
-      if (finished) return;
-      finished = true;
-      signal.removeEventListener('abort', abort); subscription?.unsubscribe();
-      if (error) reject(error); else resolve();
-    };
-    const abort = () => finish(new DOMException('Aborted', 'AbortError'));
-    signal.addEventListener('abort', abort, { once: true });
-    subscription = postRuntimeNdJson<T>(url, query)
-      .pipe(bufferTime(50, undefined, batchSize)).subscribe({
-        next: rows => {
-          if (finished || signal.aborted || !rows.length) return;
-          if (rows.some(row => !row || typeof row.id !== 'string' || typeof row.name !== 'string' || typeof row.level !== 'number'))
-            return finish(new Error('Invalid region directory row'));
-          try { onBatch(rows); } catch (error) { finish(error); }
-        }, error: finish, complete: () => finish(),
-      });
-    if (finished) subscription.unsubscribe();
-  });
+  signal.throwIfAborted()
+  await lastValueFrom(postRuntimeNdJson<T>(url, query).pipe(
+    bufferTime(BATCH_INTERVAL_MS, undefined, batchSize),
+    takeUntil(fromEvent(signal, 'abort')),
+    tap(rows => {
+      if (!rows.length) return
+      if (rows.some(row => !row || typeof row.id !== 'string' || typeof row.name !== 'string' || typeof row.level !== 'number'))
+        throw new Error('Invalid region directory row')
+      onBatch(rows)
+    }),
+  ), { defaultValue: undefined })
+  signal.throwIfAborted()
 }
 
 export function streamRegionList(data: Record<string, unknown>, onBatch: (rows: RegionDirectoryRow[]) => void, signal: AbortSignal): Promise<void> {
-  return streamRegionRows('/area/_query/no-paging', { ...data, paging: false, includes: directoryFields }, onBatch, signal, 128)
+  return streamRegionRows('/area/_query/no-paging', { ...data, paging: false, includes: directoryFields }, onBatch, signal, DIRECTORY_BATCH_SIZE)
 }
 
 // 获取全部地区(树结构)
@@ -55,7 +48,8 @@ export const delRegion = (id: string): Promise<any> => request.remove(`/area/${i
 export const saveRegion = (data: any): Promise<any> => request.post(`/area`, data);
 
 // 更新
-export const updateRegion = (data: any): Promise<any> => request.patch(`/area`, data);
+export const updateRegion = (data: any, options?: { hiddenError: boolean }): Promise<any> =>
+  request.patch('/area', data, options)
 
 export interface BuiltinRegion {
   id: string
@@ -83,7 +77,7 @@ export function streamBuiltinOptions(
     terms: [enabledArea, filter], pageIndex, pageSize, paging: true,
     sorts: [{ name: 'sortIndex', order: 'asc' }, { name: 'id', order: 'asc' }],
     includes: keyword ? [...builtinFields, 'fullName'] : builtinFields,
-  }, onBatch, signal, 32)
+  }, onBatch, signal, BUILTIN_BATCH_SIZE)
 }
 
 /** 选中未展开的区划时只判断是否存在启用下级。 */

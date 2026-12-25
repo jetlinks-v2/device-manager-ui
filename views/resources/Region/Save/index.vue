@@ -104,7 +104,7 @@
           :name-lookup-enabled="weatherLocations.nameQueryEnabled.value"
           :loading="weatherLocations.loading.value" :failed="weatherLocations.failed.value" @retry="weatherLocations.load" />
       </template>
-      <a-alert v-if="failed" type="error" :message="t('Region.edit.saveFailed')" />
+      <a-alert v-if="saveError" type="error" :message="saveError" />
     </a-form>
     <GeoJsonModal v-if="geoJsonVisible" :value="modelRef.geoJson" @cancel="geoJsonVisible = false" @ok="updateGeoJson" />
   </a-modal>
@@ -133,7 +133,7 @@ const emit = defineEmits<{ (event: 'close' | 'save'): void }>()
 const { t } = useI18n()
 const system = useSystemStore()
 const canDraw = computed(() => !!system.systemInfo.amap?.apiKey)
-const { areaList, parentOpen, parentRestricted, parentValue, changeParent, loading, failed, geoJsonVisible, formRef, modelRef,
+const { areaList, parentOpen, parentRestricted, parentValue, changeParent, loading, saveError, geoJsonVisible, formRef, modelRef,
   updateGeoJson, handleCancel, changeSource, isBuiltin, changingSource, builtinName, scope, selectBuiltin,
   showEditMap, handleSave, weatherLocations, weatherSummary, weatherOpen, canImport } = useRegionSave(props, emit)
 </script>

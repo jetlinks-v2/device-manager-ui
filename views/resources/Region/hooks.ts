@@ -16,9 +16,9 @@ export interface RegionForm {
     fullName?: string
     parentFullName?: string
     properties: {
-        type: string
+        type: 'builtin' | 'custom'
         catalogLevel?: number
-        partition: string
+        partition: 'none' | 'geoJson' | 'manual'
         weatherLocationId?: string
         weatherQuery?: GeoLocationQuery
     }
@@ -52,6 +52,7 @@ interface CatalogNode extends BuiltinRegion {
 }
 
 const pageSize = 100
+const searchDelayMs = 250
 
 /** 地区页只缓存已展开的目录。收起选择器取消搜索，关闭编辑器或离开页面释放未完成的请求。 */
 export function useArea() {
@@ -59,8 +60,14 @@ export function useArea() {
     const matches = shallowRef<CatalogNode[]>([])
     const keyword = ref('')
     const loading = ref(false)
-    const failed = ref(false)
-    const unsupported = ref(false)
+    const treeError = shallowRef<unknown>()
+    const searchError = shallowRef<unknown>()
+    const failure = computed(() => keyword.value ? searchError.value : treeError.value)
+    const failed = computed(() => !!failure.value)
+    const unsupported = computed(() => {
+        const error = failure.value as { status?: number; response?: { status?: number } } | undefined
+        return [404, 405].includes(error?.response?.status ?? error?.status ?? 0)
+    })
     const initializing = ref(false)
     const page = ref(0)
     const more = ref(false)
@@ -72,12 +79,6 @@ export function useArea() {
     let timer: ReturnType<typeof setTimeout> | undefined
     let retryParent: CatalogNode | undefined
     let disposed = false
-
-    function fail(error: unknown) {
-        const e = error as { status?: number; response?: { status?: number } }
-        unsupported.value = [404, 405].includes(e?.response?.status ?? e?.status ?? 0)
-        failed.value = true
-    }
 
     async function options(signal: AbortSignal, pageIndex: number, parentId?: string, text?: string) {
         const rows: CatalogNode[] = []
@@ -101,8 +102,7 @@ export function useArea() {
         if (current) return current
         const { signal } = controller
         if (!parent) loading.value = true
-        failed.value = false
-        unsupported.value = false
+        treeError.value = undefined
         const task = (async () => {
             try {
                 // 只取展开分支。即使某级超过服务端页长，也不截断其余兄弟。
@@ -123,7 +123,7 @@ export function useArea() {
             } catch (error) {
                 if (!signal.aborted) {
                     retryParent = parent
-                    if (!keyword.value) fail(error)
+                    treeError.value = error
                 }
             } finally {
                 if (!signal.aborted) {
@@ -147,43 +147,42 @@ export function useArea() {
         return found
     }
 
-    async function searchPage(index: number) {
+    function resetSearch(index: number) {
+        clearTimeout(timer)
         searchRequest?.abort()
-        const request = new AbortController()
-        searchRequest = request
         page.value = index
         matches.value = []
         more.value = false
-        loading.value = true
-        failed.value = false
+        loading.value = !!keyword.value || pending.has('')
+        searchError.value = undefined
+    }
+
+    async function fetchMatches(index: number) {
+        const request = new AbortController()
+        searchRequest = request
         try {
             const rows = await options(request.signal, index, undefined, keyword.value)
             if (request.signal.aborted) return
-            matches.value = rows
             more.value = rows.length === pageSize
         } catch (error) {
             if (!request.signal.aborted) {
                 matches.value = []
-                more.value = false
-                fail(error)
+                searchError.value = error
             }
         } finally {
             if (!request.signal.aborted) loading.value = false
         }
     }
 
+    function searchPage(index: number) {
+        resetSearch(index)
+        return fetchMatches(index)
+    }
+
     function search(value: string) {
-        clearTimeout(timer)
-        searchRequest?.abort()
         keyword.value = value.trim()
-        matches.value = []
-        page.value = 0
-        more.value = false
-        loading.value = !!keyword.value || pending.has('')
-        if (keyword.value) {
-            failed.value = false
-            timer = setTimeout(() => void searchPage(0), 250)
-        }
+        resetSearch(0)
+        if (keyword.value) timer = setTimeout(() => void fetchMatches(0), searchDelayMs)
     }
 
     function close() {
@@ -191,14 +190,14 @@ export function useArea() {
         pending.clear()
         controller = new AbortController()
         search('')
-        failed.value = false
+        treeError.value = undefined
         retryParent = undefined
     }
 
     async function initializeBuiltin() {
         if (initializing.value) return
         initializing.value = true
-        failed.value = false
+        treeError.value = undefined
         try {
             const result = await initializeBuiltinRegions()
             if (!result.success) throw result
@@ -207,7 +206,7 @@ export function useArea() {
             roots.value = undefined
             if (!disposed) await loadBuiltin()
         } catch (error) {
-            if (!disposed) fail(error)
+            if (!disposed) treeError.value = error
         } finally {
             initializing.value = false
         }

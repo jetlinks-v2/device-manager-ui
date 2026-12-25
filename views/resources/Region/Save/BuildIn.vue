@@ -16,13 +16,13 @@
   >
     <template #notFoundContent>
       <a-spin v-if="loading || initializing" size="small" />
-      <span v-else-if="failed">{{ t(unsupported ? 'Region.edit.upgrade' : 'Region.builtin.failed') }}</span>
+      <span v-else-if="failed">{{ failureMessage }}</span>
       <span v-else>{{ t(keyword ? 'Region.edit.noMatch' : 'Region.builtin.empty') }}</span>
     </template>
   </a-tree-select>
   <a-form-item-rest>
     <a-alert v-if="failed || roots?.length === 0" class="catalog-message" :type="failed ? 'warning' : 'info'"
-      :message="t(failed ? unsupported ? 'Region.edit.upgrade' : 'Region.builtin.failed' : 'Region.builtin.empty')">
+      :message="failed ? failureMessage : t('Region.builtin.empty')">
       <template #action>
         <a-button type="link" size="small" :loading="loading" @click="retry">{{ t('Region.weather.retry') }}</a-button>
         <j-permission-button v-if="!failed" :has-permission="['system/Region:add', 'system/Region:update']"
@@ -33,7 +33,7 @@
 </template>
 
 <script setup lang="ts">
-import { h, onScopeDispose } from 'vue'
+import { computed, h, onScopeDispose } from 'vue'
 import { Button, type TreeSelectProps } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
 import type { BuiltinRegion } from '@device-manager-ui/api/geo/region'
@@ -44,6 +44,7 @@ const emit = defineEmits<{ select: [row: BuiltinRegion] }>()
 const { t } = useI18n()
 const { roots, nodes, loading, failed, unsupported, initializing, keyword, page, more,
   loadBuiltin, search, searchPage, retry, initializeBuiltin, close } = props.catalog
+const failureMessage = computed(() => t(unsupported.value ? 'Region.edit.upgrade' : 'Region.builtin.failed'))
 const fields = { value: 'code', label: 'title' }
 
 function onVisible(open: boolean) {
