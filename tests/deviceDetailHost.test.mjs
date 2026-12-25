@@ -65,6 +65,10 @@ test('独立宿主在异步等待前绑定唯一助手，切页按需创建接�
   await flush()
   assert.equal(f.all('header').length, 1)
   assert.deepEqual(f.all('IotDeviceOverviewTab')[0].props.properties, [{ id: 'picked' }])
+  const overview = f.all('IotDeviceOverviewTab')[0]
+  const extension = f.all('extensions')[0]
+  assert.equal(overview.parent, extension.parent.parent)
+  assert.ok(overview.parent.children.indexOf(overview) < overview.parent.children.indexOf(extension.parent))
   assert.equal(f.all('IotDeviceAccessDetailTab').length, 0)
   f.all('Tabs')[0].props.onChange('access')
   await flush()

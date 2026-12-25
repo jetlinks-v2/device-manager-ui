@@ -10518,6 +10518,7 @@
   "deviceOverviewVisual.noMessages": "今日暂无消息记录",
   "deviceOverviewVisual.noCommunicationActivity": "所选时段暂无通信活动",
   "deviceOverviewVisual.communicationUnavailable": "此时段通信统计暂不可用",
+  "deviceOverviewVisual.noTransfer": "本次采样无收发",
   "deviceOverviewVisual.currentObservation": "当前通信",
   "deviceOverviewVisual.sampleTime": "采样时间",
   "deviceOverviewVisual.moreGroups": "展开更多分组 · 剩余 {count} 组",

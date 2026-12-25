@@ -46,16 +46,28 @@ test('overview observation reads a replacement state object', async t => {
     if (id === 'vue-i18n') return { useI18n: () => ({ t: key => key, locale: vue.ref('en') }) }
     if (id === '@jetlinks-web-core/components/RuntimeDiagnostics') return { formatDeviceSessionTimestamp: value => `at-${value}` }
     if (id === '../../deviceDetailConnection') return { useDeviceConnectionObservationSource: () => ({ observation, status: () => 'online' }) }
-    if (id.endsWith('useDeviceConnectionMetrics')) return { useDeviceConnectionMetrics: () => ({ metrics: vue.computed(() => []), traffic: vue.computed(() => ({ loading: false, value: '0 B/s' })) }) }
-    if (id.endsWith('useDeviceConnectionContext')) return { useDeviceConnectionContext: () => ({ activityText: vue.computed(() => '') }) }
-    if (id === './DeviceOverviewTimestamp.vue') return { __esModule: true, default: { props: ['value'], render() { return vue.h('time', { 'data-sample-time': this.value }, 'sampledAt') } } }
+    if (id.endsWith('useDeviceConnectionMetrics')) return { useDeviceConnectionMetrics: () => ({ metrics: vue.computed(() => []), idle: vue.computed(() => observation.idle) }) }
+    if (id.endsWith('useDeviceConnectionContext')) return { useDeviceConnectionContext: () => ({ lastCommAt: vue.computed(() => observation.lastCommAt), unavailable: vue.computed(() => !observation.access.allowed), hint: 'forbidden' }) }
+    if (id === './DeviceOverviewTimestamp.vue') return { __esModule: true, default: { props: ['value'], render() { return vue.h('time', { 'data-sample-time': this.value }, String(this.value)) } } }
     throw Error(id)
   }, module, module.exports)
   const Component = module.exports.default, view = createComponentRenderer(), app = view.renderer.createApp({ render: () => vue.h(Component, { deviceId: 'A', preview: false }) })
   app.mount(view.root); t.after(() => app.unmount())
   assert.match(textContent(view.root), /connection.waiting/)
   observation.state = { status: 'ready', sampledAt: 10 }; await flush()
-  assert.match(textContent(view.root), /sampledAt/)
+  assert.match(textContent(view.root), /10/)
+  observation.lastCommAt = 7
+  observation.idle = true
+  await flush()
+  assert.match(textContent(view.root), /lastCommunication.*7.*noTransfer/)
+  assert.doesNotMatch(textContent(view.root), /10/)
+  observation.access.allowed = false
+  observation.lastCommAt = undefined
+  await flush()
+  assert.match(textContent(view.root), /forbidden/)
+  assert.doesNotMatch(textContent(view.root), /noTransfer|lastCommunication/)
+  observation.access.allowed = true
+  observation.idle = false
   observation.state = { status: 'empty' }; await flush()
   assert.match(textContent(view.root), /connection.waiting/)
 })

@@ -10518,6 +10518,7 @@
   "deviceOverviewVisual.noMessages": "No messages recorded today",
   "deviceOverviewVisual.noCommunicationActivity": "No communication activity in this period",
   "deviceOverviewVisual.communicationUnavailable": "Communication statistics are unavailable for this period",
+  "deviceOverviewVisual.noTransfer": "No traffic in this sample",
   "deviceOverviewVisual.currentObservation": "Live communication",
   "deviceOverviewVisual.sampleTime": "Sample time",
   "deviceOverviewVisual.moreGroups": "Show more groups · {count} remaining",

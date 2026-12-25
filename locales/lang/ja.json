@@ -10359,6 +10359,7 @@
   "deviceOverviewVisual.noMessages": "今日のメッセージ記録はありません",
   "deviceOverviewVisual.noCommunicationActivity": "選択期間の通信はありません",
   "deviceOverviewVisual.communicationUnavailable": "この期間の通信統計は利用できません",
+  "deviceOverviewVisual.noTransfer": "今回の計測では送受信なし",
   "deviceOverviewVisual.currentObservation": "現在の通信",
   "deviceOverviewVisual.sampleTime": "サンプル時刻",
   "deviceOverviewVisual.moreGroups": "さらに表示 · 残り {count} グループ",

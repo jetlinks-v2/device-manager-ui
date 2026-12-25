@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { createComponentLoader } from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
 
 const require = createRequire(import.meta.url)
 const { build } = require('esbuild')
@@ -11,6 +12,18 @@ const vue = require('vue')
 const root = fileURLToPath(new URL('../', import.meta.url))
 const coreRequire = createRequire(path.resolve(root, '../../jetlinks-web-core/package.json'))
 const { parse, compileScript, compileTemplate } = coreRequire('vue/compiler-sfc')
+
+test('totals distinguish small increments without expanding compact chart axes', () => {
+  const locale = vue.ref('en-US')
+  const loadChart = createComponentLoader({ '@jetlinks-web-core/locales': { global: { locale } } })
+  const { formatBytes } = loadChart(path.join(root, 'views/device/list/components/device-detail/iotDeviceOverviewCharts.ts'))
+  assert.equal(formatBytes(0, 2), '0B')
+  assert.equal(formatBytes(51, 2), '51B')
+  assert.equal(formatBytes(30906), '30.2KB')
+  assert.equal(formatBytes(30906, 2), '30.18KB')
+  assert.equal(formatBytes(30974, 2), '30.25KB')
+  assert.equal(formatBytes(1024 ** 2, 2), '1MB')
+})
 
 async function load() {
   const result = await build({

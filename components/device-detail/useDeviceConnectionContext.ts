@@ -37,5 +37,5 @@ export function useDeviceConnectionContext(source: DeviceConnectionObservation, 
   const label = computed(() => [hint.value, transport.value, connections.value !== undefined && t('IotDeviceDetail.connection.connectionCount', { count:connections.value }),
     sessions.value !== undefined && t('IotDeviceDetail.connection.sessionCount', { count:sessions.value }), activityText.value].filter(Boolean).join(' · '))
   const visible = computed(() => readable.value && (loading.value || !!transport.value || connections.value !== undefined || sessions.value !== undefined || !!activityText.value))
-  return { loading, transport, connections, sessions, activityText, unavailable, title, label, visible }
+  return { loading, transport, connections, sessions, lastCommAt: activity, activityText, unavailable, hint, title, label, visible }
 }
