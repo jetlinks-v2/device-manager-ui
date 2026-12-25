@@ -63,6 +63,7 @@ test('child device rows ignore a late parent response and keep the current loadi
     },
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
     'ant-design-vue': { message: { warning() {}, success() {} } },
+    '@jetlinks-web-core/utils': { onlyMessage() {} },
     '@jetlinks-web/utils': { onlyMessage() {} },
     '@device-manager-ui/api/device': { deployDevice_api: async () => {}, undeployDevice_api: async () => {} },
     '@device-manager-ui/utils/deviceType': { normalizeDeviceTypeValue: value => value },
@@ -136,6 +137,7 @@ test('late child bind response cannot clear the current parent bind busy state',
     },
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
     'ant-design-vue': { message: { warning() {}, success() {} } },
+    '@jetlinks-web-core/utils': { onlyMessage() {} },
     '@jetlinks-web/utils': { onlyMessage() {} },
     '@device-manager-ui/api/device': { deployDevice_api: async () => {}, undeployDevice_api: async () => {} },
     '@device-manager-ui/utils/deviceType': { normalizeDeviceTypeValue: value => value },
@@ -224,6 +226,7 @@ test('remote file list ignores a late device response and keeps the current load
   const fileRequests = []
   const modules = runtimeModules({
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
+    '@jetlinks-web-core/utils': { onlyMessage() {} },
     '@jetlinks-web/utils': { onlyMessage() {} },
     '@vueuse/core': { createReusableTemplate: () => [() => null, () => null] },
     '../../../../../../api/instance': {

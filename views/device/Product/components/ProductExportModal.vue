@@ -15,9 +15,10 @@
         v-for="option in exportOptions"
         :key="option.type"
         type="button"
+        role="radio"
         class="product-transfer-options__card"
         :class="{ 'is-selected': selectedType === option.type }"
-        :aria-pressed="selectedType === option.type"
+        :aria-checked="selectedType === option.type"
         @click="selectedType = option.type"
       >
         <span class="product-transfer-options__icon"><AIcon :type="option.icon" /></span>
@@ -88,20 +89,20 @@ watch(() => props.open, visible => {
   gap: 12px;
   min-height: 88px;
   padding: 16px;
-  border: 1px solid var(--color-jet-border, rgba(0, 0, 0, 0.09));
+  border: 1px solid var(--line);
   border-radius: 8px;
-  background: var(--color-jet-fill, #fff);
+  background: var(--bg-elev);
   color: inherit;
   text-align: left;
   cursor: pointer;
   transition: border-color 0.2s, background 0.2s;
 }
-.product-transfer-options__card:hover { border-color: var(--jet-theme-primary); }
-.product-transfer-options__card.is-selected { border-color: var(--jet-theme-primary); background: var(--color-jet-primary-bg, rgba(22, 119, 255, 0.06)); }
-.product-transfer-options__icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 8px; background: var(--color-jet-primary-bg, rgba(22, 119, 255, 0.08)); color: var(--jet-theme-primary); font-size: 18px; }
+.product-transfer-options__card:hover { border-color: var(--primary-color); }
+.product-transfer-options__card.is-selected { border-color: var(--primary-color); background: var(--primary-color-1); }
+.product-transfer-options__icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 8px; background: var(--primary-color-1); color: var(--primary-color); font-size: 18px; }
 .product-transfer-options__content { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
 .product-transfer-options__content strong { font-weight: 500; }
-.product-transfer-options__content small { color: var(--color-jet-text-secondary, rgba(0, 0, 0, 0.45)); line-height: 1.5; }
-.product-transfer-options__check { color: var(--jet-theme-primary); font-size: 18px; }
+.product-transfer-options__content small { color: var(--text-color-secondary); line-height: 1.5; }
+.product-transfer-options__check { color: var(--primary-color); font-size: 18px; }
 @media (max-width: 640px) { .product-transfer-options { grid-template-columns: 1fr; } }
 </style>

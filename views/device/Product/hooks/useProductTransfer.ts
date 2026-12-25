@@ -27,6 +27,11 @@ export const useProductTransfer = () => {
     exportVisible.value = true
   }
 
+  const resetExport = () => {
+    exportVisible.value = false
+    exportRecord.value = undefined
+  }
+
   const exportBasicProduct = (record: ProductTransferRecord) => {
     const data = omit(record, [
       'transportProtocol',
@@ -67,6 +72,7 @@ export const useProductTransfer = () => {
     exportVisible,
     exporting,
     openExport,
+    resetExport,
     exportProduct,
   }
 }

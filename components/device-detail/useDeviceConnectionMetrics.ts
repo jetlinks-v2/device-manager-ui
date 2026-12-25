@@ -20,7 +20,7 @@ export function useDeviceConnectionMetrics(source: { history: DeviceObservationS
   const metrics = computed(() => (['receive','send','messages','pending'] as const).map(key => ({ key, icon: metricIcons[key], value: format(point.value?.[key], key), available: point.value?.[key] !== undefined, loading: waiting(key), nonzero: (point.value?.[key] ?? 0) > 0 })))
   const traffic = computed(() => {
     const value = point.value?.receive !== undefined && point.value.send !== undefined ? point.value.receive + point.value.send : undefined
-    return { key: 'traffic' as const, icon: metricIcons.traffic, value: format(value, 'receive'), loading: waiting('receive') || waiting('send'), nonzero: value !== undefined && value > 0 }
+    return { key: 'traffic' as const, icon: metricIcons.traffic, value: format(value, 'receive'), available: value !== undefined, loading: waiting('receive') || waiting('send'), nonzero: value !== undefined && value > 0 }
   })
   return { metrics, traffic }
 }

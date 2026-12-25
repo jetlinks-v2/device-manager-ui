@@ -1,16 +1,21 @@
 import { onScopeDispose, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { useProductStore } from '../../../../../store/product'
+import { useProductStore, type ProductDetailLoadResult } from '../../../../../store/product'
 import { useAuthStore } from '@jetlinks-web-core/store'
 import { _deploy, _undeploy, deleteProduct, modify, detail } from '../../../../../api/product'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import { updateProductCreatedGuide } from '../../hooks/useProductCreatedGuide'
 import { productErrorMessage } from '../../services/productError'
 import type { ProductHeaderChange } from '../productHeader'
 
 /** 摘要编辑和产品状态动作共享提交锁，刷新始终校验当前实体。 */
-export function useProductHeaderActions(syncActiveTab: () => void, backToProductList: () => void, isOnboarding: () => boolean) {
+export function useProductHeaderActions(
+  syncActiveTab: () => void,
+  backToProductList: () => void,
+  isOnboarding: () => boolean,
+  onRefreshStatus?: (result?: ProductDetailLoadResult) => void,
+) {
 const { t: $t } = useI18n()
 const route = useRoute(), productStore = useProductStore(), permissionStore = useAuthStore()
 const headerSaving = ref(false), headerField = ref<string>()
@@ -18,8 +23,13 @@ let disposed = false
 onScopeDispose(() => { disposed = true })
 const isCreatedProductOnboarding = { get value() { return isOnboarding() } }
 function refreshCurrent() {
-  // 保存或启停后只刷新当前产品摘要，不重置用户正在查看的一级入口。
-  return productStore.refresh(route.params.id as string).then(() => syncActiveTab())
+  // 保存或启停后只刷新当前产品摘要，不重置用户正在查看的一级入口；对象已删除时同步回 404 状态。
+  return productStore.refresh(route.params.id as string).then((result) => {
+    if (disposed) return result
+    onRefreshStatus?.(result)
+    if (result !== 'not-found') syncActiveTab()
+    return result
+  })
 }
 
 async function saveField(field: string, change: ProductHeaderChange) {
@@ -65,7 +75,10 @@ async function saveField(field: string, change: ProductHeaderChange) {
   headerField.value = field
   try {
     const response = await modify(productId, patch)
-    if (response.status !== 200) return false
+    if (response?.status !== 200 || response?.success === false) {
+      onlyMessage(productErrorMessage(response, $t('Product.index.660348-19')), 'error')
+      return false
+    }
     if (!disposed && route.params.id === productId) {
       const accepted = { ...patch }
       if (field === 'deviceType')
@@ -88,7 +101,7 @@ async function saveField(field: string, change: ProductHeaderChange) {
     try {
       const detailRequest = productStore.detailRequest
       const refreshed = await detail(productId)
-      if (!disposed && refreshed.status === 200 && route.params.id === productId && productStore.detailRequest === detailRequest)
+      if (!disposed && refreshed?.status === 200 && refreshed?.success !== false && route.params.id === productId && productStore.detailRequest === detailRequest)
         productStore.setCurrent({ ...productStore.current, ...refreshed.result })
     } catch {
       // 已确认的值继续可读，后续正常刷新会补齐服务端展示字段。
@@ -109,16 +122,17 @@ async function toggleState() {
   // 启停继续使用原产品接口，避免摘要壳层引入第二条状态写入路径。
   const productId = productStore.current.id
   const request = productStore.current.state === 1 ? _undeploy : _deploy
-  return await request(productId).then((response: { status: number }) => {
+  return await request(productId).then((response: { status?: number; success?: boolean; message?: string }) => {
     if (disposed || route.params.id !== productId) return response
-    if (response?.status === 200) {
-      if (request === _deploy && isCreatedProductOnboarding.value) {
-        updateProductCreatedGuide(productStore.current.id, { enabled: true })
-      }
-      onlyMessage($t('Detail.index.478940-12'))
-      return refreshCurrent()
+    if (response?.status !== 200 || response?.success === false) {
+      onlyMessage(productErrorMessage(response, $t('Product.index.660348-19')), 'error')
+      return response
     }
-    return response
+    if (request === _deploy && isCreatedProductOnboarding.value) {
+      updateProductCreatedGuide(productStore.current.id, { enabled: true })
+    }
+    onlyMessage($t('Detail.index.478940-12'))
+    return refreshCurrent()
   })
   } catch (error) { onlyMessage(productErrorMessage(error, $t('Product.index.660348-19')), 'error') }
   finally { if (!disposed) headerSaving.value = false }
@@ -131,15 +145,14 @@ async function deleteCurrent() {
 
   headerSaving.value = true
   try {
-  return await deleteProduct(productId).then((response: { status: number }) => {
+  return await deleteProduct(productId).then((response: { status?: number; success?: boolean; message?: string }) => {
     if (disposed || route.params.id !== productId) return response
-    if (response?.status === 200) {
-      onlyMessage($t('Product.index.660348-18'))
-      backToProductList()
+    if (response?.status !== 200 || response?.success === false) {
+      onlyMessage(productErrorMessage(response, $t('Product.index.660348-19')), 'error')
       return response
     }
-
-    onlyMessage($t('Product.index.660348-19'), 'error')
+    onlyMessage($t('Product.index.660348-18'))
+    backToProductList()
     return response
   })
   } catch (error) { onlyMessage(productErrorMessage(error, $t('Product.index.660348-19')), 'error') }

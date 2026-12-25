@@ -180,12 +180,14 @@ test('out-of-order property snapshots keep the newest requested value', async t 
 
 test('disposal during a later loading stage stops the remaining default pipeline', async t => {
   const response = Promise.withResolvers(), requested = Promise.withResolvers()
-  const f = createDetail(t, { service: { listDeviceCommands() { requested.resolve(); return response.promise } } })
+  const f = createDetail(t, {
+    device: { deviceTypeValue: 'gateway' },
+    api: { queryChildDevices() { requested.resolve(); return response.promise } },
+  })
   await requested.promise
   f.dispose()
-  response.resolve({ ok: true, data: ['late'] })
+  response.resolve({ result: { total: 9 } })
   await f.state.ready
-  assert.equal(f.state.deviceCommands.value.length, 0)
   assert.deepEqual(f.calls, ['device'])
   assert.equal(f.activeStatus(), 0)
 })
@@ -206,7 +208,7 @@ test('custom content refreshes after the header; changed reloads only its matchi
   assert.equal(f.calls.length, 4)
 })
 
-test('ordinary devices keep commands, workbench, child devices and diagnosis loading', async t => {
+test('ordinary devices keep child devices and diagnosis loading without redundant commands or workbench fetch', async t => {
   // 子设备数是内部状态，观察真实 ref 的写入，避免为断言向模板暴露计数或按源码变量名取值。
   const counts = []
   const f = createDetail(t, {
@@ -216,7 +218,7 @@ test('ordinary devices keep commands, workbench, child devices and diagnosis loa
     },
   })
   await f.state.ready
-  assert.deepEqual(f.calls, ['device', 'commands', 'workbench', 'children', 'diagnosis'])
+  assert.deepEqual(f.calls, ['device', 'children', 'diagnosis'])
   assert.deepEqual(counts, [2])
   assert.equal(f.activeStatus(), 1)
 })

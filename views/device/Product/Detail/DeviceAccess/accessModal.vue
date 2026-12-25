@@ -12,7 +12,7 @@
   <a-modal v-bind="$attrs"
       :title="$t('DeviceAccess.accessModal.132524-0')"
       open
-      width="1200px"
+      width="min(1120px, calc(100vw - 48px))"
       :okText="$t('DeviceAccess.accessModal.132524-1')"
       :cancelText="$t('DeviceAccess.accessModal.132524-2')"
       :confirmLoading='loading'
@@ -20,6 +20,17 @@
       @ok="submitData"
       @cancel="cancel"
   >
+    <a-alert
+      v-if="loadError"
+      type="error"
+      show-icon
+      :message="$t('GatewayEditor.loadFailed')"
+      style="margin-bottom: 12px"
+    >
+      <template #action>
+        <a-button size="small" @click="retryQuery">{{ $t('GatewayEditor.retry') }}</a-button>
+      </template>
+    </a-alert>
     <JProTable
         :columns="columns"
         :request="handleQuery"
@@ -40,11 +51,14 @@
         showSizeChanger: true,
       }"
         style="padding: 0"
+        @request-error="handleRequestError"
     >
       <template #emptyText>
-        <CloudEmpty :search="params?.terms" :search-name="$t('Status.index.565893-14')">
-          <EmptyCreateButton />
-        </CloudEmpty>
+        <div>
+          <CloudEmpty v-if="loadedSuccessfully && !loadError" :search="params?.terms" :search-name="$t('Status.index.565893-14')">
+            <EmptyCreateButton />
+          </CloudEmpty>
+        </div>
       </template>
 	    <template #headerLeftRender>
 		    <ConditionFilter
@@ -105,7 +119,7 @@
                   </a-col>
                   <a-col :span="12">
                     <div class="card-item-content-text">{{ $t('DeviceAccess.accessModal.132524-4') }}</div>
-                    <j-ellipsis style="width:calc(100%-20px)">
+                    <j-ellipsis style="width: calc(100% - 20px)">
                       <div>{{ slotProps.protocolDetail?.name }}</div>
                     </j-ellipsis>
                   </a-col>
@@ -129,13 +143,10 @@
         </CardBox>
       </template>
       <template #state="slotProps">
-        <a-badge
-            :text="slotProps.state.text"
-            :status="slotProps.state"
-            :statusNames='{
-            "enabled": "processing",
-            "disabled": "error",
-          }'
+        <StatusTag
+          :bordered="false"
+          :status="slotProps.state?.value === 'enabled' ? 'success' : 'disabled'"
+          :text="slotProps.state?.text"
         />
       </template>
       <template #id="slotProps">
@@ -148,6 +159,7 @@
 <script setup lang="ts">
 import { createReusableTemplate } from '@vueuse/core'
 import type { PropType } from 'vue'
+import StatusTag from '@jetlinks-web-core/components/StatusTag/index.vue'
 import { device } from '../../../../../assets'
 import type { AccessSelection } from './accessState'
 import { useProductAccessSelector } from './hooks/useProductAccessSelector'
@@ -165,8 +177,8 @@ const emit = defineEmits<{
   (event: 'cancel'): void
 }>()
 const {
-  tableRef, loading, params, selectedRowKeys, temp, columns, getDescription,
-  handleQuery, submitData, handleClick, cancel, handleSearch, add,
+  tableRef, loading, loadedSuccessfully, loadError, params, selectedRowKeys, temp, columns, getDescription,
+  handleQuery, handleRequestError, retryQuery, submitData, handleClick, cancel, handleSearch, add,
 } = useProductAccessSelector(props, emit)
 const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
 </script>

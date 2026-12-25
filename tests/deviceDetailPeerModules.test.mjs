@@ -78,7 +78,7 @@ test('KeepAlive resumes with a fresh snapshot for the latest visible keys before
 test('inactive MetadataChanged is coalesced into one reload on activation and disposed listeners stay inert', async t => {
   const events = metadataEvents()
   const f = await mountDetail(t, { EventEmitter: events })
-  const pipeline = ['device', 'commands', 'workbench', 'diagnosis']
+  const pipeline = ['device', 'diagnosis']
   assert.deepEqual(f.calls, pipeline)
   f.calls.length = 0
   events.emit('B')
@@ -431,7 +431,7 @@ test('a failed disable can be retried and an enabled device cannot be deleted', 
   assert.equal(messages.at(-1)[0], 'IotDeviceDetail.detail.disabledMessage')
 })
 
-const pipeline = ['device', 'commands', 'workbench', 'diagnosis']
+const pipeline = ['device', 'diagnosis']
 const snapshotOf = (...values) => ({ result: values.map(value => ({ data: { value } })) })
 
 for (const [method, api, message] of [
@@ -537,7 +537,7 @@ test('P0-3 rejected resume snapshot restores both channels and permits a same-se
   assert.equal(f.state.realtimeProperties.value[0].value, 'false')
 })
 
-for (const stage of ['getDevice', 'listDeviceCommands', 'getWorkbench', 'queryChildDevices', 'custom']) {
+for (const stage of ['getDevice', 'queryChildDevices', 'getDeviceHealthDiagnosis', 'custom']) {
   test('P1-1 pausing at ' + stage + ' defers the remaining stages to one complete reload', async t => {
     const f = await mountDetail(t, { custom: stage === 'custom', device: { deviceTypeValue: 'gateway' } })
     const owner = stage === 'queryChildDevices' ? f.api : f.service
@@ -554,7 +554,7 @@ for (const stage of ['getDevice', 'listDeviceCommands', 'getWorkbench', 'queryCh
     assert.deepEqual(f.state.deviceCommands.value, [])
     owner[key] = original
     await f.show(true)
-    assert.deepEqual(f.calls, stage === 'custom' ? ['device', 'content'] : ['device', 'commands', 'workbench', 'children', 'diagnosis'])
+    assert.deepEqual(f.calls, stage === 'custom' ? ['device', 'content'] : ['device', 'children', 'diagnosis'])
   })
 }
 
@@ -631,19 +631,18 @@ test('P1-4 same ID in another project cannot write or subscribe before acceptanc
   assert.equal(f.activeStatus(), 1)
 })
 
-test('P1-5 local reads do not truncate the command, workbench, children and diagnosis pipeline', async t => {
+test('P1-5 local reads do not truncate the children and diagnosis pipeline', async t => {
   const f = await mountDetail(t, { device: { deviceTypeValue: 'gateway' } })
   const pending = Promise.withResolvers()
-  f.service.listDeviceCommands = () => pending.promise
+  f.api.queryChildDevices = () => pending.promise
   f.calls.length = 0
   const full = f.refresh()
   await flush()
   await f.state.onDetailContentChanged('A')
   await f.state.saveTags([{ key: 'x', value: 0 }])
-  pending.resolve({ ok: true, data: ['latest'] })
+  pending.resolve({ result: { total: 3 } })
   await full
-  assert.deepEqual(f.state.deviceCommands.value, ['latest'])
-  assert.deepEqual(f.calls, ['device', 'device', 'save-tags:A', 'device', 'workbench', 'children', 'diagnosis'])
+  assert.deepEqual(f.calls, ['device', 'device', 'save-tags:A', 'device', 'diagnosis'])
 })
 
 test('P1-5 failed device acceptance is retried on the next activation', async t => {
@@ -695,13 +694,13 @@ test('P1-6 snapshot cannot overwrite newer pushes even when timestamps are missi
 
 for (const initial of ['overview', 'logs']) {
   test('P1-7 ready reconciles the last selection after leaving ' + initial, async t => {
-    const commands = Promise.withResolvers(), reads = []
-    const f = createDetail(t, { properties: ['x'], query: { tab: initial }, service: { listDeviceCommands: () => commands.promise },
+    const diagnosis = Promise.withResolvers(), reads = []
+    const f = createDetail(t, { properties: ['x'], query: { tab: initial }, service: { getDeviceHealthDiagnosis: () => diagnosis.promise },
       api: { queryDashboard([{ params }]) { reads.push(params.properties); return snapshotOf() } } })
     await flush()
     f.route.query.tab = initial === 'overview' ? 'logs' : 'overview'
     await flush()
-    commands.resolve({ ok: true, data: [] })
+    diagnosis.resolve({ ok: true, data: { timeline: {}, features: { points: [] } } })
     await f.state.ready
     await flush()
     assert.deepEqual(reads, [['x']])
@@ -814,9 +813,9 @@ test('P1-10 presentation loads under Node with only the real thing-model depende
 })
 
 test('P2-3 the property table emits the latest page during ready and a local read keeps its subscription', async t => {
-  const commands = Promise.withResolvers(), reads = []
+  const diagnosis = Promise.withResolvers(), reads = []
   const f = createDetail(t, { properties: ['x', 'y'], query: { tab: 'data' },
-    service: { listDeviceCommands: () => commands.promise },
+    service: { getDeviceHealthDiagnosis: () => diagnosis.promise },
     api: { queryDashboard([{ params }]) { reads.push([...params.properties]); return snapshotOf() } } })
   await flush()
   // 使用生产分页和可见键侦听，仅替代模态框、趋势查询和浏览器尺寸监听。
@@ -837,7 +836,7 @@ test('P2-3 the property table emits the latest page during ready and a local rea
   await table.requestPropertyCards({ pageIndex: 1, pageSize: 1 })
   await flush()
   assert.deepEqual(reads, [])
-  commands.resolve({ ok: true, data: [] })
+  diagnosis.resolve({ ok: true, data: { timeline: {}, features: { points: [] } } })
   await f.state.ready
   assert.deepEqual(reads, [['y']])
   await f.state.onDetailContentChanged('A')
@@ -1119,23 +1118,28 @@ test('R2 standalone recovery failure retains back and retry actions in the produ
   visible.value = true
   await flush()
   assert.equal(host.all('a-alert').length, 0)
-  assert.equal(host.all('p').find(node => node.props.role === 'status')?.text, 'IotDeviceDetail.common.loading')
+  assert.equal(host.all('DetailWorkspaceSkeleton').length, 1)
   recovery.resolve({ ok: false, error: { code: 'NOT_FOUND', message: 'device missing' } })
   await flush()
   assert.deepEqual(paths, [])
   assert.equal(host.all('main').length, 0)
+  assert.equal(host.all('CloudEmpty').length, 1)
   assert.equal(host.all('PageChrome').length, 1)
   host.all('back')[0].props.onBack()
   assert.deepEqual(paths, ['P/devices'])
-  assert.equal(host.all('a-alert')[0].props.message, 'device missing')
+  // Verify network error state exposes alert + retry recovery
+  f.service.getDevice = async () => ({ ok: false, error: { code: 'SERVER_ERROR', message: 'network down' } })
+  await f.state.retryLoad()
+  await flush()
+  assert.equal(host.all('a-alert')[0].props.message, 'network down')
   f.service.getDevice = read
-  host.byClass('dd-load-retry')[0].props.onClick()
+  host.byClass('detail-workspace__retry')[0].props.onClick()
   await flush()
   assert.equal(host.all('main').length, 1)
   assert.equal(host.all('a-alert').length, 0)
 })
 
-for (const stage of ['getDevice', 'listDeviceCommands', 'getWorkbench', 'queryChildDevices', 'getDeviceHealthDiagnosis', 'refresh']) {
+for (const stage of ['getDevice', 'queryChildDevices', 'getDeviceHealthDiagnosis', 'refresh']) {
   test('R2 full pipeline absorbs rejection and retries ' + stage, async t => {
     const f = await mountDetail(t, { device: { deviceTypeValue: 'gateway' }, custom: stage === 'refresh' })
     const owner = stage === 'queryChildDevices' ? f.api : stage === 'refresh' ? f.state.detailContentRef.value : f.service
@@ -1180,7 +1184,7 @@ test('R3 local read takes over without waiting for a rejected first read', async
   old.reject(Error('obsolete'))
   await action
   await flush()
-  assert.deepEqual(before, ['', 'commands', 'workbench', 'diagnosis'])
+  assert.deepEqual(before, ['', 'diagnosis'])
   assert.deepEqual(f.calls, pipeline.slice(1))
   assert.equal(f.state.device.value.name, 'latest')
   assert.equal(f.state.loadError.value, '')
@@ -1310,7 +1314,9 @@ test('R5 real parent link cannot start a query from a hidden child cache write',
   const { useIotDeviceDetailView } = runtimeModules({
     vue, 'vue-router': { useRoute: () => route, useRouter: () => ({}) },
     '@jetlinks-web-core/store': { useMenuStore: () => ({}), useAuthStore: () => ({}), useSystemStore: () => ({}) },
-    '@jetlinks-web-core/utils/utils': {}, '@jetlinks-web/utils': { EventEmitter: { subscribe() {}, unSubscribe() {} } },
+    '@jetlinks-web-core/utils/utils': {},
+    '@jetlinks-web-core/utils': { EventEmitter: { subscribe() {}, unSubscribe() {} }, onlyMessage() {} },
+    '@jetlinks-web/utils': { EventEmitter: { subscribe() {}, unSubscribe() {} } },
     'vue-clipboard3': () => ({}), '@device-manager-ui/api/device': {},
     '@device-manager-ui/api/instance': { async detail(id) { parents.push(id); return { result: { id } } } },
     './useIotDeviceRouting': { resolveIotProjectId: () => 'P' },
@@ -1321,7 +1327,7 @@ test('R5 real parent link cannot start a query from a hidden child cache write',
     './useDeviceDetailPermissions': { useDeviceDetailPermissions: () => () => true },
     '@device-manager-ui/store/instance': { useInstanceStore: () => useInstanceStore(createPinia()) },
     '../services/iotDevice.service': { iotDeviceService: service },
-    '../services/adapters/iotDeviceApiAdapter': { mapApiDevice: value => value },
+    '../services/adapters/iotDeviceApiAdapter': { mapApiDevice: value => value, mapDeviceCommandsFromMetadata: () => [] },
     '../services/iotDeviceDetailReal.service': { subscribeDeviceStatus() {} },
   }).load('views/device/list/hooks/useIotDeviceDetailView.ts')
   let state

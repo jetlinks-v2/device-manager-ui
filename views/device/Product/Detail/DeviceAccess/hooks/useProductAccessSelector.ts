@@ -1,6 +1,6 @@
 import { onScopeDispose, ref } from 'vue'
 import { cloneDeep } from 'lodash-es'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import { useI18n } from 'vue-i18n'
 import { useTabSaveSuccess } from '@jetlinks-web-core/hooks'
 import { queryList, getAccessConfig, queryProductAccessProviders } from '../../../../../../api/product'
@@ -23,6 +23,8 @@ export function useProductAccessSelector(props: SelectorProps, emit: {
   const checkData = ref<AccessGateway>()
   const tableRef = ref<{ reload: () => void }>()
   const loading = ref(false)
+  const loadedSuccessfully = ref(false)
+  const loadError = ref(false)
   const params = ref({ pageSize: 4, terms: [] as unknown[] })
   const selectedRowKeys = ref<string[]>(props.accessId ? [props.accessId] : [])
   let selectionVersion = 0
@@ -40,14 +42,31 @@ export function useProductAccessSelector(props: SelectorProps, emit: {
 
   /** 列表只补全查询开始时的默认选中项，避免覆盖用户后续选择。 */
   async function handleQuery(query: unknown) {
+    if (!disposed) loadError.value = false
     const version = selectionVersion
     const response = await queryList(query)
+    if (response?.success === false || (response?.status !== undefined && response.status !== 200)) {
+      throw new Error(response?.message || 'access-list-load-failed')
+    }
+    if (!disposed) {
+      loadedSuccessfully.value = true
+      loadError.value = false
+    }
     if (!disposed && version === selectionVersion) {
       const rows = (response.result as { data?: AccessGateway[] })?.data || []
       const selected = rows.find(item => item.id === selectedRowKeys.value[0])
       if (selected) checkData.value = selected
     }
     return response
+  }
+
+  function handleRequestError() {
+    if (!disposed) loadError.value = true
+  }
+
+  function retryQuery() {
+    loadError.value = false
+    tableRef.value?.reload?.()
   }
 
   /** 同一响应同时提供网关、配置定义和插件产品类型，不读取 await 之后的选中状态。 */
@@ -152,5 +171,8 @@ export function useProductAccessSelector(props: SelectorProps, emit: {
   ]
 
   onScopeDispose(() => { disposed = true; selectionVersion += 1 })
-  return { tableRef, loading, params, selectedRowKeys, temp, columns, getDescription, handleQuery, submitData, handleClick, cancel, handleSearch, add }
+  return {
+    tableRef, loading, loadedSuccessfully, loadError, params, selectedRowKeys, temp, columns, getDescription,
+    handleQuery, handleRequestError, retryQuery, submitData, handleClick, cancel, handleSearch, add,
+  }
 }

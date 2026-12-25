@@ -17,13 +17,19 @@ export function splitPropertyValueAndUnit(value: unknown, unit?: string): Displa
   const normalizedUnit = String(unit ?? '').trim()
   if (!normalizedUnit) return { value: text, unit: '' }
 
-  // 完整数值直接使用配置单位，避免后缀匹配回溯时把小数部分误判成单位。
-  if (/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/u.test(text)) {
+  // 完整数值（含千分位格式）直接使用配置单位，避免后缀匹配回溯时把小数或千分位分隔符误判成单位。
+  if (/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/u.test(text) || /^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/u.test(text)) {
     return { value: text, unit: normalizedUnit }
   }
 
-  // 设备值可能已来自 formatValue，部分协议会把已配置单位拼进值里；先拆开再展示，避免重复单位。
-  const inlineUnit = text.match(/^([+-]?\d+(?:\.\d+)?)(?:\s*)([^\d\s].*)$/u)
+  // 已格式化值若已以目标单位结尾，优先按精确后缀拆开，避免千分位/特殊格式误拆或重复单位。
+  if (text.endsWith(normalizedUnit)) {
+    const stripped = text.slice(0, text.length - normalizedUnit.length).trim()
+    return stripped ? { value: stripped, unit: normalizedUnit } : { value: text, unit: '' }
+  }
+
+  // 设备值可能已来自 formatValue，部分协议会把别称单位拼进值里；先拆开再展示，避免重复单位。
+  const inlineUnit = text.match(/^([+-]?\d+(?:\.\d+)?)(?:\s*)([^\d\s,].*)$/u)
   if (inlineUnit) {
     return {
       value: inlineUnit[1],
@@ -39,7 +45,9 @@ export function getPropertyDisplayValue(item: RealtimePropertyRow) {
 }
 
 export function getPropertyDisplayUnit(item: RealtimePropertyRow) {
-  return splitPropertyValueAndUnit(item.value, item.unit).unit
+  const { value, unit } = splitPropertyValueAndUnit(item.value, item.unit)
+  if (!unit || value.endsWith(unit)) return ''
+  return unit
 }
 
 export function formatPropertyValueWithUnit(value: unknown, unit?: string) {

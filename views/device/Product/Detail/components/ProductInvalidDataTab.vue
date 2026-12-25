@@ -31,52 +31,75 @@
       </a-space>
     </div>
 
-    <a-table
+    <JProTable
+      ref="tableRef"
       class="product-invalid-data__table"
+      mode="TABLE"
+      row-key="id"
       :columns="columns"
-      :data-source="rows"
-      :loading="loading"
-      :pagination="pagination"
-      :row-key="(record) => record.id"
-      @change="onTableChange"
+      :request="queryRows"
+      :params="tableParams"
+      :alert-show="false"
+      :body-style="{ padding: 0, background: 'transparent' }"
+      @request-error="handleRequestError"
     >
-      <template #bodyCell="{ column, record }">
-        <template v-if="column.key === 'createTime'">
-          <time>{{ record.createTime }}</time>
-        </template>
-        <template v-else-if="column.key === 'thingName'">
+      <template #createTime="record">
+        <time class="tabular-nums">{{ record.createTime }}</time>
+      </template>
+      <template #thingName="record">
+        <a-tooltip :title="record.thingName">
           <span class="product-invalid-data__ellipsis">{{ record.thingName }}</span>
-        </template>
-        <template v-else-if="column.key === 'description'">
-          <a-tooltip :title="record.description">
-            <span class="product-invalid-data__ellipsis">{{ record.description }}</span>
-          </a-tooltip>
-        </template>
-        <template v-else-if="column.key === 'value'">
-          <a-tooltip :title="record.value">
-            <code class="product-invalid-data__ellipsis">{{ record.value }}</code>
-          </a-tooltip>
-        </template>
+        </a-tooltip>
+      </template>
+      <template #description="record">
+        <a-tooltip :title="record.description">
+          <span class="product-invalid-data__ellipsis">{{ record.description }}</span>
+        </a-tooltip>
+      </template>
+      <template #value="record">
+        <a-tooltip :title="record.value">
+          <code class="product-invalid-data__ellipsis">{{ record.value }}</code>
+        </a-tooltip>
+      </template>
+      <template #paginationRender="{ total, pageSize, current, onChange }">
+        <CorePagination
+          :current="current"
+          :page-size="pageSize"
+          :total="total"
+          :total-known="totalKnown"
+          @change="onChange"
+        />
       </template>
       <template #emptyText>
-        <CloudEmpty :description="$t('IotDeviceDetail.invalidData.empty')" />
+        <div>
+          <CloudEmpty
+            v-if="loadedSuccessfully && !failed"
+            :search="hasSubmittedFilters"
+            :description="$t('IotDeviceDetail.invalidData.empty')"
+          />
+        </div>
       </template>
-    </a-table>
+    </JProTable>
   </section>
 </template>
 
 <script setup lang="ts">
-
+import { CorePagination } from '@jetlinks-web-core/components'
 import { useProductInvalidData } from '../hooks/useProductInvalidData'
-const { $t, failed, loading, rows, columns, pagination, filters, search, resetSearch, onTableChange, loadRows } = useProductInvalidData()
+
+const {
+  $t, tableRef, failed, loadedSuccessfully, totalKnown, columns, tableParams,
+  filters, hasSubmittedFilters, queryRows, handleRequestError, search, resetSearch, loadRows,
+} = useProductInvalidData()
 </script>
 
-<style scoped>
+<style scoped lang="less">
 .product-invalid-data { display: grid; gap: 0.875rem; }
 .product-invalid-data__filters { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
 .product-invalid-data__input { width: 15rem; }
 .product-invalid-data__table { min-width: 0; }
 .product-invalid-data__table time, .product-invalid-data__table code { color: var(--jet-theme-text); }
+.tabular-nums { font-variant-numeric: tabular-nums; }
 .product-invalid-data__ellipsis { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; white-space: nowrap; }
 @media (max-width: 53.75rem) {
   .product-invalid-data__filters { align-items: stretch; flex-direction: column; }

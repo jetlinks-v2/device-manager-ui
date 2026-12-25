@@ -11,8 +11,9 @@ function host(t, options = {}) {
   const pending = Promise.withResolvers()
   const state = reactive({
     $t: translate, device: { id: 'first', name: 'first', productId: 'P' },
+    get detailStatus() { return this.device ? 'ready' : 'error' },
     detailContent: undefined, detailContentRef: undefined, primaryActiveTab: 'overview', activeTab: 'overview', deviceUpdatePermission: false,
-    thingModelTags: [], tabOptions: [], processingSections: [], overviewRealtimeProperties: [{ id: 'picked' }],
+    thingModelTags: [], tabOptions: [{ key: 'overview', label: 'Overview' }], subTabOptions: [], processingSections: [], overviewRealtimeProperties: [{ id: 'picked' }],
     realtimeProperties: [{ id: 'all' }], activeRuleRows: [], canDeviceAction: () => false,
     todoHandlerOpen: true, handlingTodo: { id: 'todo' }, todoBusyId: 'todo',
     tagEditorOpen: true, savingTags: false, tagsListRef: undefined, tagsExpanded: false,
@@ -21,6 +22,9 @@ function host(t, options = {}) {
     onDetailContentChanged: id => changes.push(id),
     setPrimaryTab: key => { state.activeTab = key },
   })
+  const router = {
+    onBeforeRouteLeave: fn => guards.push(fn), onBeforeRouteUpdate: fn => guards.push(fn),
+  }
   const f = detailComponents(t, {
     ...detailHostDependencies((props, changed) => {
       notify = changed
@@ -29,10 +33,8 @@ function host(t, options = {}) {
         return session.state
       }
       return state
-    }, agent => agents.push(agent)),
-    'vue-router': {
-      onBeforeRouteLeave: fn => guards.push(fn), onBeforeRouteUpdate: fn => guards.push(fn),
-    },
+    }, agent => agents.push(agent), router),
+    'vue-router': router,
     '@jetlinks-web-core/components/JlDrawerShell/index.vue': shell('rules'),
     '@jetlinks-web-core/entity-form/ObjectExtensionFields.vue': {
       setup(_, { expose }) { expose({ beforeLeave: () => { changes.push('leave'); return false } }); return () => h('extensions') },
@@ -72,9 +74,9 @@ test('独立宿主在异步等待前绑定唯一助手，切页按需创建接�
   assert.deepEqual(access.props.properties, [{ id: 'all' }])
   access.props.onConfigSaved('first')
   assert.equal(f.guards.length, 2)
-  assert.equal(f.guards[0](), false)
-  assert.equal(f.guards[1]({ path: '/1' }, { path: '/1' }), true)
-  assert.equal(f.guards[1]({ path: '/2' }, { path: '/1' }), false)
+  assert.equal(await f.guards[0](), false)
+  assert.equal(await f.guards[1]({ path: '/1' }, { path: '/1' }), true)
+  assert.equal(await f.guards[1]({ path: '/2' }, { path: '/1' }), false)
   assert.deepEqual(f.changes, ['first', 'leave', 'leave'])
   f.state.device = { id: 'second' }
   f.state.activeTab = 'overview'

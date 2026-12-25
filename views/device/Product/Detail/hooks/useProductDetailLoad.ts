@@ -1,23 +1,86 @@
-import { onScopeDispose, ref, watch } from 'vue'
+import { computed, onActivated, onDeactivated, onScopeDispose, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { useProductStore } from '../../../../../store/product'
+import type { DetailWorkspaceStatus } from '@jetlinks-web-core/components'
+import { useProductStore, type ProductDetailLoadResult } from '../../../../../store/product'
 
-/** 详情读取失败可重试；关联设备数读取失败不隐藏已经取得的产品。 */
+/** 详情读取区分加载、就绪、不存在与失败；关联设备数读取失败不隐藏已经取得的产品。 */
 export function useProductDetailLoad(accepted: () => void) {
   const route = useRoute(), store = useProductStore()
-  const failed = ref(false)
-  let version = 0, disposed = false
+  const status = ref<DetailWorkspaceStatus>('loading')
+  const failed = computed(() => status.value === 'error' || status.value === 'not-found')
+  let version = 0, disposed = false, active = true, loadedId = ''
+
   async function load() {
+    if (!active) return
     const current = ++version, id = String(route.params.id || '')
-    failed.value = false
+    if (!id) {
+      store.reSet()
+      loadedId = ''
+      status.value = 'not-found'
+      return
+    }
+    status.value = 'loading'
     store.reSet()
-    try { if (id) await store.refresh(id) }
-    catch { /* 下方根据实体是否已取得区分详情失败与附属统计失败。 */ }
-    if (disposed || current !== version) return
-    failed.value = !id || store.current.id !== id
-    if (!failed.value) accepted()
+    let result: ProductDetailLoadResult | undefined
+    try {
+      result = await store.refresh(id)
+    } catch {
+      /* 下方根据实体是否已取得区分详情失败与附属统计失败。 */
+    }
+    if (disposed || !active || current !== version) return
+    if (store.current.id === id) {
+      loadedId = id
+      status.value = 'ready'
+      accepted()
+      return
+    }
+    loadedId = ''
+    status.value = result === 'not-found' ? 'not-found' : 'error'
   }
-  watch(() => route.params.id, () => { void load() }, { immediate: true })
-  onScopeDispose(() => { disposed = true; version++ })
-  return { failed, load }
+
+  watch(
+    () => route.params.id,
+    (nextId) => {
+      if (!active) return
+      if (nextId === undefined && loadedId) return
+      void load()
+    },
+    { immediate: true }
+  )
+
+  onDeactivated(() => {
+    active = false
+    version++
+  })
+
+  onActivated(() => {
+    if (active) return
+    active = true
+    const id = String(route.params.id || '')
+    if (id && (id !== loadedId || store.current.id !== id || status.value !== 'ready')) {
+      void load()
+    }
+  })
+
+  function applyRefreshResult(result?: ProductDetailLoadResult) {
+    if (disposed || !active) return
+    const id = String(route.params.id || '')
+    if (result === 'not-found') {
+      loadedId = ''
+      status.value = 'not-found'
+      return
+    }
+    if (result === 'found' && id && store.current.id === id) {
+      loadedId = id
+      status.value = 'ready'
+    }
+  }
+
+  onScopeDispose(() => {
+    disposed = true
+    active = false
+    version++
+  })
+
+  return { status, failed, load, applyRefreshResult }
 }

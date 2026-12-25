@@ -1,56 +1,81 @@
 <template>
-  <DefineToggleAction v-slot="{ close }">
-    <a-popconfirm
-      :title="$t(disabled ? 'IotDeviceList.confirm.enableOne' : 'IotDeviceList.confirm.disableOne', { name })"
-      :disabled="!permissions.action || !!busyAction"
-      :ok-button-props="{ loading: busyAction === 'toggle' }"
-      @confirm="emit('toggle'); close?.()"
-    >
-      <j-permission-button :hasPermission="permissions.action" :type="compact ? 'text' : 'default'" :disabled="!!busyAction" :loading="busyAction === 'toggle'">
-        <template #icon><AIcon :type="disabled ? 'CheckCircleOutlined' : 'StopOutlined'" aria-hidden="true" /></template>
-        {{ $t(disabled ? 'IotDeviceDetail.detail.enable' : 'IotDeviceDetail.detail.disable') }}
-      </j-permission-button>
-    </a-popconfirm>
-  </DefineToggleAction>
-  <DefineDeleteAction v-slot="{ close }">
-    <a-popconfirm
-      :title="$t('IotDeviceList.confirm.deleteOne', { name })"
-      :disabled="!permissions.delete || !disabled || !!busyAction"
-      :ok-button-props="{ loading: busyAction === 'delete' }"
-      @confirm="emit('delete'); close?.()"
-    >
-      <j-permission-button :hasPermission="permissions.delete" :type="compact ? 'text' : 'default'" danger :disabled="!disabled || !!busyAction" :loading="busyAction === 'delete'">
-        <template #icon><AIcon type="DeleteOutlined" aria-hidden="true" /></template>
-        {{ $t('IotDeviceDetail.detail.delete') }}
-      </j-permission-button>
-    </a-popconfirm>
-  </DefineDeleteAction>
-  <DefineEditAction>
-    <j-permission-button :hasPermission="permissions.update" v-if="editMode !== 'hidden'" :type="compact ? 'text' : 'default'" :disabled="!!busyAction" :loading="busyAction === 'edit'" @click="emit('edit')">
-      <template #icon><AIcon :type="editMode === 'settings' ? 'SettingOutlined' : 'EditOutlined'" aria-hidden="true" /></template>
-      {{ $t(editMode === 'settings' ? 'IotDeviceDetail.header.accessSettings' : 'IotDeviceDetail.detail.edit') }}
-    </j-permission-button>
-  </DefineEditAction>
-  <DetailActionPopupBoundary><div class="device-detail-actions">
-    <TableActions v-if="compact">
-      <template #trigger="{ open }"><a-button type="text" class="device-detail-actions__trigger" :title="$t('IotDeviceDetail.header.manageDevice')" :aria-label="$t('IotDeviceDetail.header.manageDevice')" :aria-expanded="open" :disabled="!!busyAction"><AIcon class="device-detail-actions__icon" type="ControlOutlined" aria-hidden="true" /><span class="device-detail-actions__label">{{ $t('IotDeviceDetail.header.manage') }}</span><AIcon class="device-detail-actions__overflow" type="EllipsisOutlined" aria-hidden="true" /></a-button></template>
-      <TableActionsItem v-if="$slots.more"><slot name="more" /></TableActionsItem>
-      <TableActionsItem v-if="editMode !== 'hidden'"><EditAction /></TableActionsItem>
-      <TableActionsItem :separated="!!$slots.more || (permissions.update && editMode !== 'hidden')" :close-on-click="false" v-slot="{ close }"><ToggleAction :close="close" /></TableActionsItem>
-      <TableActionsItem separated :close-on-click="false" v-slot="{ close }"><DeleteAction :close="close" /></TableActionsItem>
-    </TableActions>
-    <template v-else><EditAction /><ToggleAction /><DeleteAction /><slot name="more" /></template>
-  </div></DetailActionPopupBoundary>
+  <DetailActionPopupBoundary>
+    <div class="device-detail-actions">
+      <template v-if="compact">
+        <DetailActionMenu
+          :items="menuItems"
+          :trigger-label="$t('IotDeviceDetail.header.manage')"
+          :trigger-aria-label="$t('IotDeviceDetail.header.manageDevice')"
+          :disabled="!!busyAction"
+          @select="handleSelect"
+        >
+          <template v-if="$slots.more" #before-items="{ close }">
+            <slot name="more" :close="close" />
+          </template>
+        </DetailActionMenu>
+      </template>
+      <template v-else>
+        <j-permission-button
+          v-if="editMode !== 'hidden'"
+          :has-permission="permissions.update"
+          type="default"
+          :disabled="!!busyAction"
+          :loading="busyAction === 'edit'"
+          @click="emit('edit')"
+        >
+          <template #icon>
+            <AIcon :type="editMode === 'settings' ? 'SettingOutlined' : 'EditOutlined'" aria-hidden="true" />
+          </template>
+          {{ $t(editMode === 'settings' ? 'IotDeviceDetail.header.accessSettings' : 'IotDeviceDetail.detail.edit') }}
+        </j-permission-button>
+        <j-permission-button
+          :has-permission="permissions.action"
+          type="default"
+          :disabled="!!busyAction"
+          :loading="busyAction === 'toggle'"
+          :pop-confirm="{
+            title: $t(disabled ? 'IotDeviceList.confirm.enableOne' : 'IotDeviceList.confirm.disableOne', { name }),
+            onConfirm: () => emit('toggle'),
+          }"
+        >
+          <template #icon>
+            <AIcon :type="disabled ? 'CheckCircleOutlined' : 'StopOutlined'" aria-hidden="true" />
+          </template>
+          {{ $t(disabled ? 'IotDeviceDetail.detail.enable' : 'IotDeviceDetail.detail.disable') }}
+        </j-permission-button>
+        <j-permission-button
+          :has-permission="permissions.delete"
+          type="default"
+          danger
+          :disabled="!disabled || !!busyAction"
+          :loading="busyAction === 'delete'"
+          :tooltip="!disabled ? { title: $t('IotDeviceDetail.detail.disableBeforeDelete') } : null"
+          :pop-confirm="{
+            title: $t('IotDeviceList.confirm.deleteOne', { name }),
+            onConfirm: () => emit('delete'),
+          }"
+        >
+          <template #icon>
+            <AIcon type="DeleteOutlined" aria-hidden="true" />
+          </template>
+          {{ $t('IotDeviceDetail.detail.delete') }}
+        </j-permission-button>
+        <slot name="more" />
+      </template>
+    </div>
+  </DetailActionPopupBoundary>
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { createReusableTemplate } from '@vueuse/core'
-import TableActions, { TableActionsItem } from '@jetlinks-web-core/components/TableActions'
+import { DetailActionMenu, type DetailActionMenuItem } from '@jetlinks-web-core/components'
 import DetailActionPopupBoundary from '../../../components/DetailActionPopupBoundary.vue'
 
+defineOptions({ name: 'DeviceDetailActions' })
+
 // 设备与网关共用展示和确认交互；权限计算、请求及刷新由各自宿主负责。
-defineProps<{
+const props = defineProps<{
   name: string
   disabled: boolean
   permissions: { update: boolean; action: boolean; delete: boolean }
@@ -66,12 +91,53 @@ const emit = defineEmits<{
   (event: 'delete'): void
 }>()
 const { t: $t } = useI18n()
-const [DefineToggleAction, ToggleAction] = createReusableTemplate<{ close?: () => void }>()
-const [DefineDeleteAction, DeleteAction] = createReusableTemplate<{ close?: () => void }>()
-const [DefineEditAction, EditAction] = createReusableTemplate()
+
+const menuItems = computed<DetailActionMenuItem[]>(() => [
+  {
+    key: 'edit',
+    label: $t(props.editMode === 'settings' ? 'IotDeviceDetail.header.accessSettings' : 'IotDeviceDetail.detail.edit'),
+    icon: props.editMode === 'settings' ? 'SettingOutlined' : 'EditOutlined',
+    permission: props.permissions.update,
+    disabled: Boolean(props.busyAction),
+    loading: props.busyAction === 'edit',
+    hidden: props.editMode === 'hidden',
+  },
+  {
+    key: 'toggle',
+    label: $t(props.disabled ? 'IotDeviceDetail.detail.enable' : 'IotDeviceDetail.detail.disable'),
+    icon: props.disabled ? 'CheckCircleOutlined' : 'StopOutlined',
+    permission: props.permissions.action,
+    disabled: Boolean(props.busyAction),
+    loading: props.busyAction === 'toggle',
+    separated: props.editMode !== 'hidden',
+    popConfirm: {
+      title: $t(props.disabled ? 'IotDeviceList.confirm.enableOne' : 'IotDeviceList.confirm.disableOne', { name: props.name }),
+      onConfirm: () => emit('toggle'),
+    },
+  },
+  {
+    key: 'delete',
+    label: $t('IotDeviceDetail.detail.delete'),
+    icon: 'DeleteOutlined',
+    permission: props.permissions.delete,
+    danger: true,
+    disabled: !props.disabled || Boolean(props.busyAction),
+    loading: props.busyAction === 'delete',
+    tooltip: !props.disabled ? $t('IotDeviceDetail.detail.disableBeforeDelete') : undefined,
+    separated: true,
+    popConfirm: {
+      title: $t('IotDeviceList.confirm.deleteOne', { name: props.name }),
+      onConfirm: () => emit('delete'),
+    },
+  },
+])
+
+function handleSelect(key: string) {
+  if (key === 'edit') emit('edit')
+}
 </script>
 
-<style scoped>
+<style scoped lang="less">
 .device-detail-actions {
   display: inline-flex;
   flex: 0 0 auto;
@@ -79,42 +145,5 @@ const [DefineEditAction, EditAction] = createReusableTemplate()
   max-width: 100%;
   align-items: center;
   gap: var(--space-2);
-}
-.device-detail-actions__trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--r-pill, 999px);
-  background: var(--shell-control-bg, #f2f3f5);
-  color: var(--shell-ink-1, var(--jet-theme-text));
-  font-size: 13px;
-  font-weight: 500;
-  transition: background-color 160ms cubic-bezier(0.23, 1, 0.32, 1), color 160ms cubic-bezier(0.23, 1, 0.32, 1), transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
-}
-.device-detail-actions__trigger:hover:not(:disabled) {
-  background: var(--shell-control-hover, #e5e6eb);
-  color: var(--shell-ink-1, var(--jet-theme-text));
-}
-.device-detail-actions__trigger:active:not(:disabled) {
-  transform: scale(0.97);
-}
-.device-detail-actions__trigger:focus-visible {
-  outline: 2px solid var(--shell-input-focus-border, #1677ff);
-  outline-offset: 2px;
-}
-.device-detail-actions__trigger > .anticon { margin-inline-start: 0; }
-.device-detail-actions__trigger > .anticon + span { margin-inline-start: 0; }
-.device-detail-actions__icon { flex: none; font-size: 14px; }
-.device-detail-actions__overflow { display: none; }
-@container detail-header (max-width: 400px) {
-  .device-detail-actions__trigger { width: 32px; padding: 0; justify-content: center; gap: 0; }
-  .device-detail-actions__icon, .device-detail-actions__label { display: none; }
-  .device-detail-actions__overflow { display: inline-flex; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .device-detail-actions__trigger { transition: none; }
 }
 </style>

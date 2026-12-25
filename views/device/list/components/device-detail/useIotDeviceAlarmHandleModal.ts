@@ -1,6 +1,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { message } from 'ant-design-vue'
+import { useAuthStore } from '@jetlinks-web-core/store'
 import { iotDeviceDetailRealApi } from '../../services/iotDeviceDetailReal.service'
 import { useDeviceRequestSession } from '../../hooks/useDeviceRequestSession'
 import type { DeviceAlarmRecord, DevicePageResponse } from './deviceDetailRecords'
@@ -21,6 +22,7 @@ export function useIotDeviceAlarmHandleModal(
   emit: IotDeviceAlarmHandleModalEvents,
 ) {
   const { t: $t } = useI18n()
+  const authStore = useAuthStore()
   const history = useDeviceRequestSession(() => $t('UnifiedDeviceList.loadFailed'))
   const submission = useDeviceRequestSession(() => $t('UnifiedDeviceList.loadFailed'))
   const loading = computed(() => history.loading.value || submission.loading.value)
@@ -36,11 +38,16 @@ export function useIotDeviceAlarmHandleModal(
     const id = String(props.record?.id ?? '')
     if (!id) return
     await history.run<DevicePageResponse<{ description?: string; describe?: string }>>(
-      () =>
-        iotDeviceDetailRealApi.queryAlarmHandleHistory(id, {
+      async () => {
+        const response = await iotDeviceDetailRealApi.queryAlarmHandleHistory(id, {
           sorts: [{ name: 'handleTime', order: 'desc' }],
           terms: [{ column: 'alarmRecordId', termType: 'eq', value: id }],
-        }),
+        })
+        if (response?.success === false || (response?.status !== undefined && response.status !== 200)) {
+          throw new Error(response?.message || $t('UnifiedDeviceList.loadFailed'))
+        }
+        return response
+      },
       (response) => {
         const result = response.result
         const row = Array.isArray(result) ? result[0] : result?.data?.[0]
@@ -55,13 +62,14 @@ export function useIotDeviceAlarmHandleModal(
       close()
       return
     }
+    if (!authStore.hasPermission('rule-engine/Alarm/Log:action')) return
     // 在校验前占用提交会话，连续点击只会执行一次验证和处理接口。
     await submission.run(
       async (signal) => {
         await formRef.value?.validate?.()
         if (!props.open || signal.aborted) return false
         const record = props.record ?? {}
-        await iotDeviceDetailRealApi.handleAlarmByDevice({
+        const res = await iotDeviceDetailRealApi.handleAlarmByDevice({
           describe: form.describe,
           type: 'user',
           state: 'normal',
@@ -69,17 +77,25 @@ export function useIotDeviceAlarmHandleModal(
           alarmConfigId: record.alarmConfigId || '',
           alarmTime: record.alarmTime || '',
         })
+        if (res && (res.success === false || (res.status !== undefined && res.status !== 200))) {
+          throw new Error(res.message || $t('UnifiedDeviceList.loadFailed'))
+        }
         return true
       },
       (accepted) => {
         if (!accepted) return
         message.success($t('DeviceAlarm.record.handleSuccess'))
         emit('success')
-        close()
+        emit('update:open', false)
       },
     )
   }
+  function retryHistory() {
+    if (!props.open || !props.readonly || loading.value) return
+    void loadLatestHandleDescription()
+  }
   function close() {
+    if (loading.value && !props.readonly) return
     emit('update:open', false)
   }
   watch(
@@ -92,5 +108,5 @@ export function useIotDeviceAlarmHandleModal(
     },
     { immediate: true, flush: 'sync' },
   )
-  return { $t, loading, error, formRef, form, title, rules, handleSubmit, close }
+  return { $t, loading, error, formRef, form, title, rules, handleSubmit, retryHistory, close }
 }

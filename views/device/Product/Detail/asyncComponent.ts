@@ -1,22 +1,17 @@
-import { defineAsyncComponent, type AsyncComponentLoader } from 'vue'
-import PageRouteSkeleton from '@jetlinks-web-core/components/PageRouteSkeleton/index.vue'
+import { createDetailAsyncTab } from '@jetlinks-web-core/components'
 
-function loadTab(loader: AsyncComponentLoader) {
-  return defineAsyncComponent({ loader, loadingComponent: PageRouteSkeleton, delay: 0 })
-}
-
-const productModelTab = loadTab(() => import('./components/ProductModelTab.vue'))
+const productModelTab = createDetailAsyncTab(() => import('./components/ProductModelTab.vue'), { bodyPreset: 'table' })
 
 export const tabs = {
-  Documents: loadTab(() => import('./components/ProductDocumentsTab.vue')),
-  Metrics: loadTab(() => import('./components/ProductMetricsTab.vue')),
+  Documents: createDetailAsyncTab(() => import('./components/ProductDocumentsTab.vue'), { bodyPreset: 'table' }),
+  Metrics: createDetailAsyncTab(() => import('./components/ProductMetricsTab.vue'), { bodyPreset: 'table' }),
   Metadata: productModelTab,
-  Device: loadTab(() => import('./DeviceAccess/index.vue')),
-  DataAnalysis: loadTab(() => import('./DataAnalysis/index.vue')),
+  Device: createDetailAsyncTab(() => import('./DeviceAccess/index.vue'), { bodyPreset: 'split' }),
+  DataAnalysis: createDetailAsyncTab(() => import('./DataAnalysis/index.vue'), { bodyPreset: 'split' }),
   MetadataMap: productModelTab,
-  AlarmRecord: loadTab(() => import('./components/ProductAlarmRecordsTab.vue')),
-  Firmware: loadTab(() => import('../../Instance/Detail/Firmware/index.vue')),
-  Invalid: loadTab(() => import('./components/ProductInvalidDataTab.vue')),
-  AlarmConfig: loadTab(() => import('./components/ProductAlarmConfigTab.vue')),
-  Dashboard: loadTab(() => import('./Dashboard/index.vue')),
-};
+  AlarmRecord: createDetailAsyncTab(() => import('./components/ProductAlarmRecordsTab.vue'), { bodyPreset: 'table' }),
+  Firmware: createDetailAsyncTab(() => import('../../Instance/Detail/Firmware/index.vue'), { bodyPreset: 'table' }),
+  Invalid: createDetailAsyncTab(() => import('./components/ProductInvalidDataTab.vue'), { bodyPreset: 'table' }),
+  AlarmConfig: createDetailAsyncTab(() => import('./components/ProductAlarmConfigTab.vue'), { bodyPreset: 'table' }),
+  Dashboard: createDetailAsyncTab(() => import('./Dashboard/index.vue'), { bodyPreset: 'dashboard' }),
+}

@@ -2,7 +2,17 @@
  * 只转换调用方传入的设备、物模型和快照，不持有会话，也不读取路由或 Store。
  * 字段缺失时由调用方提供本地化文案。原始值与展示值分开，0、false 和空串均可表示一次真实上报。
  */
-import type { IotDevice, IotTelemetryPoint } from '../types'
+import type {
+  IotDevice,
+  IotDeviceCommandCategory,
+  IotDeviceCommandDefinition,
+  IotDeviceCommandParam,
+  IotDeviceCommandParamType,
+  IotDeviceRule,
+  IotDeviceRuleStatusCode,
+  IotTelemetryPoint,
+} from '../types'
+import type { DeviceMetadata } from '@device-manager-ui/types/Product'
 import type { DeviceTemplate } from '../services/device-library/types'
 import type { DevicePropertyValue } from '../services/iotDeviceDetailReal.service'
 import type { RealtimeEventRow, RealtimePropertyRow } from '../components/device-detail/iotDeviceDetail.types'
@@ -275,4 +285,132 @@ export function extractChildDeviceCount(response: unknown) {
   const result = fields(response)?.result
   const page = fields(result)
   return Number(page?.total ?? fields(page?.page)?.total ?? extractListRows(result).length)
+}
+
+const LEGACY_RULE_STATUS_CODES: Record<string, IotDeviceRuleStatusCode> = {
+  enabled: 'enabled',
+  active: 'enabled',
+  'needs-adjust': 'needs-adjust',
+  needs_adjust: 'needs-adjust',
+  watch: 'needs-adjust',
+  adjust: 'needs-adjust',
+  disabled: 'disabled',
+  inactive: 'disabled',
+  启用: 'enabled',
+  建议调整: 'needs-adjust',
+  停用: 'disabled',
+}
+
+/** 统一归一化规则状态码，页面与 Hook 只按语义值判断，不散落中文文案比较。 */
+export function resolveRuleStatusCode(rule: Pick<IotDeviceRule, 'status' | 'statusCode'>): IotDeviceRuleStatusCode {
+  if (rule.statusCode) return rule.statusCode
+  const key = String(rule.status ?? '').trim()
+  return LEGACY_RULE_STATUS_CODES[key] ?? LEGACY_RULE_STATUS_CODES[key.toLowerCase()] ?? 'enabled'
+}
+
+export function isRuleNeedsAdjust(rule: Pick<IotDeviceRule, 'status' | 'statusCode'>): boolean {
+  return resolveRuleStatusCode(rule) === 'needs-adjust'
+}
+
+function normalizeCommandParamType(type: string): IotDeviceCommandParamType {
+  if (type === 'int' || type === 'long' || type === 'float' || type === 'double' || type === 'number') return 'number'
+  if (type === 'boolean' || type === 'bool') return 'boolean'
+  if (type === 'enum') return 'enum'
+  if (type === 'date' || type === 'datetime') return 'datetime'
+  if (type === 'object') return 'object'
+  if (type === 'array') return 'array'
+  return 'string'
+}
+
+function resolveCommandCategory(fn: Fields): IotDeviceCommandCategory {
+  const summary = `${fn.id ?? ''} ${fn.name ?? ''} ${fn.description ?? ''}`
+  if (/查询|读取|read|get/i.test(summary)) return 'query'
+  if (/重启|复位|校准|维护|reset|restart/i.test(summary)) return 'maintenance'
+  if (/开门|门禁|解锁|lock|door/i.test(summary)) return 'security'
+  return 'control'
+}
+
+function stringifyValue(value: unknown, fallback = ''): string {
+  return value === undefined || value === null ? fallback : String(value)
+}
+
+function mapCommandParam(value: unknown, translate: (key: string) => string): IotDeviceCommandParam {
+  const input = fields(value) ?? {}
+  const valueType = fields(input.valueType) ?? {}
+  const expands = fields(input.expands) ?? {}
+  const rawType = stringifyValue(valueType.type || valueType.id || valueType.name || input.type, 'string')
+  const type = normalizeCommandParamType(rawType)
+  const options = Array.isArray(valueType.elements)
+    ? valueType.elements.map(entry => {
+        const item = fields(entry) ?? {}
+        return { label: stringifyValue(item.text || item.name || item.value || item.id), value: item.value ?? item.id }
+      })
+    : type === 'boolean'
+      ? [
+          { label: stringifyValue(valueType.trueText || translate('IotDeviceDetail.common.yes')), value: valueType.trueValue ?? true },
+          { label: stringifyValue(valueType.falseText || translate('IotDeviceDetail.common.no')), value: valueType.falseValue ?? false },
+        ]
+      : undefined
+
+  return {
+    key: stringifyValue(input.id || input.name),
+    name: stringifyValue(input.name || input.id),
+    type,
+    required: Boolean(expands.required),
+    description: input.description === undefined ? undefined : stringifyValue(input.description),
+    unit: valueType.unitName || valueType.unitText || valueType.unit ? stringifyValue(valueType.unitName || valueType.unitText || valueType.unit) : undefined,
+    defaultValue: (fields(valueType.expands) ?? {}).defaultValue ?? expands.defaultValue,
+    placeholder: input.description === undefined ? undefined : stringifyValue(input.description),
+    options,
+  }
+}
+
+function mapCommandOutputs(fn: Fields, translate: (key: string) => string): IotDeviceCommandParam[] {
+  const output = fn.output
+  const outputRecord = fields(output) ?? {}
+  const sources = Array.isArray(fn.outputs)
+    ? fn.outputs
+    : Array.isArray(outputRecord.properties)
+      ? outputRecord.properties
+      : Array.isArray(output)
+        ? output
+        : output
+          ? [output]
+          : []
+
+  const params = sources.map(item => mapCommandParam(item, translate)).filter(item => item.key)
+  if (params.length || !output || typeof output !== 'object') return params
+
+  return [mapCommandParam({
+    ...outputRecord,
+    id: 'output',
+    name: outputRecord.name || translate('IotDeviceDetail.commandCenter.outputResult'),
+  }, translate)]
+}
+
+/** 从已加载的设备物模型直接派生指令定义，避免首屏二次请求设备详情接口。 */
+export function mapDeviceCommandsFromMetadata(
+  metadata: DeviceMetadata | null | undefined,
+  translate: (key: string) => string,
+): IotDeviceCommandDefinition[] {
+  return (metadata?.functions ?? [])
+    .map(value => {
+      const fn = fields(value) ?? {}
+      const output = fields(fn.output) ?? {}
+      const category = resolveCommandCategory(fn)
+      return {
+        id: stringifyValue(fn.id || fn.name),
+        name: stringifyValue(fn.name || fn.id),
+        identifier: stringifyValue(fn.id || fn.name),
+        description: stringifyValue(fn.description) || '',
+        category,
+        riskLevel: category === 'security' ? 'critical' as const : category === 'maintenance' ? 'caution' as const : 'normal' as const,
+        callMode: fn.async ? 'async' as const : 'sync' as const,
+        inputParams: Array.isArray(fn.inputs) ? fn.inputs.map(item => mapCommandParam(item, translate)).filter(item => item.key) : [],
+        outputParams: mapCommandOutputs(fn, translate),
+        outputDescription: stringifyValue(output.name || output.description) || translate('IotDeviceApiAdapter.functionOutput'),
+        enabled: true,
+      }
+    })
+    .filter(item => item.id)
 }

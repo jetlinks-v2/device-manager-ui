@@ -1,21 +1,28 @@
 <template>
   <j-page-container :pageHeaderRender="false">
-    <PageChrome>
-      <PageBack :label="$t('Product.detail.backToList')" @back="backToProductList" />
-    </PageChrome>
-    <FullPage class="product-detail-page" flex transparent-background :padding="0">
-      <section class="product-detail-page__workspace">
-        <div class="product-detail-page__header">
-        <a-alert v-if="detailLoadFailed" type="error" :message="$t('Product.directory.loadFailed')" show-icon>
-          <template #action><a-button size="small" @click="reloadDetail">{{ $t('Product.directory.retry') }}</a-button></template>
-        </a-alert>
+    <DetailWorkspace
+      :entity-id="productStore.current.id"
+      :status="detailStatus"
+      :back-label="$t('Product.detail.backToList')"
+      :error-message="$t('Product.directory.loadFailed')"
+      :tabs="tabOptions"
+      :active-tab="activeGroup"
+      skeleton-preset="split"
+      :skeleton-tab-count="4"
+      body-scroll="none"
+      @back="backToProductList"
+      @retry="reloadDetail"
+      @tab-change="handleGroupChange"
+    >
+      <template #header>
         <ProductDetailSummary
           v-if="productStore.current?.id"
+          :key="productStore.current.id"
           :product="productStore.current"
           :can-update="permissionStore.hasPermission('device/Product:update')"
           :can-action="permissionStore.hasPermission('device/Product:action')"
           :can-delete="permissionStore.hasPermission('device/Product:delete')"
-          :can-export="canExportProduct"
+          :export-supported="exportSupported"
           :can-view-devices="canViewDevices"
           :busy="headerSaving"
           :saving-field="headerField"
@@ -25,49 +32,44 @@
           @delete="deleteCurrent"
           @view-devices="jumpDevice"
         />
+      </template>
 
-        <a-skeleton v-else-if="!detailLoadFailed" active class="product-detail-page__skeleton" />
-        <SlantedTabs
-          class="product-detail-page__tabs"
-          :active-key="activeGroup"
-          :options="tabOptions"
-          size="auto"
-          flush
-          @change="handleGroupChange(String($event))"
+      <ProductDetailSections :tabs="sectionTabs" :active-key="activeTab" @change="handleTabChange">
+        <component
+          ref="activeTabView"
+          :key="productStore.current.id"
+          :is="tabs[activeTab]"
+          v-if="tabs[activeTab] && productStore.current?.id"
+          type="product"
+          :update-permission="permissionStore.hasPermission('device/Product:update')"
+          @view-devices="jumpDevice"
         />
-        </div>
-        <ProductDetailSections :tabs="sectionTabs" :active-key="activeTab" @change="handleTabChange">
-          <component
-            ref="activeTabView"
-            :key="productStore.current.id"
-            :is="tabs[activeTab]"
-            v-if="tabs[activeTab] && productStore.current?.id"
-            type="product"
-            :update-permission="permissionStore.hasPermission('device/Product:update')"
-            @view-devices="jumpDevice"
-          />
-        </ProductDetailSections>
-      </section>
-    </FullPage>
-    <ProductExportModal
-      v-if="canExportProduct"
-      v-model:open="exportVisible"
-      :loading="exporting"
-      @export="exportProduct"
-    />
+      </ProductDetailSections>
+
+      <template #overlays>
+        <ProductExportModal
+          v-if="exportSupported"
+          v-model:open="exportVisible"
+          :loading="exporting"
+          @export="exportProduct"
+        />
+      </template>
+    </DetailWorkspace>
   </j-page-container>
 </template>
 
 <script setup lang="ts">
+import { DetailWorkspace } from '@jetlinks-web-core/components'
 import ProductDetailSummary from './components/ProductDetailSummary.vue'
 import ProductExportModal from '../components/ProductExportModal.vue'
-import PageBack from '@jetlinks-web-core/components/PageBack/index.vue'
-import SlantedTabs from '@jetlinks-web-core/components/SlantedTabs'
 import { tabs } from './asyncComponent'
 import ProductDetailSections from './components/ProductDetailSections.vue'
 import { useProductDetailPage } from './hooks/useProductDetailPage'
-const { $t, productStore, permissionStore, exportVisible, exporting, openExport, exportProduct, activeTab, activeGroup, tabOptions, sectionTabs,
-  handleTabChange, handleGroupChange, canViewDevices, canExportProduct, detailLoadFailed, reloadDetail, jumpDevice, backToProductList,
-  headerSaving, headerField, saveField, toggleState, deleteCurrent, activeTabView } = useProductDetailPage()
+
+const {
+  $t, productStore, permissionStore, exportVisible, exporting, openExport, exportProduct,
+  activeTab, activeGroup, tabOptions, sectionTabs, handleTabChange, handleGroupChange,
+  canViewDevices, exportSupported, detailStatus, reloadDetail, jumpDevice, backToProductList,
+  headerSaving, headerField, saveField, toggleState, deleteCurrent, activeTabView,
+} = useProductDetailPage()
 </script>
-<style scoped lang="less" src="./productDetail.less"></style>

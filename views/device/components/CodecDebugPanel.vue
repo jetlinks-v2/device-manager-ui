@@ -70,12 +70,12 @@ const filterOption = (input: string, option: { value?: string }) => Boolean(opti
 .codec-debug__form :deep(.ant-form-item) { margin-bottom: var(--space-3); }
 .codec-debug__form :deep(.ant-form-item-label) { padding-bottom: var(--space-1); }
 .codec-debug__form :deep(.ant-select) { width: 100%; }
-.codec-debug__form :deep(textarea) { font-family: var(--font-family-code, monospace); }
+.codec-debug__form :deep(textarea) { font-family: var(--font-mono, monospace); }
 .codec-debug__result { overflow: hidden; border: 1px solid var(--jet-theme-border); border-radius: var(--r-1); background: var(--jet-theme-bg-layout); }
 .codec-debug__result-header { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--jet-theme-border-secondary); color: var(--jet-theme-text-secondary); font-size: var(--fs-12); }
 .codec-debug__result-header strong { font-weight: 500; }
 .codec-debug__result-header time { color: var(--jet-theme-text-secondary); }
-.codec-debug__output { margin: 0; min-height: 12rem; max-height: 26rem; overflow: auto; padding: var(--space-3); color: var(--jet-theme-text); font-size: var(--fs-12); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.codec-debug__output { margin: 0; min-height: 12rem; max-height: 26rem; overflow: auto; overscroll-behavior: contain; padding: var(--space-3); color: var(--jet-theme-text); font-size: var(--fs-12); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 .codec-debug__result.is-error { border-color: var(--jet-theme-error); }
 .is-error .codec-debug__result-header > :not(time) { color: var(--jet-theme-error); }
 .is-success .codec-debug__result-header :deep(.anticon) { color: var(--jet-theme-success); }

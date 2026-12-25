@@ -195,19 +195,25 @@ export function useIotDeviceAccessDetail(props: Readonly<IotDeviceAccessDetailPr
     ]
   })
 
+  function isEmptyConfigValue(value: unknown) {
+    return value === undefined || value === null || value === ''
+  }
+
   function renderConfigValue(item: ConfigProperty) {
     const value = getConfigValue(item)
     if (item.type?.type === 'enum') {
-      return item.type.elements?.find((element) => `${element.value}` === `${value}`)?.text || value || '--'
+      const matched = item.type.elements?.find((element) => `${element.value}` === `${value}`)?.text
+      if (!isEmptyConfigValue(matched)) return matched
+      return isEmptyConfigValue(value) ? '--' : value
     }
     if (item.type?.type === 'boolean') {
       if (`${value}` === `${item.type.trueValue}`) return item.type.trueText || $t('IotDeviceDetail.common.yes')
       if (`${value}` === `${item.type.falseValue}`) return item.type.falseText || $t('IotDeviceDetail.common.no')
     }
     if (item.type?.type === 'password') {
-      return value ? '******' : '--'
+      return isEmptyConfigValue(value) ? '--' : '******'
     }
-    return value || '--'
+    return isEmptyConfigValue(value) ? '--' : value
   }
 
   function getConfigValue(item: ConfigProperty) {
@@ -221,6 +227,7 @@ export function useIotDeviceAccessDetail(props: Readonly<IotDeviceAccessDetailPr
 
   // 保存期间允许编辑器继续响应输入，回显以实际提交快照和服务端修正值为准。
   async function saveConfig() {
+    if (savingConfig.value) return
     const { deviceId, current } = captureRequest()
     if (!deviceId || !current()) return
     const submission = ++saveVersion
@@ -228,8 +235,12 @@ export function useIotDeviceAccessDetail(props: Readonly<IotDeviceAccessDetailPr
     const configuration = { ...configDraft.value }
     savingConfig.value = true
     try {
-      const resp = await iotDeviceDetailRealApi.saveDeviceConfig(deviceId, { id: deviceId, configuration })
-      if (!canApply() || resp?.status !== 200) return
+      const resp: any = await iotDeviceDetailRealApi.saveDeviceConfig(deviceId, { id: deviceId, configuration })
+      if (!canApply()) return
+      if (resp?.success === false || resp?.status !== 200) {
+        onlyMessage(resp?.message || $t('IotDeviceDetail.accessDetail.saveFailed'), 'error')
+        return
+      }
       onConfigSaved(deviceId)
       if (!canApply()) return
       onlyMessage($t('IotDeviceDetail.detail.saveSuccess'))
@@ -237,7 +248,9 @@ export function useIotDeviceAccessDetail(props: Readonly<IotDeviceAccessDetailPr
       configEditorOpen.value = false
       await loadAll()
     } catch (error) {
-      if (canApply()) throw error
+      if (canApply()) {
+        onlyMessage(error instanceof Error ? error.message : $t('IotDeviceDetail.accessDetail.saveFailed'), 'error')
+      }
     } finally {
       if (canApply()) savingConfig.value = false
     }
@@ -289,18 +302,25 @@ export function useIotDeviceAccessDetail(props: Readonly<IotDeviceAccessDetailPr
   }
 
   async function resetPrincipal() {
+    if (resettingPrincipal.value) return
     const { deviceId, current } = captureRequest()
     if (!deviceId || !current()) return
     const submission = ++resetVersion
     const canApply = () => current() && submission === resetVersion
     resettingPrincipal.value = true
     try {
-      const resp = await iotDeviceDetailRealApi.resetDevicePrincipal(deviceId)
-      if (!canApply() || resp?.status !== 200) return
+      const resp: any = await iotDeviceDetailRealApi.resetDevicePrincipal(deviceId)
+      if (!canApply()) return
+      if (resp?.success === false || resp?.status !== 200) {
+        onlyMessage(resp?.message || $t('IotDeviceDetail.accessDetail.resetFailed'), 'error')
+        return
+      }
       onlyMessage($t('IotDeviceDetail.accessDetail.resetSuccess'))
       await loadPrincipal({ deviceId, current: canApply })
     } catch (error) {
-      if (canApply()) throw error
+      if (canApply()) {
+        onlyMessage(error instanceof Error ? error.message : $t('IotDeviceDetail.accessDetail.resetFailed'), 'error')
+      }
     } finally {
       if (canApply()) resettingPrincipal.value = false
     }

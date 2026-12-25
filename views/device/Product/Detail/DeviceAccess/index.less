@@ -11,8 +11,8 @@
   &__constraint { display: flex; align-items: baseline; gap: var(--space-2); margin: var(--space-2) 0 0; color: var(--jet-theme-text-secondary); font-size: var(--fs-12); }
   &__body { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; position: relative; min-height: 0; min-width: 0; overflow: hidden; }
   &__body--with-help { grid-template-columns: minmax(0, 1fr) 340px; }
-  &__configuration { padding: 0 var(--space-4); overflow: auto; min-width: 0; min-height: 0; }
-  &__section { padding-block: var(--space-4); }
+  &__configuration { padding: 0 var(--space-4); overflow: auto; overscroll-behavior: contain; min-width: 0; min-height: 0; }
+  &__section { padding-block: var(--space-4); max-width: 68rem; }
   &__section + &__section { border-top: 1px solid var(--line); }
   &__section-heading { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); min-width: 0; flex-wrap: wrap; }
   &__section-heading h3 { margin: 0; font-size: var(--fs-14); font-weight: 600; }
@@ -30,7 +30,7 @@
   &__policy-warning { flex-basis: 100%; }
   &__policy-value { display: inline-flex; align-items: center; gap: var(--space-2); }
   &__policy-value :deep(.anticon) { flex: none; color: var(--jet-theme-text-secondary); }
-  &__help-target { min-height: 0; min-width: 0; overflow: auto; border-inline-start: 1px solid var(--line); }
+  &__help-target { min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; border-inline-start: 1px solid var(--line); }
   &__help-target > div { height: 100%; }
   &__empty { display: grid; flex: 1; align-content: center; min-height: 16rem; }
   &__loading { padding: var(--space-4); }

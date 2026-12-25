@@ -1,4 +1,4 @@
-import { computed, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { type ConditionFilterField, type ConditionFilterTerm } from '@jetlinks-web-core/components/ConditionFilter'
 import { extractRows, formatApiTime, iotDeviceDetailRealApi } from '../services/iotDeviceDetailReal.service'
@@ -25,13 +25,23 @@ interface TablePagination {
 export function useIotDeviceInvalidData(getDevice: () => IotDevice) {
   const { t: $t } = useI18n()
   const loading = ref(false)
+  const loadError = ref('')
   const rows = ref<InvalidDataRow[]>([])
   const total = ref(0)
+  const totalKnown = ref(true)
   const pageCurrent = ref(1)
-  const pageSize = ref(10)
+  const pageSize = ref(12)
   const filterTerms = ref<ConditionFilterTerm[]>([])
   const submittedTerms = ref<ConditionFilterTerm[]>([])
   const filterCommonFields = ['description', 'value']
+  const hasSearch = computed(() => submittedTerms.value.length > 0)
+  let requestVersion = 0
+  let disposed = false
+
+  onScopeDispose(() => {
+    disposed = true
+    requestVersion += 1
+  })
 
   const columns = computed(() => [
     {
@@ -69,32 +79,57 @@ export function useIotDeviceInvalidData(getDevice: () => IotDevice) {
   }))
 
   async function loadRows() {
+    const version = ++requestVersion
     const device = getDevice()
-    if (!device.id) {
+    const deviceId = device.id
+    const isCurrent = () => !disposed && version === requestVersion && getDevice().id === deviceId
+    if (!deviceId) {
       rows.value = []
       total.value = 0
+      loadError.value = ''
+      loading.value = false
       return
     }
 
     loading.value = true
+    loadError.value = ''
     try {
       const resp: any = await iotDeviceDetailRealApi.queryInvalidData({
         pageIndex: pageCurrent.value - 1,
         pageSize: pageSize.value,
         sorts: [{ name: 'createTime', order: 'desc' }],
-        terms: buildQueryTerms(device.id),
+        terms: buildQueryTerms(deviceId),
       })
+      if (!isCurrent()) return
+      if (resp?.success === false || (resp?.status !== undefined && resp.status !== 200)) {
+        throw new Error(resp?.message || $t('UnifiedDeviceList.loadFailed'))
+      }
       const result = resp?.result ?? resp
       const nextRows = extractRows(result).map((item: any, index) => ({
-        id: item.id || `${item.createTime || index}-${item.thingId || device.id}`,
+        id: item.id || `${item.createTime || index}-${item.thingId || deviceId}`,
         createTime: formatApiTime(item.createTime),
         description: invalidRecordDescription(item, $t),
         value: item.value == null || item.value === '' ? '--' : String(item.value),
       }))
       rows.value = nextRows
-      total.value = Number(result?.total ?? result?.page?.total ?? nextRows.length)
+      const rawTotal = result?.total ?? result?.page?.total
+      const hasKnownTotal = rawTotal !== undefined && rawTotal !== null && rawTotal !== '' && Number.isFinite(Number(rawTotal))
+      const resolvedPageIndex = Number(result?.pageIndex ?? pageCurrent.value - 1)
+      const resolvedPageSize = Number(result?.pageSize ?? pageSize.value) || 12
+      totalKnown.value = hasKnownTotal
+      total.value = hasKnownTotal
+        ? Number(rawTotal)
+        : nextRows.length >= resolvedPageSize
+          ? (resolvedPageIndex + 2) * resolvedPageSize
+          : resolvedPageIndex * resolvedPageSize + nextRows.length
+    } catch (error) {
+      if (!isCurrent()) return
+      rows.value = []
+      total.value = 0
+      totalKnown.value = true
+      loadError.value = error instanceof Error ? error.message : $t('UnifiedDeviceList.loadFailed')
     } finally {
-      loading.value = false
+      if (isCurrent()) loading.value = false
     }
   }
 
@@ -109,15 +144,23 @@ export function useIotDeviceInvalidData(getDevice: () => IotDevice) {
     ]
   }
 
-  function onTableChange(nextPagination: TablePagination) {
-    pageCurrent.value = Number(nextPagination.current ?? 1)
-    pageSize.value = Number(nextPagination.pageSize ?? pageSize.value)
+  function onPageChange(page: number, size: number) {
+    pageCurrent.value = page
+    pageSize.value = size
     void loadRows()
+  }
+
+  function onTableChange(nextPagination: TablePagination) {
+    onPageChange(Number(nextPagination.current ?? 1), Number(nextPagination.pageSize ?? pageSize.value))
   }
 
   function handleSearch(payload: { terms: ConditionFilterTerm[] }) {
     submittedTerms.value = payload.terms
     pageCurrent.value = 1
+    void loadRows()
+  }
+
+  function retry() {
     void loadRows()
   }
 
@@ -127,6 +170,7 @@ export function useIotDeviceInvalidData(getDevice: () => IotDevice) {
       pageCurrent.value = 1
       rows.value = []
       total.value = 0
+      loadError.value = ''
       void loadRows()
     },
     { immediate: true },
@@ -138,9 +182,17 @@ export function useIotDeviceInvalidData(getDevice: () => IotDevice) {
     filterFields,
     filterTerms,
     handleSearch,
+    hasSearch,
+    loadError,
     loading,
+    onPageChange,
     onTableChange,
+    pageCurrent,
+    pageSize,
     pagination,
+    retry,
     rows,
+    total,
+    totalKnown,
   }
 }

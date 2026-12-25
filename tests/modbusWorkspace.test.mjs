@@ -401,6 +401,7 @@ test('统一解析入口首次进入和重载各读取一次同一设备的配�
           return codec('config-' + reads.length)
         },
       } },
+      '../../hooks/useDeviceDetailPermissions': { useDeviceDetailPermissions: () => () => true },
       './IotDeviceScriptTransparentCodec.vue': {
         setup(_, { expose }) { expose({ confirmLeave: async () => true }); return () => h('script-editor') },
       },

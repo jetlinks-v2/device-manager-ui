@@ -83,7 +83,7 @@ export function useDeviceOverviewCommunication(summary: Readonly<Ref<OverviewSum
     const commonAxis = (gridIndex: number, showLabel: boolean, times: number[]) => ({
       type: 'time', gridIndex, min: window?.from ?? times[0], max: window?.to ?? times.at(-1), splitNumber: 4, axisTick: { show: false },
       axisLine: { lineStyle: { color: token.value.colorBorderSecondary } },
-      axisLabel: { show: showLabel, color: token.value.colorTextSecondary, fontSize: 11, hideOverlap: true, formatter: axisLabel },
+      axisLabel: { show: showLabel, color: token.value.colorTextSecondary, fontSize: 12, hideOverlap: true, formatter: axisLabel },
       splitLine: { show: false },
     })
     const trafficSeries = p.upstream || p.downstream
@@ -97,7 +97,7 @@ export function useDeviceOverviewCommunication(summary: Readonly<Ref<OverviewSum
     const times = [...new Set([...messageData.times, ...p.times])].sort((left, right) => left - right)
     return {
       animation: false, textStyle: { fontFamily: token.value.fontFamily, color: token.value.colorTextSecondary },
-      legend: { top: 0, left: 0, selectedMode: false, itemWidth: 10, itemHeight: 6, textStyle: { color: token.value.colorTextSecondary, fontSize: 11 },
+      legend: { top: 0, left: 0, selectedMode: false, itemWidth: 10, itemHeight: 6, textStyle: { color: token.value.colorTextSecondary, fontSize: 12 },
         data: [direction.upstream, direction.downstream, ...(p.total ? [trafficName.total] : [])] },
       grid: [{ top: 32, left: 48, right: 12, height: '28%' }, { top: '60%', left: 48, right: 12, height: '28%' }],
       tooltip: { trigger: 'axis', confine: true, formatter: (params: Array<{ axisValue?: number }>) => {
@@ -107,8 +107,8 @@ export function useDeviceOverviewCommunication(summary: Readonly<Ref<OverviewSum
       axisPointer: { link: [{ xAxisIndex: 'all' }], snap: true },
       xAxis: [commonAxis(0, false, times), commonAxis(1, true, times)],
       yAxis: [
-        { type: 'value', gridIndex: 0, name: t('IotDeviceDetail.overview.unit.message'), nameGap: 4, nameTextStyle: { color: token.value.colorTextSecondary, fontSize: 11 }, min: 0, splitNumber: 2, axisTick: { show: false }, axisLabel: { color: token.value.colorTextSecondary, fontSize: 11 }, splitLine: { lineStyle: { color: token.value.colorBorderSecondary } } },
-        { type: 'value', gridIndex: 1, name: 'B', nameGap: 4, nameTextStyle: { color: token.value.colorTextSecondary, fontSize: 11 }, min: 0, splitNumber: 2, axisTick: { show: false }, axisLabel: { color: token.value.colorTextSecondary, fontSize: 11, formatter: (value: number) => formatBytes(value) }, splitLine: { lineStyle: { color: token.value.colorBorderSecondary } } },
+        { type: 'value', gridIndex: 0, name: t('IotDeviceDetail.overview.unit.message'), nameGap: 4, nameTextStyle: { color: token.value.colorTextSecondary, fontSize: 12 }, min: 0, splitNumber: 2, axisTick: { show: false }, axisLabel: { color: token.value.colorTextSecondary, fontSize: 12 }, splitLine: { lineStyle: { color: token.value.colorBorderSecondary } } },
+        { type: 'value', gridIndex: 1, name: 'B', nameGap: 4, nameTextStyle: { color: token.value.colorTextSecondary, fontSize: 12 }, min: 0, splitNumber: 2, axisTick: { show: false }, axisLabel: { color: token.value.colorTextSecondary, fontSize: 12, formatter: (value: number) => formatBytes(value) }, splitLine: { lineStyle: { color: token.value.colorBorderSecondary } } },
       ],
       series: [
         { name: direction.upstream, type: 'bar', xAxisIndex: 0, yAxisIndex: 0, data: messageData.upstream, barMaxWidth: 14, itemStyle: { color: colors.upstream } },

@@ -103,11 +103,17 @@
   padding: var(--space-3);
 }
 
-.event-history__head,
-.event-history__footer {
+.event-history__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.event-history__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
   gap: var(--space-3);
 }
 
@@ -169,6 +175,10 @@
   line-height: 1.6;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.event-history__error {
+  margin: var(--space-3);
 }
 
 .event-history__empty {

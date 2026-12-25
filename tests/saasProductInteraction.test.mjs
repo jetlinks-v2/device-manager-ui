@@ -298,8 +298,9 @@ test('project and admin detail keep basic editing, deletion and lifecycle contro
   for (const isProject of [true, false]) {
     const html = await render('views/device/Product/Detail/index.vue', {
       isProject, productStore: { current: row }, permissionStore: { hasPermission: () => true },
-      canViewDevices: true, activeTab: 'Device', tabOptions: [], tabs: {},
+      canViewDevices: true, activeTab: 'Device', tabOptions: [], tabs: {}, detailStatus: 'ready',
     }, {
+      DetailWorkspace: { setup: (_, { slots }) => () => vue.h('div', [slots.header?.(), slots.default?.(), slots.overlays?.()]) },
       Save: marker('edit'),
       ProductDetailSummary: {
         props: ['canUpdate', 'canDelete', 'canAction', 'showLifecycle'],
@@ -530,7 +531,10 @@ test('product script editing respects permission without a blocking provider war
     assert.equal(html.includes('product-codec__script'), true)
     assert.equal(html.includes('codec-debug'), true)
     assert.equal(html.includes('Product.codec.scriptOnly'), false)
-    assert.equal(html.includes('IotDeviceDetail.parsing.saveConfig'), canUpdate)
+    assert.equal(html.includes('IotDeviceDetail.parsing.saveConfig'), true)
+    const saveBtn = [...html.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/g)].find(([, , body]) => body.includes('IotDeviceDetail.parsing.saveConfig'))
+    assert.ok(saveBtn)
+    assert.match(saveBtn[1], /has-permission="device\/Product:update"/)
   }
 })
 
@@ -622,35 +626,55 @@ test('readonly metric rows hide add/delete and render values without editors', a
   assert.doesNotMatch(html, /<button|<input/)
 })
 
-test('product summary management respects action permissions and never offers a whole-product edit dialog', async () => {
+test('product summary management uses DetailActionMenu with explicit permissions and never offers a whole-product edit dialog', async () => {
   for (const [canAction, canDelete, state] of [[false, false, 1], [true, true, 1], [true, true, 0]]) {
+    const manageMenuItems = [
+      { key: 'toggle-state', label: 'Detail.index.478940-3', permission: 'device/Product:action' },
+      { key: 'delete', label: 'Product.index.660348-20', permission: 'device/Product:delete', danger: true, separated: true, disabled: state !== 0 },
+    ]
     const html = await render('views/device/Product/Detail/components/ProductDetailSummary.vue', {
       product: { ...row, state }, canUpdate: true, canAction, canDelete, canExport: false,
-      name: row.name, hasDevices: true, canViewDevices: false, busy: false, locale: 'en', stateConfirm: {},
+      name: row.name, hasDevices: true, canViewDevices: false, busy: false, locale: 'en', stateConfirm: {}, manageMenuItems,
     }, {
       DetailHeader: { setup: (_, { slots }) => () => vue.h('header', slots.actions?.()) },
-      'a-dropdown': { setup: (_, { slots }) => () => vue.h('div', [slots.default?.(), slots.overlay?.()]) },
+      DetailActionMenu: {
+        props: ['items', 'triggerLabel'],
+        setup: props => () => vue.h('div', [
+          vue.h('button', props.triggerLabel),
+          ...(props.items || []).filter(i => !i.hidden).map(i => vue.h('button', { disabled: i.disabled, 'data-perm': i.permission }, i.label)),
+        ]),
+      },
     })
-    assert.equal(html.includes('Product.directory.manage'), canAction || canDelete)
-    assert.equal(html.includes('Product.index.660348-20'), canDelete)
+    assert.equal(html.includes('Product.directory.manage'), true)
+    assert.equal(html.includes('Product.index.660348-20'), true)
     assert.equal(html.includes('Product.index.660348-13'), false)
     const remove = [...html.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/g)].find(([, , body]) => body.includes('Product.index.660348-20'))
-    if (canDelete) assert.equal(/\bdisabled\b/.test(remove[1]), state !== 0)
+    assert.ok(remove)
+    assert.match(remove[1], /data-perm="device\/Product:delete"/)
+    assert.equal(/\bdisabled\b/.test(remove[1]), state !== 0)
   }
 })
 
 
-test('product summary keeps status and device navigation when lifecycle permission is denied', async () => {
+test('product summary keeps status, device navigation and permission-gated manage menu when lifecycle permission is denied', async () => {
+  const manageMenuItems = [
+    { key: 'toggle-state', label: 'Detail.index.478940-3', permission: 'device/Product:action' },
+    { key: 'delete', label: 'Product.index.660348-20', permission: 'device/Product:delete', disabled: true },
+  ]
   const html = await render('views/device/Product/Detail/components/ProductDetailSummary.vue', {
     product: row, name: 'Temperature', canAction: false, canUpdate: false, canDelete: false, canExport: false,
-    hasDevices: true, canViewDevices: true, busy: false, locale: 'en',
+    hasDevices: true, canViewDevices: true, busy: false, locale: 'en', manageMenuItems,
   }, {
     DetailHeader: { setup: (_, { slots }) => () => vue.h('header', [slots.titleExtra?.(), slots.actions?.()]) },
+    DetailActionMenu: {
+      props: ['items', 'triggerLabel'],
+      setup: props => () => vue.h('div', { 'data-manage-items': String((props.items || []).length) }, props.triggerLabel),
+    },
     StatusTag: marker('status'),
   })
   assert.match(html, /data-component="status"/)
   assert.match(html, /Product.directory.deviceCount/)
-  assert.doesNotMatch(html, /Product.directory.manage/)
+  assert.match(html, /Product.directory.manage/)
 })
 
 

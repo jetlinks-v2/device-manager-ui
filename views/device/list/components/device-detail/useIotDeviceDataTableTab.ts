@@ -3,6 +3,12 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { DevicePropertyValue } from '../../services/iotDeviceDetailReal.service'
 import type { RealtimeEventRow, RealtimePropertyRow } from './iotDeviceDetail.types'
+import {
+  getImageFileSource,
+  getPropertyDisplayUnit,
+  getPropertyDisplayValue,
+  isStructuredPropertyType,
+} from './iotDevicePropertyDisplay'
 import { useIotDevicePropertyOperation } from './useIotDevicePropertyOperation'
 import { useIotDevicePropertyPagination } from './useIotDevicePropertyPagination'
 import { useIotDevicePropertySparklineData } from './useIotDevicePropertySparklineData'
@@ -11,6 +17,7 @@ export type IotDeviceDataTableTabProps = {
   deviceId: string
   properties: RealtimePropertyRow[]
   events: RealtimeEventRow[]
+  canWrite?: boolean
 }
 export type IotDeviceDataTableTabEvents = {
   'property-value': [value: DevicePropertyValue]
@@ -172,9 +179,23 @@ export function useIotDeviceDataTableTab(
   function canWriteProperty(item: RealtimePropertyRow) {
     return item.accessMode === 'write' || item.accessMode === 'readwrite'
   }
+  function propertyPreviewValue(item: RealtimePropertyRow) {
+    if (isStructuredPropertyType(item.valueType, item.dataType) || getImageFileSource(item.value, item.valueType, item.dataType)) {
+      return item.value
+    }
+    return getPropertyDisplayValue(item)
+  }
+  function propertyCardUnit(item: RealtimePropertyRow) {
+    if (isStructuredPropertyType(item.valueType, item.dataType) || getImageFileSource(item.value, item.valueType, item.dataType)) {
+      return ''
+    }
+    const displayValue = getPropertyDisplayValue(item)
+    const unit = getPropertyDisplayUnit(item)
+    return unit && !displayValue.endsWith(unit) ? unit : ''
+  }
   function propertyReportTime(item: RealtimePropertyRow) {
     return item.updatedAt && item.updatedAt !== '--'
-      ? `${t('IotDeviceDetail.detail.lastReport')}：${item.updatedAt}`
+      ? t('IotDeviceDetail.detail.lastReportAt', { time: item.updatedAt })
       : t('IotDeviceDetail.detail.noReport')
   }
   return {
@@ -207,6 +228,8 @@ export function useIotDeviceDataTableTab(
     filteredPropertyCards,
     propertyTableParams,
     propertyDisplayUnit,
+    propertyPreviewValue,
+    propertyCardUnit,
     propertyCardIndex,
     requestPropertyCards,
     getSparklineRows,

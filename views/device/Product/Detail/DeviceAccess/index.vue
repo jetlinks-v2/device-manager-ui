@@ -6,7 +6,7 @@
   <a-skeleton v-if="accessLoading && !access.id" active :paragraph="{ rows: 5 }" class="product-device-access__loading" />
   <div v-else-if="!access.id && !accessError" class="product-device-access__empty">
     <j-empty><template #description>
-      <span v-if="canEdit">{{ $t('DeviceAccess.index.594346-0') }}<a-button type="link" @click="showModal">{{ $t('DeviceAccess.index.594346-1') }}</a-button>{{ $t('DeviceAccess.index.594346-2') }}</span>
+      <span v-if="!isProject">{{ $t('DeviceAccess.index.594346-0') }}<j-permission-button type="link" has-permission="device/Product:update" @click="showModal">{{ $t('DeviceAccess.index.594346-1') }}</j-permission-button>{{ $t('DeviceAccess.index.594346-2') }}</span>
       <span v-else>{{ $t('DeviceAccess.index.594346-3') }}</span>
     </template></j-empty>
   </div>
@@ -43,7 +43,7 @@
             <header class="product-device-access__section-heading">
               <SectionTitle :title="$t('Product.access.parameters')" icon="ControlOutlined" />
               <a-button type="text" size="small" :aria-label="$t('Product.access.explainParameters')" @click="openHelp('parameters')"><AIcon type="InfoCircleOutlined" /></a-button>
-              <a-button v-if="canEdit && hasParameters && !parametersEditing" type="text" size="small" class="product-device-access__edit" :disabled="editingDisabled" @click="editParameters"><AIcon type="EditOutlined" />{{ $t('Product.access.editParameters') }}</a-button>
+              <j-permission-button v-if="!isProject && hasParameters && !parametersEditing" type="text" size="small" class="product-device-access__edit" has-permission="device/Product:update" :disabled="editingDisabled" @click="editParameters"><AIcon type="EditOutlined" />{{ $t('Product.access.editParameters') }}</j-permission-button>
             </header>
             <a-form v-if="productTypes.length" ref="pluginFormRef" :model="productData" layout="vertical">
               <a-form-item name="id" :label="$t('DeviceAccess.index.594346-9')" :rules="[{ required: true, message: $t('DeviceAccess.index.594346-10') }]">
@@ -62,7 +62,7 @@
             <p class="product-device-access__help product-device-access__authentication"><AIcon type="KeyOutlined" aria-hidden="true" />{{ $t('Product.access.authenticationHint') }}
               <a-button v-if="canViewDevices" type="text" size="small" @click="$emit('view-devices')">{{ $t('Product.access.viewDeviceAccess') }}</a-button>
             </p>
-            <footer v-if="canEdit && (parametersEditing || parametersDirty)" class="product-device-access__actions">
+            <footer v-if="!isProject && (parametersEditing || parametersDirty)" class="product-device-access__actions">
               <j-permission-button type="primary" size="small" has-permission="device/Product:update" :loading="submitLoading" :disabled="editingDisabled || accessError" @click="submitDevice">{{ $t('Product.access.saveParameters') }}</j-permission-button>
               <a-button type="text" size="small" :disabled="editingDisabled" @click="cancelParameters">{{ $t('Product.directory.cancel') }}</a-button>
               <span class="product-device-access__help">{{ $t('Product.access.parameterSaveHint') }}</span>
@@ -100,6 +100,7 @@
   <MetaDataModal v-if="!isProject && metadataVisible && metadataModalCacheData" :data="metadataModalCacheData" @cancel="metadataVisible = false; metadataModalCacheData = undefined" @submit="MetaDataModalSubmit" />
 </template>
 <script lang="ts" setup>
+import { inject, onScopeDispose } from 'vue'
 import { createReusableTemplate } from '@vueuse/core'
 import AccessModal from './accessModal.vue'
 import MetaDataModal from './metadataModal.vue'
@@ -112,6 +113,7 @@ import { InlineEditForm } from '@jetlinks-web-core/components/InlineEditForm'
 import SaveFeedback from '@jetlinks-web-core/components/Editable/SaveFeedback.vue'
 import JlDrawerShell from '@jetlinks-web-core/components/JlDrawerShell/index.vue'
 import { getI18nText } from '../../../../../utils/i18n'
+import { productAccessSelectorRegisterKey } from '../hooks/useProductDetailOnboarding'
 import { useProductDeviceAccess } from './hooks/useProductDeviceAccess'
 import { useProductAccessOverview } from './hooks/useProductAccessOverview'
 defineOptions({ name: 'AccessConfig' })
@@ -121,6 +123,12 @@ const [DefineSectionTitle, SectionTitle] = createReusableTemplate<{ title: strin
 const state = useProductDeviceAccess()
 const { productStore, formRef, visible, access, accessId, metadata, dataSource, protocolDocument, storage, activeKey, form, formData, productTypes, productData, pluginFormRef, parametersDirty, parametersEditing, beginParameters, cancelParameters, editParameters, updateParameters, metadataVisible, metadataModalCacheData, submitLoading, accessLoading, accessError, getData, showModal, showDevice, checkAccess, productTypeChange, submitDevice, MetaDataModalSubmit, tooltip, checkDisabled } = state
 const { body, inlineHelp, drawerHelp, helpId, compact, helpTarget, drawerWidth, panel, help, protocolOpen, isProject, canEdit, editingDisabled, hasParameters, protocolName, messages, connection, openHelp, closeHelp, canViewDevices } = useProductAccessOverview(state)
-defineExpose({ openAccessSelector: () => { if (!isProject) showDevice() } })
+const openAccessSelector = () => { if (!isProject) showDevice() }
+const registerAccessSelector = inject(productAccessSelectorRegisterKey, undefined)
+if (registerAccessSelector) {
+  const unregister = registerAccessSelector(openAccessSelector)
+  onScopeDispose(unregister)
+}
+defineExpose({ openAccessSelector })
 </script>
 <style lang="less" scoped src="./index.less"></style>

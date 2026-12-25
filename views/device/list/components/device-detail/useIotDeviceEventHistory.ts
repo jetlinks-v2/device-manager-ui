@@ -1,6 +1,6 @@
 import { computed, onScopeDispose, reactive, ref, watch, type Ref } from 'vue'
 import i18n from '@jetlinks-web-core/locales'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import { formatApiTime, iotDeviceDetailRealApi } from '../../services/iotDeviceDetailReal.service'
 import type { RealtimeEventRow } from './iotDeviceDetail.types'
 import { formatPropertyValueWithUnit } from './iotDevicePropertyDisplay'
@@ -29,13 +29,14 @@ export function useIotDeviceEventHistory(input: UseIotDeviceEventHistoryInput) {
   const { symbols } = usePropertyUnits()
   const eventId = ref('')
   const eventLoading = ref(false)
+  const eventError = ref('')
   const eventRows = ref<EventHistoryRecord[]>([])
   const eventDetail = ref<EventHistoryDetail | null>(null)
   let latestRequest = 0
   onScopeDispose(() => { latestRequest++ })
   const eventPagination = reactive({
     current: 1,
-    pageSize: 10,
+    pageSize: 12,
     total: 0,
   })
 
@@ -105,30 +106,43 @@ export function useIotDeviceEventHistory(input: UseIotDeviceEventHistoryInput) {
     const requestId = ++latestRequest
     if (!input.deviceId.value || !eventId.value) {
       eventRows.value = []
+      eventError.value = ''
       eventPagination.total = 0
       eventLoading.value = false
       return
     }
 
     eventLoading.value = true
+    eventError.value = ''
     try {
-      const response = await iotDeviceDetailRealApi.queryEvent(input.deviceId.value, eventId.value, buildEventQuery(page))
-      const result = unwrapEventResult(response)
+      const response: any = await iotDeviceDetailRealApi.queryEvent(input.deviceId.value, eventId.value, buildEventQuery(page))
       // 事件切换很快时，只保留最后一次查询结果，避免旧事件覆盖当前列表。
       if (requestId !== latestRequest) return
+      if (response?.success === false || (response?.status !== undefined && response.status !== 200)) {
+        throw new Error(response?.message || $t('IotDeviceDetail.eventHistory.queryFailed'))
+      }
+      const result = unwrapEventResult(response)
       eventPagination.current = result.pageIndex + 1
       eventPagination.total = result.total
       eventRows.value = result.data.map((item: Record<string, any>, index: number) => normalizeEventRecord(item, index))
     } catch (error) {
       if (requestId !== latestRequest) return
+      const message = error instanceof Error ? error.message : $t('IotDeviceDetail.eventHistory.queryFailed')
       eventRows.value = []
       eventPagination.total = 0
-      onlyMessage(error instanceof Error ? error.message : $t('IotDeviceDetail.eventHistory.queryFailed'), 'error')
+      eventError.value = message
+      onlyMessage(message, 'error')
     } finally {
       if (requestId === latestRequest) {
         eventLoading.value = false
       }
     }
+  }
+
+  function onEventPageChange(page: number, size: number) {
+    eventPagination.current = page
+    eventPagination.pageSize = size
+    void loadEventRows(page)
   }
 
   /** 原始记录独立保留；格式化字段只影响 values，不能覆盖原始数据。 */
@@ -198,6 +212,7 @@ export function useIotDeviceEventHistory(input: UseIotDeviceEventHistoryInput) {
   return {
     eventId,
     eventLoading,
+    eventError,
     eventRows,
     eventDetail,
     openEventDetail,
@@ -208,6 +223,7 @@ export function useIotDeviceEventHistory(input: UseIotDeviceEventHistoryInput) {
     eventEmptyText,
     eventRangeText,
     loadEventRows,
+    onEventPageChange,
     eventValueText,
   }
 }

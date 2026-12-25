@@ -8,22 +8,21 @@
             <span class="plain-item-title">{{ $t('IotDeviceDetail.accessDetail.principalTitle') }}</span>
 
           </div>
-            <a-popconfirm
-              :title="$t('IotDeviceDetail.accessDetail.principalConfirmReset')"
-              placement="bottomRight"
-              @confirm="$emit('reset')"
+            <j-permission-button
+              type="default"
+              size="small"
+              class="reset-button shell-compact-action"
+              :has-permission="canUpdate"
+              :loading="resetting"
+              :disabled="resetting"
+              :pop-confirm="{
+                title: $t('IotDeviceDetail.accessDetail.principalConfirmReset'),
+                onConfirm: () => $emit('reset'),
+              }"
             >
-              <a-button
-                type="default"
-                size="small"
-                class="reset-button shell-compact-action"
-                :loading="resetting"
-                :disabled="resetting"
-              >
-                <template #icon><AIcon type="SyncOutlined" /></template>
+              <template #icon><AIcon type="SyncOutlined" /></template>
               {{ $t('IotDeviceDetail.common.reset') }}
-              </a-button>
-            </a-popconfirm>
+            </j-permission-button>
         </div>
       </template>
       <template #description>
@@ -88,6 +87,7 @@ defineEmits<{
 defineProps({
   principalRows: { type: Array as PropType<PrincipalRow[]>, required: true },
   resetting: { type: Boolean, default: false },
+  canUpdate: { type: Boolean, default: true },
 })
 
 const { t: $t } = useI18n()

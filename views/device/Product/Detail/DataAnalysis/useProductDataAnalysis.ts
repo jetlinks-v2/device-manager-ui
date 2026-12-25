@@ -165,11 +165,11 @@ export function useProductDataAnalysis(support: ProductCodecSupport = createProd
           productStore.current.messageProtocol,
           productStore.current.transportProtocol,
       );
-      if (res.status === 200) {
-          const item = res.result.routes?.map((items: any) => ({
+      if (res?.status === 200 && res?.success !== false) {
+          const item = res.result?.routes?.map((items: any) => ({
               value: items.topic,
           }));
-          topicList.value = item;
+          topicList.value = item || [];
       }
   };
 
@@ -195,7 +195,7 @@ export function useProductDataAnalysis(support: ProductCodecSupport = createProd
       try {
           const res = await testCode(dataTest);
           if (request !== debugRequest) return;
-          if (res.status !== 200) throw new Error('Decode request failed');
+          if (res?.status !== 200 || res?.success === false) throw new Error(res?.message || 'Decode request failed');
           resultValue.value = res?.result;
       } catch {
           if (request === debugRequest) resultValue.value = { success: false, reason: $t('deviceDetailOptimization.debugRequestFailed') };
@@ -225,13 +225,17 @@ export function useProductDataAnalysis(support: ProductCodecSupport = createProd
       scriptSaving.value = true;
       try {
           const res = await saveProductCode(productStore.current.id, { ...item });
-          if (res.status !== 200) return false;
+          if (res?.status !== 200 || res?.success === false) {
+              onlyMessage(res?.message || $t('Product.index.660348-19'), 'error');
+              return false;
+          }
           savedEditorValue.value = submittedValue;
           savedCodec.value = JSON.parse(JSON.stringify(item));
           savedSnapshot.value = JSON.stringify({ provider: item.provider || 'jsr223', source: submittedValue.replace(/\r\n?/g, '\n') });
           onlyMessage($t('DataAnalysis.index.571961-9'));
           return true;
-      } catch {
+      } catch (error: any) {
+          onlyMessage(error?.response?.data?.message || error?.message || $t('Product.index.660348-19'), 'error');
           return false;
       } finally {
           scriptSaving.value = false;

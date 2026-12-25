@@ -39,12 +39,15 @@ export interface IotDeviceLog {
   happenedAt: string
 }
 
+export type IotDeviceRuleStatusCode = 'enabled' | 'needs-adjust' | 'disabled'
+
 export interface IotDeviceRule {
   id: string
   name: string
   trigger: string
   action: string
-  status: '启用' | '建议调整' | '停用'
+  status: '启用' | '建议调整' | '停用' | IotDeviceRuleStatusCode | (string & {})
+  statusCode?: IotDeviceRuleStatusCode
 }
 
 export interface IotDeviceRelation {

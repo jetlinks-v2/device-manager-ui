@@ -2,9 +2,13 @@
   <a-modal
     :open="open"
     :confirm-loading="loading"
+    :mask-closable="false"
+    :closable="!loading"
+    :cancel-button-props="{ disabled: loading }"
+    destroy-on-close
     :ok-text="$t('IotDeviceDetail.propertyWrite.okText')"
     :cancel-text="$t('IotDeviceDetail.common.cancel')"
-    @update:open="emit('update:open', $event)"
+    @update:open="handleOpenChange"
     @ok="submit"
   >
     <template #title>
@@ -110,8 +114,9 @@ const writeStrategyOptions = [
 ]
 
 watch(
-  () => [props.open, props.property] as const,
-  ([open, property]) => {
+  [() => props.open, () => props.property?.identifier],
+  ([open]) => {
+    const property = props.property
     if (!open || !property) return
     writeDraft.value = normalizeDraft(property)
     structuredDraft.value = isStructuredPropertyType(property.valueType, property.dataType)
@@ -121,6 +126,11 @@ watch(
   },
   { immediate: true },
 )
+
+function handleOpenChange(value: boolean) {
+  if (!value && props.loading) return
+  emit('update:open', value)
+}
 
 function normalizeDraft(property: RealtimePropertyRow): PropertyWriteValue {
   const displayValue = splitPropertyValueAndUnit(property.value, property.unit).value

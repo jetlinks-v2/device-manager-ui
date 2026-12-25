@@ -55,7 +55,7 @@ const { t, loading, saving, options, feedback, load, change } = useProductCatego
   font-size: 12px;
 }
 .product-category-field:hover {
-  background: var(--surface-soft, var(--bg-trans-4));
+  background: var(--bg-hover);
   border-radius: var(--r-2);
 }
 </style>

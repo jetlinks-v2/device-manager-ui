@@ -15,7 +15,7 @@ export function useDeviceDetailPermissions(device: Ref<IotDevice | null>) {
   const menu = useMenuStore()
   const auth = useAuthStore()
   const provider = useDeviceListProvider(device)
-  return (action: 'update' | 'delete' | 'enable' | 'disable'): boolean => {
+  return (action: 'add' | 'update' | 'delete' | 'enable' | 'disable'): boolean => {
     if (!device.value) return false
     const menuCode = getIotDeviceListMenuCode(route)
     // 菜单将设备启停统一定义为 action；详情页仍按当前状态区分启用/禁用文案和调用接口。
@@ -24,8 +24,8 @@ export function useDeviceDetailPermissions(device: Ref<IotDevice | null>) {
     const canWriteDevice = auth.hasPermission(`${menuCode}:${permissionAction}`)
       || auth.hasPermission(`device/Instance:${permissionAction}`)
       || (menuCode === 'iot-user/device/list' && menu.hasMenu(menuCode))
-    // 启停统一由设备实例授权，视频等业务菜单可能没有定义对应的 action 按钮。
-    if (permissionAction === 'action') return canWriteDevice
+    // 启停和新增子设备统一由设备实例授权，视频等业务菜单可能没有定义对应的按钮。
+    if (permissionAction === 'action' || permissionAction === 'add') return canWriteDevice
     return canWriteDevice && (!provider.value || provider.value.menuCode === 'iot-user/device/list' || auth.hasPermission(`${provider.value.menuCode}:${permissionAction}`))
   }
 }

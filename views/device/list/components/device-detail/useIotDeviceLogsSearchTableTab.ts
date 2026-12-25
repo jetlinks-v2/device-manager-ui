@@ -26,9 +26,12 @@ export function useIotDeviceLogsSearchTableTab(props: Readonly<IotDeviceLogsSear
   const logTypeOptions = ref<Array<{ label: string; value: string }>>([])
   const filterTerms = ref<ConditionFilterTerm[]>([])
   const submittedTerms = ref<ConditionFilterTerm[]>([])
+  const loadError = ref('')
+  const loading = ref(false)
   const detailOpen = ref(false)
   const selectedLog = ref<LogRow | null>(null)
-  const filterCommonFields = ['typeText', 'direction', 'happenedAt', 'message']
+  const filterCommonFields = ['type', 'direction', 'timestamp', 'content']
+  const hasSearch = computed(() => submittedTerms.value.length > 0)
   const filterFields = computed<ConditionFilterField[]>(() => [
     {
       title: $t('IotDeviceDetail.logs.column.type'),
@@ -83,42 +86,79 @@ export function useIotDeviceLogsSearchTableTab(props: Readonly<IotDeviceLogsSear
     },
   ])
   const tableParams = computed(() => ({
+    deviceId: props.device.id,
     terms: buildQueryTerms(),
   }))
   onMounted(() => {
     void loadLogTypes()
   })
+  let requestVersion = 0
   watch(
     () => props.device.id,
     () => {
+      requestVersion += 1
       filterTerms.value = []
       submittedTerms.value = []
-      tableRef.value?.reload?.()
+      loadError.value = ''
+      loading.value = false
     },
     { immediate: true },
   )
   async function loadLogTypes() {
-    const resp: DevicePageResponse<DeviceLogRecord> = await iotDeviceDetailRealApi.queryLogsType()
-    const items = extractRows(resp?.result ?? resp)
-    directionGroups.value = logDirectionGroups(items)
-    logTypeOptions.value = items
-      .map((item: { text?: string; label?: string; value?: string }) => ({
-        label: item.text || item.label || item.value || '',
-        value: String(item.value),
-      }))
-      .filter((item) => item.label && item.value)
-  }
-  async function queryLogs(params: Record<string, unknown>) {
-    if (!props.device.id) return fallbackLogResponse(params)
-    const resp: any = await iotDeviceDetailRealApi.queryLog(props.device.id, params)
-    const result = resp?.result ?? {}
-    return {
-      ...resp,
-      result: {
-        ...result,
-        data: extractRows<DeviceLogRecord>(result).map(mapApiLog),
-      },
+    try {
+      const resp: DevicePageResponse<DeviceLogRecord> = await iotDeviceDetailRealApi.queryLogsType()
+      const items = extractRows(resp?.result ?? resp)
+      directionGroups.value = logDirectionGroups(items)
+      logTypeOptions.value = items
+        .map((item: { text?: string; label?: string; value?: string }) => ({
+          label: item.text || item.label || item.value || '',
+          value: String(item.value),
+        }))
+        .filter((item) => item.label && item.value)
+    } catch {
+      // 日志类型字典失败时不阻塞主表查询。
     }
+  }
+  async function queryLogs(params: Record<string, unknown>, context?: { signal?: AbortSignal }) {
+    const version = ++requestVersion
+    const deviceId = props.device.id
+    loadError.value = ''
+    loading.value = true
+    const { deviceId: _deviceId, ...apiParams } = params
+    try {
+      if (!deviceId) return fallbackLogResponse(apiParams)
+      const resp: any = await iotDeviceDetailRealApi.queryLog(deviceId, apiParams)
+      if (version !== requestVersion || context?.signal?.aborted) {
+        const abortError = new Error('Aborted')
+        abortError.name = 'AbortError'
+        throw abortError
+      }
+      if (resp?.success === false || (resp?.status !== undefined && resp.status !== 200)) {
+        return { success: false, message: resp?.message || $t('UnifiedDeviceList.loadFailed') }
+      }
+      const result = resp?.result ?? {}
+      return {
+        ...resp,
+        result: {
+          ...result,
+          data: extractRows<DeviceLogRecord>(result).map(mapApiLog),
+        },
+      }
+    } finally {
+      if (version === requestVersion) {
+        loading.value = false
+      }
+    }
+  }
+  function onRequestError(error: unknown) {
+    const record = error && typeof error === 'object' ? (error as { message?: unknown }) : null
+    loadError.value = typeof record?.message === 'string' && record.message.trim()
+      ? record.message
+      : $t('UnifiedDeviceList.loadFailed')
+  }
+  function retry() {
+    loadError.value = ''
+    tableRef.value?.reload?.()
   }
   function fallbackLogResponse(params: Record<string, unknown>) {
     const pageIndex = Number(params.pageIndex ?? 0)
@@ -136,7 +176,6 @@ export function useIotDeviceLogsSearchTableTab(props: Readonly<IotDeviceLogsSear
   }
   function handleSearch(payload?: { terms?: ConditionFilterTerm[] }) {
     submittedTerms.value = payload?.terms ?? filterTerms.value
-    tableRef.value?.reload?.()
   }
   function buildQueryTerms() {
     return buildQueryFilter(submittedTerms.value, filterFields.value).terms ?? []
@@ -171,9 +210,14 @@ export function useIotDeviceLogsSearchTableTab(props: Readonly<IotDeviceLogsSear
     selectedLog,
     filterCommonFields,
     filterFields,
+    hasSearch,
+    loadError,
+    loading,
     columns,
     tableParams,
     queryLogs,
+    onRequestError,
+    retry,
     handleSearch,
     openDetail,
   }

@@ -17,6 +17,7 @@ function environment(t, api = {}, overrides = {}) {
   globalThis.localStorage={getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)}
   const modules=runtimeModules({vue:{...vue,onActivated:fn=>activate.push(fn),onDeactivated:fn=>deactivate.push(fn)},
     'ant-design-vue':{message:{success(){},error(){}}},
+    '@jetlinks-web-core/store':{useAuthStore:()=>({hasPermission:()=>true})},
     '@jetlinks-web-core/components/ConditionFilter': {cloneTerms: terms => structuredClone(vue.toRaw(terms))},
     '@device-manager-ui/api/deviceDetail':{iotDeviceDetailRealApi:api},
     '../../services/iotDeviceDetailReal.service':{iotDeviceDetailRealApi:api,formatApiTime:String},...overrides})

@@ -29,13 +29,13 @@
           <template #action><a-button @click="reload">{{ $t('DeviceAlarm.workspace.retry') }}</a-button></template>
         </a-alert>
         <JProTable ref="tableRef" :key="table.key" class="device-alarm-workspace__record-table" mode="CARD" row-key="id" :request="table.request"
-          :grid-columns="[1, 2, 3, 3]" :alert-show="false" :body-style="{ padding: 0 }">
+          :grid-columns="[1, 2, 3, 3]" :alert-show="false" :body-style="{ padding: 0, background: 'transparent' }">
           <template #card="record"><DeviceAlarmRecordCard :row="record" :levels="levels" :now="now.getTime()" :device-link="false" :device="device" :can-handle="canHandle"
             @handle="handling.show" @history="history.show" /></template>
         </JProTable>
       </section>
     </div>
-    <a-modal :open="history.open" :width="1000" :footer="null" :title="$t('DeviceAlarm.workspace.' + history.history.tab)" destroy-on-close @cancel="history.close">
+    <a-modal :open="history.open" width="min(1000px, calc(100vw - 48px))" :footer="null" :title="$t('DeviceAlarm.workspace.' + history.history.tab)" destroy-on-close @cancel="history.close">
       <p>{{ history.selectedRecord?.alarmName }} · {{ history.selectedRecord?.sourceName || history.selectedRecord?.targetName }}</p>
       <DeviceAlarmHistory :state="history.history" :range="history.range" :rule-key="history.selectedRecord?.id || ''"
         @tab="history.changeTab" @range="history.changeRange" @page="history.changePage" @retry="history.loadHistory" />

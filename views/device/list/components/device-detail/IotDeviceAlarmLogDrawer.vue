@@ -1,7 +1,7 @@
 <template>
   <a-drawer
     :open="open"
-    :width="900"
+    width="min(900px, calc(100vw - 48px))"
     :title="$t('DeviceAlarm.record.log')"
     destroy-on-close
     @close="emit('update:open', false)"
@@ -11,9 +11,16 @@
         <a-tag :color="stateValue === 'warning' ? 'error' : 'default'">
           {{ enumText(record?.state, '--') }}
         </a-tag>
-        <a-button v-if="stateValue === 'warning'" type="default" size="small" class="shell-compact-action" @click="emit('handle', record)">
+        <j-permission-button
+          v-if="stateValue === 'warning'"
+          type="default"
+          size="small"
+          class="shell-compact-action"
+          has-permission="rule-engine/Alarm/Log:action"
+          @click="emit('handle', record)"
+        >
           {{ $t('DeviceAlarm.record.handle') }}
-        </a-button>
+        </j-permission-button>
       </a-space>
     </template>
 
@@ -59,7 +66,7 @@
     :open="detailOpen"
     :title="$t('DeviceAlarm.record.logDetail')"
     :footer="null"
-    :width="920"
+    width="min(920px, calc(100vw - 48px))"
     destroy-on-close
     @cancel="detailOpen = false"
   >

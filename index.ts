@@ -1,4 +1,5 @@
 import i18n from '@jetlinks-web-core/locales'
+import DetailWorkspaceSkeleton from '@jetlinks-web-core/components/PageRouteSkeleton/DetailSkeleton.vue'
 import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
 import registerSetting from './register'
 import { name } from './package.json'
@@ -40,6 +41,7 @@ const deviceListExtraRoutes = [
     url: '/Detail/:id',
     meta: {
       pageAgentClientId: 'deviceDetailChat',
+      routeLoadingComponent: DetailWorkspaceSkeleton,
     },
     component: () => import('./views/device/list/Detail/index.vue'),
   }
@@ -61,6 +63,9 @@ const getExtraRoutesMap = () => ({
         code: 'Detail',
         url: '/detail/:id',
         name: i18n.global.t('device-manager-ui.index.106686-0'),
+        meta: {
+          routeLoadingComponent: DetailWorkspaceSkeleton,
+        },
         component: () => import('./views/device/Product/Detail/index.vue'),
       },
       {

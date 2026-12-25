@@ -7,6 +7,12 @@
       @update:open="detailOpen = $event"
     />
 
+    <a-alert v-if="loadError" type="error" show-icon :message="loadError">
+      <template #action>
+        <a-button size="small" @click="retry">{{ $t('UnifiedDeviceList.retry') }}</a-button>
+      </template>
+    </a-alert>
+
     <ConditionFilter
       v-model="filterTerms"
       class="logs-pro-tab__filter"
@@ -16,7 +22,7 @@
       @change="handleSearch"
     />
 
-    <JProTable
+    <ProTable
       ref="tableRef"
       mode="TABLE"
       row-key="id"
@@ -24,9 +30,11 @@
       :columns="columns"
       :request="queryLogs"
       :params="tableParams"
-      :defaultParams="{ sorts: [{ name: 'timestamp', order: 'desc' }] }"
-      :alertShow="false"
-      :bodyStyle="{ padding: 0 }"
+      :default-params="{ sorts: [{ name: 'timestamp', order: 'desc' }] }"
+      :pagination="{ isShowContent: false, showQuickJumper: false }"
+      :alert-show="false"
+      :body-style="{ padding: 0, background: 'transparent' }"
+      @request-error="onRequestError"
     >
       <template #type="record">
         <a-tooltip :title="record.typeText">
@@ -52,19 +60,44 @@
         </a-tooltip>
       </template>
       <template #emptyText>
-        <CloudEmpty :description="$t('IotDeviceDetail.logsSearch.empty')" />
+        <div class="logs-pro-tab__empty">
+          <template v-if="loading" />
+          <CloudEmpty v-else-if="!loadError" :search="hasSearch" :description="$t('IotDeviceDetail.logsSearch.empty')" />
+        </div>
       </template>
-    </JProTable>
+    </ProTable>
   </section>
 </template>
 
 <script setup lang="ts">
+import { ProTable } from '@jetlinks-web-core/components'
 import ConditionFilter from '@jetlinks-web-core/components/ConditionFilter'
 import IotDeviceLogDetailDrawer from './IotDeviceLogDetailDrawer.vue'
 import { useIotDeviceLogsSearchTableTab, IotDeviceLogsSearchTableTabProps } from './useIotDeviceLogsSearchTableTab'
+
+defineOptions({ name: 'IotDeviceLogsSearchTableTab' })
+
 const props = defineProps<IotDeviceLogsSearchTableTabProps>()
 
-const { $t, tableRef, filterTerms, detailOpen, selectedLog, filterCommonFields, filterFields, columns, tableParams, queryLogs, handleSearch, openDetail } = useIotDeviceLogsSearchTableTab(props)
+const {
+  $t,
+  tableRef,
+  filterTerms,
+  detailOpen,
+  selectedLog,
+  filterCommonFields,
+  filterFields,
+  hasSearch,
+  loadError,
+  loading,
+  columns,
+  tableParams,
+  queryLogs,
+  onRequestError,
+  retry,
+  handleSearch,
+  openDetail,
+} = useIotDeviceLogsSearchTableTab(props)
 </script>
 
 <style scoped src="./IotDeviceLogsSearchTableTab.css"></style>

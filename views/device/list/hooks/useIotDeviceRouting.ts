@@ -29,7 +29,7 @@ const isProjectIotRoute = (route?: IotRouteLike) => {
 }
 
 export function resolveIotProjectId(route: IotRouteLike, fallback = 'doraemon') {
-  const value = firstRouteValue(route.params?.projectId ?? route.query?.projectId ?? route.params?.id)
+  const value = firstRouteValue(route.params?.projectId ?? route.query?.projectId)
   if (value != null && value !== '') return String(value)
   return getProjectIdFromLocation() || fallback
 }

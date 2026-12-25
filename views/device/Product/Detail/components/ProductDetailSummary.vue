@@ -66,10 +66,16 @@
           :disabled="busy"
           :pop-confirm="stateConfirm"
           ><StatusTag
-            appearance="text"
+            appearance="tag"
+            :bordered="false"
             :status="product.state === 1 ? 'success' : 'disabled'"
             :text="stateText" /></j-permission-button
-        ><StatusTag v-else appearance="text" :status="product.state === 1 ? 'success' : 'disabled'" :text="stateText"
+        ><StatusTag
+          v-else
+          appearance="tag"
+          :bordered="false"
+          :status="product.state === 1 ? 'success' : 'disabled'"
+          :text="stateText"
       /></template>
       <template #meta="{ expanded }">
         <DetailMetaItem kind="category" :show-label="expanded" :label="$t('Product.index.660348-36')"
@@ -138,45 +144,26 @@
         ></DetailMetaItem>
       </template>
       <template #actions>
-        <a-button v-if="canViewDevices && hasDevices" type="text" :disabled="busy" :aria-label="$t('Product.directory.deviceCount', { count: new Intl.NumberFormat(locale).format(product.count || 0) })" @click="emit('view-devices')"
+        <a-button
+          v-if="canViewDevices && hasDevices"
+          type="text"
+          class="product-summary__devices tabular-nums"
+          :disabled="busy"
+          :aria-label="$t('Product.directory.deviceCount', { count: new Intl.NumberFormat(locale).format(product.count || 0) })"
+          @click="emit('view-devices')"
           ><AIcon type="ClusterOutlined" />{{
             $t('Product.directory.deviceCount', {
               count: new Intl.NumberFormat(locale).format(product.count || 0),
             })
           }}</a-button
         >
-        <a-dropdown v-if="canAction || canDelete || canExport" :trigger="['click']" placement="bottomRight"
-          ><a-button type="text" :disabled="busy" :aria-label="$t('Product.directory.manage')"
-            ><AIcon type="ControlOutlined" />{{ $t('Product.directory.manage') }}</a-button
-          ><template #overlay
-            ><div class="product-summary__menu">
-              <j-permission-button
-                v-if="canExport"
-                type="text"
-                has-permission="device/Product:export"
-                @click="emit('export')"
-                ><AIcon type="ExportOutlined" />{{ $t('Product.index.660348-14') }}</j-permission-button
-              ><j-permission-button
-                v-if="canAction"
-                type="text"
-                :has-permission="canAction"
-                :pop-confirm="stateConfirm"
-                ><AIcon :type="product.state === 1 ? 'StopOutlined' : 'CheckCircleOutlined'" />{{
-                  product.state === 1 ? $t('Detail.index.478940-3') : $t('Product.index.660348-16')
-                }}</j-permission-button
-              ><j-permission-button
-                v-if="canDelete"
-                type="text"
-                danger
-                :has-permission="canDelete"
-                :disabled="product.state !== 0"
-                :tooltip="{ title: product.state !== 0 ? $t('Product.index.660348-21') : undefined }"
-                :pop-confirm="{ title: $t('Product.index.660348-22'), onConfirm: () => emit('delete') }"
-                ><AIcon type="DeleteOutlined" />{{ $t('Product.index.660348-20') }}</j-permission-button
-              >
-            </div></template
-          ></a-dropdown
-        >
+        <DetailActionMenu
+          :items="manageMenuItems"
+          :trigger-label="$t('Product.directory.manage')"
+          :disabled="busy"
+          placement="bottomRight"
+          @select="handleManageAction"
+        />
       </template>
     </DetailHeader>
   </div>
@@ -186,7 +173,8 @@ import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import useClipboard from 'vue-clipboard3'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { onlyMessage } from '@jetlinks-web-core/utils'
+import { DetailActionMenu, type DetailActionMenuItem } from '@jetlinks-web-core/components'
 import type { ProductItem } from '../../typings'
 import { getI18nText } from '../../../../../utils/i18n'
 import { getIotDeviceTypeIcon } from '../../../../../hooks/useIotDeviceMeta'
@@ -201,9 +189,10 @@ export type { ProductHeaderChange } from '../productHeader'
 const props = defineProps<{
   product: Partial<ProductItem>
   canUpdate: boolean
-  canAction: boolean
-  canDelete: boolean
-  canExport: boolean
+  canAction?: boolean
+  canDelete?: boolean
+  canExport?: boolean
+  exportSupported?: boolean
   canViewDevices: boolean
   busy: boolean
   savingField?: string
@@ -222,6 +211,7 @@ const classification = computed(() => getI18nText(props.product, 'classifiedName
 const deviceType = computed(() => props.product.deviceType?.text || '')
 const typeIcon = computed(() => getIotDeviceTypeIcon(props.product.deviceType?.value))
 const hasDevices = computed(() => Number(props.product.count ?? 0) > 0)
+const exportEnabled = computed(() => props.exportSupported ?? props.canExport ?? false)
 const stateText = computed(() =>
   $t(props.product.state === 1 ? 'Product.directory.enabled' : 'Product.directory.disabled')
 )
@@ -229,6 +219,39 @@ const stateConfirm = computed(() => ({
   title: $t(props.product.state === 1 ? 'Detail.index.478940-0' : 'Detail.index.478940-1'),
   onConfirm: () => emit('toggle-state'),
 }))
+const manageMenuItems = computed<DetailActionMenuItem[]>(() => [
+  {
+    key: 'export',
+    label: $t('Product.index.660348-14'),
+    icon: 'ExportOutlined',
+    permission: 'device/Product:export',
+    hidden: !exportEnabled.value,
+  },
+  {
+    key: 'toggle-state',
+    label: props.product.state === 1 ? $t('Detail.index.478940-3') : $t('Product.index.660348-16'),
+    icon: props.product.state === 1 ? 'StopOutlined' : 'CheckCircleOutlined',
+    permission: 'device/Product:action',
+    popConfirm: stateConfirm.value,
+  },
+  {
+    key: 'delete',
+    label: $t('Product.index.660348-20'),
+    icon: 'DeleteOutlined',
+    permission: 'device/Product:delete',
+    danger: true,
+    separated: true,
+    disabled: props.product.state !== 0,
+    tooltip: props.product.state !== 0 ? $t('Product.index.660348-21') : undefined,
+    popConfirm: {
+      title: $t('Product.index.660348-22'),
+      onConfirm: () => emit('delete'),
+    },
+  },
+])
+function handleManageAction(key: string) {
+  if (key === 'export') emit('export')
+}
 const typeOptions = computed(() => [
   { value: 'device', label: $t('Save.index.912481-11') },
   { value: 'childrenDevice', label: $t('Save.index.912481-13') },

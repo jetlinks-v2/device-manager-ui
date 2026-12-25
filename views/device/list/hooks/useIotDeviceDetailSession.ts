@@ -7,6 +7,7 @@
 import { computed, onScopeDispose, ref, type DeepReadonly } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import type { DetailWorkspaceStatus } from '@jetlinks-web-core/components'
 import type { DeviceInstance } from '@device-manager-ui/views/device/Instance/typings'
 import type { IotDevice, IotDeviceCommandDefinition, IotDeviceHealthDiagnosis, IotDeviceWorkbench } from '../types'
 import type { DeviceTemplate } from '../services/device-library/types'
@@ -15,7 +16,12 @@ import { iotDeviceDetailRealApi } from '../services/iotDeviceDetailReal.service'
 import { mapApiDevice } from '../services/adapters/iotDeviceApiAdapter'
 import { resolveIotProjectId } from './useIotDeviceRouting'
 import { getIotDeviceConnectionStatus } from './useIotDeviceStatus'
-import { displayDeviceText, extractChildDeviceCount, formatDeviceTypeText } from './iotDeviceDetailPresentation'
+import {
+  displayDeviceText,
+  extractChildDeviceCount,
+  formatDeviceTypeText,
+  mapDeviceCommandsFromMetadata,
+} from './iotDeviceDetailPresentation'
 
 export interface IotDeviceDetailViewProps {
   embedded?: {
@@ -62,21 +68,41 @@ function routeDeviceId(route: ReturnType<typeof useRoute>) {
   return matched ? String(route.params.deviceId ?? route.params.id ?? '') : ''
 }
 
+function isNotFoundError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false
+  const record = error as {
+    code?: unknown
+    status?: unknown
+    detail?: { status?: unknown; response?: { status?: unknown } }
+    response?: { status?: unknown; data?: { status?: unknown } }
+  }
+  if (record.code === 'NOT_FOUND') return true
+  const statuses = [
+    record.status,
+    record.detail?.status,
+    record.detail?.response?.status,
+    record.response?.status,
+    record.response?.data?.status,
+  ]
+  return statuses.some(status => Number(status) === 404)
+}
+
 async function readDevice(context: DetailLoad, embedded: IotDeviceDetailViewProps['embedded'],
-  stale: EmbeddedDetail): Promise<{ device: IotDevice | null; error?: unknown }> {
+  stale: EmbeddedDetail): Promise<{ device: IotDevice | null; error?: unknown; notFound?: boolean }> {
   try {
-    if (!context.deviceId) return { device: null }
+    if (!context.deviceId) return { device: null, notFound: !embedded }
     if (embedded) {
       const definition = embedded.deviceDetail
       // 项目变更与宿主推送新定义可以分两次发生，同 ID 不能证明来源一致。
       if (!definition || definition === stale || definition.id !== context.deviceId
-        || (definition.projectId !== undefined && definition.projectId !== context.projectId)) return { device: null }
+        || (definition.projectId !== undefined && definition.projectId !== context.projectId)) return { device: null, notFound: false }
       return { device: mapApiDevice(definition, context.projectId) }
     }
     const result = await iotDeviceService.getDevice(context.projectId, context.deviceId)
-    if (!result.ok) return { device: null, error: result.error }
-    return { device: result.data?.id === context.deviceId ? result.data : null }
-  } catch (error) { return { device: null, error } }
+    if (!result.ok) return { device: null, error: result.error, notFound: isNotFoundError(result.error) }
+    const matched = result.data?.id === context.deviceId ? result.data : null
+    return { device: matched, notFound: !matched }
+  } catch (error) { return { device: null, error, notFound: isNotFoundError(error) } }
 }
 
 function errorText(error: unknown, fallback: string) {
@@ -119,7 +145,7 @@ export function useIotDeviceDetailSession(props: IotDeviceDetailViewProps, optio
   const deviceId = computed(() => props.embedded?.deviceId ?? routeDeviceId(route))
   const standaloneDeviceId = props.embedded ? undefined : deviceId.value
   const device = ref<IotDevice | null>(null)
-  const initializing = ref(true), awaitingDevice = ref(false), loadError = ref('')
+  const initializing = ref(true), awaitingDevice = ref(false), loadError = ref(''), notFound = ref(false)
   const detailContentRef = ref<{ refresh?: () => Promise<void> }>()
   const workbench = ref<IotDeviceWorkbench | null>(null)
   const healthDiagnosis = ref<IotDeviceHealthDiagnosis | null>(null)
@@ -150,6 +176,7 @@ export function useIotDeviceDetailSession(props: IotDeviceDetailViewProps, optio
   function clearActiveDeviceForReload(oldDefinition?: EmbeddedDetail) {
     if (oldDefinition) staleEmbeddedDetail = oldDefinition
     loadError.value = ''
+    notFound.value = false
     invalidateAcceptedIdentity()
     device.value = null
     workbench.value = healthDiagnosis.value = null
@@ -173,16 +200,23 @@ export function useIotDeviceDetailSession(props: IotDeviceDetailViewProps, optio
   const productNameText = computed(() => displayDeviceText(productTemplate.value?.name || device.value?.productName))
   const deviceTypeText = computed(() => formatDeviceTypeText(device.value, t))
   const isDeviceDisabled = computed(() => !!device.value && getIotDeviceConnectionStatus(device.value) === 'disabled')
+  const detailStatus = computed<DetailWorkspaceStatus>(() => {
+    if (initializing.value || awaitingDevice.value) return 'loading'
+    if (device.value) return 'ready'
+    if (notFound.value) return 'not-found'
+    return 'error'
+  })
 
   function failLoad(context: DetailLoad, error: unknown) {
     if (!isCurrentLoad(context)) return
     markPendingFullReload()
+    notFound.value = false
     if (options.isActive()) loadError.value = errorText(error, t('UnifiedDeviceList.loadFailed'))
   }
 
   async function loadDevice(context: DetailLoad, current: () => boolean) {
     awaitingDevice.value = !device.value
-    const { device: incoming, error } = await readDevice(context, props.embedded, staleEmbeddedDetail)
+    const { device: incoming, error, notFound: missing } = await readDevice(context, props.embedded, staleEmbeddedDetail)
     if (!current() || !isCurrentLoad(context)) return
     awaitingDevice.value = false
     // 先发布已验收的物模型再开放正文。失败时反序关闭正文，再按引用释放 Store。
@@ -191,7 +225,19 @@ export function useIotDeviceDetailSession(props: IotDeviceDetailViewProps, optio
     if (next) {
       if (options.isActive()) options.syncMetadata(next)
       loadError.value = ''
-    } else failLoad(context, error)
+      notFound.value = false
+      // 直接从已加载设备物模型派生指令定义，避免首屏重复请求设备详情接口。
+      deviceCommands.value = mapDeviceCommandsFromMetadata(next.thingModelMetadata, t)
+    } else {
+      deviceCommands.value = []
+      if (missing) {
+        notFound.value = true
+        loadError.value = ''
+        markPendingFullReload()
+      } else {
+        failLoad(context, error)
+      }
+    }
     device.value = next
     if (!options.isActive()) return markPendingFullReload()
     if (!next) options.syncMetadata(null)
@@ -233,11 +279,6 @@ export function useIotDeviceDetailSession(props: IotDeviceDetailViewProps, optio
       if (!props.embedded && options.hasCustomContent()) {
         await detailContentRef.value?.refresh?.()
       } else if (!props.embedded) {
-        const result = await iotDeviceService.listDeviceCommands(context.projectId, context.deviceId)
-        if (!canContinue(context)) return
-        deviceCommands.value = result.ok ? result.data : []
-        await loadWorkbench(context)
-        if (!canContinue(context)) return
         const count = device.value?.deviceTypeValue === 'gateway' ? await queryChildCount(context.deviceId) : 0
         if (!canContinue(context)) return
         childDeviceCount.value = count
@@ -254,7 +295,7 @@ export function useIotDeviceDetailSession(props: IotDeviceDetailViewProps, optio
   }
 
   return {
-    view: { projectId, device, initializing: computed(() => initializing.value || awaitingDevice.value), loadError, retryLoad: loadAll,
+    view: { projectId, device, initializing: computed(() => initializing.value || awaitingDevice.value), loadError, notFound, detailStatus, retryLoad: loadAll,
       detailContentRef, workbench, deviceCommands, productTemplate, deviceNameText,
       deviceSnText, productNameText, deviceTypeText, isDeviceDisabled, onDetailContentChanged },
     deviceId, initializing, currentLoad, isCurrentLoad, isCurrentIdentity, reloadDeviceOnly, loadWorkbench, loadAll,

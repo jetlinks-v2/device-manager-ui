@@ -2,7 +2,9 @@
   <a-modal
     :open="visible"
     :title="title"
-    :width="920"
+    width="min(920px, calc(100vw - 48px))"
+    :mask-closable="false"
+    destroy-on-close
     @update:open="updateOpen"
   >
     <a-alert v-if="error" type="error" show-icon :message="error" />

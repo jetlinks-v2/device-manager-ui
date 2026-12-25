@@ -37,7 +37,7 @@ function fixture({
       modify: async (id, patch) => { writes.push({ id, patch }); return modify(id, patch) }, detail,
     },
     '../../hooks/useProductCreatedGuide': { updateProductCreatedGuide: () => {} },
-    '@jetlinks-web/utils': { onlyMessage: (...args) => messages.push(args) },
+    '@jetlinks-web-core/utils': { onlyMessage: (...args) => messages.push(args) },
   })
   const scope = vue.effectScope()
   scopes.push(scope)

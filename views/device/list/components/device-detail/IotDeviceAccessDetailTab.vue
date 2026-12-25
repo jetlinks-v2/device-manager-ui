@@ -84,6 +84,7 @@
 
 <script lang="ts" setup>
 import DeviceDetailTabs from '@device-manager-ui/views/device/components/DeviceDetailTabs.vue'
+import { useRegisterDetailLeaveGuard } from '@jetlinks-web-core/components'
 import type { PropType } from 'vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useMediaPlaybackComponent } from '../../hooks/useDeviceDetailTabs'
@@ -161,6 +162,10 @@ function getDefaultInnerTab(): DeviceAccessInnerTab {
 
 const innerTab = ref<DeviceAccessInnerTab>(getDefaultInnerTab())
 const parsingRef = ref<InstanceType<typeof IotDeviceParsingTab> | null>(null)
+useRegisterDetailLeaveGuard(async () => {
+  if (innerTab.value !== 'parsing') return true
+  return (await parsingRef.value?.confirmLeave()) ?? true
+})
 async function changeInnerTab(key: string | number) {
   if (innerTab.value === 'parsing' && !await parsingRef.value?.confirmLeave()) return
   innerTab.value = String(key) as DeviceAccessInnerTab

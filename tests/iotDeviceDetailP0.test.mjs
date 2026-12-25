@@ -52,6 +52,7 @@ export function createDetail(t, {
     'vue-router': { useRoute: () => route, useRouter: () => ({ push, replace(next) { route.query = next.query } }) },
     '@jetlinks-web-core/store': { useMenuStore: () => menu, useAuthStore: () => auth, useSystemStore: () => system },
     '@jetlinks-web-core/utils/utils': { isNoCommunity: false },
+    '@jetlinks-web-core/utils': { EventEmitter, onlyMessage },
     '@jetlinks-web/utils': { EventEmitter, onlyMessage },
     'vue-clipboard3': () => clipboard,
     '@device-manager-ui/api/device': deviceApi,
@@ -65,7 +66,10 @@ export function createDetail(t, {
     '@device-manager-ui/store/instance': { useInstanceStore: () => store },
     '@device-manager-ui/views/device/shared/standard-model/standardModelMappers': {},
     '../services/iotDevice.service': { iotDeviceService },
-    '../services/adapters/iotDeviceApiAdapter': { mapApiDevice: value => ({ ...detail, ...value }) },
+    '../services/adapters/iotDeviceApiAdapter': {
+      mapApiDevice: value => ({ ...detail, ...value }),
+      mapDeviceCommandsFromMetadata: () => [],
+    },
     '../services/iotDeviceDetailReal.service': {
       iotDeviceDetailRealApi, formatApiTime: () => '', extractRows: result => result?.data || [],
       subscribeDeviceStatus(_device, callback) { statusCallbacks.push(callback); return subscribe(callback) },

@@ -31,12 +31,13 @@ test('parent lookup discards a late previous binding and follows the parent prov
   assert.deepEqual(navigated,['/gateways/current'])
 })
 
-test('device detail displays denied header actions as permission buttons without enabling their confirmations', async () => {
+test('device detail displays denied header actions via DetailActionMenu and PermissionButton without v-if hiding', async () => {
   const actions = await readFile(new URL('../views/device/list/components/device-detail/DeviceDetailActions.vue', import.meta.url), 'utf8')
+  assert.match(actions, /<DetailActionMenu\b/)
   for (const permission of ['update', 'action', 'delete']) {
-    assert.match(actions, new RegExp(`<j-permission-button\\b[^>]*:hasPermission="permissions\\.${permission}"`))
+    assert.match(actions, new RegExp(`:has-permission="permissions\\.${permission}"`))
+    assert.match(actions, new RegExp(`permission:\\s*props\\.permissions\\.${permission}`))
   }
   assert.doesNotMatch(actions, /v-if="permissions\./)
-  assert.match(actions, /<a-popconfirm\b[^>]*:disabled="!permissions\.action \|\| !!busyAction"/)
-  assert.match(actions, /<a-popconfirm\b[^>]*:disabled="!permissions\.delete \|\| !disabled \|\| !!busyAction"/)
+  assert.match(actions, /disableBeforeDelete/)
 })

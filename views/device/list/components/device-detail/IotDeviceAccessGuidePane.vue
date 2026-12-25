@@ -46,8 +46,10 @@
                 </a-list-item-meta>
               </a-list-item>
               <IotDeviceAccessConfigSection v-if="configGroups.length" :config-groups="configGroups"
+                :can-update="canUpdateDevice"
                 :get-config-value="getConfigValue" :render-config-value="renderConfigValue" @copy="copyText" @edit="openConfigEditor" />
               <IotDeviceAccessPrincipalSection v-if="principalRows.length" :principal-rows="principalRows"
+                :can-update="canUpdateDevice"
                 :resetting="resettingPrincipal" @copy="copyText" @reset="resetPrincipal" />
             </a-list>
           </div>
@@ -61,9 +63,14 @@
   </div>
 
   <a-modal
-    v-model:open="configEditorOpen"
+    :open="configEditorOpen"
     :title="$t('IotDeviceDetail.accessGuide.editConfig')"
     :confirm-loading="savingConfig"
+    :mask-closable="false"
+    :closable="!savingConfig"
+    :cancel-button-props="{ disabled: savingConfig }"
+    destroy-on-close
+    @update:open="handleConfigModalOpen"
     @ok="saveConfig"
   >
     <a-form
@@ -105,10 +112,11 @@
 
 <script setup lang="ts">
 import type { PropType } from 'vue'
-import { computed, watch } from 'vue'
+import { computed, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { isPrivateDeployment } from '@jetlinks-web-core/utils/deployment'
 import type { DeviceTemplate } from '../../services/device-library/types'
+import { useDeviceDetailPermissions } from '../../hooks/useDeviceDetailPermissions'
 import { useIotDeviceAccessDetail } from '../../hooks/useIotDeviceAccessDetail'
 import type { IotDevice } from '../../types'
 import AccessMethodSummary from '../../../components/AccessMethodSummary.vue'
@@ -130,6 +138,8 @@ const props = defineProps({
 })
 
 const { t: $t } = useI18n()
+const canDeviceAction = useDeviceDetailPermissions(toRef(props, 'device'))
+const canUpdateDevice = computed(() => canDeviceAction('update'))
 const {
   accessLoading,
   accessDetail,
@@ -190,6 +200,11 @@ const accessGuideTip = computed(() => {
     message: $t('IotDeviceDetail.accessGuide.onlineTip'),
   }
 })
+
+function handleConfigModalOpen(open: boolean) {
+  if (!open && savingConfig.value) return
+  configEditorOpen.value = open
+}
 
 function displayText(value?: string | null) {
   return value && String(value).trim() ? String(value) : '--'

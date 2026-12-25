@@ -9,11 +9,12 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import useClipboard from 'vue-clipboard3'
 import { useAuthStore, useMenuStore } from '@jetlinks-web-core/store'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import { deleteDevice_api, deployDevice_api, undeployDevice_api } from '@device-manager-ui/api/device'
 import type { IotDevice, IotDeviceCommandExecution, IotDeviceTodo } from '../types'
 import { iotDeviceService } from '../services/iotDevice.service'
 import { buildIotDeviceListPath } from './useIotDeviceRouting'
+import { isRuleNeedsAdjust } from './iotDeviceDetailPresentation'
 import type { DetailLoad } from './useIotDeviceDetailSession'
 
 interface ActionOptions {
@@ -30,13 +31,14 @@ interface ActionOptions {
   recheckMember: () => void
   loadAll: () => Promise<void>
   loadWorkbench: (context: DetailLoad) => Promise<void>
+  hasWorkbench?: () => boolean
 }
 
 function relatedRules(device: IotDevice | null, todo: IotDeviceTodo | null) {
   if (!device || !todo) return []
   if (todo.actionKind === 'verify-alarm') return device.rules
   if (todo.actionKind !== 'adjust-rule') return []
-  const suggested = device.rules.filter(rule => rule.status === '建议调整')
+  const suggested = device.rules.filter(isRuleNeedsAdjust)
   return suggested.length ? suggested : device.rules
 }
 
@@ -58,13 +60,19 @@ export function useIotDeviceDetailActions(options: ActionOptions) {
   const activeRuleRows = computed(() => relatedRules(device.value, activeRuleTodo.value))
   const ruleInfoTitle = computed(() => activeRuleTodo.value ? t('IotDeviceDetail.detail.relatedRules') : t('IotDeviceDetail.detail.ruleInfo'))
   const ruleInfoSub = computed(() => activeRuleTodo.value?.title ?? '')
+  function ensureWorkbenchLoaded() {
+    if (options.hasWorkbench?.()) return
+    void options.loadWorkbench(currentLoad())
+  }
   function openRelatedRules(todo: IotDeviceTodo) {
     activeRuleTodo.value = todo
     ruleInfoOpen.value = true
+    ensureWorkbenchLoaded()
   }
   function openTodoHandler(todo: IotDeviceTodo) {
     handlingTodo.value = todo
     todoHandlerOpen.value = true
+    ensureWorkbenchLoaded()
   }
   function openEditDrawer() {
     if (!canWrite() || !canDeviceAction('update')) return
@@ -121,10 +129,16 @@ export function useIotDeviceDetailActions(options: ActionOptions) {
     actionKind.value = kind
     try {
       const submit = deleting ? deleteDevice_api : disabled ? deployDevice_api : undeployDevice_api
-      await submit(current.id)
+      const resp: any = await submit(current.id)
       if (target !== targetVersion || !options.isCurrentIdentity(context)) return
       if (version !== actionVersion) return options.recheckMember()
       if (!options.isActive()) return options.markPendingFullReload()
+      if (resp?.success === false || (resp?.status !== undefined && resp.status !== 200)) {
+        actionError.value = resp?.message
+          || t(deleting ? 'IotDeviceDetail.detail.deleteFailed' : 'IotDeviceDetail.detail.updateStatusFailed')
+        onlyMessage(actionError.value, 'error')
+        return
+      }
       const message = deleting ? 'IotDeviceDetail.detail.deletedMessage'
         : disabled ? 'IotDeviceDetail.detail.enabledMessage' : 'IotDeviceDetail.detail.disabledMessage'
       onlyMessage(t(message, { name: current.name }))
@@ -170,7 +184,13 @@ export function useIotDeviceDetailActions(options: ActionOptions) {
       const result = await iotDeviceService.executeDeviceCommand({
         projectId: context.projectId, deviceId: context.deviceId, commandId, params,
       })
-      if (version === commandExecutionVersion && isCurrentLoad(context) && result.ok) commandExecution.value = result.data
+      if (version === commandExecutionVersion && isCurrentLoad(context)) {
+        if (result.ok) {
+          commandExecution.value = result.data
+        } else if (options.isActive()) {
+          onlyMessage(result.error?.message || t('IotDeviceApiAdapter.error.execute'), 'error')
+        }
+      }
     } finally {
       if (version === commandExecutionVersion) commandBusy.value = false
     }

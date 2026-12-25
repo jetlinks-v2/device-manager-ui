@@ -1,4 +1,4 @@
-import { computed, nextTick, onActivated, onDeactivated, onMounted, onScopeDispose, ref } from 'vue'
+import { computed, nextTick, onActivated, onDeactivated, onMounted, onScopeDispose, provide, ref, watch, type InjectionKey, type Ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useProductStore } from '../../../../../store/product'
@@ -10,9 +10,10 @@ import { _deploy } from '../../../../../api/product'
 import { hasProductCreatedGuide, updateProductCreatedGuide } from '../../hooks/useProductCreatedGuide'
 import { isProjectRuntime } from '@jetlinks-web-core/utils/project-runtime'
 import { isPrivateDeployment } from '@jetlinks-web-core/utils/deployment'
-import { watch } from 'vue'
-import type { Ref } from 'vue'
 import type { ProductDetailTabKey } from '../detailTabs'
+
+export const productAccessSelectorRegisterKey: InjectionKey<(open: () => void) => () => void> =
+  Symbol('productAccessSelectorRegister')
 
 /** 产品创建引导只在显式 onboarding 路由中订阅事件，停用时释放监听和延迟任务。 */
 export function useProductDetailOnboarding(activeTab: Ref<ProductDetailTabKey>, handleTabChange: (tab: ProductDetailTabKey) => void, refreshCurrent: () => Promise<void>) {
@@ -20,6 +21,13 @@ const { t: $t } = useI18n()
 const route = useRoute(), router = useRouter(), productStore = useProductStore(), menuStore = useMenuStore()
 const auth = useAuthStore()
 const activeTabView = ref<{ openAccessSelector?: () => void }>()
+const registeredAccessSelector = ref<(() => void) | undefined>()
+provide(productAccessSelectorRegisterKey, (open: () => void) => {
+  registeredAccessSelector.value = open
+  return () => {
+    if (registeredAccessSelector.value === open) registeredAccessSelector.value = undefined
+  }
+})
 let openingAccessGuide = false, active = true, subscribed = false
 let timer: ReturnType<typeof setTimeout> | undefined, releaseWait: (() => void) | undefined
 const isCreatedProductOnboarding = computed(() => (!isProjectRuntime() || isPrivateDeployment()) && route.query.onboarding === 'product-created' && hasProductCreatedGuide(typeof route.params.id === 'string' ? route.params.id : undefined))
@@ -46,7 +54,7 @@ function promptEnableProduct() {
     onOk: async () => {
       if (!canEnable()) return
       const response = await _deploy(productId)
-      if (response?.status !== 200 || !canEnable()) return response
+      if (response?.status !== 200 || response?.success === false || !canEnable()) return response
       updateProductCreatedGuide(productId, { enabled: true })
       await refreshCurrent()
       if (canEnable()) returnToCreatedProductGuide()
@@ -79,8 +87,8 @@ function handleMetadataChanged(data: { type?: string; id?: string }) {
 }
 
 watch(
-  [() => route.query.guide, activeTab, activeTabView, () => productStore.current?.id],
-  async ([guide, tab, view, productId]) => {
+  [() => route.query.guide, activeTab, activeTabView, registeredAccessSelector, () => productStore.current?.id],
+  async ([guide, tab, view, openRegistered, productId]) => {
     if (!active) return
     if (guide === 'enable-product' && productId && isCreatedProductOnboarding.value) {
       const { guide: _guide, ...query } = route.query
@@ -88,11 +96,12 @@ watch(
       promptEnableProduct()
       return
     }
+    const openSelector = view?.openAccessSelector ?? openRegistered
     if (
       guide !== 'configure-access' ||
       tab !== 'Device' ||
       !productId ||
-      !view?.openAccessSelector ||
+      !openSelector ||
       openingAccessGuide
     )
       return
@@ -104,7 +113,7 @@ watch(
       // Leave the product summary visible briefly before presenting the next configuration step.
       await waitForAccess()
       if (!active || productStore.current?.id !== productId || route.query.guide !== 'configure-access') return
-      view.openAccessSelector()
+      openSelector()
       const { guide: _guide, ...query } = route.query
       await router.replace({ query })
     } finally {

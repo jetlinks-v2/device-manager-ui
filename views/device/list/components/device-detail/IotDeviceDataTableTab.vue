@@ -96,11 +96,18 @@
                     <template #icon><AIcon type="ReloadOutlined" /></template>
                   </a-button>
                 </a-tooltip>
-                <a-tooltip v-if="canWriteProperty(liveProperty(item))" :title="$t('IotDeviceDetail.dataTable.writeProperty')">
-                  <a-button type="default" size="small" class="shell-compact-action" :aria-label="$t('IotDeviceDetail.dataTable.writeProperty')" @click="openWrite(liveProperty(item))">
-                    <template #icon><AIcon type="EditOutlined" /></template>
-                  </a-button>
-                </a-tooltip>
+                <j-permission-button
+                  v-if="canWriteProperty(liveProperty(item))"
+                  type="default"
+                  size="small"
+                  class="shell-compact-action"
+                  :has-permission="props.canWrite"
+                  :tooltip="{ title: $t('IotDeviceDetail.dataTable.writeProperty') }"
+                  :aria-label="$t('IotDeviceDetail.dataTable.writeProperty')"
+                  @click="openWrite(liveProperty(item))"
+                >
+                  <template #icon><AIcon type="EditOutlined" /></template>
+                </j-permission-button>
                 <a-tooltip :title="$t('IotDeviceDetail.dataTable.detail')">
                   <a-button type="default" size="small" class="shell-compact-action" :aria-label="$t('IotDeviceDetail.dataTable.detail')" @click="openDetail(liveProperty(item))">
                     <template #icon><AIcon type="LineChartOutlined" /></template>
@@ -110,12 +117,12 @@
             </header>
             <div class="property-value">
               <IotDevicePropertyValuePreview
-                :value="liveProperty(item).value"
+                :value="propertyPreviewValue(liveProperty(item))"
                 :value-type="liveProperty(item).valueType"
                 :data-type="liveProperty(item).dataType"
                 :name="liveProperty(item).name"
               />
-              <span v-if="propertyDisplayUnit(liveProperty(item))">{{ propertyDisplayUnit(liveProperty(item)) }}</span>
+              <span v-if="propertyCardUnit(liveProperty(item))">{{ propertyCardUnit(liveProperty(item)) }}</span>
             </div>
             <IotDevicePropertySparkline
               :property="liveProperty(item)"
@@ -149,9 +156,11 @@ import IotDevicePropertySparkline from './IotDevicePropertySparkline.vue'
 import IotDevicePropertyValuePreview from './IotDevicePropertyValuePreview.vue'
 import IotDevicePropertyWriteModal from './IotDevicePropertyWriteModal.vue'
 import { useIotDeviceDataTableTab, IotDeviceDataTableTabProps, type IotDeviceDataTableTabEvents } from './useIotDeviceDataTableTab'
-const props = defineProps<IotDeviceDataTableTabProps>()
+const props = withDefaults(defineProps<IotDeviceDataTableTabProps>(), {
+  canWrite: true,
+})
 const emit = defineEmits<IotDeviceDataTableTabEvents>()
-const { activePane, propertyTimeRange, eventTimeRange, propertyFilter, propertyGroup, propertyGroupsRef, propertyGroupsExpanded, propertyGroupsOverflow, detailOpen, propertyGroupOptions, showPropertyGroupSwitch, paneOptions, propertyTimeRangeOptions, eventTimeRangeOptions, propertyFilterOptions, readOpen, writeOpen, reading, writing, openRead, openWrite, readSelectedProperty, writeSelectedProperty, selectedLiveProperty, selectedTone, propertyPaginationOptions, filteredPropertyCards, propertyTableParams, propertyDisplayUnit, propertyCardIndex, requestPropertyCards, getSparklineRows, cardTone, liveProperty, openDetail, canReadProperty, canWriteProperty, propertyReportTime } = useIotDeviceDataTableTab(props, emit)
+const { activePane, propertyTimeRange, eventTimeRange, propertyFilter, propertyGroup, propertyGroupsRef, propertyGroupsExpanded, propertyGroupsOverflow, detailOpen, propertyGroupOptions, showPropertyGroupSwitch, paneOptions, propertyTimeRangeOptions, eventTimeRangeOptions, propertyFilterOptions, readOpen, writeOpen, reading, writing, openRead, openWrite, readSelectedProperty, writeSelectedProperty, selectedLiveProperty, selectedTone, propertyPaginationOptions, filteredPropertyCards, propertyTableParams, propertyPreviewValue, propertyCardUnit, propertyCardIndex, requestPropertyCards, getSparklineRows, cardTone, liveProperty, openDetail, canReadProperty, canWriteProperty, propertyReportTime } = useIotDeviceDataTableTab(props, emit)
 </script>
 
 <style scoped src="./IotDeviceDataTableTab.css"></style>

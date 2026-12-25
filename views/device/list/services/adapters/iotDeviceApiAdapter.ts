@@ -53,16 +53,35 @@ const deviceDetail = iotDeviceDetailRealApi.getDeviceDetail
 const queryDevice = iotDeviceDetailRealApi.queryChildDevices
 const executeDeviceFunction = iotDeviceDetailRealApi.executeFunction
 
+function extractResponseStatus(error: unknown): number | undefined {
+  if (!error || typeof error !== 'object') return undefined
+  const src = error as { status?: unknown; data?: { status?: unknown }; response?: { status?: unknown; data?: { status?: unknown } } }
+  for (const candidate of [src.response?.status, src.status, src.response?.data?.status, src.data?.status]) {
+    const num = Number(candidate)
+    if (Number.isFinite(num) && num > 0) return num
+  }
+  return undefined
+}
+
 function isSuccessResponse<T>(resp: ApiResponse<T>): resp is ApiResponse<T> & { result: T } {
-  return resp?.status === 200 && resp.result !== undefined
+  return resp?.status === 200 && resp.success !== false && resp.result !== undefined && resp.result !== null
 }
 
 async function toServiceResult<T>(requester: () => Promise<ApiResponse<T>>, message: string): Promise<ServiceResult<T>> {
   try {
     const resp = await requester()
     if (isSuccessResponse(resp)) return ok(resp.result)
+    if (resp?.success === false) {
+      return err('INTERNAL', resp?.message || message, resp)
+    }
+    if (resp?.status === 404 || (resp?.status === 200 && resp.result == null)) {
+      return err('NOT_FOUND', resp?.message || message, resp)
+    }
     return err('INTERNAL', resp?.message || message, resp)
   } catch (error) {
+    if (extractResponseStatus(error) === 404) {
+      return err('NOT_FOUND', message, error)
+    }
     return err('NETWORK', message, error)
   }
 }
@@ -469,7 +488,7 @@ export function createIotDeviceApiAdapter(): IotDeviceAdapter {
       } catch (error) {
         return err('NETWORK', t('IotDeviceApiAdapter.error.execute'), error)
       }
-      const success = apiResp?.success === true || apiResp?.status === 200
+      const success = apiResp?.success !== false && (apiResp?.success === true || apiResp?.status === 200)
       if (!success) return err('INTERNAL', apiResp?.message || t('IotDeviceApiAdapter.error.execute'), apiResp)
       const responsePayload = apiResp?.result ?? apiResp?.data ?? apiResp
 

@@ -12,7 +12,8 @@ test('product summary previews the current address and only saves the raw croppe
   const load = createComponentLoader({
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
     'vue-clipboard3': { default: () => ({}), __esModule: true },
-    '@jetlinks-web/utils': {},
+    '@jetlinks-web-core/utils': { onlyMessage() {} },
+    '@jetlinks-web-core/components': { DetailActionMenu: { render() { return null } } },
     '@jetlinks-web-core/services/file-address': { getFileReadUrl: value => '/current/file/_read?url=' + encodeURIComponent(value) },
     '@jetlinks-web-core/components/DetailHeader': {
       __esModule: true, default: { render() { return this.$slots.icon() }, inheritAttrs: false },

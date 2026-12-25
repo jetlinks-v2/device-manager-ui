@@ -2,6 +2,8 @@
   <a-modal
     :open="open"
     :confirm-loading="loading"
+    :mask-closable="false"
+    destroy-on-close
     :ok-text="$t('IotDeviceDetail.propertyRead.okText')"
     :cancel-text="$t('IotDeviceDetail.propertyRead.cancelText')"
     @update:open="emit('update:open', $event)"
@@ -26,7 +28,7 @@
         />
         <template v-else>
           <strong>{{ propertyDisplayValue(property) }}</strong>
-          <em v-if="propertyDisplayUnit(property)">{{ propertyDisplayUnit(property) }}</em>
+          <em v-if="resolvedUnit(property)">{{ resolvedUnit(property) }}</em>
         </template>
         <small>{{ $t('IotDeviceDetail.propertyRead.reportedAt', { time: property.updatedAt || $t('IotDeviceDetail.common.time.justNow') }) }}</small>
       </div>
@@ -67,6 +69,11 @@ const { t: $t } = useI18n()
 const title = computed(() => props.property ? $t('IotDeviceDetail.propertyRead.titleWithName', { name: props.property.name }) : $t('IotDeviceDetail.runtime.read'))
 const propertyDisplayValue = getPropertyDisplayValue
 const propertyDisplayUnit = getPropertyDisplayUnit
+function resolvedUnit(item: RealtimePropertyRow) {
+  const unit = propertyDisplayUnit(item)
+  if (!unit) return ''
+  return propertyDisplayValue(item).endsWith(unit) ? '' : unit
+}
 const structuredValue = computed(() => {
   const property = props.property
   if (!property || !isStructuredPropertyType(property.valueType, property.dataType)) return undefined

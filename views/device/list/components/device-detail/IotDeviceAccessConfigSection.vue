@@ -7,14 +7,16 @@
 
             <span class="plain-item-title">{{ $t('IotDeviceDetail.accessConfig.config') }}</span>
           </div>
-          <a-button
+          <j-permission-button
             type="default"
-            size="small" class="shell-compact-action"
+            size="small"
+            class="shell-compact-action"
+            :has-permission="canUpdate"
             @click="$emit('edit')"
           >
             <AIcon type="EditOutlined" />
             {{ $t('IotDeviceDetail.accessConfig.edit') }}
-          </a-button>
+          </j-permission-button>
         </div>
       </template>
       <template #description>
@@ -103,6 +105,7 @@ const props = defineProps({
   configGroups: { type: Array as PropType<ConfigGroup[]>, required: true },
   getConfigValue: { type: Function as PropType<(item: ConfigProperty) => unknown>, required: true },
   renderConfigValue: { type: Function as PropType<(item: ConfigProperty) => unknown>, required: true },
+  canUpdate: { type: Boolean, default: true },
 })
 
 const descriptionLabelStyle = { width: '7.5rem' }
@@ -128,7 +131,8 @@ function isConfigRevealed(item: ConfigProperty) {
 
 function displayConfigValue(item: ConfigProperty) {
   if (isSensitiveConfig(item) && isConfigRevealed(item)) {
-    return props.getConfigValue(item) || '--'
+    const value = props.getConfigValue(item)
+    return value === undefined || value === null || value === '' ? '--' : value
   }
 
   return props.renderConfigValue(item)

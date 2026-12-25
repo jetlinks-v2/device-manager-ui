@@ -4,7 +4,7 @@ import { useRoute } from 'vue-router'
 import { useProductStore } from '../../../../../store/product'
 import { encodeConditionFilterQuery } from '@jetlinks-web-core/components/ConditionFilter'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
-import { useRouterParams } from '@jetlinks-web/hooks'
+import { useRouterParams } from '@jetlinks-web-core/hooks'
 import { useAuthStore } from '@jetlinks-web-core/store'
 import { getProductDeviceListMenuCode } from '../../../../../deviceListProvider'
 import { getDeviceListFilterFields } from '../../../../../deviceListFilter'
@@ -26,7 +26,7 @@ const routerParams = useRouterParams()
 const productStore = useProductStore()
 const permissionStore = useAuthStore()
 const menuStore = useMenuStore()
-const { exportVisible, exporting, openExport, exportProduct } = useProductTransfer()
+const { exportVisible, exporting, openExport, resetExport, exportProduct } = useProductTransfer()
 const productCodecSupport = createProductCodecSupport()
 provide(productCodecSupportKey, productCodecSupport)
 const { activeTab, activeGroup, tabOptions, sectionTabs, visibleTabs, syncActiveTab, handleTabChange, handleGroupChange } = useProductDetailNavigation(productCodecSupport)
@@ -36,9 +36,9 @@ watch(() => productStore.current?.id === route.params.id && supportsProductCodec
 watch(visibleTabs, () => syncActiveTab(route.query.tab ?? activeTab.value))
 const listMenu = computed(() => getProductDeviceListMenuCode(productStore.current?.accessProvider))
 const canViewDevices = computed(() => menuStore.hasMenu(listMenu.value))
-const canExportProduct = computed(() => (!isProjectRuntime() || isPrivateDeployment()) && permissionStore.hasPermission('device/Product:export'))
-const { failed: detailLoadFailed, load: reloadDetail } = useProductDetailLoad(() => syncActiveTab(route.query.tab ?? routerParams.params?.value.tab))
-const header = useProductHeaderActions(syncActiveTab, backToProductList, () => onboarding.isCreatedProductOnboarding.value)
+const exportSupported = !isProjectRuntime() || isPrivateDeployment()
+const { status: detailStatus, failed: detailLoadFailed, load: reloadDetail, applyRefreshResult } = useProductDetailLoad(() => syncActiveTab(route.query.tab ?? routerParams.params?.value.tab))
+const header = useProductHeaderActions(syncActiveTab, backToProductList, () => onboarding.isCreatedProductOnboarding.value, applyRefreshResult)
 const onboarding = useProductDetailOnboarding(activeTab, handleTabChange, header.refreshCurrent)
 function jumpDevice() {
   const productId = typeof route.params.id === 'string' ? route.params.id : productStore.current?.id
@@ -60,9 +60,10 @@ function backToProductList() {
 }
 
 watch(
-  () => productStore.current,
-  () => syncActiveTab(route.query.tab ?? activeTab.value),
-  { deep: true }
+  () => route.params.id,
+  () => {
+    resetExport()
+  }
 )
 
 // 引导入口通过标准 query 指定物模型页；同一详情页复用时也要响应 query 中的 Tab 变化。
@@ -73,8 +74,10 @@ watch(
   }
 )
 
-
-return { $t, productStore, permissionStore, exportVisible, exporting, openExport, exportProduct, activeTab, activeGroup, tabOptions, sectionTabs,
-  handleTabChange, handleGroupChange, canViewDevices, canExportProduct, detailLoadFailed, reloadDetail, jumpDevice, backToProductList,
-  ...header, ...onboarding }
+return {
+  $t, productStore, permissionStore, exportVisible, exporting, openExport, exportProduct,
+  activeTab, activeGroup, tabOptions, sectionTabs, handleTabChange, handleGroupChange,
+  canViewDevices, exportSupported, detailStatus, detailLoadFailed, reloadDetail,
+  jumpDevice, backToProductList, ...header, ...onboarding,
+}
 }

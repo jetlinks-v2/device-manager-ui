@@ -48,22 +48,32 @@
             </a-tooltip>
           </span>
         </div>
+        <a-alert
+          v-if="!eventLoading && eventError"
+          class="event-history__error"
+          type="error"
+          show-icon
+          :message="eventError"
+        >
+          <template #action>
+            <a-button size="small" @click="loadEventRows(eventPagination.current)">
+              {{ $t('UnifiedDeviceList.retry') }}
+            </a-button>
+          </template>
+        </a-alert>
         <CloudEmpty
-          v-if="!eventLoading && !eventRows.length"
+          v-else-if="!eventLoading && !eventRows.length"
           class="event-history__empty"
           :description="eventEmptyText"
         />
       </div>
 
-      <footer class="event-history__footer">
-        <span>{{ eventRangeText }}</span>
-        <a-pagination
-          size="default"
+      <footer v-if="eventPagination.total > 0" class="event-history__footer">
+        <CorePagination
           v-model:current="eventPagination.current"
-          :page-size="eventPagination.pageSize"
+          v-model:page-size="eventPagination.pageSize"
           :total="eventPagination.total"
-          simple
-          @change="loadEventRows"
+          @change="onEventPageChange"
         />
       </footer>
     </section>
@@ -72,6 +82,7 @@
 </template>
 
 <script setup lang="ts">
+import { CorePagination } from '@jetlinks-web-core/components'
 import DocumentHelp from '@jetlinks-web-core/components/DocumentHelp'
 import { computed } from 'vue'
 import type { RealtimeEventRow } from './iotDeviceDetail.types'
@@ -88,6 +99,7 @@ const currentEvent = computed(() => props.events.find((item) => item.id === even
 const {
   eventId,
   eventLoading,
+  eventError,
   eventRows,
   eventDetail,
   openEventDetail,
@@ -96,8 +108,8 @@ const {
   eventFields,
   eventPagination,
   eventEmptyText,
-  eventRangeText,
   loadEventRows,
+  onEventPageChange,
   eventValueText,
 } = useIotDeviceEventHistory({
   deviceId: computed(() => props.deviceId),

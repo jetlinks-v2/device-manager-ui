@@ -71,11 +71,15 @@ function fixture(t, options = {}) {
     '../../../../../../api/product': productApi, '../../../../../../api/link/plugin': pluginApi,
     '../../../../../../api/link/accessConfig': { detail: async () => ok({ channelId: 'driver' }), getCompositeProviderDetail: async data => ok(data), ...options.gatewayApi },
     '@jetlinks-web-core/store': { useAuthStore: () => ({ hasPermission: () => options.permission !== false }) },
+    '@jetlinks-web-core/components': { useRegisterDetailLeaveGuard: () => () => {} },
     '@jetlinks-web-core/utils/project-runtime': { isProjectRuntime: () => !!options.project }, '@jetlinks-web-core/utils/deployment': { isPrivateDeployment: () => false },
     '@jetlinks-web-core/hooks': { useTabSaveSuccessBack: () => ({ onBack: async () => false }) },
+    '@jetlinks-web-core/utils': { EventEmitter: { emit() {} }, onlyMessage: (...args) => calls.push(['message', ...args]) },
     '@jetlinks-web/utils': { EventEmitter: { emit() {} }, onlyMessage() {} },
-    'vue-i18n': i18n, 'driver.js': { default: class { defineSteps() {} start() {} } }, 'driver.js/dist/driver.min.css': {},
-    '../util': { steps: [], steps1: [] }, '../accessState': stateUtils, '../accessService': service,
+    'vue-router': { useRoute: () => ({ query: {}, params: { id: 'product-1' } }), useRouter: () => ({ replace: async q => { calls.push(['replace', q]) } }) },
+    'ant-design-vue': { Modal: { confirm: () => {} } },
+    '../../../services/productError': { productErrorMessage: (e, fallback) => e?.message || fallback },
+    'vue-i18n': i18n, '../accessState': stateUtils, '../accessService': service,
     './useProductStoragePolicy': storage,
   })
   const scope = vue.effectScope()
@@ -92,6 +96,7 @@ function selector(t, options = {}) {
     '../../../../../../api/link/plugin': { getProductByPluginId: options.products || (async () => ok([])) },
     '../../../../../../api/link/accessConfig': { getProviders: async () => ok([]) },
     '@jetlinks-web-core/hooks': { useTabSaveSuccess: () => ({ onOpen() {} }) },
+    '@jetlinks-web-core/utils': { onlyMessage() {} },
     '@jetlinks-web/utils': { onlyMessage() {} }, 'vue-i18n': i18n,
   })
   const scope = vue.effectScope()
@@ -396,8 +401,10 @@ test('storage callbacks cannot write without permission or update a newly select
 
 test('direct save failure stops refresh and resets loading', async t => {
   const f = fixture(t, { product: { metadata: '' }, productApi: { modify: async () => { throw new Error('write failed') } } }); await settle()
-  await f.state.checkAccess(selection('A')); await assert.rejects(f.state.submitDevice(), /write failed/)
+  await f.state.checkAccess(selection('A')); const saved = await f.state.submitDevice()
+  assert.equal(saved, false)
   assert.equal(f.state.submitLoading.value, false); assert.equal(f.calls.some(([action]) => action === 'detail'), false)
+  assert.equal(f.calls.some(([action, , type]) => action === 'message' && type === 'error'), true)
 })
 
 test('switching to a gateway without a protocol clears the old protocol fields', async t => {

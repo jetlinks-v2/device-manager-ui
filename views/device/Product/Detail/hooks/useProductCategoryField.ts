@@ -2,7 +2,7 @@ import { computed, onScopeDispose, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { queryTree } from '../../../../../api/category'
 import { getI18nText } from '../../../../../utils/i18n'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import { useSaveFeedback } from '@jetlinks-web-core/components/Editable/useSaveFeedback'
 export interface ProductCategoryFieldProps {
   value?: string
@@ -38,7 +38,7 @@ async function load() {
   try {
     const response = await queryTree({ paging: false, sorts: [{ name: 'sortIndex', order: 'asc' }] })
     if (disposed) return
-    if (response.status !== 200) throw new Error(t('Product.directory.loadFailed'))
+    if (response?.status !== 200 || response?.success === false) throw new Error(t('Product.directory.loadFailed'))
     const convert = (list: NodeSource[]): Node[] =>
       list.map((n) => ({ value: n.id, title: getI18nText(n, 'name'), children: convert(n.children || []) }))
     const result: unknown = response.result

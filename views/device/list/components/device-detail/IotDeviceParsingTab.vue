@@ -23,12 +23,31 @@
               </template>
               {{ $t('IotDeviceDetail.parsing.reload') }}
             </a-button>
-            <a-button v-if="ruleType === 'javascript' && scriptCodecRef?.readOnly" size="small" type="primary" :disabled="reloading" @click="scriptCodecRef?.beginEdit()">{{ $t('IotDeviceDetail.common.edit') }}</a-button>
-            <a-button v-if="ruleType === 'javascript' && scriptCodecRef && !scriptCodecRef.readOnly" size="small" :loading="scriptCodecRef.resettingConfig" :disabled="saving || reloading" @click="scriptCodecRef.resetDeviceCodec()">{{ $t('deviceDetailOptimization.restore') }}</a-button>
-            <a-button
+            <j-permission-button
+              v-if="ruleType === 'javascript' && scriptCodecRef?.readOnly"
+              size="small"
+              type="primary"
+              :has-permission="canUpdateDevice"
+              :disabled="reloading"
+              @click="scriptCodecRef?.beginEdit()"
+            >
+              {{ $t('IotDeviceDetail.common.edit') }}
+            </j-permission-button>
+            <j-permission-button
+              v-if="ruleType === 'javascript' && scriptCodecRef && !scriptCodecRef.readOnly"
+              size="small"
+              :has-permission="canUpdateDevice"
+              :loading="scriptCodecRef.resettingConfig"
+              :disabled="saving || reloading"
+              @click="scriptCodecRef.resetDeviceCodec()"
+            >
+              {{ $t('deviceDetailOptimization.restore') }}
+            </j-permission-button>
+            <j-permission-button
               v-if="ruleType === 'modbus' || (scriptCodecRef && !scriptCodecRef.readOnly)"
               size="small"
               type="primary"
+              :has-permission="canUpdateDevice"
               :loading="saving"
               :disabled="reloading || (ruleType === 'javascript' && scriptCodecRef?.saveDisabled)"
               @click="save"
@@ -37,7 +56,7 @@
                 <SaveOutlined />
               </template>
               {{ $t('IotDeviceDetail.parsing.saveConfig') }}
-            </a-button>
+            </j-permission-button>
           </a-space>
         </div>
       </div>
@@ -66,12 +85,16 @@
 
 <script setup lang="ts">
 // 设备接入按支持的解析器挂载唯一编辑器。保存与重载由会话协调，接入页切出前通过公开 ref 确认草稿。
+import { computed, toRef } from 'vue'
 import { FullPage } from '@jetlinks-web-core/layout'
 import { SaveOutlined, ReloadOutlined } from '@ant-design/icons-vue'
 import ModbusMapping from '@device-manager-ui/views/device/Instance/Detail/Parsing/ModbusMapping.vue'
 import IotDeviceScriptTransparentCodec from './IotDeviceScriptTransparentCodec.vue'
+import { useDeviceDetailPermissions } from '../../hooks/useDeviceDetailPermissions'
 import { useIotDeviceParsingTab, IotDeviceParsingTabProps } from './useIotDeviceParsingTab'
 const props = defineProps(IotDeviceParsingTabProps)
+const canDeviceAction = useDeviceDetailPermissions(toRef(props, 'device'))
+const canUpdateDevice = computed(() => canDeviceAction('update'))
 
 const {
   confirmLeave, $t, modbusMappingRef, scriptCodecRef, reloading, initializing, failed, ruleType,

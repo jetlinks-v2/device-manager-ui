@@ -74,7 +74,11 @@ function environment(t, overrides = {}) {
   const deps = {
     vue,
     '@jetlinks-web-core/utils/module-registry': { moduleRegistry: { onChange: () => () => {}, getResourceItem: () => undefined } },
-    '@jetlinks-web-core/store': { useMenuStore: () => ({ hasMenu: () => false }) },
+    '@jetlinks-web-core/store': {
+      useMenuStore: () => ({ hasMenu: () => false }),
+      useAuthStore: () => ({ hasPermission: () => true }),
+    },
+    '../../hooks/useDeviceDetailPermissions': { useDeviceDetailPermissions: () => () => true },
     '@device-manager-ui/hooks/useMetricSupport': {},
     'vue-router': { useRoute: () => ({ query: {} }), onBeforeRouteLeave() {}, onBeforeRouteUpdate() {} },
     'vue-i18n': { useI18n: () => ({ t: translate }) },
@@ -82,6 +86,7 @@ function environment(t, overrides = {}) {
     '@jetlinks-web-core/components/DocumentHelp': { render: () => null },
     '@jetlinks-web-core/utils/deployment': { isPrivateDeployment: () => false },
     '@jetlinks-web/core': {},
+    '@jetlinks-web-core/utils': { onlyMessage: (...args) => messages.push(args) },
     '@jetlinks-web/utils': { onlyMessage: (...args) => messages.push(args) },
     '../services/iotDeviceDetailReal.service': { iotDeviceDetailRealApi: api },
     '../../services/iotDeviceDetailReal.service': { iotDeviceDetailRealApi: api },
@@ -124,13 +129,13 @@ function mount(t, env, activeTab = 'overview') {
     }, module, module.exports)
     return module.exports.default
   }
-  components['./IotDeviceAccessGuidePane.vue'] = compile(detail + 'IotDeviceAccessGuidePane.vue')
-  components['./device-detail/IotDeviceAccessDetailTab.vue'] = compile(detail + 'IotDeviceAccessDetailTab.vue')
   const state = Object.assign(props, {
     $t: translate, activeTab, activeGroupSections: [], activeRuleRows: [], thingModelTags: [], realtimeProperties: [], deviceCommands: [],
     onDetailContentChanged: id => saved.push(id),
   })
   Object.assign(deps, detailHostDependencies(() => state))
+  components['./IotDeviceAccessGuidePane.vue'] = compile(detail + 'IotDeviceAccessGuidePane.vue')
+  components['./device-detail/IotDeviceAccessDetailTab.vue'] = compile(detail + 'IotDeviceAccessDetailTab.vue')
   const content = compile('components/IotDeviceDetailView.vue')
   const { renderer, root } = createComponentRenderer()
   const visible = vue.ref(true)
@@ -140,7 +145,7 @@ function mount(t, env, activeTab = 'overview') {
   })
   for (const name of ['PageChrome', 'FullPage', 'a-tab-pane', 'a-spin', 'CloudEmpty', 'a-alert', 'a-list', 'a-list-item',
     'a-list-item-meta', 'a-button', 'AIcon', 'a-badge', 'a-modal', 'a-form', 'a-form-item', 'a-select',
-    'a-switch', 'a-input-password', 'a-input']) app.component(name, shell)
+    'a-switch', 'a-input-password', 'a-input', 'j-permission-button']) app.component(name, shell)
   app.mount(root)
   t.after(() => app.unmount())
   return {

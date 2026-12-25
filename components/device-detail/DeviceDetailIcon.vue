@@ -32,7 +32,7 @@ watch(() => [props.deviceId, props.projectId], () => { open.value = false })
 .device-detail-icon { display:grid; place-items:center; position:relative; width:100%; height:100%; padding:0; border:0; background:transparent; color:inherit; cursor:pointer; font-size:inherit; }
 .device-detail-icon:disabled { cursor:default; }
 .device-detail-icon:focus-visible { outline:2px solid var(--jet-theme-primary); outline-offset:-2px; }
-.device-detail-icon__edit { position:absolute; inset-inline-end:0; bottom:0; font-size:10px; line-height:14px; width:14px; background:var(--jet-theme-bg-container); border-radius:var(--r-1); opacity:0; }
+.device-detail-icon__edit { position:absolute; inset-inline-end:0; bottom:0; font-size:var(--fs-12); line-height:16px; width:16px; background:var(--jet-theme-bg-container); border-radius:var(--r-1); opacity:0; }
 .device-detail-icon:not(:disabled):is(:hover,:focus-visible) .device-detail-icon__edit { opacity:1; }
 .device-detail-icon[aria-expanded="true"] .device-detail-icon__edit { opacity:1; }
 .device-detail-icon__editor { display:grid; gap:var(--space-3); width:min(280px, calc(100vw - 48px)); }

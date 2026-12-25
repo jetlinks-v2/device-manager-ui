@@ -67,13 +67,16 @@
                     </a-button>
                   </span>
                 </a-tooltip>
-                <a-tooltip :title="propertyActionHint(item, 'write')">
-                  <span>
-                    <a-button :disabled="!canWriteProperty(item)" type="primary" size="small" @click="openWrite(item)">
-                      {{ $t('IotDeviceDetail.commandCenter.write') }}
-                    </a-button>
-                  </span>
-                </a-tooltip>
+                <j-permission-button
+                  :has-permission="props.canWrite"
+                  :disabled="!canWriteProperty(item)"
+                  :tooltip="propertyActionHint(item, 'write') ? { title: propertyActionHint(item, 'write') } : null"
+                  type="primary"
+                  size="small"
+                  @click="openWrite(item)"
+                >
+                  {{ $t('IotDeviceDetail.commandCenter.write') }}
+                </j-permission-button>
               </div>
             </article>
             <CloudEmpty v-if="!filteredProperties.length" :description="$t('IotDeviceDetail.commandCenter.noProperties')" />
@@ -83,7 +86,7 @@
             <article v-for="command in filteredCommands" :key="command.id" class="runtime-row runtime-row--function">
               <span class="runtime-row__badge" :data-mode="command.callMode">{{ commandCallModeText(command) }}</span>
               <div class="runtime-row__body">
-                <a-tooltip :title="command.description ? command.name + '：' + command.description : command.name"><strong class="runtime-row__name">{{ command.name }}</strong></a-tooltip>
+                <a-tooltip :title="command.description ? `${command.name}: ${command.description}` : command.name"><strong class="runtime-row__name">{{ command.name }}</strong></a-tooltip>
                 <a-tooltip :title="command.identifier"><small class="runtime-row__identifier">{{ command.identifier }}</small></a-tooltip>
               </div>
               <div class="runtime-row__param runtime-row__param--input">
@@ -96,10 +99,17 @@
                 <span v-else class="runtime-row__param-value">--</span>
               </div>
               <div class="runtime-row__actions">
-                <a-button class="runtime-row__invoke" type="primary" size="small" :disabled="!command.enabled" @click="openInvoke(command)">
+                <j-permission-button
+                  class="runtime-row__invoke"
+                  :has-permission="props.canWrite"
+                  type="primary"
+                  size="small"
+                  :disabled="!command.enabled"
+                  @click="openInvoke(command)"
+                >
                   <template #icon><AIcon type="CodeOutlined" /></template>
                   {{ $t('IotDeviceDetail.commandCenter.invoke') }}
-                </a-button>
+                </j-permission-button>
               </div>
             </article>
             <CloudEmpty v-if="!filteredCommands.length" :description="$t('IotDeviceDetail.commandCenter.noFunctions')" />
@@ -146,7 +156,9 @@ import IotDevicePropertyReadModal from './IotDevicePropertyReadModal.vue'
 import IotDevicePropertyWriteModal from './IotDevicePropertyWriteModal.vue'
 import { useI18n } from 'vue-i18n'
 import { useCommandCenter, type CommandCenterProps, type CommandCenterEmits } from './useCommandCenter'
-const props = defineProps<CommandCenterProps>()
+const props = withDefaults(defineProps<CommandCenterProps>(), {
+  canWrite: true,
+})
 const emit = defineEmits<CommandCenterEmits>()
 const { t: $t } = useI18n()
 const { propertyTypeLabel, activePane, filteredProperties, filteredCommands, selectedProperty, selectedTone, readOpen, writeOpen, reading, writing, openRead, openWrite, readSelectedProperty, writeSelectedProperty, invokeOpen, activeCommand, historyRows, propertyAccessMode, propertyAccessText, propertyActionHint, canReadProperty, canWriteProperty, commandCallModeText, commandInputSummary, commandParameterNames, commandParameterTooltip, hasCommandOutput, openInvoke, onExecuteCommand, handleKeywordSearch } = useCommandCenter(props, emit)

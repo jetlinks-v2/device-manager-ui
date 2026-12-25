@@ -75,6 +75,7 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
     device, isDeviceDisabled, canDeviceAction, getEditRoute: () => provider.value?.editRoute,
     currentLoad, isCurrentLoad, isCurrentIdentity, isActive, isSameAcceptedIdentity, markPendingFullReload,
     loadAll, loadWorkbench: session.loadWorkbench,
+    hasWorkbench: () => Boolean(session.view.workbench.value),
     recheckMember() {
       session.invalidateAcceptedIdentity()
       if (isActive()) void loadAll()

@@ -15,7 +15,7 @@ export function createProductCodecSupport() {
     if (!refresh && providers.value) return Promise.resolve(providers.value)
     failed.value = false
     const request: Promise<CodecProvider[]> = getTransparentCodecSupports().then((response: { success?: boolean; status?: number; result?: unknown }) => {
-      if ((!response.success && response.status !== 200) || !Array.isArray(response.result)) throw new Error('Failed to load codec providers')
+      if (response.status !== 200 || response.success === false || !Array.isArray(response.result)) throw new Error('Failed to load codec providers')
       providers.value = response.result.filter((option): option is CodecProvider => typeof option?.id === 'string' && !!option.id.trim())
       return providers.value
     }).catch((error: unknown) => { failed.value = true; throw error }).finally(() => { pending = undefined })
@@ -69,7 +69,7 @@ export function useProductCodec(productId: () => string | undefined, defaultScri
     try {
       const res = await productCode(id)
       if (currentRequest !== request || id !== productId()) return
-      if (!res.success && res.status !== 200) throw new Error('Failed to load product codec')
+      if (res.status !== 200 || res.success === false) throw new Error('Failed to load product codec')
       codec.value = res.result as ProductCodec | undefined
       editorValue.value = editorLanguage.value === 'javascript'
         ? codec.value?.configuration?.script ?? defaultScript : JSON.stringify(codec.value?.configuration ?? {}, null, 2)
