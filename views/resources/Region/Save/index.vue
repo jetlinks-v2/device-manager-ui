@@ -56,6 +56,10 @@
         <a-button type="link" size="small" @click="changingSource = true">{{ t('Region.edit.change') }}</a-button>
       </div>
 
+      <a-form-item name="fullName" :label="t('Region.edit.fullName')" :tooltip="t('Region.edit.fullNameHelp')">
+        <a-input v-model:value="modelRef.fullName" allow-clear :placeholder="t('Region.edit.autoFullName')" />
+      </a-form-item>
+
       <a-form-item v-if="!isBuiltin" :label="t('Save.index.968210-12')">
         <a-space wrap>
           <a-radio-group v-model:value="modelRef.properties.partition">

@@ -172,17 +172,7 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
     const _children = _data ? _data.children || [] : treeData.value.filter(node => !node.parentId);
     const lastItem = _children.length ? _children[_children.length - 1] : null;
     const sortIndex = lastItem ? lastItem.sortIndex + 1 : 1;
-    current.value = _data
-      ? {
-          parentId: _data.id,
-          parentFullName: _data.fullName,
-          sortIndex: sortIndex,
-        }
-      : {
-          parentId: undefined,
-          parentFullName: undefined,
-          sortIndex: sortIndex,
-        };
+    current.value = { parentId: _data?.id, sortIndex };
 
     visible.value = true;
   };

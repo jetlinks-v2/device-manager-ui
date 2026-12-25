@@ -42,8 +42,10 @@ export function useRegionSave(props: EditorProps, emit: (event: 'close' | 'save'
   const geoJsonVisible = ref(false)
   const formRef = ref<FormInstance>()
   const scope = ref<'none' | 'direct' | 'all'>('none')
+  const initialFullName = original.properties?.customFullName === false ? '' : original.fullName ?? ''
   const modelRef = reactive<RegionForm>({
     ...cloneDeep(omit(draft, ['children', 'state', 'properties'])),
+    fullName: regionState.saveCache ? draft.fullName : initialFullName,
     sortIndex: draft.sortIndex ?? 1,
     properties: {
       type: 'builtin',
@@ -173,14 +175,13 @@ export function useRegionSave(props: EditorProps, emit: (event: 'close' | 'save'
   }
 
   function payload() {
-    const data = omit(modelRef, ['parentFullName', 'features'])
+    const data = omit(modelRef, ['features'])
     data.parentId = modelRef.parentId || ''
-    const changed = original.name !== data.name || (original.parentId || '') !== data.parentId
-    const originalPrefix = original.name && original.fullName?.endsWith(original.name)
-      ? original.fullName.slice(0, -original.name.length) : original.parentFullName
-    const prefix = parent.value?.fullName ?? parent.value?.name ?? (data.parentId ? originalPrefix : '')
-    data.fullName = !changed && original.fullName ? original.fullName : (prefix || '') + data.name
-    data.properties = { ...modelRef.properties }
+    // 未编辑时不回传旧值。空字符串明确要求恢复自动生成。
+    if ((data.fullName ?? '') === initialFullName) delete data.fullName
+    else data.fullName = data.fullName?.trim() ?? ''
+    data.properties = omit(modelRef.properties, ['customFullName'])
+    if (data.fullName) data.properties.customFullName = true
     if (isBuiltin.value) {
       data.properties.partition = 'none'
       // 旧地区按项目层级加一解析边界。移动前固定原目录层级，避免边界随上级变化。

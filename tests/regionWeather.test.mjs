@@ -799,7 +799,7 @@ test('ordinary edits never import children, changing sources isolates values and
   await Promise.all([editor.handleSave(), editor.handleSave()])
   assert.equal(imported.length, 0)
   assert.equal(saved.length, 1)
-  assert.equal(saved[0].fullName, 'PathNewDisplay')
+  assert.equal('fullName' in saved[0], false, 'A move and rename must not submit a stale full name')
   assert.equal('children' in saved[0], false)
   assert.equal('sync' in saved[0].properties, false)
   assert.equal('syncAll' in saved[0].properties, false)
@@ -820,6 +820,7 @@ test('ordinary edits never import children, changing sources isolates values and
   assert.equal(imported[0].row.properties.other, 'retain')
   assert.equal(imported[0].row.geoJson, undefined)
   assert.equal(imported[0].row.children, undefined)
+  assert.equal('fullName' in imported[0].row, false)
   editor.changeSource('custom')
   assert.equal(editor.modelRef.code, 'custom')
   assert.equal(editor.scope.value, 'none')
@@ -1041,10 +1042,25 @@ test('region translation drafts keep other languages and cancel without mutating
   assert.equal(saved[0].i18nMessages.name.ja, '日本語')
   assert.equal(saved[0].i18nMessages.description.ja, '説明')
   assert.equal(saved[0].properties.weatherLocationId, 'retained')
-  assert.equal(saved[0].fullName, 'Stable path')
+  assert.equal('fullName' in saved[0], false)
+  mounted.state.modelRef.fullName = 'My full name'
+  await mounted.state.handleSave()
+  assert.equal(saved[1].fullName, 'My full name')
+  assert.equal(saved[1].properties.customFullName, true)
+  mounted.state.modelRef.fullName = ''
+  await mounted.state.handleSave()
+  assert.equal(saved[2].fullName, '')
   assert.equal('state' in saved[0], false, 'Ordinary edits must not roll back a concurrent state change')
   assert.equal(original.state.value, 'disabled')
   mounted.unmount()
+  const automatic = { ...original, properties: { type: 'builtin', customFullName: false } }
+  const auto = mount(() => useRegionSave({ data: automatic, treeData: [], mode: 'edit' }, () => {}))
+  assert.equal(auto.state.modelRef.fullName, '')
+  auto.state.formRef.value = { validate: async () => {} }
+  await auto.state.handleSave()
+  assert.equal('fullName' in saved[3], false)
+  assert.equal('customFullName' in saved[3].properties, false)
+  auto.unmount()
   const legacy = { ...original, properties: null }
   const legacyMounted = mount(() => useRegionSave({ data: legacy, treeData: [], mode: 'edit' }, () => {}))
   assert.equal(legacyMounted.state.modelRef.properties.type, 'builtin')

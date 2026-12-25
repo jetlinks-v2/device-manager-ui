@@ -14,8 +14,8 @@ export interface RegionForm {
     code?: string
     features?: unknown
     fullName?: string
-    parentFullName?: string
     properties: {
+        customFullName?: boolean
         type: 'builtin' | 'custom'
         catalogLevel?: number
         partition: 'none' | 'geoJson' | 'manual'
