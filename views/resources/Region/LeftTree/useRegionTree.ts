@@ -1,6 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { cloneDeep } from "lodash-es";
-import { delRegion, updateRegion, updateRegionOrder, getRegionDetail, streamRegionList } from "@device-manager-ui/api/geo/region";
+import { delRegion, updateRegionState, updateRegionOrder, getRegionDetail, streamRegionList } from "@device-manager-ui/api/geo/region";
 import { useArea, useRegion } from "../hooks";
 import { onlyMessage } from "@jetlinks-web/utils";
 import { useI18n } from "vue-i18n";
@@ -322,7 +322,7 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
     else if (key === 'state' && node.state && !changingStateId.value) {
       changingStateId.value = node.id;
       try {
-        const response = await updateRegion({ id: node.id, state: node.state.value === 'disabled' ? 'enabled' : 'disabled' });
+        const response = await updateRegionState(node.id, node.state.value === 'disabled' ? 'enabled' : 'disabled');
         if (response.success) {
           onlyMessage($t('Save.index.968210-20'));
           await handleSearch();

@@ -47,6 +47,10 @@ export const delRegion = (id: string): Promise<any> => request.remove(`/area/${i
 // 保存
 export const saveRegion = (data: any): Promise<any> => request.post(`/area`, data);
 
+// 启停走按 ID 局部更新，避免提交整份地区资料。
+export const updateRegionState = (id: string, state: RegionStatus['value']) =>
+  request.put(`/area/${encodeURIComponent(id)}`, { state })
+
 // 更新
 export const updateRegion = (data: any, options?: { hiddenError: boolean }): Promise<any> =>
   request.patch('/area', data, options)

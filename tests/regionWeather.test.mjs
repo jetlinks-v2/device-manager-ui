@@ -102,6 +102,7 @@ test('directory API selects basic columns and sends one atomic position update',
       post: async (...args) => { calls.push(['post', ...args]); return { success: true } },
       get: async (...args) => { calls.push(['get', ...args]); return { success: true } },
       patch: async (...args) => { calls.push(['patch', ...args]); return { success: true } },
+      put: async (...args) => { calls.push(['put', ...args]); return { success: true } },
     } },
     '@jetlinks-web-core/utils/ndjson-precision': {},
   })
@@ -112,7 +113,8 @@ test('directory API selects basic columns and sends one atomic position update',
   await api.getRegionDetail('a/b'); assert.equal(calls[1][1], '/area/a%2Fb')
   const order = [{ id: 'a', parentId: '', sortIndex: 1 }, { id: 'b', parentId: '', sortIndex: 2 }]
   await api.updateRegionOrder(order)
-  assert.deepEqual(calls.slice(2), [['patch', '/area/_sort', order]])
+  await api.updateRegionState('a/b', 'disabled')
+  assert.deepEqual(calls.slice(2), [['patch', '/area/_sort', order], ['put', '/area/a%2Fb', { state: 'disabled' }]])
 })
 
 function regionDirectoryFixture(api, events = [], regionState = {}) {
@@ -154,7 +156,7 @@ test('disabled regions stay readable and state actions patch only the selected r
   const mounted = regionDirectoryFixture({
     streamRegionList: async (_query, batch) => batch([row(), child]),
     getRegionDetail: async () => ({ success: true, result: row() }),
-    updateRegion: async data => { writes.push(data); disabled = data.state === 'disabled'; return { success: true } },
+    updateRegionState: async (id, state) => { writes.push({ id, state }); disabled = state === 'disabled'; return { success: true } },
   }, events)
   await flush()
   assert.equal(mounted.state.treeData.value[0].state.value, 'disabled')
