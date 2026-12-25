@@ -431,6 +431,14 @@ export type DeviceLibraryInstallProgress = {
   payload?: unknown
 }
 
+export type DeviceLibraryInstallRecovery = {
+  capabilityId: string
+  projectId: string
+  version: string
+  productId: string
+  deviceId: string
+}
+
 export type DeviceLibraryInstallOptions = {
   onProgress?: (progress: DeviceLibraryInstallProgress) => void
   updateProduct?: boolean
