@@ -35,7 +35,6 @@ import { buildAreaTreeData, isSelectableDeviceArea } from './iotAreaTreeOptions'
 import { buildDeviceGroupTreeData } from './iotDeviceGroupTreeOptions'
 import { toTemplateProductOption } from './iotAddDeviceProductOptions'
 import { saveIotDeviceAreaGroupBindings } from './iotDeviceAreaGroupBindings'
-import { useIotDeviceImageUpload } from './useIotDeviceImageUpload'
 import {
   collectProductCategoryScopeIds,
 } from '@device-manager-ui/utils/deviceCreationSources'
@@ -142,7 +141,6 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   const libraryKeyword = ref('')
   const libraryTags = ref<string[]>([])
   const formRef = ref<{ validate?: () => Promise<unknown>; clearValidate?: () => void } | null>(null)
-  const imageUpload = useIotDeviceImageUpload()
   let openSequence = 0
   let productRequestSequence = 0
   let libraryRequestSequence = 0
@@ -150,6 +148,8 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
 
   const form = reactive({
     id: '', name: '', areaId: '', area: '', groupId: [] as string[], description: '', imageUrl: '', i18nMessages: {} as Record<string, Record<string, string>>,
+    // 返回上一步时可能保留之前的图标，预览来源应随图标而非新选中的产品变化。
+    libraryImageUrl: '',
   })
   const selectableAreas = computed(() => areaOptions.value)
   const areaTreeData = computed(() => buildAreaTreeData(selectableAreas.value))
@@ -199,7 +199,7 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   function applySourceDefaults(source?: Pick<IotDeviceProductTemplate, 'name' | 'photoUrl'> | null) {
     form.name = source?.name || ''
     form.imageUrl = source?.photoUrl || ''
-    imageUpload.setExistingImage(form.imageUrl, form.name ? $t('IotDeviceList.imageAlt', { name: form.name }) : '')
+    form.libraryImageUrl = creationSource.value === 'library' ? form.imageUrl : ''
   }
 
   function onAreaChange() {
@@ -462,8 +462,8 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   function clearBasicFields() {
     creationMode.value = 'local'
     form.id = ''; form.name = ''; form.areaId = ''; form.area = ''; form.groupId = []; form.description = ''; form.i18nMessages = {}
-    imageUpload.clearImage()
-    form.imageUrl = imageUpload.imageUrl.value
+    form.imageUrl = ''
+    form.libraryImageUrl = ''
     errorMessage.value = ''
     installProgressLogs.value = []
     void nextTick(() => formRef.value?.clearValidate?.())
@@ -489,7 +489,8 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
     productMessage.value = ''; libraryMessage.value = ''; errorMessage.value = ''; installProgressLogs.value = []
     busy.value = false; submitAction.value = ''
     form.id = ''; form.name = ''; form.areaId = ''; form.area = ''; form.groupId = []; form.description = ''; form.i18nMessages = {}
-    imageUpload.clearImage(); form.imageUrl = ''
+    form.imageUrl = ''
+    form.libraryImageUrl = ''
   }
 
   function onClose() {

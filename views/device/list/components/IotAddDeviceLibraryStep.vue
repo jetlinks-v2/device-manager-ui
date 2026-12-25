@@ -59,6 +59,7 @@
             <template #card="template">
               <IotAddDeviceLibraryCard
                 :template="template"
+                image-source="external"
                 :selected="template.id === selectedTemplateKey"
                 :disabled="isTemplateDisabled(template)"
                 class="add-device-library__template-card"
