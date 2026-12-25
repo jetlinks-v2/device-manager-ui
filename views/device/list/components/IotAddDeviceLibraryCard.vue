@@ -29,10 +29,12 @@
 import type { PropType } from 'vue'
 import type { IotDeviceProductTemplate } from '@device-manager-ui/api/device'
 import { CardSummary } from '@jetlinks-web-core/components'
+import type { FileReadSource } from '@jetlinks-web-core/services/file-address'
 import { useDeviceLibraryCard } from '../hooks/device-library/useDeviceLibraryCard'
 
 const props = defineProps({
   template: { type: Object as PropType<IotDeviceProductTemplate>, required: true },
+  imageSource: { type: String as PropType<FileReadSource>, default: 'platform' },
   selected: { type: Boolean, default: false },
   disabled: { type: Boolean, default: false },
   compactMeta: { type: Boolean, default: false },

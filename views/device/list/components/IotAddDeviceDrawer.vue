@@ -146,7 +146,11 @@
           <IotAddDeviceInstallProgress :state="installProgressState" :device-name="form.name" :recovering="Boolean(installRecovery)" :unconfirmed="installUnconfirmed" />
         </template>
         <template v-else>
-          <IotAddDeviceSelectedTemplate :template="selectedSource as any" @change="backToSource" />
+          <IotAddDeviceSelectedTemplate
+            :template="selectedSource"
+            :image-source="creationSource === 'library' ? 'external' : 'platform'"
+            @change="backToSource"
+          />
           <RegistryComponent
             v-if="creationSource === 'product'"
             page-code="device/Instance"
