@@ -16,6 +16,8 @@ const point = 'point'
 const evidence = input(point, 'optional')
 const temporalRisk = 'temporalRisk'
 const observationFact = 'operatingObservationFact'
+const observationLabel = text('监测值', 'Reading', '監視値')
+const cardObservation = 'operatingCardObservation'
 const minute = 60_000
 const template: MetricTemplate = {
   id: `iot-${id}`, version: '7', thingType: 'device', name: name.zh, enabled: true,
@@ -24,7 +26,8 @@ const template: MetricTemplate = {
   parameterDefinitions: [], parameters: {}, definitions: [], outputs: [],
   options: { category: 'environment', icon: 'DashboardOutlined', description: description.zh, notes: notes.zh, i18nMessages: messages,
     inputHints: { [point]: { sources: ['property'] } },
-    presentation: { settings: { primaryOutput: 'condition', summaryOutputs: [observationFact, 'deviation'] } } },
+    // 全部设备卡片按摘要独立取值，主读数不一定能取得关联输出。
+    presentation: { settings: { primaryOutput: 'condition', summaryOutputs: ['risk', 'deviation'], resultFactsOutput: cardObservation } } },
 }
 
 const normalBoundsDescription = text('用于判断监测值是否超出正常工作范围。',
@@ -58,14 +61,14 @@ const low = lt(value, lower), high = gt(value, upper)
 const exceed = or(low, high), extreme = or(lt(value, extremeLower), gt(value, extremeUpper))
 
 function output(key: string, names: Text, expression: object, options: {
-  hint: Text; states?: [Text, HealthStatusTone][]; unit?: string; persist?: boolean; displayUnitFromInput?: { input: string; difference: boolean }; cardReading?: Record<string, unknown>; extraInputs?: ReturnType<typeof input>[]
+  hint: Text; states?: [Text, HealthStatusTone][]; unit?: string; persist?: boolean; displayUnitFromInput?: { input: string; difference: boolean }; cardReading?: Record<string, unknown>; inputs?: ReturnType<typeof input>[]
 }) {
   const kind = options.states ? 'enum' : 'double'
   const resultType = options.states ? { type: kind, valueType: { type: 'int' }, elements: options.states.map(([title, tone], value) => ({
     value, text: local(`rule.${key}.result.enum.${value}`, title), textI18n: title, icon: healthStatusIcon[tone],
   })) } : { type: kind, ...(options.unit ? { unit: options.unit } : {}) }
   template.definitions.push({ id: key, name: local(`rule.${key}.name`, names), type: 'composite', window: schedule,
-    inputs: [evidence, ...(options.extraInputs ?? [])], expressionTree: tree(expression), resultType,
+    inputs: options.inputs ?? [evidence], expressionTree: tree(expression), resultType,
   })
   template.outputs.push({ metricId: key, label: local(`output.${key}.label`, names), valueType: kind,
     ...(options.unit ? { unit: options.unit } : {}), displayHint: options.hint, persist: options.persist ?? true, publish: false,
@@ -82,7 +85,7 @@ output('condition', text('当前工况', 'Current operating condition', '現在�
   { hint: text('根据最新有效监测值与正常范围、极限范围的关系判断当前工况。',
     'Assesses current conditions by comparing the latest valid reading with the normal range and allowable limits.',
     '最新の有効な監視値を正常範囲・許容限界と比較して、現在の状態を判定します。'),
-  cardReading: { levelOutput: 'risk', levelIndicator: false, levelHintFromOutput: true,
+  cardReading: { observationLabel,
     noteOutputs: { reading: observationFact, deviation: 'deviation', age: 'observationAge' }, noteUnits: true,
     stateNotes: {
       0: text('监测值 {reading}，处于正常范围内。', 'The reading of {reading} is within the normal range.', '監視値 {reading} は正常範囲内です。'),
@@ -122,9 +125,9 @@ template.definitions.push({ id: temporalRisk, name: local('rule.temporalRisk.nam
     enterTree: tree(and(usable, exceed)), exitTree: tree(and(usable, le(lower, value), le(value, upper))) } })
 const temporalValue = ref(temporalRisk)
 // A missing result in the current round must not be filled by an earlier temporal verdict.
-const hasCurrentTemporalResult = and(ne(temporalValue, absent), eq(ref('metricValues', temporalRisk, 'evaluationTime'), now))
+const fromThisEvaluation = (key: string) => and(ne(ref(key), absent), eq(ref('metricValues', key, 'evaluationTime'), now))
 output('risk', text('持续超限状态', 'Sustained excursion status', '連続超過の状態'),
-  when(and(usable, hasCurrentTemporalResult), when(eq(temporalValue, boolean(true)), number(1), number(0)), number(2)),
+  when(and(usable, fromThisEvaluation(temporalRisk)), when(eq(temporalValue, boolean(true)), number(1), number(0)), number(2)),
   { hint: text('连续超出正常范围达到超限确认时长后判定为持续超限；连续回到正常范围达到恢复确认时长后解除。',
     'Sustained excursion is confirmed after readings stay outside the normal range for the confirmation period. It clears once readings stay normal for the recovery period.',
     '正常範囲外の状態が確認時間に達すると連続超過となり、正常範囲内の状態が復帰確認時間に達すると解除されます。'),
@@ -137,13 +140,19 @@ output('risk', text('持续超限状态', 'Sustained excursion status', '連続�
   } },
   states: [[text('无持续超限', 'No sustained excursion', '連続超過なし'), 'observing'],
     [text('持续超限', 'Sustained excursion', '連続超過'), 'critical'], [text('无法判定', 'Unable to assess', '評価不能'), 'unknown']],
-  extraInputs: [input(temporalRisk, 'optional')] })
+  inputs: [evidence, input(temporalRisk, 'optional')] })
 
 // 记录同轮实际判定用的有效读数，用于追溯历史工况；缺测、过期或边界有误时不补值。
-output(observationFact, text('监测值', 'Reading', '監視値'), when(usable, value, absent), {
+output(observationFact, observationLabel, when(usable, value, absent), {
   persist: true, displayUnitFromInput: { input: point, difference: false },
   hint: text('本次用于判断工况的实际设备上报属性值。',
     'The actual device property value used in this evaluation.', '今回の工況判定に使用した機器の属性報告値です。'),
+})
+
+// 展示快照不出现在输出选择器中，单独引用同轮监测值，保留原输出的历史入口。
+const cardObservationLabel = text('工况卡片读数', 'Operating condition card reading', '動作状態カードの観測値')
+output(cardObservation, cardObservationLabel, when(fromThisEvaluation(observationFact), ref(observationFact), absent), {
+  inputs: [input(observationFact, 'optional')], persist: false, hint: cardObservationLabel,
 })
 
 const device = 'example-exposure-device'
