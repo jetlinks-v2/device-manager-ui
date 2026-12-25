@@ -1,11 +1,11 @@
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { cloneDeep, omit } from 'lodash-es'
 import type { FormInstance } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
 import { onlyMessage } from '@jetlinks-web/utils'
 import { i18nText } from '@jetlinks-web-core/components'
 import { importBuiltinRegion, updateRegion, type BuiltinRegion, type RegionDirectoryRow } from '@device-manager-ui/api/geo/region'
-import { useRegion, type RegionForm } from '../hooks'
+import { useRegion, type RegionForm, type useArea } from '../hooks'
 import { useWeatherLocations } from '../weather/useWeatherLocations'
 
 export interface DirectoryNode extends RegionDirectoryRow {
@@ -22,6 +22,7 @@ interface ParentOption {
 interface EditorProps {
   data: Partial<RegionForm> & { state?: RegionDirectoryRow['state'] }
   treeData: DirectoryNode[]
+  builtin: Pick<ReturnType<typeof useArea>, 'hasChildren'>
   mode: 'add' | 'edit'
 }
 
@@ -55,8 +56,26 @@ export function useRegionSave(props: EditorProps, emit: (event: 'close' | 'save'
     : {})
   let customCode = isBuiltin.value ? undefined : modelRef.code
   const builtinName = ref(builtin.name)
-  const leaf = ref(builtin.leaf)
-  const canImport = computed(() => isBuiltin.value && !!modelRef.code && !leaf.value && original.state?.value !== 'disabled')
+  const selectedId = ref(builtin.id)
+  const canCheckChildren = computed(() => isBuiltin.value && !!modelRef.code && original.state?.value !== 'disabled')
+  const hasChildren = ref(true)
+  const canImport = computed(() => canCheckChildren.value && hasChildren.value)
+
+  // 普通编辑沿用当前区划，不查内置目录。只有显式选中候选后才检查下级。
+  watch(() => canCheckChildren.value && selectedId.value, async (id, _, onCleanup) => {
+    hasChildren.value = !id
+    if (!id) return
+    const controller = new AbortController()
+    const { signal } = controller
+    onCleanup(() => controller.abort())
+    try {
+      const found = await props.builtin.hasChildren(id, signal)
+      if (!signal.aborted) hasChildren.value = found
+    } catch {
+      // 查询失败时保留手动选择范围的能力，导入仍由服务端校验。
+      if (!signal.aborted) hasChildren.value = true
+    }
+  }, { immediate: true })
   regionState.saveCache = undefined
   regionState.builtinDraft = undefined
 
@@ -98,7 +117,7 @@ export function useRegionSave(props: EditorProps, emit: (event: 'close' | 'save'
   function changeSource(type: 'custom' | 'builtin') {
     if (modelRef.properties.type === type) return
     if (isBuiltin.value) {
-      builtin = { code: modelRef.code, name: builtinName.value, level: modelRef.properties.catalogLevel, leaf: leaf.value }
+      builtin = { code: modelRef.code, name: builtinName.value, level: modelRef.properties.catalogLevel, id: selectedId.value }
       modelRef.code = customCode
     } else {
       customCode = modelRef.code
@@ -112,7 +131,7 @@ export function useRegionSave(props: EditorProps, emit: (event: 'close' | 'save'
 
   function selectBuiltin(row: BuiltinRegion) {
     if (!modelRef.name || modelRef.name === builtinName.value) modelRef.name = row.name
-    leaf.value = row.leaf
+    selectedId.value = row.id
     builtinName.value = row.name
     modelRef.code = row.code
     modelRef.properties.catalogLevel = row.level

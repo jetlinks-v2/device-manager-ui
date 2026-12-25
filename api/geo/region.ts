@@ -1,7 +1,7 @@
 import { request } from '@jetlinks-web/core';
 import { ConcurrencyControl } from '@jetlinks-web-core/utils/concurrency-control';
 import { postRuntimeNdJson } from '@jetlinks-web-core/utils/ndjson-precision';
-import { bufferTime, type Subscription } from 'rxjs';
+import { bufferTime, firstValueFrom, fromEvent, takeUntil, type Subscription } from 'rxjs';
 
 export interface RegionStatus { value: 'enabled' | 'disabled'; text: string }
 export interface RegionDirectoryRow { id: string; parentId?: string; name: string; fullName?: string; state?: RegionStatus; code?: string; level: number; sortIndex?: number; i18nMessages?: Record<string, Record<string, string>> }
@@ -64,23 +64,39 @@ export interface BuiltinRegion {
   fullName?: string
   code: string
   level: number
-  leaf: boolean
 }
 
-/** 以标准查询条件限定当前层或检索窗口，叶子标识由服务端按启用子级计算。 */
+const builtinQueryUrl = '/area/builtin/_query/no-paging'
+const builtinFields = ['id', 'code', 'name', 'level']
+const enabledArea = { column: 'state', value: 'enabled' }
+
 export function streamBuiltinOptions(
   { parentId, keyword, pageIndex, pageSize }: { parentId?: string; keyword?: string; pageIndex: number; pageSize: number },
   onBatch: (rows: BuiltinRegion[]) => void, signal: AbortSignal,
 ): Promise<void> {
-  const value = `%${keyword}%`
-  const terms = keyword
-    ? [{ terms: [{ column: 'name', termType: 'like', value }, { column: 'code', termType: 'like', type: 'or', value }] }]
-    : [parentId ? { column: 'parentId', value: parentId } : { column: 'level', value: 1 }]
-  return streamRegionRows<BuiltinRegion>('/area/builtin/_query/no-paging', {
-    terms, pageIndex, pageSize, paging: true,
+  const filter = keyword
+    ? { terms: [
+        { column: 'name', termType: 'like', value: `%${keyword}%` },
+        { column: 'code', termType: 'like', type: 'or', value: `%${keyword}%` },
+      ] }
+    : parentId ? { column: 'parentId', value: parentId } : { column: 'level', value: 1 }
+  return streamRegionRows<BuiltinRegion>(builtinQueryUrl, {
+    terms: [enabledArea, filter], pageIndex, pageSize, paging: true,
     sorts: [{ name: 'sortIndex', order: 'asc' }, { name: 'id', order: 'asc' }],
-    includes: ['id', 'code', 'name', 'fullName', 'level'],
+    includes: keyword ? [...builtinFields, 'fullName'] : builtinFields,
   }, onBatch, signal, 32)
+}
+
+/** 选中未展开的区划时只判断是否存在启用下级。 */
+export async function hasBuiltinChildren(parentId: string, signal: AbortSignal): Promise<boolean> {
+  signal.throwIfAborted()
+  const children = postRuntimeNdJson<Pick<BuiltinRegion, 'id'>>(builtinQueryUrl, {
+    terms: [enabledArea, { column: 'parentId', value: parentId }],
+    includes: ['id'], paging: true, pageIndex: 0, pageSize: 1,
+  }).pipe(takeUntil(fromEvent(signal, 'abort')))
+  const child = await firstValueFrom(children, { defaultValue: undefined })
+  signal.throwIfAborted()
+  return !!child
 }
 
 export const importBuiltinRegion = (data: Record<string, unknown>, recursive: boolean):

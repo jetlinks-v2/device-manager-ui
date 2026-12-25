@@ -309,23 +309,26 @@ test('built-in options use projected query terms, emit partial NDJSON batches an
   const read = params => api.streamBuiltinOptions({ pageIndex: 0, pageSize: 100, ...params }, rows => batches.push(rows), controller.signal)
   const rootPage = read({})
   assert.equal(calls[0].url, '/area/builtin/_query/no-paging')
-  assert.deepEqual(calls[0].query.terms, [{ column: 'level', value: 1 }])
-  assert.deepEqual(calls[0].query.includes, ['id', 'code', 'name', 'fullName', 'level'])
+  const enabled = { column: 'state', value: 'enabled' }
+  assert.deepEqual(calls[0].query.terms, [enabled, { column: 'level', value: 1 }])
+  assert.deepEqual(calls[0].query.includes, ['id', 'code', 'name', 'level'])
   calls[0].source.complete()
   await rootPage
   const branch = read({ parentId: 'country' })
-  assert.deepEqual(calls[1].query.terms, [{ column: 'parentId', value: 'country' }])
+  assert.deepEqual(calls[1].query.terms, [enabled, { column: 'parentId', value: 'country' }])
+  assert.deepEqual(calls[1].query.includes, calls[0].query.includes)
   calls[1].source.complete()
   await branch
   const search = read({ keyword: 'town', pageIndex: 1 })
   const { query, source } = calls[2]
-  assert.deepEqual(query.terms, [{ terms: [
+  assert.deepEqual(query.includes, ['id', 'code', 'name', 'level', 'fullName'])
+  assert.deepEqual(query.terms, [enabled, { terms: [
     { column: 'name', termType: 'like', value: '%town%' },
     { column: 'code', termType: 'like', type: 'or', value: '%town%' },
   ] }])
   assert.deepEqual([query.paging, query.pageIndex, query.pageSize], [true, 1, 100])
   assert.deepEqual(query.sorts.map(sort => sort.name), ['sortIndex', 'id'])
-  for (let i = 0; i < 33; i++) source.next({ id: String(i), name: 'Town', code: String(i), level: 3, leaf: true })
+  for (let i = 0; i < 33; i++) source.next({ id: String(i), name: 'Town', code: String(i), level: 3 })
   assert.equal(batches[0].length, 32)
   controller.abort()
   await assert.rejects(search, { name: 'AbortError' })
@@ -333,10 +336,40 @@ test('built-in options use projected query terms, emit partial NDJSON batches an
   assert.equal(batches.length, 1)
 })
 
+test('the selected division reads at most one child ID and distinguishes an empty stream from abort', async () => {
+  const { Subject } = require('rxjs'), calls = []
+  const api = load(resolve(root, 'api/geo/region.ts'), {
+    '@jetlinks-web/core': { request: {} }, '@jetlinks-web-core/utils/concurrency-control': {},
+    '@jetlinks-web-core/utils/ndjson-precision': { postRuntimeNdJson: (url, query) => {
+      const source = new Subject()
+      calls.push({ url, query, source })
+      return source
+    } },
+  })
+  const controller = new AbortController()
+  const street = api.hasBuiltinChildren('street', controller.signal)
+  assert.equal(calls[0].url, '/area/builtin/_query/no-paging')
+  assert.deepEqual(calls[0].query, {
+    terms: [{ column: 'state', value: 'enabled' }, { column: 'parentId', value: 'street' }],
+    includes: ['id'], paging: true, pageIndex: 0, pageSize: 1,
+  })
+  calls[0].source.complete()
+  assert.equal(await street, false)
+  const city = api.hasBuiltinChildren('city', controller.signal)
+  calls[1].source.next({ id: 'child' })
+  assert.equal(await city, true)
+  assert.equal(calls[1].source.observed, false)
+  const pending = api.hasBuiltinChildren('other', controller.signal)
+  controller.abort()
+  await assert.rejects(pending, { name: 'AbortError' })
+  assert.equal(calls[2].source.observed, false)
+})
+
 test('catalog loads only expanded branches, deduplicates and reuses completed requests', async () => {
-  const calls = []
+  const calls = [], checked = []
   const { useArea } = load(resolve(root, 'views/resources/Region/hooks.ts'), {
     vue, '@device-manager-ui/api/geo/region': {
+      hasBuiltinChildren: async id => { checked.push(id); return false },
       streamBuiltinOptions: (params, batch, signal) => new Promise(done => calls.push({ params, batch, signal, done })),
     },
   })
@@ -347,26 +380,32 @@ test('catalog loads only expanded branches, deduplicates and reuses completed re
   const again = state.loadBuiltin()
   assert.equal(calls.length, 1)
   assert.equal(calls[0].params.parentId, undefined)
-  calls[0].batch([{ id: 'country', name: 'China', code: '100000', leaf: false }])
+  calls[0].batch([{ id: 'country', name: 'China', code: '100000' }])
   calls[0].done()
   await Promise.all([first, again])
   assert.equal(vue.isProxy(state.roots.value[0]), false)
   const branch = state.loadBuiltin({ id: 'country' })
   assert.equal(calls[1].params.parentId, 'country')
-  calls[1].batch([{ id: 'city', code: '110000', name: 'Beijing', leaf: true }])
+  calls[1].batch([{ id: 'city', code: '110000', name: 'Beijing' }])
   calls[1].done()
   await branch
   state.close()
   await state.loadBuiltin()
   await state.loadBuiltin({ id: 'country' })
   assert.equal(calls.length, 2)
+  const { signal } = new AbortController()
+  assert.deepEqual(checked, [])
+  assert.equal(await state.hasChildren('country', signal), true)
+  assert.equal(await state.hasChildren('city', signal), false)
+  assert.equal(await state.hasChildren('city', signal), false)
+  assert.deepEqual(checked, ['city'])
   assert.equal(state.nodes.value[0].children[0].isLeaf, true)
   state.keyword.value = 'old'
   const old = state.searchPage(0)
   state.keyword.value = '110'
   const latest = state.searchPage(0)
   assert.equal(calls[2].signal.aborted, true)
-  calls[3].batch([{ id: 'latest', code: '110000', name: 'Beijing', fullName: 'China Beijing', leaf: true }])
+  calls[3].batch([{ id: 'latest', code: '110000', name: 'Beijing', fullName: 'China Beijing' }])
   assert.equal(state.nodes.value[0].title, 'China Beijing · 110000')
   calls[2].batch([{ id: 'late', name: 'Old', code: 'old' }])
   calls[3].done()
@@ -386,7 +425,7 @@ test('retry resumes the failed search page and discards rows from the interrupte
     vue, '@device-manager-ui/api/geo/region': {
       streamBuiltinOptions: async ({ pageIndex }, batch) => {
         pages.push(pageIndex)
-        batch([{ id: 'street', name: 'Street', code: '100001', leaf: true }])
+        batch([{ id: 'street', name: 'Street', code: '100001' }])
         if (pages.length === 2) throw new Error('stream interrupted')
       },
     },
@@ -619,6 +658,38 @@ test('map save and cancel keep the same region editing session after extraction'
   assert.equal(calls[1], undefined)
   assert.equal(mounted.state.showTool.value, false)
   mounted.unmount()
+})
+
+test('child checks are lazy and stale responses cannot change the selected import scope', async () => {
+  const pending = []
+  const builtin = { hasChildren: (id, signal) => new Promise(done => pending.push({ id, signal, done })) }
+  const { useRegionSave } = load(resolve(root, 'views/resources/Region/Save/useRegionSave.ts'), {
+    vue, '@device-manager-ui/api/geo/region': {}, '@jetlinks-web/utils': {},
+    '@jetlinks-web-core/components': { i18nText: value => value },
+    '../hooks': { useRegion: () => ({}) },
+    '../weather/useWeatherLocations': { useWeatherLocations: () => ({ available: vue.ref(false) }) },
+    'vue-i18n': { useI18n: () => ({ t: key => key, locale: vue.ref('en') }) },
+  })
+  const mounted = mount(() => useRegionSave({ builtin, data: { code: '100000' }, treeData: [], mode: 'edit' }, () => {}))
+  const editor = mounted.state
+  await flush()
+  assert.equal(pending.length, 0)
+  assert.equal(editor.canImport.value, true)
+  const choose = async id => { editor.selectBuiltin({ id, code: id, name: id, level: 2 }); await flush() }
+  await choose('province')
+  await choose('street')
+  assert.equal(pending[0].signal.aborted, true)
+  pending[1].done(false)
+  pending[0].done(true)
+  await flush()
+  assert.equal(editor.canImport.value, false)
+  await choose('city')
+  pending[2].done(true)
+  await flush()
+  assert.equal(editor.canImport.value, true)
+  await choose('unresolved')
+  mounted.unmount()
+  assert.equal(pending[3].signal.aborted, true)
 })
 
 test('ordinary edits never import children, changing sources isolates values and explicit import submits only the scope', async () => {

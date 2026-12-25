@@ -1,4 +1,4 @@
-import { streamBuiltinOptions, initializeBuiltinRegions, type BuiltinRegion } from '@device-manager-ui/api/geo/region';
+import { streamBuiltinOptions, hasBuiltinChildren, initializeBuiltinRegions, type BuiltinRegion } from '@device-manager-ui/api/geo/region';
 import { onScopeDispose, ref, shallowRef, computed, inject } from 'vue'
 import type { InjectionKey, Raw } from 'vue'
 import type { useWeatherLocations } from './weather/useWeatherLocations'
@@ -32,7 +32,7 @@ export interface RegionState {
     editType: 'add' | 'edit'
     treeMask: boolean
     saveCache?: RegionForm
-    builtinDraft?: Pick<RegionForm, 'name' | 'code'> & { level?: number; leaf?: boolean }
+    builtinDraft?: Pick<RegionForm, 'name' | 'code'> & { level?: number; id?: string }
     weatherLocations?: Raw<ReturnType<typeof useWeatherLocations>>
     prevSelect: { code?: string; node?: Record<string, any> }
     showGeoJson: boolean
@@ -46,7 +46,7 @@ export interface RegionState {
 }
 
 interface CatalogNode extends BuiltinRegion {
-    isLeaf: boolean
+    isLeaf?: boolean
     title: string
     children?: CatalogNode[]
 }
@@ -84,7 +84,7 @@ export function useArea() {
         await streamBuiltinOptions({ parentId, keyword: text, pageIndex, pageSize }, batch => {
             if (signal.aborted) return
             for (const row of batch) {
-                rows.push({ ...row, isLeaf: !!text || row.leaf, title: (text && row.fullName || row.name) + ' · ' + row.code })
+                rows.push({ ...row, isLeaf: text ? true : undefined, title: (text && row.fullName || row.name) + ' · ' + row.code })
             }
             // 搜索可分批展示，树分支只在全部页成功后入缓存。
             if (text) matches.value = rows.slice()
@@ -134,6 +134,17 @@ export function useArea() {
         })()
         pending.set(key, task)
         return task
+    }
+
+    async function hasChildren(id: string, signal: AbortSignal) {
+        const node = indexed.get(id)
+        if (node?.isLeaf !== undefined) return !node.isLeaf
+        const found = await hasBuiltinChildren(id, signal)
+        if (node && !signal.aborted) {
+            node.isLeaf = !found
+            roots.value = [...(roots.value || [])]
+        }
+        return found
     }
 
     async function searchPage(index: number) {
@@ -210,7 +221,7 @@ export function useArea() {
 
     onScopeDispose(() => { disposed = true; close() })
     return { roots, nodes, loading, initializing, failed, unsupported, keyword, page, more,
-        loadBuiltin, search, searchPage, retry, initializeBuiltin, close }
+        loadBuiltin, hasChildren, search, searchPage, retry, initializeBuiltin, close }
 }
 
 export const REGION_KEY: InjectionKey<RegionState> = Symbol('region_key')
