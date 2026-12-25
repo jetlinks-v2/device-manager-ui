@@ -85,6 +85,7 @@
 import { onlyMessage, randomString } from "@jetlinks-web/utils";
 import { omit } from "lodash-es";
 import { useI18n } from "vue-i18n";
+import { explicitNodeId, nodeFilterOptions } from './nodeSelection';
 
 const { t: $t } = useI18n();
 const props = defineProps({
@@ -93,6 +94,10 @@ const props = defineProps({
     default: () => ([])
   },
   tagValueObj: {
+    type: Object,
+    default: () => ({})
+  },
+  occupiedNodeIds: {
     type: Array,
     default: () => ([])
   },
@@ -108,11 +113,9 @@ const show = () => {
   visible.value = true;
 };
 
-const valueList = computed(() => {
-  return (val) => {
-    return props.tagValueObj[val]
-  }
-})
+const valueList = (column) => nodeFilterOptions(
+  props.tagValueObj[column], column, formData.list, props.occupiedNodeIds, explicitNodeId(props.value),
+)
 const formRef = ref();
 
 const formData = reactive({
