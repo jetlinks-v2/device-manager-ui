@@ -9583,6 +9583,8 @@
   "ObjectPresentation.thingData": "Thing model data",
   "IotDeviceDetail.header.emptyDescription": "Add a description",
   "IotDeviceDetail.header.deviceInfo": "Basic information",
+  "IotDeviceDetail.header.information": "Additional details",
+  "IotDeviceDetail.header.emptyInformation": "No additional details",
   "IotDeviceDetail.header.manage": "Manage",
   "IotDeviceDetail.header.manageDevice": "Device management",
   "IotDeviceDetail.header.accessSettings": "Connection settings",

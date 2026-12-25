@@ -30,6 +30,7 @@ export function useDeviceConnectionContext(source: DeviceConnectionObservation, 
   const unavailable = computed(() => !readable.value || source.paused || source.state.status === 'error')
   const hint = computed(() => !source.access.allowed || source.state.status === 'forbidden' ? t('runtimeDiagnostics.deviceSessions.forbidden')
     : source.state.status === 'unsupported' ? t('runtimeDiagnostics.deviceSessions.unsupported')
+    : status() === 'disabled' ? t('IotDeviceDetail.connection.title.disabled')
     : source.state.status === 'error' ? t('IotDeviceDetail.connection.refreshFailed')
     : source.paused ? t('runtimeDiagnostics.deviceSessions.paused') : t('IotDeviceDetail.connection.title'))
   const title = computed(() => [hint.value, activityTime.value && `${t('IotDeviceDetail.connection.lastCommunication')} · ${activityTime.value}`,

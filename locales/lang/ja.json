@@ -9414,6 +9414,8 @@
   "DeviceMetrics.memberMetrics": "メンバーデバイスの指標",
   "DeviceMetrics.platformOnline": "プラットフォームとの接続状態",
   "IotDeviceDetail.header.deviceInfo": "基本情報",
+  "IotDeviceDetail.header.information": "追加情報",
+  "IotDeviceDetail.header.emptyInformation": "追加情報はありません",
   "IotDeviceDetail.header.manage": "管理",
   "IotDeviceDetail.header.manageDevice": "デバイス管理",
   "IotDeviceDetail.header.accessSettings": "接続設定",

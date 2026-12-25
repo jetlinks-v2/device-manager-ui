@@ -62,6 +62,9 @@
       <template v-if="!embedded">
         <div class="iot-device-detail__summary-card">
           <IotDeviceDetailHeader :summary="summary">
+            <template v-if="!detailContent" #information>
+              <ObjectExtensionFields ref="extensions" type="device" :id="device.id" :writable="deviceUpdatePermission" field-layout="inline" hide-single-section-title />
+            </template>
             <template v-if="thingModelTags.length" #tags="{ inline }">
               <DeviceDetailTags :key="`${projectId}:${device.id}`" :state="tagEditor" :trigger="!inline" />
             </template>
@@ -179,9 +182,6 @@
               :device="device"
               :logs="device.logs"
             />
-            <div v-if="!embedded" v-show="activeTab === 'overview'">
-              <ObjectExtensionFields ref="extensions" type="device" :id="device.id" :writable="deviceUpdatePermission" />
-            </div>
           </div>
         </section>
       </div>

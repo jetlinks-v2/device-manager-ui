@@ -125,11 +125,17 @@ core 已有 `FormRenderer / createMetadataForm` 处理业务值录入和展示�
 
 ### 设备概览的通信读数与资料顺序
 
-`IotDeviceDetailView` 优先显示业务读数和趋势。已填写和未填写的扩展字段统一放在概览下方，沿用原表单的字段权限、编辑状态和离开保护。嵌入场景保持原有边界，设备页不另查扩展定义。
+`IotDeviceDetailView` 把扩展资料交给 `IotDeviceDetailHeader` 的资料区。宽屏通过“扩展资料”打开，窄屏随“更多信息”显示。两种布局共用一份 `ObjectExtensionFields`，保留字段权限、编辑状态和离开保护。自定义正文和嵌入页不加表单。概览优先显示业务读数和趋势。
 
 页头和通信概况复用同一连接观测。`useDeviceConnectionMetrics` 仅在正常采样且接收、发送、消息吞吐和待处理都有值且均为零时收起零值列表。此时保留查看连接入口，通信概况显示“本次采样无收发”。最近通信取连接提供的时间，采样时间单独标识。`DeviceOverviewCommunication` 复用原有统计和字节换算，KB、MB 合计最多显示两位小数，悬停或聚焦可查看原始字节数。
 
 低频上报联验确认，采样间隙保留最近通信时间，下一次收发恢复速率，累计增量与连接收发量一致。缺项、暂停、无权和积压不会按空闲处理。原有统计窗口、刷新频率和网关计量保持不变。
+
+`useDeviceConnectionContext` 对停用设备复用已有停用提示，权限不足和能力不可用优先。停用、恢复和撤权场景已通过状态切换验证。
+
+从概览打开支持趋势的数值属性时，`DeviceOverviewProperties` 给历史弹窗传入 `initialMode="chart"`，首次只加载图表。未传此参数时默认列表。连续曲线只在悬停时提示精确值，断开的孤立样本保留标记，空值不连线。
+
+[设备概览调整 #504](https://github.com/jetlinks-v2/device-manager-ui/pull/504) 已通过本地水文设备走查，覆盖窄屏资料编辑与取消、从趋势切换到列表和悬停读数。连接观测的节点样式由 Web Core 的 `DeviceSessionViewer` 维护。
 
 ### 设备数据的默认展示与星标排序
 

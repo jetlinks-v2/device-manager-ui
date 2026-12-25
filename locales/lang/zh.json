@@ -9584,6 +9584,8 @@
   "ObjectPresentation.thingData": "物模型数据",
   "IotDeviceDetail.header.emptyDescription": "添加说明",
   "IotDeviceDetail.header.deviceInfo": "基本信息",
+  "IotDeviceDetail.header.information": "扩展资料",
+  "IotDeviceDetail.header.emptyInformation": "暂无扩展资料",
   "IotDeviceDetail.header.manage": "管理",
   "IotDeviceDetail.header.manageDevice": "设备管理",
   "IotDeviceDetail.header.accessSettings": "接入设置",
