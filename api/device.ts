@@ -747,7 +747,10 @@ export interface DeviceAggregationQuery {
 
 export const aggregateDevices_api = async (query: DeviceAggregationQuery, baseTerms?: DeviceQueryTerm[], signal?: AbortSignal): Promise<Array<Record<string, unknown>>> => {
   const filter = buildScopedDeviceQueryBody(query.filter ?? {}, baseTerms)
-  const response = await request.post('/device/instance/_aggregation', { ...query, filter }, { signal }) as ApiResponse<Array<Record<string, unknown>>>
+  const response = await request.post('/device/instance/_aggregation', { ...query, filter }, { signal }) as ApiResponse<Array<Record<string, unknown>>> & { status?: number }
+  if (response.success === false || (response.status !== undefined && response.status !== 200)) {
+    throw new Error(response.message || 'Device aggregation failed')
+  }
   return unwrapResult<Array<Record<string, unknown>>>(response)
 }
 

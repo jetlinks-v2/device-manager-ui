@@ -8,7 +8,7 @@ import {
 } from '@jetlinks-web-core/layout/components/AiChat/homeAgentCapabilities';
 import type { AiClientToolDefinition } from '@jetlinks-web-core/layout/components/AiChat/clientTools';
 import { clientToolOutput, defineClientTool } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi';
-import { adaptDeviceSearchPage } from '../../../agentCapabilities/deviceSearchResult';
+import { adaptDeviceSearchPage, resolveSearchPage } from '../../../agentCapabilities/deviceSearchResult';
 import { compactHomeAgentCapability } from '@jetlinks-web-core/layout/components/AiChat/homeAgentCatalog';
 import { isPrivateDeployment } from '@jetlinks-web-core/utils/deployment';
 import { queryProductList } from '../../../api/product';
@@ -83,17 +83,6 @@ const setIdOrNameLikeFilter = (filter: Record<string, any>, value: unknown) => {
     filter['id$like'] = text;
     filter['$or$name$like'] = text;
   }
-};
-
-const resolvePagedResult = (response: any) => {
-  const result = response?.result ?? response?.data ?? response ?? {};
-  const data = result?.data ?? result?.records ?? result?.result ?? (Array.isArray(result) ? result : []);
-  const list = Array.isArray(data) ? data : [];
-  const total = Number(result?.total ?? result?.count ?? list.length);
-  return {
-    list,
-    total: Number.isFinite(total) ? total : list.length,
-  };
 };
 
 const isDeviceProductRoute = (context: HomeAgentCapabilityContext) => (
@@ -182,7 +171,7 @@ const searchProducts = async (args: Record<string, any>, context: HomeAgentCapab
     throw new Error(response?.message || 'device product search failed');
   }
 
-  const { list, total } = resolvePagedResult(response);
+  const { list, total } = resolveSearchPage(response);
   return {
     ok: true,
     total,
@@ -194,7 +183,7 @@ const searchProducts = async (args: Record<string, any>, context: HomeAgentCapab
       markdownLink: `[${i18n.global.t('Product.homeAgent.menu.deviceProduct')}](#menu=${encodeURIComponent(menu.code)})`,
     },
     items: list.map(compactProduct),
-    summary: i18n.global.t('Product.homeAgent.tool.search.summary', [
+    summary: total === undefined ? undefined : i18n.global.t('Product.homeAgent.tool.search.summary', [
       total,
       list.length,
     ]),
@@ -364,6 +353,7 @@ const createProductCapabilities = (context: HomeAgentCapabilityContext) => {
       order: 10,
       keywords: ['product', 'device product', 'search', '产品', '设备产品', '搜索'],
       metadata: {
+        objectType: 'product',
         currentRoute,
         promptExamples: currentRoute ? getProductPromptExamples() : undefined,
       },

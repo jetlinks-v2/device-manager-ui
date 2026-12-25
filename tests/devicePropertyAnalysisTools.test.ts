@@ -21,6 +21,7 @@ import {
 } from '../views/device/agentTools/propertyAggregateSupport.ts'
 import { withDevicePropertyAggregateTimeZone } from '../views/device/agentTools/propertyAggregateTimeZone.ts'
 import { createDeviceAnalysisTools } from '../agentCapabilities/deviceAnalysis/tools.ts'
+import { createDeviceDetailPropertyService } from '../views/device/list/agent/deviceDetailProperty.service'
 import { createDeviceDetailAgentTools } from '../views/device/list/agent/deviceDetailAgent.tools.ts'
 import { devicePropertyService } from '../agentCapabilities/deviceAnalysis/deviceProperty.service.ts'
 import { iotDeviceDetailRealApi } from '../views/device/list/services/iotDeviceDetailReal.service.ts'
@@ -245,6 +246,7 @@ test('two entry adapters compile identical canonical model contracts and verifie
     DEVICE_PROPERTY_ANALYSIS_OUTPUTS.functionId.name,
     DEVICE_PROPERTY_ANALYSIS_OUTPUTS.tagId.name,
     DEVICE_PROPERTY_ANALYSIS_OUTPUTS.modelDetail.name,
+    DEVICE_PROPERTY_ANALYSIS_OUTPUTS.metadataMatches.name,
   ])
   assert.equal(domainTool.annotations?.readOnlyHint, true)
 
@@ -651,4 +653,61 @@ test('empty aggregate results remain successful empty evidence without fabricati
   assert.deepEqual(result.outputBindings[0].ordering, {
     keys: [{ field: 'time', direction: 'asc' }], producerGuaranteed: true,
   })
+})
+
+test('workbench and general analysis share aggregation semantics without treating paths as statistical trends', () => {
+  const workbench = createDevicePropertyAggregateDefinition<Record<string, unknown>>({
+    copy, inputs: [],
+    execute: () => devicePropertyAnalysisResult({ records: [], fields: [] }),
+  })
+  const general = createDeviceAnalysisTools().map(factory => factory.build())
+  const source = routing(serializedTool(general, workbench.id))
+  const actual = routing(toAiClientToolSessionDefinition(workbench))
+  assert.deepEqual(actual.intents, source.intents)
+  assert.deepEqual(actual.analyticalCapability.semanticIntentBindings, source.analyticalCapability.semanticIntentBindings)
+  assert.deepEqual(actual.analyticalCapability.measures, source.analyticalCapability.measures)
+  const bound = actual.analyticalCapability.semanticIntentBindings.map((binding: any) => binding.intent)
+  assert.ok(bound.length > 0 && bound.length < actual.intents.length)
+  assert.ok(bound.every((intent: string) => actual.intents.includes(intent)))
+})
+
+test('property pages only expose totals and count claims proved by the current source', async () => {
+  const original = iotDeviceDetailRealApi.queryPropertyData
+  const args = { deviceId: 'sensor', propertyId: 'reading', pageSize: 1, timeRange: '24h' }
+  const metadata = async () => ({ metadata: { properties: [{ id: 'reading', valueType: { type: 'double' } }] } }) as any
+  let calls = 0
+  try {
+    for (const total of [undefined, 0, 5]) {
+      iotDeviceDetailRealApi.queryPropertyData = async () => {
+        calls++
+        return { result: { data: [{ timestamp: 42, value: 0 }], total } } as any
+      }
+      const result = await devicePropertyService.propertyHistory(args, metadata)
+      assert.equal(result.data[0].value, 0)
+      assert.equal(result.evidence?.totalCount, total === 5 ? 5 : undefined)
+      assert.equal(result.evidence?.returnedCount, total === 5 ? 1 : undefined)
+      assert.equal(result.evidence?.supportsAbsenceClaim, false)
+      assert.equal(result.evidence?.claims?.length ?? 0, total === 5 ? 1 : 0)
+      assert.equal(result.exhaustive, false)
+
+      const detail = createDeviceDetailPropertyService({ id: 'sensor' } as any, metadata)
+      const overview = await detail.propertyHistorySummary({ ...args, sampleLimit: 1 })
+      assert.equal(overview.status, total === 5 ? 'ok' : 'partial')
+      assert.equal(overview.evidence?.totalCount, result.evidence?.totalCount)
+      assert.deepEqual(overview.evidence?.claims, result.evidence?.claims)
+      assert.equal(overview.evidence?.modelSample?.count, 1)
+      assert.equal(overview.summary?.sampleCount, 1)
+      const count = await detail.propertyHistorySummary({ ...args, sampleLimit: 0 })
+      assert.equal(count.evidence?.modelSample?.count, 0)
+      assert.equal(count.evidence?.totalCount, total === 5 ? 5 : undefined)
+      assert.equal(count.evidence?.returnedCount, total === 5 ? 0 : undefined)
+      assert.equal(count.exhaustive, false)
+      assert.equal(count.requestSatisfied, total === 5)
+      assert.deepEqual(count.data, total === 5 ? { total: 5, samples: [] } : { samples: [] })
+    }
+    await assert.rejects(devicePropertyService.propertyHistory({ ...args, propertyId: 'unknown' }, metadata))
+    assert.equal(calls, 9)
+  } finally {
+    iotDeviceDetailRealApi.queryPropertyData = original
+  }
 })

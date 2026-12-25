@@ -1,6 +1,5 @@
 import dayjs from 'dayjs';
 import i18n from '@jetlinks-web-core/locales';
-import { encodeQuery } from '@jetlinks-web-core/utils/encodeQuery';
 import { registerHomeAgentCapabilityProvider } from '@jetlinks-web-core/layout/components/AiChat/homeAgentRegistry';
 import type {
   HomeAgentCapabilityContext,
@@ -21,9 +20,9 @@ import {
 } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools';
 import {
   dashboard,
-  deviceCount,
   productCount,
 } from '../../../api/dashboard';
+import { aggregateDevices_api } from '../../../api/device';
 import { findDeviceAgentMenu, isDeviceAgentMenuRoute } from '../../../agentCapabilities/deviceMenus';
 import { createDeviceMessageTrendFields } from '../../../agentCapabilities/deviceTrendFields';
 import { createDeviceStateFields } from '../../../agentCapabilities/deviceStateFields';
@@ -217,14 +216,14 @@ const getProductStats = async () => {
 };
 
 const getDeviceStats = async () => {
-  const [total, online, offline] = await Promise.all([
-    deviceCount(),
-    deviceCount(encodeQuery({ terms: { state: 'online' } })),
-    deviceCount(encodeQuery({ terms: { state: 'offline' } })),
-  ]);
-  const totalValue = toNumber(ensureSuccess<number>(total));
-  const onlineValue = toNumber(ensureSuccess<number>(online));
-  const offlineValue = toNumber(ensureSuccess<number>(offline));
+  // The dashboard covers all authorized devices, without the device list's default filters.
+  const rows = await aggregateDevices_api({
+    groupBy: [{ column: 'state' }],
+    columns: [{ column: 'id', alias: 'total', aggregation: 'COUNT' }],
+  }, []);
+  const totalValue = rows.reduce((sum, row) => sum + Number(row.total), 0);
+  const onlineValue = Number(rows.find(row => row.state === 'online')?.total ?? 0);
+  const offlineValue = Number(rows.find(row => row.state === 'offline')?.total ?? 0);
 
   return {
     total: totalValue,
@@ -424,6 +423,19 @@ const getDashboardOverview = async () => {
 
 const dashboardStatistics = { name: 'dashboard-statistics', shape: 'device.dashboard.statistics' };
 
+const deviceStatsLabel = (locale?: string) => i18n.global.t('DashBoard.homeAgent.tool.deviceStats.scope', {}, { locale });
+
+const deviceStatsFieldKeys: Record<string, string> = {
+  total: 'DashBoard.homeAgent.tool.deviceStats.total',
+  online: 'IotGeneralAgent.metrics.onlineDevices',
+  offline: 'DashBoard.homeAgent.tool.deviceStats.offline',
+  onlineRate: 'IotGeneralAgent.metrics.onlineRate',
+};
+
+const deviceStatsFieldLabel = (name: string, locale?: string) => (
+  i18n.global.t(deviceStatsFieldKeys[name], {}, { locale })
+);
+
 /** Declare summary and reusable series separately so quantities cannot be mistaken for row counts. */
 const defineDashboardTool = <TResult extends Record<string, unknown>>(
   id: string,
@@ -528,7 +540,12 @@ const createDeviceDashboardTools = (): AiClientToolDefinition<HomeAgentCapabilit
     output: clientToolOutput.detail({
       ...dashboardStatistics,
       recordPath: '$.device',
-      fields: createDeviceStateFields().filter(field => ['total', 'online', 'offline', 'onlineRate'].includes(field.name)),
+      label: deviceStatsLabel(),
+      resolveLabel: (_result, _value, _fields, locale) => deviceStatsLabel(locale),
+      fields: createDeviceStateFields()
+        .filter(field => Object.hasOwn(deviceStatsFieldKeys, field.name))
+        .map(field => ({ ...field, label: deviceStatsFieldLabel(field.name) })),
+      fieldLabels: (field, locale) => ({ label: deviceStatsFieldLabel(field.name, locale) }),
     }),
   }),
   defineDashboardTool(DEVICE_DASHBOARD_ONLINE_TREND_TOOL, 'onlineTrend', queryOnlineTrend,

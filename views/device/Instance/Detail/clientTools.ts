@@ -6,11 +6,9 @@
 import type { AgentConversationSessionFileApi } from '@jetlinks-web-core/layout/components/AiChat/agentConversationContracts'
 import { createLogPageReader, legacyDeviceLogRecord, logPreview, readLogPage } from '../../agentTools/deviceLogRecords'
 import { logSorts, normalizeOnlineOfflineTypes, resolveQueryLogTypes, resolveLogOrder } from '../../agentTools/deviceLogFilters'
-import { domainAgentEnumValueType } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools'
+import { domainAgentEnumValueType, domainAgentIntegerValueType } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools'
 import {
   downloadRemoteSystemFile,
-  getProperty,
-  getPropertyData,
   getRemoteSystemWorkingDirectory,
   listRemoteSystemFiles,
   queryLog,
@@ -33,7 +31,7 @@ import {
 } from './selectorTools'
 import {
   dataTypeText,
-  fuzzySearchMetadata,
+  searchMetadataPage,
   metadataCounts,
   metadataMarkdownTables,
   normalizeMetadataSection,
@@ -43,6 +41,8 @@ import {
   type MetadataSection,
   type MetadataItem,
 } from '../../agentTools/deviceMetadata'
+import { propertyHistoryPage, propertyHistoryQuery, propertyHistoryRecord } from '../../agentTools/propertyHistoryRead'
+import { createPropertyReadTools } from '../../agentTools/latestPropertyRead'
 import { createDevicePropertyAggregateTool } from '../../agentTools/propertyAggregateTool'
 import { createDeviceDocumentClientTools } from './documentTool'
 import { createDeviceAccessClientTools } from './accessTool'
@@ -59,12 +59,12 @@ import {
   withDeviceLogSummaryEvidence,
 } from './deviceLogToolContract'
 import {
-  createDeviceLatestPropertiesTool,
   createDeviceMetadataSearchTool,
   createDeviceModelGetTool,
   createDevicePropertyHistorySummaryTool,
   createDevicePropertyHistoryTool,
   devicePropertyAnalysisResult,
+  metadataPageEvidence,
   DEVICE_PROPERTY_ANALYSIS_OUTPUTS,
 } from '../../agentTools/devicePropertyAnalysisTools'
 import {
@@ -682,40 +682,6 @@ const compactInlineValue = (value: unknown, maxLength = 1200) => {
   return truncateText(value, maxLength)
 }
 
-const extractPropertyValue = (record: Record<string, any>, propertyId: string) => {
-  const formatKey = `${propertyId}_format`
-  return record?.value
-    ?? record?.propertyValue
-    ?? record?.[formatKey]
-    ?? record?.[propertyId]
-    ?? record?.data
-    ?? record?.result
-    ?? record
-}
-
-const normalizeLatestPropertyRead = (item: Record<string, any>) => {
-  const result = item.result && typeof item.result === 'object' ? item.result : { value: item.result }
-  return {
-    propertyId: item.propertyId,
-    success: !!item.success,
-    source: item.source,
-    timestamp: result.timestamp ?? result.time ?? result.createTime,
-    value: compactInlineValue(extractPropertyValue(result, item.propertyId), 1600),
-    error: item.error,
-    readError: item.readError ? {
-      ...item.readError,
-      detail: compactInlineValue(item.readError.detail, 1000)
-    } : undefined
-  }
-}
-
-const normalizePropertyHistoryRecord = (item: Record<string, any>, propertyId: string) => ({
-  timestamp: item.timestamp ?? item.time ?? item.createTime,
-  value: compactInlineValue(extractPropertyValue(item, propertyId), 1600),
-  messageId: item.messageId,
-  formatValue: item[`${propertyId}_format`]
-})
-
 const normalizeDeviceLogRecord = (item: Record<string, any>) => logPreview(legacyDeviceLogRecord(item), 1600)
 
 const normalizeWriteToPath = (value: unknown) => String(value || '').trim()
@@ -1001,44 +967,6 @@ const readBlobText = async (response: any, maxBytes: number, mode = 'head') => {
   }
 }
 
-const readLatestProperty = async (deviceId: string, propertyId: string) => {
-  try {
-    const resp = await getProperty(deviceId, propertyId)
-    return {
-      propertyId,
-      success: true,
-      source: 'read',
-      result: responseResult(resp)
-    }
-  } catch (error) {
-    try {
-      const historyResp = await getPropertyData(deviceId, propertyId, {
-        paging: true,
-        pageIndex: 0,
-        pageSize: 1,
-        sorts: [{ name: 'timestamp', order: 'desc' }],
-        terms: []
-      })
-      const latest = normalizePagedList(historyResp).data[0]
-      return {
-        propertyId,
-        success: !!latest,
-        source: 'history',
-        result: latest,
-        readError: normalizeToolError(error)
-      }
-    } catch (historyError) {
-      return {
-        propertyId,
-        success: false,
-        source: 'none',
-        error: normalizeToolError(historyError),
-        readError: normalizeToolError(error)
-      }
-    }
-  }
-}
-
 const fallbackT: TranslateFn = (key) => key
 
 export const createDeviceDetailClientToolRuntime = (
@@ -1122,7 +1050,7 @@ export const createDeviceDetailClientToolRuntime = (
           name: 'limit',
           description: t('DeviceDetail.agentTools.metadataMarkdown.inputs.limit'),
           required: false,
-          valueType: 'int'
+          valueType: domainAgentIntegerValueType(1, 120)
         }
       ]),
       execute: async (args, context, call) => {
@@ -1133,6 +1061,7 @@ export const createDeviceDetailClientToolRuntime = (
         const model = pickMetadataSections(metadata, section, limit)
         const result = {
           deviceId: getDeviceId(context),
+          subject: { type: 'device', name: context.device.name },
           section,
           counts: metadataCounts(metadata),
           format,
@@ -1150,10 +1079,11 @@ export const createDeviceDetailClientToolRuntime = (
           file = { ...written.file, uri: written.uri, path: written.inputPath }
         }
         return devicePropertyAnalysisResult({ ...result, ...(file ? { file } : {}) }, {
+          ...(section === 'all' ? {} : metadataPageEvidence(model[section], result.counts[section], limit)),
           summary: {
             deviceId: getDeviceId(context),
             section,
-            counts: metadataCounts(metadata),
+            counts: result.counts,
           },
         })
       }
@@ -1185,7 +1115,7 @@ export const createDeviceDetailClientToolRuntime = (
           name: 'limit',
           description: t('DeviceDetail.agentTools.metadataSearch.inputs.limit'),
           required: false,
-          valueType: 'int'
+          valueType: domainAgentIntegerValueType(1, 100)
         }
       ],
       execute: (args, context) => {
@@ -1193,15 +1123,17 @@ export const createDeviceDetailClientToolRuntime = (
         const types = normalizeMetadataTypes(Array.isArray(args.types) ? args.types : [])
         const limit = clampNumber(args.limit, 1, 100, 20)
         const keyword = String(args.keyword ?? '')
-        const matches = fuzzySearchMetadata(metadata, keyword, types, limit,
+        const { matches, total } = searchMetadataPage(metadata, keyword, types, limit,
           key => t(`DeviceDetail.agentTools.metadata.types.${key}`))
         return devicePropertyAnalysisResult({
           deviceId: getDeviceId(context),
+          subject: { type: 'device', name: context.device.name },
           keyword,
           types,
           counts: metadataCounts(metadata),
           matches,
         }, {
+          ...metadataPageEvidence(matches, total, limit),
           status: matches.length ? 'ok' : 'empty',
           summary: {
             deviceId: getDeviceId(context),
@@ -1211,52 +1143,25 @@ export const createDeviceDetailClientToolRuntime = (
         })
       }
     }),
-    createDeviceLatestPropertiesTool<DeviceClientToolContext, Record<string, unknown>>({
-      copy: {
+    ...createPropertyReadTools<DeviceClientToolContext>({
+      t,
+      legacyCopy: {
         displayName: t('DeviceDetail.agentTools.latestProperties.displayName'),
         progressText: t('DeviceDetail.agentTools.latestProperties.progressText'),
         description: t('DeviceDetail.agentTools.latestProperties.description'),
         help: t('DeviceDetail.agentTools.latestProperties.help'),
+        propertyIds: t('DeviceDetail.agentTools.latestProperties.inputs.propertyIds'),
+        limit: t('DeviceDetail.agentTools.latestProperties.inputs.limit'),
       },
-      inputs: [
-        {
-          id: 'propertyIds',
-          name: 'propertyIds',
-          description: t('DeviceDetail.agentTools.latestProperties.inputs.propertyIds'),
-          required: false,
-          valueType: { type: 'array', elementType: { type: 'string' } }
-        },
-        {
-          id: 'limit',
-          name: 'limit',
-          description: t('DeviceDetail.agentTools.latestProperties.inputs.limit'),
-          required: false,
-          valueType: 'int'
-        }
-      ],
-      execute: async (args, context) => {
+      resolve: (_, context) => {
         const deviceId = getDeviceId(context)
         if (!deviceId) throw new Error(t('DeviceDetail.agentTools.common.errors.deviceIdMissing'))
-        const metadata = getMetadata(context)
-        const limit = clampNumber(args.limit, 1, 30, 15)
-        const propertyIds = asArray<string>(args.propertyIds).length
-          ? asArray<string>(args.propertyIds)
-          : asArray(metadata.properties).map((item: any) => item.id).filter(Boolean).slice(0, limit)
-        const data = await Promise.all(propertyIds.map((propertyId) => readLatestProperty(deviceId, propertyId)))
-        return devicePropertyAnalysisResult({
-          deviceId,
-          count: data.length,
-          successCount: data.filter((item) => item.success).length,
-          data: data.map(normalizeLatestPropertyRead)
-        }, {
-          status: data.length ? 'ok' : 'empty',
-          summary: {
-            deviceId,
-            count: data.length,
-            successCount: data.filter((item) => item.success).length,
-          },
-        })
-      }
+        return { deviceId, properties: asArray(getMetadata(context).properties) }
+      },
+      legacyIds: value => asArray<string>(value),
+      clampNumber,
+      normalizeToolError,
+      compactInlineValue,
     }),
     createDevicePropertyHistorySummaryTool<DeviceClientToolContext, Record<string, unknown>>({
       copy: {
@@ -1293,45 +1198,21 @@ export const createDeviceDetailClientToolRuntime = (
           name: 'sampleLimit',
           description: t('DeviceDetail.agentTools.propertyHistorySummary.inputs.limit'),
           required: false,
-          valueType: 'int'
+          valueType: domainAgentIntegerValueType(0, 10)
         }
       ],
-      execute: async (args, context) => {
+      execute: async (args, context, call) => {
         const deviceId = getDeviceId(context)
         const propertyId = String(args.propertyId || '').trim()
         if (!deviceId) throw new Error(t('DeviceDetail.agentTools.common.errors.deviceIdMissing'))
         if (!propertyId) throw new Error(t('DeviceDetail.agentTools.common.errors.propertyIdMissing'))
-        const sampleLimit = clampNumber(args.sampleLimit, 1, 10, 3)
-        const timeRange = resolveDeviceToolTimeRange(args, {
-          invalidInputMessage: t('DeviceDetail.agentTools.common.errors.timeRangeInvalid'),
-        })
-        const resp = await getPropertyData(deviceId, propertyId, {
-          paging: true,
-          pageIndex: 0,
-          pageSize: sampleLimit,
-          sorts: [{ name: 'timestamp', order: 'desc' }],
-          terms: buildTimeTerms(args, 'timestamp', timeRange)
-        })
-        const result = normalizePagedList(resp)
-        const resolvedRange = describeDeviceToolTimeRange(timeRange)
-        return devicePropertyAnalysisResult({
-          deviceId,
-          propertyId,
-          timeRange: resolvedRange,
-          total: result.total,
-          returned: result.data.length,
-          samples: result.data.map((item: Record<string, any>) => normalizePropertyHistoryRecord(item, propertyId))
-        }, {
-          status: result.total ? 'ok' : 'empty',
-          requestedRange: resolvedRange,
-          summary: {
-            deviceId,
-            propertyId,
-            total: result.total,
-            returned: result.data.length,
-          },
-          facts: { deviceId, propertyId, total: result.total },
-        })
+        const sampleLimit = args.sampleLimit === 0 ? 0 : clampNumber(args.sampleLimit, 1, 10, 3)
+        const query = propertyHistoryQuery(
+          deviceId, propertyId, args, call.environment, t('DeviceDetail.agentTools.common.errors.timeRangeInvalid'),
+        )
+        const response = await query.fetchPage(0, Math.max(1, sampleLimit))
+        ensureSuccessResult(response, t)
+        return propertyHistoryPage(query, response, compactInlineValue, sampleLimit).summary()
       }
     }),
     createDevicePropertyAggregateTool({
@@ -1469,27 +1350,20 @@ export const createDeviceDetailClientToolRuntime = (
           name: 'limit',
           description: t('DeviceDetail.agentTools.propertyHistory.inputs.limit'),
           required: false,
-          valueType: 'int'
+          valueType: domainAgentIntegerValueType(1, 50)
         },
         writeLimitInput()
       ]),
-      execute: async (args, context) => {
+      execute: async (args, context, call) => {
         const deviceId = getDeviceId(context)
         const propertyId = String(args.propertyId || '').trim()
         if (!deviceId) throw new Error(t('DeviceDetail.agentTools.common.errors.deviceIdMissing'))
         if (!propertyId) throw new Error(t('DeviceDetail.agentTools.common.errors.propertyIdMissing'))
         const inlineLimit = clampNumber(args.limit, 1, 50, 20)
-        const timeRange = resolveDeviceToolTimeRange(args, {
-          invalidInputMessage: t('DeviceDetail.agentTools.common.errors.timeRangeInvalid'),
-        })
-        const resolvedRange = describeDeviceToolTimeRange(timeRange)
-        const fetchPage = (pageIndex: number, pageSize: number) => getPropertyData(deviceId, propertyId, {
-            paging: true,
-            pageIndex,
-            pageSize,
-            sorts: [{ name: 'timestamp', order: 'desc' }],
-            terms: buildTimeTerms(args, 'timestamp', timeRange)
-        })
+        const query = propertyHistoryQuery(
+          deviceId, propertyId, args, call.environment, t('DeviceDetail.agentTools.common.errors.timeRangeInvalid'),
+        )
+        const { fetchPage, requestedRange: resolvedRange } = query
         if (isWriteToPathEnabled(args)) {
           const writeLimit = resolveWriteRecordLimit(args)
           const path = normalizeNdjsonWritePath(normalizeWriteToPath(args.writeToPath))
@@ -1499,7 +1373,7 @@ export const createDeviceDetailClientToolRuntime = (
             summary: { deviceId, propertyId },
             maxRecords: writeLimit.limit,
             fetchPage,
-            normalizeRecord: item => normalizePropertyHistoryRecord(item, propertyId),
+            normalizeRecord: item => propertyHistoryRecord(item, propertyId, compactInlineValue),
           })
           return devicePropertyAnalysisResult({ records }, {
             requestedRange: resolvedRange,
@@ -1513,23 +1387,8 @@ export const createDeviceDetailClientToolRuntime = (
           })
         }
         const response = await fetchPage(0, inlineLimit)
-        const page = normalizePagedList(response)
-        const records = page.data.map((item: Record<string, any>) => normalizePropertyHistoryRecord(item, propertyId))
-        const truncated = page.total > records.length
-        return devicePropertyAnalysisResult({ records }, {
-          status: page.total ? 'ok' : 'empty',
-          complete: !truncated,
-          truncated,
-          limitReason: truncated ? 'records' : undefined,
-          requestedRange: resolvedRange,
-          summary: {
-            deviceId,
-            propertyId,
-            total: page.total,
-            returned: records.length,
-          },
-          facts: { deviceId, propertyId, total: page.total },
-        })
+        ensureSuccessResult(response, t)
+        return propertyHistoryPage(query, response, compactInlineValue).detail()
       }
     }),
     {

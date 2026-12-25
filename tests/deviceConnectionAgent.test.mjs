@@ -33,7 +33,7 @@ test('detail context reads current state and current host facts without fetching
   iotDeviceDetailRealApi.getDeviceState = async id => { calls.push(id); return { result: { value: state, text: state } } }
   iotDeviceDetailRealApi.getDeviceSessions = async () => { throw new Error('Session query is not part of state/context') }
   iotDeviceDetailRealApi.getDeviceDetail = async () => { throw new Error('Metadata query is not part of state/context') }
-  let current = mapApiDevice({ id: 'one', name: 'Original', state: { value: 'online' }, onlineTime: 1000 }, 'project')
+  let current = mapApiDevice({ id: 'one', name: 'Original', orgName: 'Org', state: { value: 'online' }, onlineTime: 1000 }, 'project')
   const service = createDeviceDetailAgentService(current, { getDevice: () => current })
   try {
     const first = await service.contextGet()
@@ -41,17 +41,36 @@ test('detail context reads current state and current host facts without fetching
     assert.equal(first.data.status.value, 'offline')
     assert.ok(first.data.status.checkedAt > 0)
     assert.equal('lastSeen' in first.data, false)
-    current = { ...current, name: 'Refreshed', lastReportAt: 3000 }
+    assert.equal(first.data.area, undefined)
+    assert.equal(first.data.groupName, undefined)
+    assert.equal(first.evidence.supportsAbsenceClaim, false)
+    current = {
+      ...current, name: 'Refreshed', lastReportAt: 3000,
+      areaBindings: [{ areaId: 'a', area: 'Area' }],
+      groupBindings: [{ id: 'g', name: 'Group' }],
+    }
     state = 'online'
     const refreshed = await service.contextGet()
     assert.equal(refreshed.data.name, 'Refreshed')
+    assert.equal(refreshed.data.area, 'Area')
+    assert.equal(refreshed.data.groupName, 'Group')
     assert.equal(refreshed.data.lastReportAt, 3000)
     assert.equal(refreshed.data.status.value, 'online')
+    current = {
+      ...current,
+      areaBindings: [...current.areaBindings, { areaId: 'b', area: 'Second area' }],
+      groupBindings: [...current.groupBindings, { id: 'h', name: 'Second group' }],
+    }
+    const multiple = await service.contextGet()
+    assert.equal(multiple.data.area, undefined)
+    assert.equal(multiple.data.groupName, undefined)
+    assert.equal(multiple.evidence.supportsAbsenceClaim, false)
     current = { ...current, id: 'another', name: 'Other device' }
     const isolated = await service.contextGet()
     assert.equal(isolated.data.id, 'one')
     assert.equal(isolated.data.name, 'Original')
-    assert.deepEqual(calls, ['one', 'one', 'one'])
+    assert.equal(isolated.data.area, undefined)
+    assert.deepEqual(calls, ['one', 'one', 'one', 'one'])
   } finally {
     service.dispose()
     iotDeviceDetailRealApi.getDeviceState = originalState
