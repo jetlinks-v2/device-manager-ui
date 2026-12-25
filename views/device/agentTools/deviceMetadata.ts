@@ -89,7 +89,20 @@ const searchValueType = (type: MetadataSection, item: MetadataItem) => dataTypeT
   || (type === 'events' && Array.isArray(item.properties) ? { properties: item.properties } : undefined),
 )
 
-export const fuzzySearchMetadata = (
+export const metadataMatch = (type: MetadataSection, item: MetadataItem, typeName: string) => ({
+  type,
+  typeName,
+  id: metadataItemId(item),
+  name: item.name,
+  description: item.description,
+  valueType: searchValueType(type, item),
+  access: type === 'properties' ? propertyAccessText(item) : undefined,
+  inputs: type === 'functions' ? metadataFields(item.inputs).map(input => ({
+    id: metadataItemId(input), name: input.name, valueType: dataTypeText(metadataValueType(input)),
+  })) : undefined,
+})
+
+export const searchMetadataPage = (
   metadata: MetadataItem,
   keyword: string,
   types: MetadataSection[],
@@ -98,25 +111,18 @@ export const fuzzySearchMetadata = (
 ) => {
   const lower = keyword.toLowerCase()
   // 名称可用于 @ 展示，但端口需要真实标识。先排除无法投影的项，避免占用命中配额和摘要计数。
-  return types.flatMap(type => metadataFields(metadata[type]).map(item => ({ type, item, id: metadataItemId(item) })))
-    .filter(({ id }) => !!id)
+  const found = types.flatMap(type => metadataFields(metadata[type]).map(item => ({ type, item })))
+    .filter(({ item }) => !!metadataItemId(item))
     .filter(({ type, item }) => !lower || [
       item.id, item.key, item.name, item.description, item.type, searchValueType(type, item),
     ].filter(value => value != null && value !== '').join(' ').toLowerCase().includes(lower))
-    .slice(0, limit)
-    .map(({ type, item, id }) => ({
-      type,
-      typeName: typeName(type),
-      id,
-      name: item.name,
-      description: item.description,
-      valueType: searchValueType(type, item),
-      access: type === 'properties' ? propertyAccessText(item) : undefined,
-      inputs: type === 'functions' ? metadataFields(item.inputs).map(input => ({
-        id: metadataItemId(input), name: input.name, valueType: dataTypeText(metadataValueType(input)),
-      })) : undefined,
-    }))
+  return {
+    total: found.length,
+    matches: found.slice(0, limit).map(({ type, item }) => metadataMatch(type, item, typeName(type))),
+  }
 }
+
+export const fuzzySearchMetadata = (...args: Parameters<typeof searchMetadataPage>) => searchMetadataPage(...args).matches
 
 const escapeCell = (value: unknown) => String(value ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>')
 const fieldText = (field: MetadataItem): string => `${metadataItemId(field) || '--'}:${dataTypeText(metadataValueType(field))}`

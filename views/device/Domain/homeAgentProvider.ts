@@ -30,6 +30,7 @@ const createDeviceDomainCapabilities = (context: HomeAgentCapabilityContext) => 
       order: 30,
       keywords: ['product', 'metadata', 'model', 'thing model', '物模型', '产品', '规则配置'],
       metadata: {
+        objectType: 'product',
         promptExamples: [
           i18n.global.t('Domain.homeAgent.prompt.productModelForRule'),
         ],
@@ -51,6 +52,7 @@ const createDeviceDomainCapabilities = (context: HomeAgentCapabilityContext) => 
         order: 31,
         keywords: ['device', 'metadata', 'model', 'thing model', '物模型', '设备', '规则配置'],
         metadata: {
+          objectType: 'device',
           promptExamples: [
             i18n.global.t('Domain.homeAgent.prompt.deviceModelForRule'),
           ],
@@ -68,6 +70,7 @@ const createDeviceDomainCapabilities = (context: HomeAgentCapabilityContext) => 
         order: 32,
         keywords: ['device', 'property history', 'aggregate', 'diagnosis', '历史数据', '属性历史', '规则诊断'],
         metadata: {
+          objectType: 'device',
           promptExamples: [
             i18n.global.t('Domain.homeAgent.prompt.historyForDiagnosis'),
           ],

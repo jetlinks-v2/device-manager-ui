@@ -1,4 +1,5 @@
 import i18n from '@jetlinks-web-core/locales'
+import { sourceCount } from '../devicePage'
 import {
   withAiClientToolEvidence,
   type AiClientToolEvidence,
@@ -287,19 +288,17 @@ const propertyTypeOf = (property: Record<string, unknown>) => {
   return text(typeof valueType === 'string' ? valueType : asRecord(valueType).type || property.dataType).toLowerCase()
 }
 
-const propertyUnitOf = (property: Record<string, unknown>) => {
+/** The model owns both the canonical unit and its label, independently of the observed value. */
+export const propertyUnits = (property: Record<string, unknown>) => {
   const valueType = asRecord(property.valueType)
   const expands = asRecord(valueType.expands)
-  return text(valueType.unit || expands.unit) || undefined
-}
-
-const propertyUnitLabelOf = (property: Record<string, unknown>) => {
-  const valueType = asRecord(property.valueType)
-  const expands = asRecord(valueType.expands)
-  return text(
-    valueType.unitName ?? valueType.unitText ?? valueType.unitLabel
-      ?? expands.unitName ?? expands.unitText ?? expands.unitLabel,
-  ) || undefined
+  return {
+    unit: text(valueType.unit || expands.unit) || undefined,
+    unitLabel: text(
+      valueType.unitName ?? valueType.unitText ?? valueType.unitLabel
+        ?? expands.unitName ?? expands.unitText ?? expands.unitLabel,
+    ) || undefined,
+  }
 }
 
 const supportedAggregates = (
@@ -392,8 +391,7 @@ export const createIotDevicePropertyAggregatePlan = (
       geoPointValue: analysisMode === 'ordered_path'
         && propertyType === GEO_POINT_TYPE
         && GEO_POINT_VALUE_AGGREGATES.has(agg),
-      unit: propertyUnitOf(property),
-      unitLabel: propertyUnitLabelOf(property),
+      ...propertyUnits(property),
     }))
   })
   const countByProperty = new Map<string, number>()
@@ -491,13 +489,6 @@ interface IotDevicePropertyQueryPage {
 export const GEO_POINT_HISTORY_RECORD_LIMIT = 10_000
 const GEO_POINT_HISTORY_PAGE_SIZE = 1000
 
-const finiteRecordCount = (value: unknown) => {
-  // 空白、空值和布尔值不代表已知总数。误转成 0 会跳过后续页，并错误声称结果完整。
-  if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return undefined
-  const count = Number(value)
-  return Number.isFinite(count) && count >= 0 ? Math.floor(count) : undefined
-}
-
 /**
  * 四入口只接受记录数组或明确的列表信封。每层先检查拒绝回执，抵达数组即停止解包，
  * 行内的 status、success 可能是用户属性。缺页和无法识别的载荷不能当作查询成功的空数组。
@@ -511,7 +502,7 @@ export const parseIotDevicePropertyQueryPage = (response: unknown): IotDevicePro
     if (success === false || (typeof status === 'number' && !(status >= 200 && status < 300))) {
       throw Object.assign(new Error(String(message || payload.result || 'request failed')), { status })
     }
-    const count = finiteRecordCount(payload.total ?? payload.count)
+    const count = sourceCount(payload.total ?? payload.count)
     if (count !== undefined) total = Math.max(total ?? 0, count)
     payload = 'result' in payload ? payload.result : 'records' in payload ? payload.records : payload.data
   }

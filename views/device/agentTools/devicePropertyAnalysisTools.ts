@@ -7,15 +7,23 @@ import {
   type CompiledClientTool,
 } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi'
 import {
-  defineClientToolAnalyticalProducer,
   defineClientToolStringArgumentBinding,
   type ClientToolTemporalAuthoring,
+  type ClientToolSuccessOptions,
 } from '@jetlinks-web-core/layout/components/AiChat/clientToolDefinition'
 import type {
   AiClientToolCall,
   AiClientToolOutputField,
 } from '@jetlinks-web-core/layout/components/AiChat/clientTools'
+import {
+  IOT_DEVICE_PROPERTY_AGGREGATE_ANALYTICAL,
+  IOT_DEVICE_PROPERTY_AGGREGATE_INTENTS,
+  IOT_DEVICE_PROPERTY_AGGREGATE_NOT_FOR,
+} from '../../../agentCapabilities/deviceAnalysis/devicePropertyAggregate.support'
 import { DEVICE_PROPERTY_AGGREGATE_TIME_FIELD } from './propertyAggregateSupport'
+import { pageCoverage } from '../../../agentCapabilities/devicePage'
+import { metadataFields, metadataItemId, metadataMatch, normalizeMetadataSection, type MetadataSection as SchemaSection } from './deviceMetadata'
+import i18n from '@jetlinks-web-core/locales'
 
 type JsonRecord = Record<string, unknown>
 type MaybePromise<T> = T | Promise<T>
@@ -24,6 +32,7 @@ export const DEVICE_PROPERTY_ANALYSIS_TOOL_IDS = {
   modelGet: 'device_model_get',
   metadataSearch: 'device_metadata_search',
   latestProperties: 'device_latest_properties',
+  propertySnapshot: 'device_property_snapshot',
   propertyHistorySummary: 'device_property_history_summary',
   propertyHistory: 'device_property_raw_records',
   propertyAggregate: 'device_property_aggregate',
@@ -43,52 +52,11 @@ export const DEVICE_PROPERTY_ANALYSIS_OUTPUTS = {
   aggregate: { name: 'property-aggregate', shape: 'time-series.aggregate' },
 } as const
 
-const DEVICE_PROPERTY_AGGREGATE_INTENTS = [
-  '分析设备属性的历史趋势、分桶统计或地理位置轨迹',
-  'analyze subject property history as bucketed statistics, trends, or geographic paths',
-] as const
-
-const DEVICE_PROPERTY_AGGREGATE_ANALYTICAL = defineClientToolAnalyticalProducer<JsonRecord>({
-  producerKey: 'device.property.aggregate',
-  factKey: 'device.property.aggregate-values',
-  subjects: ['device'],
-  measures: [{
-    name: 'device_property',
-    aggregations: ['count', 'distinct_count', 'avg', 'max', 'min', 'first', 'last'],
-    units: [],
-  }],
-  dimensions: ['time'],
-  filters: [],
-  grains: [],
-  criteria: ['trend'],
-  semanticIntentBindings: [
-    {
-      intent: DEVICE_PROPERTY_AGGREGATE_INTENTS[0],
-      criterion: 'trend',
-      measures: ['device_property'],
-      dimensions: ['time'],
-    },
-    {
-      intent: DEVICE_PROPERTY_AGGREGATE_INTENTS[1],
-      criterion: 'trend',
-      measures: ['device_property'],
-      dimensions: ['time'],
-    },
-  ],
-  ordering: [{ axis: 'time', direction: 'asc' }],
-  coverage: 'complete-or-partial',
-  output: DEVICE_PROPERTY_ANALYSIS_OUTPUTS.aggregate.name,
-  outputFields: 'execution-authored',
-})
-
 // The physical row field, analytical axis and declared ordering share one canonical time identity.
 const DEVICE_PROPERTY_AGGREGATE_ORDERING = {
   keys: [{ field: DEVICE_PROPERTY_AGGREGATE_TIME_FIELD.name, direction: 'asc' as const }],
   producerGuaranteed: true,
 }
-
-const SCHEMA_SECTIONS = ['properties', 'events', 'functions', 'tags'] as const
-type SchemaSection = typeof SCHEMA_SECTIONS[number]
 
 export interface DevicePropertyAnalysisExecution<TResult> {
   value: TResult
@@ -96,6 +64,7 @@ export interface DevicePropertyAnalysisExecution<TResult> {
   complete?: boolean
   truncated?: boolean
   limitReason?: string
+  cardinality?: ClientToolSuccessOptions['cardinality']
   summary?: JsonRecord
   requestedRange?: JsonRecord
   observedRange?: JsonRecord
@@ -110,7 +79,11 @@ export interface DevicePropertyAnalysisCopy {
   progressText?: string
 }
 
-export interface DeviceModelGetResult extends JsonRecord {
+interface DeviceMemberSource extends JsonRecord {
+  subject?: { type?: string; name?: string }
+}
+
+export interface DeviceModelGetResult extends DeviceMemberSource {
   model: Partial<Record<SchemaSection, JsonRecord[]>>
   markdown?: unknown
   metadata?: unknown
@@ -122,7 +95,7 @@ export interface DeviceMetadataSearchMatch extends JsonRecord {
   id?: unknown
 }
 
-export interface DeviceMetadataSearchResult extends JsonRecord {
+export interface DeviceMetadataSearchResult extends DeviceMemberSource {
   matches: DeviceMetadataSearchMatch[]
 }
 
@@ -157,6 +130,7 @@ const stabilizeAggregateFields = (
 const toClientToolResult = <TResult>(result: DevicePropertyAnalysisExecution<TResult>) => {
   const options = {
     ...(result.status ? { status: result.status } : {}),
+    ...(result.cardinality ? { cardinality: result.cardinality } : {}),
     ...(result.summary ? { summary: result.summary } : {}),
     ...(result.requestedRange ? { requestedRange: result.requestedRange } : {}),
     ...(result.observedRange ? { observedRange: result.observedRange } : {}),
@@ -167,10 +141,12 @@ const toClientToolResult = <TResult>(result: DevicePropertyAnalysisExecution<TRe
   return result.complete === false || result.truncated === true
     ? clientToolResult.partial(result.value, {
         ...options,
+        ...(result.complete === true ? { requestSatisfied: true, exhaustive: false } : {}),
         ...(result.truncated === true ? { displayTruncated: true } : {}),
       })
     : clientToolResult.success(result.value, {
         ...options,
+        ...(result.complete === true ? { requestSatisfied: true } : {}),
         status: result.status === 'empty' ? 'empty' : 'ok',
       })
 }
@@ -186,8 +162,8 @@ const toolPresentation = (copy: DevicePropertyAnalysisCopy) => ({
 })
 
 const schemaIds = (result: DeviceModelGetResult, section: SchemaSection) => {
-  const ids = (result.model?.[section] || [])
-    .map(item => String(item?.id ?? item?.key ?? '').trim())
+  const ids = metadataFields(result.model?.[section])
+    .map(metadataItemId)
     .filter(Boolean)
   return ids.length ? Array.from(new Set(ids)) : undefined
 }
@@ -200,11 +176,55 @@ const searchedSchemaIds = (result: DeviceMetadataSearchResult, section: SchemaSe
   return ids.length ? Array.from(new Set(ids)) : undefined
 }
 
-const searchedSchemaMatches = (result: DeviceMetadataSearchResult) => (
-  (result.matches || [])
+const schemaMatches = (matches: DeviceMetadataSearchMatch[]) => (
+  matches
     .filter(item => String(item?.id ?? '').trim())
     .map(item => ({ ...item, id: String(item.id).trim() }))
 )
+
+// The limit applies to one section or the filtered search, never to auxiliary identifier bindings.
+export const metadataPageEvidence = (data: unknown[], total: number, limit: number) => {
+  const page = pageCoverage({ data, total }, 0, limit)
+  return {
+    complete: page.requestSatisfied,
+    truncated: page.truncated,
+    cardinality: page.cardinality,
+    ...('facts' in page ? { facts: page.facts } : {}),
+  }
+}
+
+const memberLabel = (name: string, locale?: string) =>
+  i18n.global.t(`DeviceDetail.agentTools.metadata.fields.${name}`, {}, { locale })
+
+const memberRecords = <TResult extends DeviceMemberSource>(
+  select: (result: TResult) => DeviceMetadataSearchMatch[] | undefined, optional = false,
+) =>
+  clientToolOutput.recordSet<TResult>({
+    ...DEVICE_PROPERTY_ANALYSIS_OUTPUTS.metadataMatches,
+    optional,
+    recordPath: '$',
+    select,
+    resolveLabel: ({ subject, section, types }, _rows, _fields, locale) => {
+      const type = subject?.type
+      const part = normalizeMetadataSection(Array.isArray(types) && types.length === 1 ? types[0] : section)
+      return [
+        type === 'product' || type === 'device' ? i18n.global.t(`Domain.homeAgent.subject.${type}`, {}, { locale }) : '',
+        subject?.name?.trim(),
+        part === 'all' ? '' : i18n.global.t(`Domain.homeAgent.metadata.${part}`, {}, { locale }),
+      ].filter(Boolean).join(' · ')
+    },
+    fields: ['id', 'name', 'valueType', 'access', 'typeName', 'description'].map(name => ({
+      name, type: 'string', role: name === 'id' ? 'identifier' : 'label', label: memberLabel(name),
+    })),
+    fieldLabels: (field, locale) => ({ label: memberLabel(field.name, locale) }),
+  })
+
+const modelMembers = (result: DeviceModelGetResult) => {
+  const section = normalizeMetadataSection(result.section)
+  if (section === 'all' || !Array.isArray(result.model[section])) return undefined
+  const typeName = i18n.global.t(`DeviceDetail.agentTools.metadata.types.${section}`)
+  return schemaMatches(metadataFields(result.model[section]).map(item => metadataMatch(section, item, typeName)))
+}
 
 // Prefer the owner's bounded presentation so field names, types and access modes survive the typed projection.
 const modelDetail = (result: DeviceModelGetResult) => {
@@ -261,6 +281,7 @@ export const createDeviceModelGetTool = <TContext>(
       optional: true,
       select: result => result.file,
     })] : []),
+    memberRecords<DeviceModelGetResult>(modelMembers, true),
   ],
   owner,
   execute: async (args, context, call) => toClientToolResult(
@@ -284,11 +305,7 @@ export const createDeviceMetadataSearchTool = <TContext>(
   effect: { kind: 'READ' },
   output: [
     ...schemaOutputs<DeviceMetadataSearchResult>(searchedSchemaIds),
-    clientToolOutput.recordSet<DeviceMetadataSearchResult>({
-      ...DEVICE_PROPERTY_ANALYSIS_OUTPUTS.metadataMatches,
-      select: searchedSchemaMatches,
-      recordPath: '$',
-    }),
+    memberRecords<DeviceMetadataSearchResult>(result => schemaMatches(result.matches)),
   ],
   owner,
   execute: async (args, context, call) => toClientToolResult(
@@ -296,10 +313,32 @@ export const createDeviceMetadataSearchTool = <TContext>(
   ),
 })
 
+const observationTime = {
+  name: 'timestamp', type: 'timestamp', role: 'temporal_dimension', axis: 'time', encoding: 'epoch-millis', format: 'datetime',
+} as const
+
+const observationFieldLabel = (name: string, locale?: string) =>
+  i18n.global.t(`DeviceDetail.agentTools.propertySnapshot.fields.${name}`, {}, { locale })
+
+const observationValue = { name: 'formattedValue', type: 'string', role: 'label' } as const
+
+const observationFields = (fields: readonly AiClientToolOutputField[]) => ({
+  fields: fields.map(field => ({ ...field, label: observationFieldLabel(field.name) })),
+  fieldLabels: (field: AiClientToolOutputField, locale: string) => ({ label: observationFieldLabel(field.name, locale) }),
+})
+
+const snapshotFields: readonly AiClientToolOutputField[] = [
+  { name: 'propertyId', type: 'string', role: 'identifier' },
+  { name: 'propertyName', type: 'string', role: 'label' },
+  observationValue,
+  observationTime,
+]
+
 export const createDeviceLatestPropertiesTool = <TContext, TResult extends JsonRecord>(
   dependencies: DevicePropertyToolDependencies<TContext, TResult>,
+  mode: 'legacy' | 'snapshot' = 'legacy',
 ): CompiledClientTool<TContext> => defineClientTool<JsonRecord, TContext, TResult>({
-  id: DEVICE_PROPERTY_ANALYSIS_TOOL_IDS.latestProperties,
+  id: mode === 'snapshot' ? DEVICE_PROPERTY_ANALYSIS_TOOL_IDS.propertySnapshot : DEVICE_PROPERTY_ANALYSIS_TOOL_IDS.latestProperties,
   description: {
     text: dependencies.copy.description,
     help: dependencies.copy.help,
@@ -313,6 +352,10 @@ export const createDeviceLatestPropertiesTool = <TContext, TResult extends JsonR
   effect: { kind: 'READ' },
   output: clientToolOutput.detail<TResult>({
     ...DEVICE_PROPERTY_ANALYSIS_OUTPUTS.latest,
+    ...(mode === 'snapshot' ? {
+      recordPath: '$.data',
+      ...observationFields(snapshotFields),
+    } : {}),
     select: result => result,
   }),
   owner,
@@ -321,6 +364,8 @@ export const createDeviceLatestPropertiesTool = <TContext, TResult extends JsonR
   ),
 })
 
+// The discovery lookup contains an array, even for one match. A history call accepts a literal
+// property ID. A single-string resource binding would transport the entire catalog as JSON.
 export const createDevicePropertyHistorySummaryTool = <TContext, TResult extends JsonRecord>(
   dependencies: DevicePropertyToolDependencies<TContext, TResult>,
 ): CompiledClientTool<TContext> => defineClientTool<JsonRecord, TContext, TResult>({
@@ -373,16 +418,7 @@ export const createDevicePropertyHistoryTool = <TContext>(
     ...DEVICE_PROPERTY_ANALYSIS_OUTPUTS.history,
     select: result => result.records,
     recordPath: '$',
-    fields: [
-      {
-        name: 'timestamp',
-        type: 'timestamp',
-        role: 'temporal_dimension',
-        axis: 'time',
-        encoding: 'epoch-millis',
-        format: 'datetime',
-      },
-    ],
+    ...observationFields([observationTime, observationValue]),
   }),
   owner,
   execute: async (args, context, call) => toClientToolResult(
@@ -398,11 +434,8 @@ export const createDevicePropertyAggregateDefinition = <TContext>(
     text: dependencies.copy.description,
     help: dependencies.copy.help,
     capabilities: ['subject.property.aggregate'],
-    intents: [...DEVICE_PROPERTY_AGGREGATE_INTENTS],
-    notFor: [
-      '读取未聚合的原始属性明细',
-      'read unaggregated raw property records',
-    ],
+    intents: [...IOT_DEVICE_PROPERTY_AGGREGATE_INTENTS],
+    notFor: [...IOT_DEVICE_PROPERTY_AGGREGATE_NOT_FOR],
   },
   presentation: toolPresentation(dependencies.copy),
   inputs: dependencies.inputs,
@@ -416,7 +449,7 @@ export const createDevicePropertyAggregateDefinition = <TContext>(
     sourcePolicy: 'EITHER',
     bindArgument: defineClientToolStringArgumentBinding<JsonRecord>('propertyId'),
   }],
-  analytical: DEVICE_PROPERTY_AGGREGATE_ANALYTICAL,
+  analytical: IOT_DEVICE_PROPERTY_AGGREGATE_ANALYTICAL,
   ...(dependencies.temporal ? { temporal: dependencies.temporal } : {}),
   effect: { kind: 'READ', cacheableWithinTurn: true },
   output: clientToolOutput.aggregateSeries<DevicePropertyAggregateResult>({

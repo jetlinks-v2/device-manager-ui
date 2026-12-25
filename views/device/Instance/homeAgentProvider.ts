@@ -1,13 +1,13 @@
 import type { ObjectReference } from '@jetlinks-web-core/object-capability/types';
 import i18n from '@jetlinks-web-core/locales';
-import {
-  registerHomeAgentCapabilityProvider,
-  type HomeAgentCapabilityContext,
-  type HomeAgentCapabilityProvider,
-} from '@jetlinks-web-core/layout/components/AiChat/homeAgentCapabilities';
+import { registerHomeAgentCapabilityProvider } from '@jetlinks-web-core/layout/components/AiChat/homeAgentRegistry';
+import type {
+  HomeAgentCapabilityContext,
+  HomeAgentCapabilityProvider,
+} from '@jetlinks-web-core/layout/components/AiChat/homeAgentContracts';
 import type { AiClientToolDefinition } from '@jetlinks-web-core/layout/components/AiChat/clientTools';
 import { clientToolOutput, defineClientTool } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi';
-import { adaptDeviceSearchPage, deviceRecordSet, withDeviceDisplayValues } from '../../../agentCapabilities/deviceSearchResult';
+import { adaptDeviceSearchPage, deviceRecordSet, resolveSearchPage, withDeviceDisplayValues } from '../../../agentCapabilities/deviceSearchResult';
 import { saveAiAgentHandoff } from '@jetlinks-web-core/layout/components/AiChat/agentHandoff';
 import { deviceListQueryContext, getOrgList, queryDetails } from '../../../api/instance';
 import { findDeviceAgentMenu, isDeviceAgentMenuRoute } from '../../../agentCapabilities/deviceMenus';
@@ -39,40 +39,6 @@ const clampPageSize = (value: unknown) => {
   return Math.min(20, Math.max(1, Math.floor(numberValue)));
 };
 
-const isDiagnosisHandoffGoal = (value: unknown) => {
-  const text = normalizeComparableText(value);
-  return !!text && [
-    '分析',
-    '诊断',
-    '排查',
-    '健康',
-    '稳定',
-    '运行',
-    '今日',
-    '告警',
-    '日志',
-    '接入',
-    '离线',
-    '上线',
-    '下线',
-    '异常',
-    '问题',
-    'analyze',
-    'diagnose',
-    'troubleshoot',
-    'health',
-    'stable',
-    'stability',
-    'running',
-    'operation',
-    'alarm',
-    'log',
-    'offline',
-    'online',
-    'issue',
-  ].some((keyword) => text.includes(keyword));
-};
-
 const isPositiveHandoffIntent = (value: unknown) => {
   if (value === true) return true;
   const text = normalizeComparableText(value);
@@ -96,12 +62,12 @@ const createDeviceAgentHandoff = (
   target: NonNullable<ReturnType<typeof resolveDeviceAgentDetailNavigation>>,
   deviceId: string,
   userGoal: unknown,
-  fallbackPrompt: string,
-  force = false,
+  title: string,
   context?: Record<string, any>,
 ) => {
-  const prompt = (normalizeText(userGoal) || normalizeText(fallbackPrompt)).slice(0, 1000);
-  if (!deviceId || !prompt || (!force && !isDiagnosisHandoffGoal(prompt))) {
+  const prompt = (normalizeText(userGoal)
+    || i18n.global.t('Instance.homeAgent.tool.search.handoffPromptFallback', [title])).slice(0, 1000);
+  if (!deviceId || !prompt) {
     return '';
   }
   return saveAiAgentHandoff({
@@ -180,27 +146,10 @@ const getSpecificDeviceWorkflowGuides = () => [
         description: i18n.global.t('Instance.homeAgent.workflow.specificDevice.step.resolve.description'),
         required: true,
       },
-      {
-        title: i18n.global.t('Instance.homeAgent.workflow.specificDevice.step.handoff.title'),
-        description: i18n.global.t('Instance.homeAgent.workflow.specificDevice.step.handoff.description'),
-        required: true,
-      },
     ],
     output: i18n.global.t('Instance.homeAgent.workflow.specificDevice.output'),
-    notes: i18n.global.t('Instance.homeAgent.workflow.specificDevice.notes'),
   },
 ];
-
-const resolvePagedResult = (response: any) => {
-  const result = response?.result ?? response?.data ?? response ?? {};
-  const data = result?.data ?? result?.records ?? result?.result ?? (Array.isArray(result) ? result : []);
-  const list = Array.isArray(data) ? data : [];
-  const total = Number(result?.total ?? result?.count ?? list.length);
-  return {
-    list,
-    total: Number.isFinite(total) ? total : list.length,
-  };
-};
 
 const enumValue = (value: any) => (
   value && typeof value === 'object' ? value.value : value
@@ -320,7 +269,7 @@ const searchOrganizations = async (keyword: string) => {
     throw new Error(response?.message || 'organization search failed');
   }
 
-  return resolvePagedResult(response)
+  return resolveSearchPage(response)
     .list
     .map(compactOrganization)
     .filter((item) => item.id);
@@ -368,16 +317,14 @@ const resolveOrganizationFilter = async (args: Record<string, any>, context: Hom
     };
   }
 
-  const comparableId = normalizeComparableText(organizationId);
   const comparableName = normalizeComparableText(organizationName || organizationKeyword);
-  const exactMatches = candidates.filter((item) => (
-    (!!comparableId && normalizeComparableText(item.id) === comparableId)
-    || (!!comparableName && normalizeComparableText(item.name) === comparableName)
-    || (!!comparableName && normalizeComparableText(item.code) === comparableName)
-  ));
-  const selected = exactMatches.length
-    ? exactMatches
-    : (candidates.length === 1 ? candidates : []);
+  const exactMatches = candidates.filter(item => organizationId
+    ? item.id === organizationId
+    : normalizeComparableText(item.name) === comparableName
+      || normalizeComparableText(item.code) === comparableName);
+  // A name or code may be shared by different organizations. Never combine their asset scopes.
+  const matches = organizationId || exactMatches.length ? exactMatches : candidates;
+  const selected = matches.length === 1 ? matches : [];
 
   if (!selected.length) {
     return {
@@ -394,11 +341,6 @@ const resolveOrganizationFilter = async (args: Record<string, any>, context: Hom
     selected,
   };
 };
-
-const resolveDeviceHandoffPrompt = (title: string, userGoal?: unknown) => (
-  normalizeText(userGoal)
-  || i18n.global.t('Instance.homeAgent.tool.search.handoffPromptFallback', [title])
-);
 
 const pickSearchContext = (
   args: Record<string, any>,
@@ -451,18 +393,16 @@ const compactDevice = (
   item: Record<string, any>,
   context: HomeAgentCapabilityContext,
   userGoal?: unknown,
-  prepareHandoff = false,
-  searchContext: Record<string, any> = {},
+  searchContext?: Record<string, any>,
 ) => {
   const id = normalizeText(item.id);
   const title = normalizeText(item.name) || id;
   const target = resolveDeviceAgentDetailNavigation(context, toDevice(item));
-  const handoffReady = target && createDeviceAgentHandoff(
+  const handoffReady = searchContext && target && createDeviceAgentHandoff(
     target,
     id,
     userGoal,
-    resolveDeviceHandoffPrompt(title, userGoal),
-    prepareHandoff,
+    title,
     buildDeviceHandoffContext(item, userGoal, searchContext.sourceContext, searchContext),
   );
   const detailLink = target ? buildDeviceDetailLink(target) : undefined;
@@ -485,19 +425,9 @@ const compactDevice = (
     detailRoute: target ? { routeName: target.routeName, params: target.params, query: target.query } : undefined,
     detailLink,
     markdownLink: detailLink ? `[${i18n.global.t('Instance.homeAgent.detailLink', [title])}](${detailLink})` : undefined,
-    handoff: {
-      nextStep: i18n.global.t('Instance.homeAgent.tool.search.handoffNextStep'),
-      singleDeviceDiagnosis: i18n.global.t('Instance.homeAgent.tool.search.handoffSingleDeviceDiagnosis'),
-      contextPrepared: !!handoffReady,
-    },
+    ...(searchContext ? { handoff: { contextPrepared: !!handoffReady } } : {}),
   });
 };
-
-const buildHomeReplyPolicy = () => [
-  i18n.global.t('Instance.homeAgent.tool.search.homeScope'),
-  i18n.global.t('Instance.homeAgent.tool.search.handoffSingleDeviceDiagnosis'),
-  i18n.global.t('Instance.homeAgent.tool.search.handoffNoReport'),
-];
 
 const searchDevices = async (args: Record<string, any>, context: HomeAgentCapabilityContext) => {
   const menu = findDeviceAgentMenu(context, 'instance');
@@ -515,32 +445,19 @@ const searchDevices = async (args: Record<string, any>, context: HomeAgentCapabi
       error: organizationFilter.error,
     };
   }
-  if (organizationFilter.notFound) {
+  if (organizationFilter.notFound || organizationFilter.needsSelection) {
     return {
       ok: true,
-      total: 0,
-      pageIndex: 0,
-      pageSize: clampPageSize(args.limit ?? args.pageSize),
-      items: [],
-      organizationCandidates: [],
-      replyPolicy: buildHomeReplyPolicy(),
-      summary: i18n.global.t('Instance.homeAgent.tool.search.organizationNotFound'),
-      instruction: i18n.global.t('Instance.homeAgent.tool.search.organizationInstruction'),
-    };
-  }
-  if (organizationFilter.needsSelection) {
-    return {
-      ok: true,
-      total: 0,
       pageIndex: 0,
       pageSize: clampPageSize(args.limit ?? args.pageSize),
       items: [],
       organizationCandidates: organizationFilter.candidates,
       needsOrganizationSelection: true,
-      replyPolicy: buildHomeReplyPolicy(),
-      summary: i18n.global.t('Instance.homeAgent.tool.search.organizationNeedSelection', [
-        organizationFilter.candidates.length,
-      ]),
+      summary: organizationFilter.notFound
+        ? i18n.global.t('Instance.homeAgent.tool.search.organizationNotFound')
+        : i18n.global.t('Instance.homeAgent.tool.search.organizationNeedSelection', [
+          organizationFilter.candidates.length,
+        ]),
       instruction: i18n.global.t('Instance.homeAgent.tool.search.organizationInstruction'),
     };
   }
@@ -559,30 +476,12 @@ const searchDevices = async (args: Record<string, any>, context: HomeAgentCapabi
     throw new Error(response?.message || 'device instance search failed');
   }
 
-  const { list, total } = resolvePagedResult(response);
+  const { list, total } = resolveSearchPage(response);
   const latestUserGoal = resolveLatestUserGoal(context);
   const explicitUserGoal = firstTextArg(args, 'userGoal');
   const explicitSourceContext = firstTextArg(args, 'handoffContext');
-  const handoffGoalText = [
-    explicitUserGoal,
-    latestUserGoal,
-    args.intent,
-    args.keyword,
-    args.query,
-    args.idOrName,
-    args.name,
-    args.deviceName,
-    args.id,
-    args.deviceId,
-    explicitSourceContext,
-  ].map(normalizeText).filter(Boolean).join(' ');
-  const shouldPrepareHandoff = total === 1
-    || isPositiveHandoffIntent(args.handoffIntent)
-    || isDiagnosisHandoffGoal(handoffGoalText);
-  const handoffPromptSource = isPositiveHandoffIntent(args.handoffIntent) || isDiagnosisHandoffGoal(handoffGoalText)
-    ? (explicitUserGoal || latestUserGoal || handoffGoalText)
-    : (explicitUserGoal || latestUserGoal);
-  const handoffSearchContext = pickSearchContext(args, {
+  const shouldPrepareHandoff = total === 1 && list.length === 1 && isPositiveHandoffIntent(args.handoffIntent);
+  const handoffSearchContext = shouldPrepareHandoff ? pickSearchContext(args, {
     sourceContext: explicitSourceContext || latestUserGoal,
     latestUserMessage: context.latestUserMessage ? {
       content: latestUserGoal,
@@ -591,7 +490,7 @@ const searchDevices = async (args: Record<string, any>, context: HomeAgentCapabi
     matchedTotal: total,
     returnedCount: list.length,
     selectedOrganizations: organizationFilter.selected,
-  });
+  }) : undefined;
   return {
     ok: true,
     total,
@@ -607,25 +506,18 @@ const searchDevices = async (args: Record<string, any>, context: HomeAgentCapabi
     items: list.map((item) => compactDevice(
       item,
       context,
-      handoffPromptSource,
-      shouldPrepareHandoff,
+      explicitUserGoal || latestUserGoal,
       handoffSearchContext,
     )),
-    replyPolicy: buildHomeReplyPolicy(),
-    handoff: {
-      nextStep: i18n.global.t('Instance.homeAgent.tool.search.handoffNextStep'),
-      singleDeviceDiagnosis: i18n.global.t('Instance.homeAgent.tool.search.handoffSingleDeviceDiagnosis'),
-    },
-    summary: i18n.global.t('Instance.homeAgent.tool.search.summary', [
+    summary: total === undefined ? undefined : i18n.global.t('Instance.homeAgent.tool.search.summary', [
       total,
       list.length,
     ]),
-    instruction: i18n.global.t('Instance.homeAgent.tool.search.linkInstruction'),
   };
 };
 
-const createDeviceInstanceTools = (): AiClientToolDefinition<HomeAgentCapabilityContext>[] => ([
-  defineClientTool<Record<string, any>, HomeAgentCapabilityContext, Awaited<ReturnType<typeof searchDevices>>>({
+const createDeviceInstanceTools = (): AiClientToolDefinition<HomeAgentCapabilityContext>[] => {
+  const tool = defineClientTool<Record<string, any>, HomeAgentCapabilityContext, Awaited<ReturnType<typeof searchDevices>>>({
     id: DEVICE_INSTANCE_SEARCH_TOOL,
     presentation: {
       displayName: i18n.global.t('Instance.homeAgent.tool.search.displayName'),
@@ -785,8 +677,11 @@ const createDeviceInstanceTools = (): AiClientToolDefinition<HomeAgentCapability
     effect: { kind: 'READ' },
     owner: { module: 'device-manager-ui', group: 'device-search' },
     execute: async (args, context) => adaptDeviceSearchPage(await searchDevices(args, context)),
-  }),
-]);
+  });
+  // Retain explicit legacy arguments for replay. New handoffs already have the request and search context.
+  tool.expands = { ...tool.expands, 'x-model-compatibility': { legacyArguments: ['userGoal', 'handoffContext'] } };
+  return [tool];
+};
 
 const createDeviceInstanceCapabilities = (context: HomeAgentCapabilityContext) => {
   const currentRoute = isDeviceInstanceRoute(context);
@@ -805,6 +700,7 @@ const createDeviceInstanceCapabilities = (context: HomeAgentCapabilityContext) =
       order: 10,
       keywords: ['device', 'instance', 'search', '设备', '实例', '搜索'],
       metadata: {
+        objectType: DEVICE_AGENT_SUBJECT_TYPE,
         currentRoute,
         promptExamples: getPromptExamples(),
       },

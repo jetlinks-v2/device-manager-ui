@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { request } from '@jetlinks-web/core'
-import type { AiClientToolOutputField } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi'
+import type { AiClientToolOutputField, ClientToolExecutionResult } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi'
 import type { HomeAgentCapabilityContext } from '@jetlinks-web-core/layout/components/AiChat/homeAgentContracts'
+import zh from '../locales/lang/zh.json'
+import en from '../locales/lang/en.json'
+import ja from '../locales/lang/ja.json'
 import { deviceDashboardHomeAgentProvider } from '../views/device/DashBoard/homeAgentProvider'
 
 import {
@@ -13,6 +16,69 @@ import {
 
 import { deviceMetricsService } from '../agentCapabilities/deviceAnalysis/deviceMetrics.service.ts'
 import { createDeviceAnalysisTools } from '../agentCapabilities/deviceAnalysis/tools.ts'
+import { adaptDeviceSearchPage, deviceRecordSet, resolveSearchPage } from '../agentCapabilities/deviceSearchResult'
+
+test('device record counts use the producer label independently of the selected fields', () => {
+  const records = deviceRecordSet(() => [])
+  assert.equal(records.resolveLabel?.({}, [], [], 'en'), 'UnifiedDeviceList.title')
+})
+
+const expectPage = <T>(result: ClientToolExecutionResult<T>, outcome: 'success' | 'partial') => {
+  if (result.outcome === 'failure') throw new Error(result.failure.message)
+  assert.equal(result.outcome, outcome)
+  return result
+}
+
+test('search retains an authorized page separately from its compact candidates and population', () => {
+  const items = ['one', 'two'].map(id => ({
+    id, reference: { type: 'device', id }, state: { value: 'offline', text: 'Offline' },
+    detailRoute: { params: { id } }, detailLink: '#' + id, markdownLink: '[' + id + '](#' + id + ')',
+  }))
+  for (const [pageIndex, rows, more] of [[0, items, true], [1, items, true], [2, items.slice(0, 1), false]] as const) {
+    const { list, total } = resolveSearchPage({ result: { records: rows, count: '5' } })
+    const result = expectPage(adaptDeviceSearchPage({ ok: true, items: list, pageIndex, pageSize: 2, total }), 'success')
+    assert.equal(result.requestSatisfied, true)
+    assert.equal(result.exhaustive, false)
+    assert.equal(result.displayTruncated, true)
+    assert.equal(result.supportsAbsenceClaim, false)
+    assert.deepEqual(result.facts, { hasMore: more })
+    assert.equal(result.summary?.hasMore, more)
+    assert.equal(result.summary?.nextPage, more ? pageIndex + 1 : undefined)
+    assert.equal(result.data.items, rows)
+    assert.deepEqual(result.summary?.items, rows.map(({ detailRoute, detailLink, ...facts }) => facts))
+    assert.deepEqual(result.cardinality, { kind: 'record-set', returnedCount: rows.length, recordCount: 5, totalCount: 5 })
+  }
+})
+
+test('unknown counts, gaps, out-of-range pages and pending organization selection never prove absence', () => {
+  const rows = [{ id: 'one' }, { id: 'two' }]
+  for (const payload of [rows, { data: [] }, { data: rows, total: '' }, { records: rows, total: 1 },
+    { result: { data: rows, total: -1 } }, { data: { records: rows, count: 1.5 } }]) {
+    const { list, total } = resolveSearchPage(payload)
+    assert.equal(total, undefined)
+    const result = expectPage(adaptDeviceSearchPage({ ok: true, items: list, total, pageSize: 2 }), 'partial')
+    assert.equal(result.requestSatisfied, false)
+    assert.equal(result.exhaustive, false)
+    assert.equal(result.supportsAbsenceClaim, false)
+    assert.equal(result.facts?.hasMore, undefined)
+    assert.equal(result.summary?.total, undefined)
+    assert.deepEqual(result.cardinality, { kind: 'preview', displayedCount: list.length })
+  }
+  for (const [pageIndex, total, items] of [[0, 5, rows.slice(0, 1)], [3, 5, []], [1, 0, []]] as const) {
+    const page = expectPage(adaptDeviceSearchPage({ ok: true, pageIndex, pageSize: 2, total, items: [...items] }), 'partial')
+    assert.equal(page.requestSatisfied, false)
+    assert.equal(page.exhaustive, false)
+    assert.equal(page.supportsAbsenceClaim, false)
+  }
+  const selection = expectPage(adaptDeviceSearchPage({ ok: true, needsOrganizationSelection: true, items: [], total: 0 }), 'partial')
+  assert.equal(selection.status, 'needs-selection')
+  assert.equal(selection.supportsAbsenceClaim, false)
+  assert.equal(selection.cardinality, undefined)
+  assert.equal(selection.summary?.total, undefined)
+  assert.equal(selection.facts?.hasMore, undefined)
+  assert.throws(() => resolveSearchPage({ status: 403, message: 'denied', result: { total: 0, data: [] } }), /denied/)
+  assert.throws(() => resolveSearchPage({ result: { total: 0 } }))
+})
 
 const stateSummary = {
   total: 20,
@@ -43,18 +109,61 @@ test('dashboard keeps its detail object and binds only the four returned state m
   assert.equal(output?.shape, 'device.dashboard.statistics')
   assert.equal(output?.recordPath, '$.device')
   assert.deepEqual(fields.map(field => field.name), Object.keys(device))
-  assert.deepEqual(fields, commonFields.filter(field => Object.hasOwn(device, field.name)))
-  const originalGet = request.get
-  const counts = [device.total, device.online, device.offline]
-  request.get = (async () => ({ status: 200, result: counts.shift() })) as typeof request.get
+  const scope = 'DashBoard.homeAgent.tool.deviceStats'
+  assert.equal(output?.label, `${scope}.scope`)
+  assert.deepEqual(fields, commonFields.filter(field => Object.hasOwn(device, field.name)).map(field =>
+    field.name === 'total' || field.name === 'offline' ? { ...field, label: `${scope}.${field.name}` } : field))
+  assert.equal(commonFields.find(field => field.name === 'offline')?.label, 'IotGeneralAgent.metrics.offlineDevices')
+  const dictionaries: Record<string, Record<string, unknown>> = { zh, en, ja }
+  for (const [locale, messages] of Object.entries(dictionaries)) {
+    for (const key of [output.label, ...fields.map(field => field.label), `${scope}.description`, `${scope}.help`]) {
+      const message = key && messages[key]
+      assert.ok(typeof message === 'string' && message.trim(), `${locale}: ${key}`)
+    }
+    assert.notEqual(messages[`${scope}.offline`], messages['IotGeneralAgent.metrics.offlineDevices'])
+  }
+  const originalPost = request.post
+  let calls = 0
+  let rows: Array<{ state: string | null; total: number }> = [
+    { state: 'offline', total: device.offline }, { state: 'online', total: device.online },
+  ]
+  request.post = (async (url: string, body: any) => {
+    calls++
+    assert.equal(url, '/device/instance/_aggregation')
+    assert.deepEqual(body.groupBy, [{ column: 'state' }])
+    assert.deepEqual(body.columns, [{ column: 'id', alias: 'total', aggregation: 'COUNT' }])
+    assert.deepEqual(body.filter.terms.flatMap((item: any) => item.terms), [])
+    return { status: 200, result: rows }
+  }) as typeof request.post
   try {
     const result = await tool.execute({}, context, { id: 'dashboard-stats-call', toolName: tool.id })
+    assert.equal(calls, 1)
     assert.deepEqual(result.__clientToolOutputs.output0, { ok: true, device })
     assert.deepEqual(result.summary.device, device)
     assert.equal(result.outputBindings[0].recordPath, '$.device')
+    assert.equal(result.outputBindings[0].label, output.label)
     assert.deepEqual(result.outputBindings[0].fields, output?.fields)
+    const visible = [
+      { accessProvider: 'mqtt-server-gateway', state: 'online' },
+      { accessProvider: 'mqtt-server-gateway', state: 'offline' },
+      { accessProvider: 'mqtt-server-gateway', state: 'notActive' },
+      { accessProvider: 'agent-device-gateway', state: 'online' },
+      { accessProvider: 'fixed-media', state: 'offline' },
+    ]
+    rows = Array.from(Map.groupBy(visible, item => item.state), ([state, items]) => ({ state, total: items.length }))
+    const all = await tool.execute({}, context, { id: 'all-devices', toolName: tool.id })
+    assert.deepEqual(all.summary.device, { total: 5, online: 2, offline: 2, onlineRate: 40 })
+    rows = [{ state: 'online', total: 2 }, { state: 'notActive', total: 1 }, { state: null, total: 2 }]
+    const mixed = await tool.execute({}, context, { id: 'mixed', toolName: tool.id })
+    assert.deepEqual(mixed.summary.device, { total: 5, online: 2, offline: 0, onlineRate: 40 })
+    rows = []
+    const empty = await tool.execute({}, context, { id: 'empty', toolName: tool.id })
+    assert.deepEqual(empty.summary.device, { total: 0, online: 0, offline: 0, onlineRate: 0 })
+    assert.equal(calls, 4)
+    request.post = (async () => ({ status: 403, result: [], message: 'denied' })) as typeof request.post
+    await assert.rejects(async () => tool.execute({}, context, { id: 'denied', toolName: tool.id }), /denied/)
   } finally {
-    request.get = originalGet
+    request.post = originalPost
   }
 })
 
