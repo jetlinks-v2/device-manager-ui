@@ -3,6 +3,8 @@ import type { IotTelemetryPoint } from '../../types'
 export type RealtimeAccessMode = 'read' | 'readwrite' | 'write' | 'none'
 export type RealtimeEventLevel = 'info' | 'major' | 'critical'
 
+export type PropertySnapshotState = 'loading' | 'ready' | 'error'
+
 export interface RealtimePropertyRow {
   id: string
   name: string

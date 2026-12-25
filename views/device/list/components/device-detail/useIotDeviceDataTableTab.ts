@@ -2,7 +2,7 @@ import type { SetupContext } from 'vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { DevicePropertyValue } from '../../services/iotDeviceDetailReal.service'
-import type { RealtimeEventRow, RealtimePropertyRow } from './iotDeviceDetail.types'
+import type { PropertySnapshotState, RealtimeEventRow, RealtimePropertyRow } from './iotDeviceDetail.types'
 import {
   getImageFileSource,
   getPropertyDisplayUnit,
@@ -18,6 +18,7 @@ export type IotDeviceDataTableTabProps = {
   properties: RealtimePropertyRow[]
   events: RealtimeEventRow[]
   canWrite?: boolean
+  propertySnapshotState: (row: RealtimePropertyRow) => PropertySnapshotState
 }
 export type IotDeviceDataTableTabEvents = {
   'property-value': [value: DevicePropertyValue]

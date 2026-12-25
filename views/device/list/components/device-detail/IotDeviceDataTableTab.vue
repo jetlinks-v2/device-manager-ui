@@ -115,14 +115,18 @@
                 </a-tooltip>
               </div>
             </header>
-            <div class="property-value">
-              <IotDevicePropertyValuePreview
-                :value="propertyPreviewValue(liveProperty(item))"
-                :value-type="liveProperty(item).valueType"
-                :data-type="liveProperty(item).dataType"
-                :name="liveProperty(item).name"
-              />
-              <span v-if="propertyCardUnit(liveProperty(item))">{{ propertyCardUnit(liveProperty(item)) }}</span>
+            <div class="property-value" :aria-busy="propertySnapshotState(liveProperty(item)) === 'loading'">
+              <SkeletonText v-if="propertySnapshotState(liveProperty(item)) === 'loading'" :width="72" :height="24" />
+              <template v-else-if="propertySnapshotState(liveProperty(item)) === 'ready'">
+                <IotDevicePropertyValuePreview
+                  :value="propertyPreviewValue(liveProperty(item))"
+                  :value-type="liveProperty(item).valueType"
+                  :data-type="liveProperty(item).dataType"
+                  :name="liveProperty(item).name"
+                />
+                <span v-if="propertyCardUnit(liveProperty(item))">{{ propertyCardUnit(liveProperty(item)) }}</span>
+              </template>
+              <strong v-else>—</strong>
             </div>
             <IotDevicePropertySparkline
               :property="liveProperty(item)"
@@ -131,7 +135,9 @@
               :time-range="propertyTimeRange"
             />
             <footer>
-              <span>{{ propertyReportTime(liveProperty(item)) }}</span>
+              <SkeletonText v-if="propertySnapshotState(liveProperty(item)) === 'loading'" :width="108" />
+              <span v-else-if="propertySnapshotState(liveProperty(item)) === 'error'">{{ $t('comm.api.requestFailed') }}</span>
+              <span v-else>{{ propertyReportTime(liveProperty(item)) }}</span>
             </footer>
           </article>
         </template>
@@ -149,6 +155,7 @@
 </template>
 
 <script setup lang="ts">
+import SkeletonText from '@jetlinks-web-core/components/SkeletonText'
 import IotDevicePropertyDetailModal from './IotDevicePropertyDetailModal.vue'
 import IotDeviceEventHistoryPane from './IotDeviceEventHistoryPane.vue'
 import IotDevicePropertyReadModal from './IotDevicePropertyReadModal.vue'

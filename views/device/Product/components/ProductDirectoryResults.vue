@@ -420,6 +420,13 @@ function actionTooltip(action: ProductListAction) {
   flex: 1;
   min-height: 0;
 }
+/* 空态占位以表体实际可视宽度为上限，避免滚动条宽度估算造成假溢出。 */
+.product-results :deep(.ant-table-empty .ant-table-body) {
+  container-type: inline-size;
+}
+.product-results :deep(.ant-table-placeholder .ant-table-expanded-row-fixed) {
+  max-inline-size: 100cqi;
+}
 .product-results :deep(.ant-table-thead > tr > th),
 .product-results :deep(.ant-table-thead > tr > td) {
   background: var(--shell-table-head-bg, transparent);

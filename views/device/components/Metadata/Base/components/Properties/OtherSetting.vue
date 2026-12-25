@@ -80,12 +80,13 @@
                                         }"
                   >
                     <BooleanSelect v-if="inline && record.type?.type === 'boolean'" inline allow-unset style="width:100%" v-model:value="configValue[record.property]" :placeholder="$t('ThingModelEditor.chooseSetting',{name:record.name || record.property})" :true-label="record.type.trueText" :false-label="record.type.falseText" :true-value="record.type.trueValue" :false-value="record.type.falseValue" :disabled="_disabled(record.property)" :aria-label="record.name || record.property" />
-                    <Editable v-else-if="inline && ['enum','string','int','long','float','double'].includes(record.type?.type)" mode="form" style="width:100%" v-model:value="configValue[record.property]" :type="record.type?.type==='enum'?'select':['int','long','float','double'].includes(record.type?.type)?'number':'string'" :component-props="{id:`${settingId}-${record.property}`,'aria-label':record.name || record.property,options:getOptions(item,index).map(option=>({...option,value:record.property==='storageType'?String(option.value):option.value})),disabled:_disabled(record.property),...(['int','long'].includes(record.type?.type)?{precision:0}:{}),placeholder:$t(record.type?.type==='enum'?'ThingModelEditor.chooseSetting':'ThingModelEditor.enterSetting',{name:record.name || record.property})}">
+                    <Editable v-else-if="inline && ['enum','string','int','long','float','double'].includes(record.type?.type)" mode="form" style="width:100%" :value="settingModelValue(item, index)" @update:value="configValue[record.property] = $event" :type="record.type?.type==='enum'?'select':['int','long','float','double'].includes(record.type?.type)?'number':'string'" :component-props="{id:`${settingId}-${record.property}`,'aria-label':record.name || record.property,options:getOptions(item,index).map(option=>({...option,value:record.property==='storageType'?String(option.value):option.value})),disabled:_disabled(record.property),...(['int','long'].includes(record.type?.type)?{precision:0}:{}),placeholder:$t(record.type?.type==='enum'?'ThingModelEditor.chooseSetting':'ThingModelEditor.enterSetting',{name:record.name || record.property})}">
                       <template #option="{label,value:choice,description}"><span class="metadata-setting-option"><SelectOption :label="label" :description="description" /><span v-if="record.property==='storageType' && ['direct','ignore'].includes(choice)" @mousedown.prevent.stop><DocumentHelp code="device/Product" :help-key="`metadata.storage.${choice}`" /></span></span></template>
                     </Editable>
                     <a-select
                       v-else-if="record.property === 'storageType' && record.type?.type === 'enum'"
-                      v-model:value="configValue[record.property]"
+                      :value="settingModelValue(item, index)"
+                      @update:value="configValue[record.property] = $event"
                       :id="`${settingId}-${record.property}`"
                       :aria-label="record.name || record.property"
                       :bordered="!inline"
@@ -221,7 +222,7 @@ const props = withDefaults(defineProps<PropertySettingsProps>(), {
 })
 
 const { readonly, canEditReferences, editingReferences, editReferences, modalContainer, modalVisible, apply, cancel, load, loading, saving, dirty, ready, error, showContent, visible, config, _disabled, popContainer,
-  conflictData, configValue, tableWrapperRef, getOptions, settingValue, showMetrics, metricsRef, booleanOptions, metrics, showKeyProperty } = usePropertyOtherSettings(props, emit)
+  conflictData, configValue, tableWrapperRef, getOptions, settingModelValue, settingValue, showMetrics, metricsRef, booleanOptions, metrics, showKeyProperty } = usePropertyOtherSettings(props, emit)
 </script>
 
 <style scoped lang='less'>

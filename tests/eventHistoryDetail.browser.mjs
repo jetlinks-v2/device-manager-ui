@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import { readFile, mkdtemp, rm } from 'node:fs/promises'
+import { readFile, mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { createServer } from 'node:http'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { tmpdir } from 'node:os'
+import { homedir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -21,6 +21,8 @@ const browserBinary = process.env.EVENT_DETAIL_BROWSER || [
   '/usr/bin/google-chrome', '/usr/bin/chromium',
 ].find(existsSync)
 assert.ok(browserBinary, 'Set EVENT_DETAIL_BROWSER to Chrome or Edge')
+const reviewRoot = resolve(process.platform === 'win32' ? 'D:/CodexData' : join(homedir(), 'CodexData'),
+  'page-review', 'device-property-pagination')
 
 const source = `
 import { createApp, h, reactive, nextTick } from 'vue'
@@ -72,10 +74,20 @@ let scopeId = 0
 const bundle = await build({
   absWorkingDir: runtimeRoot, stdin: { contents: source, resolveDir: runtimeRoot, loader: 'ts' },
   bundle: true, write: false, format: 'iife', platform: 'browser',
-  define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': JSON.stringify({VITE_TOKEN_KEY:'X-Access-Token'}) },
+  define: {
+    'process.env.NODE_ENV': '"production"',
+    'import.meta.env': JSON.stringify({ VITE_TOKEN_KEY: 'X-Access-Token' }),
+    __VUE_OPTIONS_API__: 'true', __VUE_PROD_DEVTOOLS__: 'false', __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: 'false',
+  },
   plugins: [{ name: 'event-history-harness', setup(context) {
+    context.onResolve({ filter: /^@jetlinks-web-core\/components$/ }, () => ({ path: 'components', namespace: 'fixture' }))
+    context.onResolve({ filter: /^@jetlinks-web-core\/components\/DocumentHelp$/ }, () => ({ path: 'help', namespace: 'fixture' }))
+    context.onResolve({ filter: /^@jetlinks-web-core\/utils$/ }, () => ({ path: 'messages', namespace: 'fixture' }))
     context.onResolve({ filter: /^(event-test-locales|@jetlinks-web-core\/locales)$/ }, () => ({ path: 'locales', namespace: 'fixture' }))
     context.onResolve({ filter: /@device-manager-ui\/api\/deviceDetail$/ }, () => ({ path: 'property', namespace: 'fixture' }))
+    context.onResolve({ filter: /^@jetlinks-web-core\/components\/CorePagination$/ }, () => ({
+      path: join(runtimeRoot, 'jetlinks-web-core/src/components/CorePagination/index.vue'),
+    }))
     context.onResolve({ filter: /@jetlinks-web-core\/components\/ConditionFilter$/ }, () => ({ path: 'filter', namespace: 'fixture' }))
     context.onResolve({ filter: /(@vuemap\/vue-amap|@jetlinks-web-core\/components\/AMapComponent)$/ }, () => ({ path: 'map', namespace: 'fixture' }))
     context.onResolve({ filter: /iotDeviceDetailReal\.service$/ }, () => ({ path: 'service', namespace: 'fixture' }))
@@ -84,6 +96,8 @@ const bundle = await build({
     context.onLoad({ filter: /.*/, namespace: 'fixture' }, async ({ path }) => {
       const contents = path === 'locales'
         ? `import { createI18n } from 'vue-i18n'; import zh from ${JSON.stringify(join(moduleRoot, 'locales/lang/zh.json'))}; export default createI18n({ legacy:false, locale:'zh', messages:{zh} })`
+        : path === 'components' ? `export { default as CorePagination } from ${JSON.stringify(join(runtimeRoot, 'jetlinks-web-core/src/components/CorePagination/index.vue'))}`
+        : path === 'help' ? 'export default () => null'
         : path === 'filter' ? `export { cloneTerms } from ${JSON.stringify(join(runtimeRoot, 'jetlinks-web-core/src/components/ConditionFilter/utils.ts'))}; export default () => null`
         : path === 'map' ? 'export const ElAmapMarker = () => null; export default () => null'
         : path === 'property' ? `export const iotDeviceDetailRealApi = {
@@ -93,7 +107,7 @@ const bundle = await build({
               return { result: { total: 1, pageIndex: 0, data: [{ id: 1, timestamp: 1794470000000, value: globalThis.state.propertyValue }] } }
             }
           }`
-        : path === 'messages' ? `export const onlyMessage = value => globalThis.queryErrors.push(value); export const getToken = () => ''; export const randomString = () => 'event-fixture'`
+        : path === 'messages' ? `export const onlyMessage = value => globalThis.queryErrors.push(value); export const getToken = () => ''; export const randomString = () => 'event-fixture'; export const getImage = value => value`
         : path === 'units' ? `export const getUnit = async () => ({ success:true, result:[{id:'percent',symbol:'%'}] })`
         : `export const formatApiTime = value => new Date(value).toISOString(); export const iotDeviceDetailRealApi = { queryEvent: async (...args) => { globalThis.queryCalls.push(args); return globalThis.queryOverride ? globalThis.queryOverride(...args) : {result:{data:[globalThis.fixture],total:1,pageIndex:0}} } }`
       return { contents, loader: 'ts', resolveDir: runtimeRoot }
@@ -124,14 +138,20 @@ const server = createServer((request, response) => {
   response.setHeader('content-type', request.url === '/app.js' ? 'text/javascript' : 'text/html; charset=utf-8')
   response.end(request.url === '/app.js' ? bundle.outputFiles[0].text : html)
 })
-server.listen(0, '127.0.0.1')
-await once(server, 'listening')
-console.log('Local fixture server listening')
-const profile = await mkdtemp(join(tmpdir(), 'event-detail-browser-'))
-console.log('Created isolated browser profile')
-const browser = spawn(browserBinary, ['--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--remote-debugging-port=0', '--remote-allow-origins=*', `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true })
-let socket
+let profile, browser, socket
 try {
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  console.log('Local fixture server listening')
+  await mkdir(reviewRoot, { recursive: true })
+  profile = await mkdtemp(join(reviewRoot, 'profile-'))
+  console.log('Created isolated browser profile')
+  browser = spawn(browserBinary, [
+    '--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-gpu',
+    '--remote-debugging-port=0', '--remote-allow-origins=*', `--user-data-dir=${profile}`,
+    `--disk-cache-dir=${join(profile, 'disk-cache')}`, 'about:blank',
+  ], { stdio: 'ignore', windowsHide: true })
+  await once(browser, 'spawn')
   // Windows Edge writes the endpoint to the profile even when its launcher does not forward stderr.
   const endpoint = await (async () => {
     const deadline = Date.now() + 15000
@@ -168,6 +188,7 @@ try {
   const { targetId } = await send('Target.createTarget', { url: 'about:blank' })
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true })
   const command = (method, params) => send(method, params, sessionId)
+  await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: join(profile, 'downloads') })
   await command('Runtime.enable')
   await command('Page.bringToFront')
   // 无头 Chrome 在未拦截的 Esc 后可能将目标页置为 hidden，暂停 Ant 离场动画的 RAF。
@@ -185,7 +206,7 @@ try {
       await new Promise(resolve => setTimeout(resolve, 80))
     }
     console.error(await evaluate(`({
-      open: state.propertyOpen, visibility: document.visibilityState, propertyCalls,
+      open: globalThis.state?.propertyOpen, visibility: document.visibilityState, propertyCalls: globalThis.propertyCalls,
       dialog: [...document.querySelectorAll('[role="dialog"]')].map(el => [el.className, el.clientWidth]),
     })`))
     throw new Error(`Timeout: ${expression}; ${JSON.stringify(browserErrors)}`)
@@ -239,7 +260,7 @@ try {
       const visible = selector => [...document.querySelectorAll(selector)].filter(el => el.getClientRects().length)
       return {
         dialogs: visible('[role="dialog"]').length, masks: visible('.ant-modal-mask').length,
-        overflow: visible('.ant-modal-content, .property-detail-modal, .detail-list, .history-detail, .history-value')
+        overflow: visible('.ant-modal-content, .property-detail-modal, .detail-list, .property-detail-modal .jtable-pagination, .history-detail, .history-value')
           .filter(el => el.scrollWidth > el.clientWidth + 1 || el.getBoundingClientRect().right > innerWidth + 1)
           .map(el => [el.className, el.clientWidth, el.scrollWidth]),
         footer: visible('.ant-modal-footer button').length,
@@ -323,6 +344,38 @@ try {
   await escape()
   await waitFor(`!state.propertyOpen && ![...document.querySelectorAll('[role="dialog"]')].some(el => el.getClientRects().length)`)
   console.log('PASS: 390x844, object and array inline previews, no horizontal overflow, confirm and second Escape close the dialog')
+  await evaluate(`globalThis.propertyCalls.length = 0;
+    globalThis.propertyOverride = (_deviceId, _propertyId, { pageIndex, pageSize }) => ({ result: {
+      total: 21, data: Array.from({ length: Math.min(pageSize, 21 - pageIndex * pageSize) }, (_, index) => ({
+        timestamp: 1794470000000 - index * 1000, value: pageIndex * pageSize + index,
+      })),
+    }});
+    state.propertyType = 'double'; state.propertyOpen = true; flush()`)
+  const pager = '.property-detail-modal .jtable-pagination'
+  const summary = `${pager} .ant-pagination-total-text`
+  const expectRange = (start, end) => waitFor(
+    `document.querySelector('${summary}')?.textContent.replace(/\\s/g, '').includes('${start}-${end}条/总共21条')`,
+  )
+  await expectRange(1, 8)
+  await assertLayout()
+  assert.ok(await evaluate(`![...document.querySelectorAll('${pager} .ant-pagination-item, ${pager} .ant-pagination-options-quick-jumper')].some(el => el.getClientRects().length)`))
+  assert.ok(await evaluate(`document.querySelector('${pager} .ant-pagination-prev button').disabled`))
+  await click(`${pager} .ant-pagination-next button`)
+  await expectRange(9, 16)
+  await evaluate(`document.querySelector('${pager} .ant-select-selector')
+    .dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); flush()`)
+  const pageSizeOptions = `[...document.querySelectorAll('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option')]`
+  await waitFor(`${pageSizeOptions}.length === 4`)
+  assert.deepEqual(await evaluate(`${pageSizeOptions}.map(el => parseInt(el.textContent, 10))`), [8, 12, 24, 48])
+  await evaluate(`${pageSizeOptions}[1].click(); flush()`)
+  await expectRange(1, 12)
+  await click(`${pager} .ant-pagination-next button`)
+  await expectRange(13, 21)
+  assert.ok(await evaluate(`document.querySelector('${pager} .ant-pagination-next button').disabled`))
+  assert.deepEqual(await evaluate(`propertyCalls.map(([, , q]) => [q.pageIndex, q.pageSize])`), [[0, 8], [1, 8], [0, 12], [1, 12]])
+  await evaluate(`globalThis.propertyOverride = () => ({ result: { total: 0, data: [] } }); state.deviceId = 'device-empty'; flush()`)
+  await waitFor(`!!document.querySelector('.detail-list__empty') && !document.querySelector('${pager}')`)
+  console.log('PASS: shared property pagination preserves sizes, resets to page one once, and hides when empty')
   assert.deepEqual(browserErrors, [])
   assert.deepEqual(await evaluate('queryErrors'), [])
   console.log('Browser verification complete: 0 browser exceptions, 0 rejected promises')
@@ -330,13 +383,21 @@ try {
   console.error(error)
   throw error
 } finally {
-  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ id: -1, method: 'Browser.close' }))
-  socket?.close()
-  browser.kill()
-  server.close()
-  if (browser.exitCode === null && browser.signalCode === null) {
-    await Promise.race([once(browser, 'exit').catch(() => {}), new Promise(resolve => setTimeout(resolve, 2000))])
+  const running = () => browser?.pid && browser.exitCode === null && browser.signalCode === null
+  try {
+    if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ id: -1, method: 'Browser.close' }))
+  } finally {
+    socket?.close()
+    server.close()
+    server.closeAllConnections()
+    if (running()) await once(browser, 'exit', { signal: AbortSignal.timeout(3000) }).catch(() => {})
+    if (running()) {
+      browser.kill()
+      if (running()) await once(browser, 'exit', { signal: AbortSignal.timeout(5000) })
+    }
+    if (profile) {
+      assert.ok(resolve(profile).startsWith(reviewRoot + sep), 'Browser profile cleanup must stay inside the review directory')
+      await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+    }
   }
-  assert.ok(resolve(profile).startsWith(resolve(tmpdir()) + sep), 'Browser profile cleanup must stay inside the temporary directory')
-  await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }).catch(() => {})
 }
