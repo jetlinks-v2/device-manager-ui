@@ -7,25 +7,9 @@ export const MAP_TOOL = {
     'geoJson': 'geoJson',
 }
 
-export const syncChildren = (code: string, area: any[], syncAll: boolean) => {
-    const findItem = (code: string, children: any[] = []): any[] => {
-        let _children: any[] = []
-        children.some(item => {
-            if (item.code === code ) {
-                _children = item.children
-                return true
-            } else if (item.children) {
-                _children = findItem(code, item.children)
-                return _children?.length
-            }
-            return false
-        })
+export const DISTRICT_LEVEL = 4
 
-        return _children?.map(item => {
-            item.children = syncAll ? item.children : []
-            return item
-        })
-    }
-
-    return findItem(code, area)
+/** 旧项目省级为一级，内置目录另含国家层。 */
+export function legacyCatalogLevel(level?: number) {
+    return level == null ? undefined : level + 1
 }

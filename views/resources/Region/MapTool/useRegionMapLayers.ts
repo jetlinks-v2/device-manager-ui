@@ -3,6 +3,7 @@ import { ConcurrencyControl } from '@jetlinks-web-core/utils/concurrency-control
 import { getAreaMap } from '@device-manager-ui/api/geo/map'
 import { regionGeoJson, type RegionFeature } from './regionGeoJson'
 import { detailSize, type MapViewport } from './mapViewport'
+import { DISTRICT_LEVEL } from '../util'
 import type { RegionMapScene } from './useRegionMapView'
 
 const EXPAND_PIXELS = 240, COLLAPSE_PIXELS = 180
@@ -38,7 +39,7 @@ export function useRegionMapLayers(scene: Ref<RegionMapScene | undefined>, viewp
     async function detail(feature: RegionFeature): Promise<RegionFeature[]> {
       if (request.signal.aborted) return [feature]
       const id = String(feature.properties.areaId || ''), size = detailSize(feature, view!)
-      if (!id || feature.properties.expandable === false || Number(feature.properties.catalogLevel) >= 4
+      if (!id || feature.properties.expandable === false || Number(feature.properties.catalogLevel) >= DISTRICT_LEVEL
         || size < (expanded.has(id) ? COLLAPSE_PIXELS : EXPAND_PIXELS)) return [feature]
       if (remaining <= 0 || reads >= REQUEST_BUDGET) { limited.value = true; return [feature] }
       const resolution = 2 ** Math.ceil(Math.log2(Math.max(1, size)))

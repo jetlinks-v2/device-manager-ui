@@ -24,6 +24,16 @@
         "name": "地区管理",
         "owner": "iot",
         "id": "area-management",
+        "accessSupport": {
+          "text": "支持",
+          "value": "support"
+        },
+        "supportDataAccess": true,
+        "assetType": "area",
+        "assetTypes": [
+          "area",
+          "device"
+        ],
         "url": "/resources/regions",
         "icon": "GlobalOutlined",
         "sortIndex": 1,
@@ -50,6 +60,12 @@
             "permission": "area",
             "actions": [
               "query"
+            ]
+          },
+          {
+            "permission": "geo-manager",
+            "actions": [
+              "find-geo"
             ]
           }
         ],

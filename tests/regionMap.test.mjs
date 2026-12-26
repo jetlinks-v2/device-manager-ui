@@ -80,6 +80,7 @@ const triangle = { type: 'FeatureCollection', features: [{ type: 'Feature', prop
 function hook(dependencies) {
   const map = { ...api, ...dependencies }
   const shared = { vue, '@device-manager-ui/api/geo/map': map,
+    '../util': load('views/resources/Region/util.ts'),
     '@jetlinks-web-core/utils/concurrency-control': load('../../jetlinks-web-core/src/utils/concurrency-control.ts'),
     './regionGeoJson': load('views/resources/Region/MapTool/regionGeoJson.ts'),
     './mapViewport': load('views/resources/Region/MapTool/mapViewport.ts', { './mapPoints': load('views/resources/Region/MapTool/mapPoints.ts') }) }

@@ -1,6 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { cloneDeep } from "lodash-es";
-import { delRegion, updateRegion, updateRegionOrder, getRegionDetail, streamRegionList } from "@device-manager-ui/api/geo/region";
+import { delRegion, updateRegionState, updateRegionOrder, getRegionDetail, streamRegionList } from "@device-manager-ui/api/geo/region";
 import { useArea, useRegion } from "../hooks";
 import { onlyMessage } from "@jetlinks-web/utils";
 import { useI18n } from "vue-i18n";
@@ -29,7 +29,6 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
 
 
   const builtin = useArea();
-  const { areaTree } = builtin;
   const displayName = (node: Record<string, any>) => i18nText(node.name, node.i18nMessages?.name, locale.value);
 
 
@@ -69,7 +68,9 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
       const response = await getRegionDetail(node.id);
       if (sequence !== detailGeneration) return;
       if (!response.success || !response.result) throw new Error('Region detail unavailable');
-      emit('select', response.result.code, response.result);
+      const detail = response.result;
+      const hiddenParent = detail.parentId && !findNodeById(treeData.value, detail.parentId);
+      emit('select', detail.code, hiddenParent ? { ...detail, parentId: undefined } : detail);
     } catch {
       if (sequence === detailGeneration) { selectedReadId = undefined; detailFailed.value = true; emit('select'); }
     } finally { if (sequence === detailGeneration) emit('loading', false); }
@@ -110,10 +111,12 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
   };
 
   const onEdit = async (node: Record<string, any>) => {
+    // 绘图草稿只能从地图的 openSave 返回，普通编辑不能接管这次会话。
+    if (regionState.treeMask) return;
     const sequence = ++editGeneration;
     try {
       const response = await getRegionDetail(node.id);
-      if (sequence !== editGeneration || !response.success || !response.result) return;
+      if (sequence !== editGeneration || regionState.treeMask || !response.success || !response.result) return;
       mode.value = 'edit';
       current.value = response.result;
       visible.value = true;
@@ -163,22 +166,13 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
   };
 
   const onAdd = (_data?: any) => {
+    if (regionState.treeMask) return;
     editGeneration++;
     mode.value = "add";
-    const _children = _data ? _data.children || [] : treeData.value;
+    const _children = _data ? _data.children || [] : treeData.value.filter(node => !node.parentId);
     const lastItem = _children.length ? _children[_children.length - 1] : null;
     const sortIndex = lastItem ? lastItem.sortIndex + 1 : 1;
-    current.value = _data
-      ? {
-          parentId: _data.id,
-          parentFullName: _data.fullName,
-          sortIndex: sortIndex,
-        }
-      : {
-          parentId: undefined,
-          parentFullName: undefined,
-          sortIndex: sortIndex,
-        };
+    current.value = { parentId: _data?.id, sortIndex };
 
     visible.value = true;
   };
@@ -194,19 +188,20 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
       }
     };
     const source = locate(data, info.dragNode.key);
-    if (!source || source.node.id === info.node.key || locate(source.node.children || [], info.node.key)) return;
+    if (!source || (!source.parent && source.node.parentId) || source.node.id === info.node.key || locate(source.node.children || [], info.node.key)) return;
     source.nodes.splice(source.index, 1);
     const target = locate(data, info.node.key);
     if (!target) return;
     const position = info.dropPosition - Number(info.node.pos.split('-').at(-1));
     const inside = !info.dropToGap || (position === 1 && info.node.expanded && target.node.children?.length);
+    if (!inside && !target.parent && target.node.parentId) return;
     const destination = inside ? (target.node.children ||= []) : target.nodes;
     source.node.parentId = inside ? target.node.id : (target.node.parentId || '');
     destination.splice(inside ? 0 : target.index + (position < 0 ? 0 : 1), 0, source.node);
     if (source.parent) source.parent.isLeaf = source.nodes.length === 0;
     if (inside) target.node.isLeaf = false;
     const updates = new Map<string, { id: string; parentId: string; sortIndex: number }>();
-    for (const siblings of new Set<any[]>([source.nodes, destination])) siblings.forEach((node, index) => {
+    for (const siblings of new Set<any[]>([source.nodes, destination])) siblings.filter(node => siblings !== data || !node.parentId).forEach((node, index) => {
       node.sortIndex = index + 1;
       const original = locate(treeData.value, node.id)?.node;
       if (original?.sortIndex !== node.sortIndex || (original?.parentId || '') !== (node.parentId || ''))
@@ -233,14 +228,17 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
   const selectById = (id: string) => {
     const node = findNodeById(treeData.value, id);
     searchValue.value = undefined;
-    let parentId = node?.parentId;
+    if (!node) return;
+    let parentId = node.parentId;
     const visited = new Set<string>();
     while (parentId && !visited.has(parentId)) {
+      const parent = findNodeById(treeData.value, parentId);
+      if (!parent) break;
       visited.add(parentId);
-      parentId = findNodeById(treeData.value, parentId)?.parentId;
+      parentId = parent.parentId;
     }
     expandedKeys.value = [...new Set([...expandedKeys.value, ...visited])];
-    return selectRegion(node || { id });
+    return selectRegion(node);
   };
 
   const treeLoading = ref(false);
@@ -277,7 +275,8 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
       ? nodes.filter(node => node.level <= INITIAL_EXPAND_DEPTH && !node.isLeaf).map(node => node.id)
       : expandedKeys.value.filter(id => indexed.get(id)?.children?.length);
     // Commit a complete tree once; network chunks must not insert/reflow rows under the reader.
-    treeData.value = nodes.filter(node => node.level === 1);
+    // A directly granted node can be visible without any of its ancestors.
+    treeData.value = nodes.filter(node => !indexed.has(node.parentId));
     const selected = indexed.get(String(selectedKeys.value[0])) || treeData.value[0];
     if (selected) void selectRegion(selected);
     else {
@@ -292,7 +291,7 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
     if (geoJson && regionState.saveCache) {
       regionState.saveCache.geoJson = geoJson;
     }
-    current.value = regionState.saveCache;
+    // 保留原详情用于取消和变更比较，草稿由编辑会话恢复。
     visible.value = true;
     regionState.treeMask = false;
   };
@@ -313,7 +312,7 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
     else if (key === 'state' && node.state && !changingStateId.value) {
       changingStateId.value = node.id;
       try {
-        const response = await updateRegion({ id: node.id, state: node.state.value === 'disabled' ? 'enabled' : 'disabled' });
+        const response = await updateRegionState(node.id, node.state.value === 'disabled' ? 'enabled' : 'disabled');
         if (response.success) {
           onlyMessage($t('Save.index.968210-20'));
           await handleSearch();
@@ -325,5 +324,5 @@ export function useRegionTree(emit: { (event: 'select', code?: string, node?: Re
       onOk: () => onRemove(node.id),
     });
   };
-  return { builtin, displayName, searchValue, filteredTreeData, treeExpandedKeys, detailFailed, retrySelection, reordering, changingStateId, onAdd, treeData, expandedKeys, selectedKeys, onDrop, areaSelect, selectById, visible, mode, current, areaTree, onSave, onClose, openSave, hasPerm, canAdd, canDelete, onNodeAction, editSelected, treeLoading, treeFailed, handleSearch };
+  return { builtin, displayName, searchValue, filteredTreeData, treeExpandedKeys, detailFailed, retrySelection, reordering, changingStateId, onAdd, treeData, expandedKeys, selectedKeys, onDrop, areaSelect, selectById, visible, mode, current, onSave, onClose, openSave, hasPerm, canAdd, canDelete, onNodeAction, editSelected, treeLoading, treeFailed, handleSearch };
 }

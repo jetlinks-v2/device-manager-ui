@@ -17,7 +17,7 @@ const { code } = transformSync(readFileSync(resolve(root,'../../jetlinks-web-cor
 const controlModule = { exports:{} }; new Function('module','exports',code)(controlModule,controlModule.exports)
 const renderer = vue.createRenderer({ createElement:()=>({children:[]}),createText:text=>({text}),createComment:()=>({}),insert:(child,parent)=>parent.children?.push(child),remove(){},setText(){},setElementText(){},parentNode:()=>null,nextSibling:()=>null,patchProp(){} })
 function mount(scene, view, read) {
-  const { useRegionMapLayers } = load('useRegionMapLayers', { vue, './regionGeoJson': geometry, './mapViewport': viewport,
+  const { useRegionMapLayers } = load('useRegionMapLayers', { vue, '../util': load('../util'), './regionGeoJson': geometry, './mapViewport': viewport,
     '@device-manager-ui/api/geo/map': { getAreaMap: read }, '@jetlinks-web-core/utils/concurrency-control': controlModule.exports })
   let state
   const visible = vue.ref(true), app=renderer.createApp({setup(){state=useRegionMapLayers(scene,view,visible);return()=>vue.h('div')}})

@@ -1,326 +1,238 @@
-import {reactive, ref, watch} from 'vue';
-import {updateRegion, validateName, validateCode,getRegionList} from '@device-manager-ui/api/geo/region';
-import {cloneDeep, omit} from "lodash-es";
-import { onlyMessage } from "@jetlinks-web/utils";
-import {useRegion, type RegionForm} from "../hooks";
-import {syncChildren} from "../util";
+import { computed, reactive, ref, watch } from 'vue'
+import { cloneDeep, omit } from 'lodash-es'
+import type { FormInstance } from 'ant-design-vue'
+import { useI18n } from 'vue-i18n'
+import { onlyMessage } from '@jetlinks-web/utils'
 import { i18nText } from '@jetlinks-web-core/components'
-import { useI18n } from 'vue-i18n';
+import { importBuiltinRegion, updateRegion, type BuiltinRegion, type RegionDirectoryRow } from '@device-manager-ui/api/geo/region'
+import { useRegion, type RegionForm, type useArea } from '../hooks'
+import { legacyCatalogLevel } from '../util'
 import { useWeatherLocations } from '../weather/useWeatherLocations'
 
-export function useRegionSave(props: { data: Record<string, any>; treeData: any[]; areaTree: any[]; mode: 'add' | 'edit' }, emit: (event: 'close' | 'save', data?: Record<string, any>) => void) {
+export interface DirectoryNode extends RegionDirectoryRow {
+  children?: DirectoryNode[]
+}
 
-  const weatherLocations = useWeatherLocations()
+interface ParentOption {
+  value: string
+  title: string
+  disabled: boolean
+  children?: ParentOption[]
+}
 
+interface EditorProps {
+  data: Partial<RegionForm> & { state?: RegionDirectoryRow['state'] }
+  treeData: DirectoryNode[]
+  builtin: Pick<ReturnType<typeof useArea>, 'hasChildren'>
+  mode: 'add' | 'edit'
+}
 
-
-  const { t: $t, locale } = useI18n();
-
-
-
-  const areaList = ref<Record<string, any>[]>([]);
-  const loading = ref<boolean>(false);
-  const geoJsonVisible = ref<boolean>(false);
-
-  const formRef = ref();
+/** 每次开窗独立持有草稿，地图往返恢复草稿。导入范围仅在这次提交生效。 */
+export function useRegionSave(props: EditorProps, emit: (event: 'close' | 'save') => void) {
+  const { t, locale } = useI18n()
   const regionState = useRegion()
-
-  const init = {
-    parentId: undefined,
-    id: undefined,
-    name: undefined,
-    description: undefined,
-    i18nMessages: {},
-    code: undefined,
-    features: undefined,
-    children: [],
-    properties: {
-      weatherLocationId: undefined,
-      type: 'builtin',
-      partition: 'none',
-      sync: true,
-      syncAll: false,
-    },
-    sortIndex: props.data.sortIndex || 1,
-    geoJson: undefined,
-  };
-
+  const weatherLocations = regionState.weatherLocations ?? useWeatherLocations()
+  const original = props.data
+  const draft = regionState.saveCache || original
+  const changingSource = ref(props.mode === 'add' || !!regionState.saveCache || !draft.code)
+  const weatherOpen = ref(false)
+  const parentOpen = ref(false)
+  const loading = ref(false)
+  const saveError = ref<string>()
+  const geoJsonVisible = ref(false)
+  const formRef = ref<FormInstance>()
+  const scope = ref<'none' | 'direct' | 'all'>('none')
+  const initialFullName = original.properties?.customFullName === false ? '' : original.fullName ?? ''
   const modelRef = reactive<RegionForm>({
-    parentId: undefined,
-    id: undefined,
-    name: undefined,
-    description: undefined,
-    i18nMessages: {},
-    code: undefined,
-    features: undefined,
-    children: [],
+    ...cloneDeep(omit(draft, ['children', 'state', 'properties'])),
+    fullName: regionState.saveCache ? draft.fullName : initialFullName,
+    sortIndex: draft.sortIndex ?? 1,
     properties: {
-      weatherLocationId: undefined,
       type: 'builtin',
       partition: 'none',
-      sync: true,
-      syncAll: false,
+      ...cloneDeep(omit(draft.properties || {}, ['sync', 'syncAll'])),
     },
-    sortIndex: props.data.sortIndex || 1,
-    geoJson: undefined,
-  });
+  })
+  const isBuiltin = computed(() => modelRef.properties.type === 'builtin')
+  let builtin: NonNullable<typeof regionState.builtinDraft> = regionState.builtinDraft || (isBuiltin.value
+    ? { code: modelRef.code, name: modelRef.name, level: modelRef.properties.catalogLevel }
+    : {})
+  let customCode = isBuiltin.value ? undefined : modelRef.code
+  const builtinName = ref(builtin.name)
+  const selectedId = ref(builtin.id)
+  const canCheckChildren = computed(() => isBuiltin.value && !!modelRef.code && original.state?.value !== 'disabled')
+  const hasChildren = ref(true)
+  const canImport = computed(() => canCheckChildren.value && hasChildren.value)
 
-  const updateGeoJson = (json?: Record<string, any>) => {
+  // 普通编辑沿用当前区划，不查内置目录。只有显式选中候选后才检查下级。
+  watch(() => canCheckChildren.value && selectedId.value, async (id, _, onCleanup) => {
+    hasChildren.value = !id
+    if (!id) return
+    const controller = new AbortController()
+    const { signal } = controller
+    onCleanup(() => controller.abort())
+    try {
+      const found = await props.builtin.hasChildren(id, signal)
+      if (!signal.aborted) hasChildren.value = found
+    } catch {
+      // 查询失败时保留手动选择范围的能力，导入仍由服务端校验。
+      if (!signal.aborted) hasChildren.value = true
+    }
+  }, { immediate: true })
+  regionState.saveCache = undefined
+  regionState.builtinDraft = undefined
+
+  // 只在选择上级时生成候选，收起时只取当前上级的名称。
+  const parent = computed(() => {
+    const find = (rows: DirectoryNode[]): DirectoryNode | undefined => {
+      for (const row of rows) {
+        if (row.id === modelRef.parentId) return row
+        const child = row.children && find(row.children)
+        if (child) return child
+      }
+    }
+    return modelRef.parentId ? find(props.treeData) : undefined
+  })
+  const displayName = (row: DirectoryNode) => i18nText(row.name, row.i18nMessages?.name, locale.value)
+  const parentRestricted = computed(() => !!modelRef.parentId && !parent.value)
+  const parentValue = computed(() => modelRef.parentId ? {
+    value: modelRef.parentId,
+    label: parent.value ? displayName(parent.value) : t('Region.edit.parentRestricted'),
+  } : undefined)
+  const areaList = computed(() => {
+    const project = (rows: DirectoryNode[]): ParentOption[] => rows
+      .filter(row => row.id !== modelRef.id)
+      .map(row => ({
+        value: row.id,
+        title: displayName(row),
+        disabled: row.state?.value === 'disabled',
+        children: row.children?.length ? project(row.children) : undefined,
+      }))
+    return project(props.treeData)
+  })
+  function changeParent(value?: { value: string }) {
+    if (parentRestricted.value) return
+    modelRef.parentId = value?.value
+    const siblings = value ? parent.value?.children : props.treeData
+    modelRef.sortIndex = modelRef.parentId === original.parentId && original.sortIndex != null
+      ? original.sortIndex
+      : (siblings || []).reduce((max, row) => Math.max(max, row.sortIndex ?? 0), 0) + 1
+  }
+
+  function changeSource(type: RegionForm['properties']['type']) {
+    if (modelRef.properties.type === type) return
+    if (isBuiltin.value) {
+      builtin = { code: modelRef.code, name: builtinName.value, level: modelRef.properties.catalogLevel, id: selectedId.value }
+      modelRef.code = customCode
+    } else {
+      customCode = modelRef.code
+      modelRef.code = builtin.code
+      modelRef.properties.catalogLevel = builtin.level
+    }
+    modelRef.properties.type = type
+    scope.value = 'none'
+    formRef.value?.clearValidate('code')
+  }
+
+  function selectBuiltin(row: BuiltinRegion) {
+    if (!modelRef.name || modelRef.name === builtinName.value) modelRef.name = row.name
+    selectedId.value = row.id
+    builtinName.value = row.name
+    modelRef.code = row.code
+    modelRef.properties.catalogLevel = row.level
+    scope.value = 'none'
+    formRef.value?.clearValidate('code')
+  }
+
+  const weatherSummary = computed(() => {
+    const { weatherQuery, weatherLocationId } = modelRef.properties
+    if (weatherQuery) return [weatherQuery.longitude, weatherQuery.latitude].join(', ')
+    if (weatherLocationId) return weatherLocations.locations.value.find(row => row.id === weatherLocationId)?.name || weatherLocationId
+    return t(weatherLocations.nameQueryEnabled.value ? 'Region.edit.autoWeather' : 'Region.edit.unset')
+  })
+
+  function handleCancel() {
+    if (loading.value) return
+    regionState.showGeoJson = true
+    emit('close')
+  }
+
+  function showEditMap() {
+    regionState.treeMask = true
+    regionState.saveCache = modelRef
+    regionState.builtinDraft = builtin
+    regionState.showTool()
+    regionState.showGeoJson = false
+    if (modelRef.geoJson) regionState.layerSetData(modelRef.geoJson)
+    else regionState.type = undefined
+    regionState.editType = props.mode
+    emit('close')
+  }
+
+  function updateGeoJson(json?: Record<string, unknown>) {
     modelRef.geoJson = json
     geoJsonVisible.value = false
   }
 
-  const handleCancel = (data?: Record<string, any>) => {
-    if (modelRef.properties.type === 'custom') {
-      if (props.mode === 'add') {
-        regionState.mapInit()
-      } else {
-        regionState.mapReadOnly(modelRef.geoJson)
+  function payload() {
+    const data = omit(modelRef, ['features'])
+    data.parentId = modelRef.parentId || ''
+    // 未编辑时不回传旧值。空字符串明确要求恢复自动生成。
+    if ((data.fullName ?? '') === initialFullName) delete data.fullName
+    else data.fullName = data.fullName?.trim() ?? ''
+    data.properties = omit(modelRef.properties, ['customFullName'])
+    if (data.fullName) data.properties.customFullName = true
+    if (isBuiltin.value) {
+      data.properties.partition = 'none'
+      // 旧地区按项目层级加一解析边界。移动前固定原目录层级，避免边界随上级变化。
+      if (original.id && original.code === data.code && original.level != null
+        && (original.properties?.type ?? 'builtin') === 'builtin') {
+        data.properties.catalogLevel ??= legacyCatalogLevel(original.level)
       }
+    } else delete data.properties.catalogLevel
+    // PATCH 忽略缺省字段。显式移除原边界时提交空集合，避免继续遮蔽新选的内置边界。
+    const unchangedSource = (original.properties?.type ?? 'builtin') === data.properties.type
+      && original.code === data.code && (original.properties?.partition ?? 'none') === data.properties.partition
+    if (isBuiltin.value || data.properties.partition === 'none') {
+      data.geoJson = unchangedSource ? original.geoJson : undefined
     }
-    regionState.showGeoJson = true
-    emit('close', data);
-  };
-
-  const typeChange = (type: string) => {
-    modelRef.geoJson = undefined
-    modelRef.children = []
-    modelRef.properties.sync =false
+    if (original.geoJson && !data.geoJson) data.geoJson = { type: 'FeatureCollection', features: [] }
+    return data
   }
 
-  const traceEdit = () => {
-    const newData: any = {
-      ...props.data,
-      ...modelRef,
-    }
-
-    handleCancel(newData)
-  }
-
-  const showEditMap = (type: boolean) => {
-    regionState.treeMask = true
-    regionState.saveCache = modelRef
-    regionState.showTool()
-    regionState.showGeoJson = false
-
-    if (type) {
-      regionState.layerSetData(modelRef.geoJson)
-    } else { // 新增
-      regionState.type = undefined
-    }
-
-    regionState.editType = props.mode
-
-    emit('close')
-  }
-  // 异步加载子节点数据
-  const onLoadData = async (treeNode: any) => {
-    return new Promise<void>(async (resolve) => {
-      // 如果节点已经有子节点且不为空数组，则不需要加载
-      if (treeNode.children && treeNode.children.length > 0) {
-        resolve();
-        return;
-      }
-
+  async function handleSave() {
+    if (loading.value || !formRef.value) return
+    loading.value = true
+    saveError.value = undefined
+    try {
       try {
-        const params = {
-          paging: false,
-          sorts: [{ name: "sortIndex", order: "asc" }],
-          terms: [{
-            column: 'parentId',
-            value: treeNode.id,
-            termType: "eq",
-          }],
-        };
-
-        const resp = await getRegionList(params);
-        if (resp.success) {
-          const children = (resp.result || []).map((item: any) => ({
-            ...item,
-            key: item.id,
-            title: i18nText(item.name, item.i18nMessages?.name, locale.value),
-            value: item.id,
-            disabled: item.state?.value === 'disabled',
-            isLeaf: false, // 默认都不是叶子节点，允许展开查询
-            children: undefined, // 设置为 undefined，表示可以异步加载
-          }));
-
-          // 递归更新树节点
-          const updateTreeNode = (nodes: any[], targetId: string, newChildren: any[]): any[] => {
-            return nodes.map(node => {
-              if (node.id === targetId) {
-                return {
-                  ...node,
-                  children: newChildren.length > 0 ? newChildren : undefined,
-                  isLeaf: newChildren.length === 0
-                };
-              }
-              if (node.children && node.children.length > 0) {
-                return {
-                  ...node,
-                  children: updateTreeNode(node.children, targetId, newChildren)
-                };
-              }
-              return node;
-            });
-          };
-
-          // 更新树数据
-          areaList.value = updateTreeNode(areaList.value, treeNode.id, children);
-        }
-      } catch (error) {
-        console.error('加载子节点失败:', error);
+        await formRef.value.validate()
+      } catch {
+        if (modelRef.properties.weatherQuery) weatherOpen.value = true
+        return
       }
-
-      resolve();
-    });
-  };
-  const treeSelect = (id: string, label: unknown[], extra: any) => {
-    let children: any[]
-    if (extra) {
-      children = extra?.triggerNode?.props.children || []
-    } else {
-      children = props.treeData
+      const data = payload()
+      const response = canImport.value && scope.value !== 'none'
+        ? await importBuiltinRegion(data, scope.value === 'all')
+        : await updateRegion(data, { hiddenError: true })
+      if (response.status !== 200 || response.success === false) throw response
+      regionState.showGeoJson = true
+      regionState.stateInit()
+      onlyMessage(t('Save.index.968210-20'))
+      emit('save')
+    } catch (error) {
+      const failure = error as { status?: number; message?: string; response?: { status?: number; data?: { message?: string } } }
+      const status = failure?.response?.status ?? failure?.status
+      const message = failure?.response?.data?.message ?? failure?.message
+      if (status === 403) saveError.value = t('Region.edit.permissionDenied')
+      else if ((status === 400 || status === 409) && message) saveError.value = message
+      else saveError.value = t('Region.edit.saveFailed')
+    } finally {
+      loading.value = false
     }
-    const lastItem = children.length ? children[children.length - 1] : {}
-    modelRef.sortIndex = lastItem.sortIndex ? lastItem.sortIndex + 1 : 1
   }
 
-  const handleSave = () => {
-    formRef.value
-      .validate()
-      .then(async (_data: any) => {
-        const newData: any = {
-          ...omit(props.data, ['parentFullName', 'parentId', 'state']),
-          ...omit(modelRef, ['state']),
-        }
-        newData.fullName = props.data.parentFullName ? props.data.parentFullName + modelRef.name : modelRef.name
-        newData.parentId = newData.parentId || ''
-        if (newData.properties.type === 'builtin') {
-          const findCatalogLevel = (nodes: Record<string, any>[]): number | undefined => {
-            for (const node of nodes) {
-              if (node.code === newData.code) return node.level
-              const level = findCatalogLevel(node.children || [])
-              if (level != null) return level
-            }
-          }
-          newData.properties.catalogLevel = newData.properties.catalogLevel
-            ?? (newData.id && props.data.level ? props.data.level + 1 : findCatalogLevel(props.areaTree))
-        }
-
-        if(props.mode === 'edit'){
-          newData.fullName  = props.data.fullName
-        }
-
-        if (newData.properties.sync) {
-          const existing = newData.id ? await getRegionList({ paging: false, terms: [{ column: 'parentId', termType: 'eq', value: newData.id }] }) : { success: true, result: [] }
-          if (!existing.success) throw new Error('Existing child regions unavailable')
-          const arr = cloneDeep(props.areaTree)
-          const _syncChildren = syncChildren(newData.code, arr, newData.properties.syncAll)
-
-          const different = _syncChildren.filter(item => {
-            if (existing.result.some((oldItem: { code: string }) => oldItem.code === item.code)) {
-              return false
-            }
-
-            if (!item.fullName) {
-              item.fullName = newData.fullName + item.name
-            }
-
-            return true
-          })
-
-          const fromCatalog = (item: Record<string, any>): Record<string, any> => {
-            const { id, children, state, ...extra } = item
-            return { ...extra, properties: { ...item.properties, type: 'builtin', catalogLevel: item.level },
-              children: children?.map(fromCatalog) }
-          }
-          newData.children = different.map(fromCatalog)
-        } else delete newData.children
-
-        loading.value = true;
-        const resp = await updateRegion(newData).finally(() => {
-          loading.value = false;
-          regionState.showGeoJson = true
-        });
-        if (resp.status === 200) {
-          regionState.stateInit()
-          onlyMessage($t('Save.index.968210-20'));
-          emit('save');
-        }
-        regionState.showGeoJson = true
-      })
-      .catch((err: any) => {
-      })
-  }
-
-  const vailName = async (_: Record<string, any>, value: string) => {
-    if (!props?.data?.id && value) {
-      const resp = await validateName(value, props.data.id);
-      if (resp.status === 200 && !resp.result?.passed) {
-        return Promise.reject($t('Save.index.968210-21'));
-      } else {
-        return Promise.resolve();
-      }
-    } else {
-      return Promise.resolve();
-    }
-  };
-
-  const vailCode = async (_: Record<string, any>, value: string) => {
-    if (!props?.data?.id && value) {
-      const resp = await validateCode(value, props.data.id);
-      if (resp.status === 200 && !resp.result?.passed) {
-        return Promise.reject($t('Save.index.968210-22'));
-      } else {
-        return Promise.resolve();
-      }
-    } else {
-      return Promise.resolve();
-    }
-  };
-
-  const onChange = () => {
-    modelRef.features = undefined;
-  };
-
-  watch(
-    () => JSON.stringify(props.data),
-    (val) => {
-
-      if (props.mode === 'add') {
-        // 添加子
-        Object.assign(modelRef, init, JSON.parse(val || '{}'));
-      } else if (props.mode === 'edit') {
-        // 编辑
-        Object.assign(modelRef, JSON.parse(val || '{}'));
-      } else {
-        Object.assign(modelRef, init);
-      }
-      modelRef.properties = { ...init.properties, ...modelRef.properties }
-    },
-    {immediate: true},
-  );
-
-
-  // 处理树数据，为异步加载设置正确的属性
-  const processTreeData = (data: any[]): any[] => {
-    return data.map(item => ({
-      ...item,
-      key: item.id,
-      title: i18nText(item.name, item.i18nMessages?.name, locale.value),
-      value: item.id,
-      disabled: item.state?.value === 'disabled',
-      isLeaf: false, // 默认都不是叶子节点，允许展开查询
-      children: item.children && item.children.length > 0 ? processTreeData(item.children) : undefined, // 如果有子节点则递归处理，否则设为 undefined 以触发异步加载
-    }));
-  };
-
-  watch([() => JSON.stringify(props.treeData), locale], () => {
-    areaList.value = processTreeData(JSON.parse(JSON.stringify(props.treeData)))
-    // if (props.mode === 'add' && modelRef.properties.sync) {
-    //   // modelRef.children = props.areaTree?.[0]?.children
-    // }
-  }, {immediate: true})
-  return { areaList, loading, geoJsonVisible, formRef, modelRef, updateGeoJson, handleCancel, typeChange, showEditMap, onLoadData, treeSelect, handleSave, weatherLocations }
+  return { areaList, parentOpen, parentRestricted, parentValue, changeParent, loading, saveError, geoJsonVisible, formRef, modelRef,
+    updateGeoJson, handleCancel, changeSource, isBuiltin, changingSource, builtinName, scope, selectBuiltin,
+    showEditMap, handleSave, weatherLocations, weatherSummary, weatherOpen, canImport }
 }
