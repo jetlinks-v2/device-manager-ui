@@ -33,11 +33,13 @@ test('uses a battery reading and platform-observed activity samples, without cla
   assert.equal(template.inputDefinitions.find(({ id }) => id === 'activity').source.maxPoints, 4096)
 })
 
-test('uses the endurance state as the primary output and retains only the estimate and state as history', () => {
-  assert.deepEqual(template.options.presentation.settings, { primaryOutput: 'enduranceState', summaryOutputs: ['activityCount'] })
+test('keeps state, estimated days and activity count in history, with diagnostics latest-only', () => {
+  assert.deepEqual(template.options.presentation.settings, { primaryOutput: 'enduranceState', summaryOutputs: ['activityCount'], resultFactsOutput: 'enduranceResultFacts' })
   assert.deepEqual(template.outputs.map(({ metricId, persist }) => [metricId, persist]), [
-    ['enduranceState', true], ['remainingDays', true], ['activityCount', false], ['batteryObservationAge', false], ['temperatureAdjustment', false],
+    ['enduranceState', true], ['remainingDays', true], ['activityCount', true], ['batteryObservationAge', false], ['temperatureAdjustment', false], ['enduranceResultFacts', false],
   ])
+  assert.equal(template.version, '5')
+  assert.ok(template.outputs.every(output => output.publish === false))
   const state = template.definitions.find(({ id }) => id === 'enduranceState').resultType.elements
   assert.deepEqual(state.map(({ value, text }) => [value, text]), [
     [0, '续航充足'], [1, '进入换电窗口'], [2, '需尽快换电'], [3, '已到安全余量'], [4, '无法估算'],
@@ -140,5 +142,80 @@ test('requires explicit, fresh temperature evidence only when temperature correc
   assert.equal(byId.tf.valueType.min, 1)
   assert.equal(simulation.configuration.inputMappings.temperature.thingId, 'example-weather-station')
   assert.equal(simulation.configuration.parameters.t, true)
-  assert.match(template.outputs.find(({ metricId }) => metricId === 'temperatureAdjustment').displayHint.zh, /其他有权限设备/)
+  const temperatureStates = template.definitions.find(({ id }) => id === 'temperatureAdjustment').resultType.elements
+  assert.deepEqual(temperatureStates.map(({ value, text }) => [value, text]), [
+    [0, '未启用'], [1, '处于参考范围'], [2, '超出参考范围'], [3, '温度依据不足'], [4, '温度修正配置无效'],
+  ])
+  const firstActivity = simulation.samples.find(({ metricId }) => metricId === 'telemetry').eventTime
+  const lastTemperature = simulation.samples.filter(({ metricId }) => metricId === 'ambientTemperature').at(-1).eventTime
+  const validity = simulation.configuration.parameters.th
+  assert.ok(firstActivity >= lastTemperature && firstActivity - lastTemperature < validity)
+  assert.ok(simulation.endAt - lastTemperature >= validity)
+  assert.equal(template.parameterDefinitions.length, 12)
+  for (const parameter of template.parameterDefinitions) {
+    const description = template.options.i18nMessages[`parameter.${parameter.id}.description`]
+    assert.equal(description.zh, parameter.description)
+    assert.ok(description.en && description.ja)
+  }
+  assert.match(byId.p.description, /4096 条/)
+
+})
+
+
+test('a fresh charge at or below the reserve takes priority without inventing days', () => {
+  const rule = key => template.definitions.find(({ id }) => id === key).expressionTree.root
+  const evaluate = (node, context) => {
+    const child = x => evaluate(x, context)
+    if (node.type === 'literal') return node.valueType === 'int' ? Number(node.value) : node.value
+    if (node.type === 'reference') return node.path.reduce((value, key) => value?.[key] ?? null, context[node.id] ?? null)
+    if (node.type === 'conditional') return child(node.condition) ? child(node.whenTrue) : child(node.whenFalse)
+    if (node.type === 'logical') return node.operator === 'and' ? node.operands.every(child) : node.operands.some(child)
+    const a = child(node.left), b = child(node.right)
+    return { eq: () => a === b, ne: () => a !== b, ge: () => a >= b, le: () => a <= b, lt: () => a < b, gt: () => a > b,
+      subtract: () => a - b }[node.operator]()
+  }
+  const now = simulation.configuration.enabledAt
+  const status = (battery, { days = null, age = 0, reserve = 10, sameRound = true } = {}) => evaluate(rule('enduranceState'), {
+    battery, remainingDays: days, sample: { processTime: now }, params: { r: reserve, h: 60_000, u: 3, a: 14 },
+    metricValues: { battery: { inputTimeEnd: now - age }, remainingDays: { evaluationTime: sameRound ? now : now - 1 } },
+  })
+  assert.equal(status(9), 3)
+  assert.equal(status(10), 3)
+  assert.equal(status(9, { age: 60_000 }), 4)
+  assert.equal(status(-1), 4)
+  assert.equal(status(9, { reserve: 100 }), 4)
+  assert.equal(status(9, { reserve: null }), 4)
+  assert.equal(status(11, { days: 2.4, sameRound: false }), 4)
+  assert.equal(status(11, { days: 3 }), 2)
+  assert.equal(status(11, { days: 14 }), 1)
+  assert.equal(status(11, { days: 14.01 }), 0)
+})
+
+test('hints explain the current state, distinguish missing evidence from zero samples, and never reuse an old correction', async () => {
+  const { metricCardReading, metricVisibleOutputs } = await loadMetricTestModule('../../rule-engine-manager-ui/components/Metric/resultSummary.ts')
+  const { metricMessages } = await loadMetricTestModule('../../rule-engine-manager-ui/components/Metric/messages.ts')
+  const current = { evaluationTime: 120_000, dataVersion: 'current', status: 'success', quality: { valid: true } }
+  const output = id => template.outputs.find(({ metricId }) => metricId === id)
+  const translate = (key, args = {}) => (metricMessages.zh[key] || key).replace(/\{(\w+)\}/g, (_, field) => args[field])
+  const read = (id, value, evidence, days = null, version = 'current') =>
+    metricCardReading(output(id), { ...current, value }, { ...current, value: evidence, dataVersion: version }, template,
+      { remainingDays: { ...current, value: days } }, 'zh-CN', translate)
+  assert.ok(!metricVisibleOutputs(template).includes(output('enduranceResultFacts')))
+  assert.match(read('enduranceState', 3, { battery: 9, reserve: 10 }).hint, /9%.*安全余量 10%/)
+  assert.equal(read('enduranceState', 3, { battery: 9, reserve: 10 }).detail, undefined)
+  assert.equal(read('enduranceState', 3, {}, 0).detail, '预计剩余续航 0.0 天')
+  assert.match(read('enduranceState', 2, { urgent: 3 }, 2.4).hint, /2\.4 天.*提前 3 天/)
+  assert.match(read('enduranceState', 4, { issue: 4 }).hint, /电量读数已过期/)
+  assert.match(read('enduranceState', 4, { issue: 5 }).hint, /未取得活动量历史样本数/)
+  assert.match(read('enduranceState', 4, { issue: 6 }).hint, /样本数为 0/)
+  assert.doesNotMatch(read('enduranceState', 4, { issue: 6 }, null, 'old').hint, /样本数为 0/)
+  const temperature = { temperature: 35, temperatureUnit: '°C', lower: 5, upper: 30 }
+  assert.match(read('temperatureAdjustment', 2, temperature).hint, /35 °C.*5 °C 至 30 °C/)
+  assert.doesNotMatch(read('temperatureAdjustment', 2, temperature).hint, /已按/)
+  assert.match(read('temperatureAdjustment', 2, { ...temperature, appliedFactor: 1.2 }).hint, /已按 1\.2 倍耗电修正/)
+  assert.doesNotMatch(read('temperatureAdjustment', 2, { ...temperature, appliedFactor: 1.2 }, null, 'old').hint, /35|已按/)
+  assert.match(read('temperatureAdjustment', 3, { temperatureAge: 3600 }).hint, /1小时.*已过期/)
+  assert.equal(read('remainingDays', 2.4, {}).hint, '预计到达安全电量余量的时间。')
+  assert.equal(read('activityCount', 1, {}).hint, '统计周期内指定属性的历史样本数。')
+  assert.equal(read('batteryObservationAge', 10, {}).hint, '距最近一次电量上报的时间。')
 })
