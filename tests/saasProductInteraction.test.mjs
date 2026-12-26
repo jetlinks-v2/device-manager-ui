@@ -614,6 +614,25 @@ test('readonly metric rows hide add/delete and render values without editors', a
   assert.doesNotMatch(html, /<button|<input/)
 })
 
+test('product detail uses the product image and keeps the default icon fallback', async () => {
+  const file = 'views/device/Product/Detail/components/ProductDetailSummary.vue'
+  const image = '/api/file/product-photo'
+  for (const photoUrl of [image, undefined]) {
+    const html = await render(file, { product: { ...row, photoUrl }, name: row.name }, {
+      DetailHeader: { setup: (_, { slots }) => () => vue.h('header', slots.icon?.()) },
+      IconBadge: {
+        inheritAttrs: false,
+        props: ['image', 'icon', 'alt'],
+        setup: props => () => props.image
+          ? vue.h('img', { src: props.image, alt: props.alt })
+          : vue.h('span', { 'data-icon': props.icon }),
+      },
+    })
+    if (photoUrl) assert.match(html, /<img src="\/api\/file\/product-photo" alt="Temperature">/)
+    else assert.match(html, /data-icon="AppstoreOutlined"/)
+  }
+})
+
 test('product summary keeps supported header actions visible without granting denied permissions', async () => {
   const file = 'views/device/Product/Detail/components/ProductDetailSummary.vue'
   const PermissionButton = {

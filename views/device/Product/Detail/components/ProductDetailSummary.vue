@@ -1,7 +1,7 @@
 <template>
   <ContentPanel class="product-summary" fill>
     <DetailHeader variant="summary" :title="name">
-      <template #icon><AIcon type="AppstoreOutlined" /></template>
+      <template #icon><IconBadge :image="product.photoUrl" icon="AppstoreOutlined" :size="40" :inner-size="32" :alt="name" /></template>
       <template #titleExtra>
         <StatusTag :status="product.state === 1 ? 'success' : 'disabled'" :text="product.state === 1 ? $t('Detail.index.478940-2') : $t('Detail.index.478940-3')" />
         <AppTag :title="deviceType">{{ deviceType || $t('comm.table.empty') }}</AppTag>
@@ -58,6 +58,7 @@ import useClipboard from 'vue-clipboard3'
 import { onlyMessage } from '@jetlinks-web/utils'
 import type { ProductItem } from '../../typings'
 import { getI18nText } from '../../../../../utils/i18n'
+import { IconBadge } from '@jetlinks-web-core/components'
 import DetailHeader from '@jetlinks-web-core/components/DetailHeader/index.vue'
 import DetailMetaItem from '@jetlinks-web-core/components/DetailMetaItem'
 import StatusTag from '@jetlinks-web-core/components/StatusTag/index.vue'
