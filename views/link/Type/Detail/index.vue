@@ -142,7 +142,7 @@
                           @change="changeServerId(cluster.serverId, index)"
                         >
                         </a-select> -->
-                        <NodeSelect :tagList="tagList" :tagValueObj="tagValueObj" :value="cluster.tagsFilter" @change="(data) => handleChangeCluster(index, data)"/>
+                        <NodeSelect :tagList="tagList" :tagValueObj="tagValueObj" :occupied-node-ids="otherConfiguredNodeIds(dynamicValidateForm.cluster, index)" :value="cluster.tagsFilter" @change="(data) => handleChangeCluster(index, data)"/>
                       </a-form-item>
                     </a-col>
                     <a-col :span="12" v-if="isVisible('host', formData.type)">
@@ -851,6 +851,7 @@ import { isNoCommunity } from "@jetlinks-web-core/utils/utils";
 import { useTypeStore } from "../../../../store/type";
 import { storeToRefs } from "pinia";
 import NodeSelect from "./NodeSelect.vue";
+import { otherConfiguredNodeIds } from './nodeSelection';
 import { useI18n } from "vue-i18n";
 import { useTabSaveSuccessBack } from '@jetlinks-web-core/hooks'
 import { I18nTextField } from '@jetlinks-web-core/components'
