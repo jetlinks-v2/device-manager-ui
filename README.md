@@ -21,6 +21,12 @@
 
 统一设备工具栏在直接创建按钮插槽节点提供 `create-${activeProvider.id}` 定位键，供扩展按创建入口排序；视频页按“视频接入 → 扫描接入 → 更多”展示，批量导入沿用“更多 → 批量导入设备”。
 
+## 设备详情属性历史
+
+属性详情弹窗的「列表」页签使用 `CorePagination`，与设备列表共用分页样式。默认每页 8 条，可选 8 / 12 / 24 / 48 条；切换容量回到首页，空结果不显示分页。历史查询仍沿用原接口、排序和筛选条件。
+
+可在宿主 `runtime-ui/` 中用 `node modules/device-manager-ui/tests/eventHistoryDetail.browser.mjs` 验证设备属性历史的分页交互（模拟数据）。
+
 ## 快速创建
 
 `views/resource/QuickCreate/components/AccessCard/index.vue` 的接入卡片背景图位于本模块的 `assets/resource/`，由 Vite 通过 `@device-manager-ui` 模块别名解析并打包。网络接入和插件接入共用同一张背景图。

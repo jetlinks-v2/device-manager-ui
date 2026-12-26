@@ -8,7 +8,7 @@ import { createComponentLoader, createComponentRenderer, walk, flush, passthroug
 const path = value => fileURLToPath(new URL(value, import.meta.url))
 const folder = '../views/device/components/Metadata/Base/components/Properties/'
 const schema = [{name:'Storage',properties:[
-  {property:'storageType',name:'Storage mode',type:{type:'enum',elements:[{text:'Ignore',value:'ignore'}]}},
+  {property:'storageType',name:'Storage mode',type:{type:'enum',elements:[{text:'Direct',value:'direct'},{text:'Ignore',value:'ignore'},{text:'JSON',value:'json-string'}]}},
   {property:'limit',name:'Limit',description:'Maximum saved values',type:{type:'int'}},
   {property:'enabled',name:'Enabled',type:{type:'boolean'}},
   {property:'source',name:'Source',type:{type:'string'}},
@@ -94,6 +94,28 @@ test('inherited definitions show references before explicit device configuration
   }
 })
 
+test('only supported, unset property storage defaults to direct without changing the draft', async t => {
+  const f = setup(); t.after(f.dispose)
+  await flush()
+  const group = f.settings.config.value[0]
+  assert.equal(f.settings.settingModelValue(group, 0), 'direct')
+  assert.equal(f.settings.settingValue(group, 0), 'Direct')
+  assert.equal(f.settings.configValue.value.storageType, undefined)
+  assert.equal(f.settings.dirty.value, false)
+  f.settings.configValue.value.limit = 0
+  assert.equal(await f.settings.apply(), true)
+  assert.equal(f.calls.find(call => Array.isArray(call) && call[0] === 'update:value')[1].storageType, undefined)
+  for (const storageType of ['ignore', 'json-string']) {
+    const saved = setup({ value: { storageType } }); t.after(saved.dispose)
+    await flush()
+    assert.equal(saved.settings.settingModelValue(saved.settings.config.value[0], 0), storageType)
+    assert.equal(saved.settings.dirty.value, false)
+  }
+  const restricted = cloneDeep(group)
+  restricted.properties[0].type.elements.shift()
+  assert.equal(f.settings.settingModelValue(restricted, 0), undefined)
+})
+
 test('the same dynamic controls render inside the card or the existing modal, with readonly enforcement',async t=>{
   for(const inline of [true,false]) for(const readonly of [false,true]) {
     const f=setup({inline,readonly});t.after(f.dispose)
@@ -113,6 +135,8 @@ test('the same dynamic controls render inside the card or the existing modal, wi
     app.mount(view.root);t.after(()=>app.unmount())
     f.settings.modalVisible.value=true;await flush()
     assert.equal(walk(view.root,node=>node.type==='modal').length,inline?0:1)
+    if (readonly) assert.ok(walk(view.root,node=>node.text==='Direct').length)
+    else assert.ok(walk(view.root,node=>node.type===(inline?'choice':'select')&&node.props.value==='direct').length)
     assert.equal(walk(view.root,node=>node.type==='value').length,readonly||inline?0:3)
     assert.equal(walk(view.root,node=>node.type==='overview').length,!inline&&!readonly?1:0)
     assert.ok(walk(view.root,node=>node.type==='label'&&node.children.some(child=>child.text==='Limit')).length)

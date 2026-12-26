@@ -201,9 +201,18 @@ export function usePropertyOtherSettings(props: Readonly<Record<string, any>>, e
     }
   }
 
+  // 缺省值只用于展示，不写入草稿；仅在当前存储策略确实提供直接存储时预选。
+  const settingModelValue = (item: MetadataSettingGroup, index: number) => {
+    const field = item.properties[index]
+    const value = configValue.value[field.property]
+    if (props.metadataType === 'properties' && field.property === 'storageType' && field.type?.type === 'enum'
+      && (value == null || value === '') && field.type.elements?.some(option => option.value === 'direct')) return 'direct'
+    return value
+  }
+
   // 只读配置沿用字段定义中的枚举文案。
   const settingValue = (item: MetadataSettingGroup, index: number) => {
-    const value = configValue.value[item.properties[index].property]
+    const value = settingModelValue(item, index)
     const label = getOptions(item, index).find(option => option.value === value)?.label
     return label ?? (value == null || value === '' ? '-' : typeof value === 'object' ? JSON.stringify(value) : String(value))
   }
@@ -263,5 +272,5 @@ export function usePropertyOtherSettings(props: Readonly<Record<string, any>>, e
     { immediate: true }
   )
   return { readonly, canEditReferences, editingReferences, editReferences, modalContainer, modalVisible, confirm, apply, cancel, load, loading, saving, dirty, ready, error, showContent, visible, config, _disabled, popContainer,
-    conflictData, configValue, tableWrapperRef, getOptions, settingValue, showMetrics, metricsRef, booleanOptions, metrics, showKeyProperty }
+    conflictData, configValue, tableWrapperRef, getOptions, settingModelValue, settingValue, showMetrics, metricsRef, booleanOptions, metrics, showKeyProperty }
 }

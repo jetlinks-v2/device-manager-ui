@@ -14,6 +14,19 @@ function position(value: unknown): number[] | undefined {
     && Math.abs(point[0]) <= 180 && Math.abs(point[1]) <= 90 ? [point[0], point[1]] : undefined
 }
 
+/** The map editor uses two corners; persisted rectangles use a Polygon ring. */
+export function regionRectangleBounds(value: unknown): number[][] | undefined {
+  if (!Array.isArray(value)) return
+  const vertices = value.length === 1 ? value[0] : value
+  if (!Array.isArray(vertices) || (vertices.length !== 2 && vertices.length !== 5)) return
+  const points = vertices.map(position)
+  if (points.some(point => !point)) return
+  const xs = points.map(point => point![0]), ys = points.map(point => point![1])
+  const west = Math.min(...xs), south = Math.min(...ys), east = Math.max(...xs), north = Math.max(...ys)
+  if (west === east || south === north) return
+  return [[west, south], [east, north]]
+}
+
 function ring(value: unknown): number[][] | undefined {
   if (!Array.isArray(value)) return
   const points = value.map(position)

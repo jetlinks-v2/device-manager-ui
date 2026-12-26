@@ -28,10 +28,7 @@
         :bounds="pathData"
         :editable="isEdit"
         :key="layerId"
-        @dragend="dragend"
-        @adjust="dragend"
-        @removenode="dragend"
-        @addnode="dragend"
+        @update:bounds="updateRectangle"
         @init="polygonInit"
       />
       <DistrictSearch
@@ -112,7 +109,7 @@ const regionState = useRegion()
 const system = useSystemStore()
 const hasMapKey = computed(() => !!system.systemInfo.amap?.apiKey)
 defineOptions({ name: 'RegionMap' })
-const { mapRef, showPolygon, pathData, isEdit, layerId, dragend, polygonInit, showCircle, showRectangle, showDistrict, adbode, showGeoJson, showTool, toolType, toolDraw, showToolDom, toolSave, toolClose, changeToolType, hasHistory, onRevoke, onDelete, mapActions } = useRegionMap()
+const { mapRef, showPolygon, pathData, isEdit, layerId, dragend, updateRectangle, polygonInit, showCircle, showRectangle, showDistrict, adbode, showGeoJson, showTool, toolType, toolDraw, showToolDom, toolSave, toolClose, changeToolType, hasHistory, onRevoke, onDelete, mapActions } = useRegionMap()
 defineExpose(mapActions)
 </script>
 

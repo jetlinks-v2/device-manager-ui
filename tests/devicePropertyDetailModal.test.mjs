@@ -42,8 +42,9 @@ function mount(t, kind = 'DetailModal', initial = {}) {
   let view
   const hook = 'useIotDeviceProperty' + kind
   const production = kind !== 'Preview' && modules.load((kind === 'Cards' ? 'views/device/list/hooks/' : dir) + hook + '.ts')[hook]
-  function compile(name) {
-    const filename = fileURLToPath(new URL('../' + dir + name, import.meta.url))
+  const pagination = '../../../jetlinks-web-core/src/components/CorePagination/'
+  function compile(name, sourcePath = '../' + dir + name) {
+    const filename = fileURLToPath(new URL(sourcePath, import.meta.url))
     const { descriptor } = parse(readFileSync(filename, 'utf8'), { filename })
     const source = compileScript(descriptor, { id: name, inlineTemplate: true }).content
     const module = { exports: {} }
@@ -52,6 +53,15 @@ function mount(t, kind = 'DetailModal', initial = {}) {
       if (id === 'vue-i18n') return { useI18n: () => ({ t: key => key }) }
       if (id === 'vue3-json-viewer') return { JsonViewer: () => vue.h('json') }
       if (id in boundaries) return boundaries[id]
+      if (id === '@jetlinks-web-core/components/CorePagination') {
+        return { __esModule: true, default: compile('CorePagination', pagination + 'index.vue') }
+      }
+      if (name === 'CorePagination') {
+        if (id === './defaults') return modules.load('../../jetlinks-web-core/src/components/CorePagination/defaults.ts')
+        if (id === '../base/ProTable/Pagination.vue') {
+          return { __esModule: true, default: { setup: (_, { attrs }) => () => vue.h('pager', attrs) } }
+        }
+      }
       if (id.endsWith('.vue')) {
         const component = /HistoryChart|Trajectory|PropertyTimeFilter|PropertyCard/.test(id) ? () => vue.h('plot') : compile(id.slice(2))
         return { __esModule: true, default: component }
@@ -79,7 +89,7 @@ function mount(t, kind = 'DetailModal', initial = {}) {
   }) })
   for (const tag of ['a-button', 'a-spin', 'a-tooltip', 'a-tabs', 'a-tab-pane', 'a-segmented', 'a-range-picker',
     'a-form', 'a-form-item', 'a-select', 'a-switch', 'a-input-number', 'j-pro-table',
-    'a-pagination', 'a-input', 'a-textarea', 'a-image', 'a-alert', 'j-ellipsis', 'CloudEmpty', 'AIcon']) {
+    'a-input', 'a-textarea', 'a-image', 'a-alert', 'j-ellipsis', 'CloudEmpty', 'AIcon']) {
     app.component(tag, { setup: (_, { slots }) => () => vue.h(tag, null, slots.default?.()) })
   }
   app.component('a-modal', { props: ['open'], setup: (p, { slots }) =>
@@ -230,6 +240,27 @@ test('single selection follows current rows, ignores live reports and never quer
   await settle()
   view.openRowDetail(old)
   assert.equal(view.selectedDetailRow.value, null)
+})
+
+test('shared property pagination preserves page sizes and requests the first page once when resizing', async t => {
+  const { calls, find } = mount(t)
+  const pager = () => find('pager')[0]?.props
+  const queries = () => calls.map(({ args: [, , query] }) => [query.pageIndex, query.pageSize])
+  assert.equal(pager(), undefined)
+  calls[0].resolve(page(0))
+  await settle()
+  assert.deepEqual(pager()['page-size-options'], ['8', '12', '24', '48'])
+  assert.deepEqual(queries(), [[0, 8]])
+  pager().onChange(2, 8)
+  await settle()
+  assert.equal(pager()['page-index'], 1)
+  pager().onChange(2, 12)
+  await settle()
+  assert.deepEqual(queries(), [[0, 8], [1, 8], [0, 12]])
+  assert.equal(pager()['page-index'], 0)
+  calls.at(-1).resolve({ result: { total: 0, data: [] } })
+  await settle()
+  assert.equal(pager(), undefined)
 })
 
 test('query snapshots survive pagination and reset once on reopen or replacement', async t => {

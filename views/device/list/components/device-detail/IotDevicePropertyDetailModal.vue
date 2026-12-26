@@ -116,18 +116,13 @@
           </template>
           <CloudEmpty v-if="!error && !loading && !detailRows.length" class="detail-list__empty" :description="$t('IotDeviceDetail.propertyDetail.noHistory')" />
         </div>
-        <footer class="detail-list-footer">
-          <a-pagination
-            :current="pageCurrent"
-            :page-size="pageSize"
-            :total="pageTotal"
-            :page-size-options="pageSizeOptions"
-            show-size-changer
-            show-less-items
-            size="default"
-            @change="onPageChange"
-          />
-        </footer>
+        <CorePagination
+          :current="pageCurrent"
+          :page-size="pageSize"
+          :total="pageTotal"
+          :page-size-options="pageSizeOptions"
+          @change="onPageChange"
+        />
       </a-spin>
     </section>
   </a-modal>
@@ -135,6 +130,7 @@
 
 <script setup lang="ts">
 import ConditionFilter from '@jetlinks-web-core/components/ConditionFilter'
+import CorePagination from '@jetlinks-web-core/components/CorePagination'
 import { useId } from 'vue'
 import IotDeviceHistoryValue from './IotDeviceHistoryValue.vue'
 import IotDevicePropertyHistoryChart from './IotDevicePropertyHistoryChart.vue'
