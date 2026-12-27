@@ -10,7 +10,7 @@ import {
 } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools';
 import i18n from '@jetlinks-web-core/locales';
 import type { AiClientToolCall, AiClientToolDefinition } from '@jetlinks-web-core/layout/components/AiChat/clientTools';
-import type { ClientToolInput } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi';
+import type { ClientToolInput, ClientToolInputAlternative } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi';
 import type { HomeAgentCapabilityContext } from '@jetlinks-web-core/layout/components/AiChat/homeAgentCapabilities';
 import {
   detail as getDeviceDetail,
@@ -335,6 +335,12 @@ const selectModelMembers = (metadata: MetadataItem, access: unknown, sections: M
   return { metadata: { properties }, access: mode };
 };
 
+// 两个 ID 同时存在时仍由主体解析器按原优先级选择。第二分支只匹配单独的产品 ID。
+const subjectAlternatives: ClientToolInputAlternative[] = [
+  { required: ['deviceId'] },
+  { required: ['productId'], forbidden: ['deviceId'] },
+];
+
 const subjectInputs = (): ClientToolInput[] => [
   {
     id: 'subjectType',
@@ -381,6 +387,7 @@ export const createDeviceDomainTools = (
       description: i18n.global.t('Domain.homeAgent.tool.modelGet.description'),
       help: i18n.global.t('Domain.homeAgent.tool.modelGet.help'),
     },
+    inputAlternatives: subjectAlternatives,
     inputs: [
       ...subjectInputs(),
       {
@@ -452,6 +459,7 @@ export const createDeviceDomainTools = (
       description: i18n.global.t('Domain.homeAgent.tool.metadataSearch.description'),
       help: i18n.global.t('Domain.homeAgent.tool.metadataSearch.help'),
     },
+    inputAlternatives: subjectAlternatives,
     inputs: [
       ...subjectInputs(),
       {
@@ -646,10 +654,9 @@ export const createDeviceDomainTools = (
       propertyIds: i18n.global.t('Domain.homeAgent.tool.aggregate.propertyIds'),
       aggregation: i18n.global.t('Domain.homeAgent.tool.aggregate.agg'),
       interval: i18n.global.t('Domain.homeAgent.tool.aggregate.interval'),
-      startTime: i18n.global.t('Domain.homeAgent.tool.common.startTime'),
-      endTime: i18n.global.t('Domain.homeAgent.tool.common.endTime'),
-      // 聚合声明自行构造时间参数与互斥约束，此处仅提供描述。
-      timeRange: i18n.global.t('Domain.homeAgent.tool.common.timeRange'),
+      startTime: i18n.global.t('DeviceDetail.agentTools.propertyAggregate.inputs.startTime'),
+      endTime: i18n.global.t('DeviceDetail.agentTools.propertyAggregate.inputs.endTime'),
+      timeRange: i18n.global.t('DeviceDetail.agentTools.propertyAggregate.inputs.timeRange'),
       limit: i18n.global.t('Domain.homeAgent.tool.aggregate.limit'),
       deviceIdMissing: i18n.global.t('Domain.homeAgent.tool.common.deviceIdMissing'),
       propertyIdMissing: i18n.global.t('Domain.homeAgent.tool.common.propertyIdMissing'),

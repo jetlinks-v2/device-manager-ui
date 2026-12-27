@@ -87,6 +87,18 @@ test('device-only failures retain caller copy and require a nonblank device ID',
   assert.equal(pattern.test(' device-1 '), true)
 })
 
+test('home model discovery requires one subject and keeps dual IDs valid', () => {
+  for (const id of [DEVICE_DOMAIN_TOOL_IDS.modelGet, DEVICE_DOMAIN_TOOL_IDS.metadataSearch]) {
+    const tool = tools.find(item => item.id === id)!
+    const wire: Pick<typeof tool, 'expands'> = JSON.parse(JSON.stringify(toAiClientToolSessionDefinition(tool)))
+    const schema = wire.expands?._schema as typeof tool.parameterSchema
+    assert.deepEqual(schema?.oneOf?.map(({ required, not }) => ({ required, not })), [
+      { required: ['deviceId'], not: undefined },
+      { required: ['productId'], not: { anyOf: [{ required: ['deviceId'] }] } },
+    ])
+  }
+})
+
 test('both model tools classify absent and blank device/product identifiers consistently', async () => {
   for (const id of [DEVICE_DOMAIN_TOOL_IDS.modelGet, DEVICE_DOMAIN_TOOL_IDS.metadataSearch]) {
     for (const args of [{}, { deviceId: ' \t', productId: '\n' }, { subjectType: 'product' }]) {
@@ -172,12 +184,16 @@ test('model tools trim accepted identifiers without changing successful model re
       [{ deviceId: ' device-1 ' }, '/device-instance/device-1/detail', 'device'],
       [{ productId: ' product-1 ' }, '/device-product/product-1', 'product'],
       [{ deviceId: ' device-1 ', productId: ' product-1 ' }, '/device-instance/device-1/detail', 'device'],
+      [{ subjectType: 'product', deviceId: ' device-1 ', productId: ' product-1 ' }, '/device-product/product-1', 'product'],
     ] as const) {
       const result = await callTool(DEVICE_DOMAIN_TOOL_IDS.modelGet, { ...args, format: 'json' }) as any
       assert.equal(paths.at(-1), expectedPath)
       assert.equal(result.success, true)
       assert.equal(result.summary.subjectType, expectedType)
       assert.equal(result.__clientToolOutputs.output5, undefined)
+      const search = await callTool(DEVICE_DOMAIN_TOOL_IDS.metadataSearch, args) as any
+      assert.equal(paths.at(-1), expectedPath)
+      assert.equal(search.summary.subjectType, expectedType)
       assert.deepEqual(result.__clientToolOutputs.output4, {
         ...metadata, functions: [], events: [], tags: [],
       })
@@ -229,8 +245,9 @@ test('model reads and member search share authorized field evidence and filter d
       ])
       assert.deepEqual(member.fields.map((f: any) => [f.name, f.role]), [
         ['id', 'identifier'], ['name', 'label'], ['valueType', 'label'], ['access', 'label'],
-        ['typeName', 'label'], ['description', 'label'],
+        ['typeName', 'label'], ['description', 'label'], ['unit', 'label'],
       ])
+      assert.ok(rows.every((row: any) => row.unit === undefined))
       assert.ok(member.fields.every((f: any) => f.label))
       const empty = await callTool(toolId, { productId: 'p', access: 'write' }) as any
       assert.equal(empty.__clientToolOutputs.output0, undefined)
@@ -972,6 +989,109 @@ test('observations keep the source unit and its label together across snapshots 
   } finally {
     request.get = originalGet
     request.post = originalPost
+  }
+})
+
+test('organization selection waits for a visible option and uses only its authorized scope', async () => {
+  const original = request.post
+  const context = createContext(['device/Instance', 'system/Department'])
+  const tools = deviceInstanceHomeAgentProvider.getClientTools?.(context)
+  const tool = Array.isArray(tools) && tools.find(entry => entry.id === 'device_instance_search')
+  if (!tool || !('execute' in tool)) throw new Error('Device search unavailable')
+  const candidates = [
+    { id: 'a', name: 'Support', parentId: 'west' },
+    { id: 'b', name: 'Support', parentId: 'east' },
+  ]
+  const parents = [{ id: 'east', name: 'East' }, { id: 'west', name: 'West' }]
+  let visible = parents
+  let retained = true
+  let partial = false
+  const filters: any[] = []
+  let selections = 0
+  const search = (optionId?: string) => tool.execute({ organizationName: 'Support' }, context, {
+    id: 'select', toolName: tool.id,
+    requestInput: async (input) => {
+      selections++
+      assert.equal(filters.length, 0)
+      assert.deepEqual(input.options.map(({ id, title }) => [id, title]), [['a', 'West / Support'], ['b', 'East / Support']])
+      assert.ok(input.options.every(option => !option.parentId))
+      return { optionId }
+    },
+  })
+  try {
+    request.post = (async (url: string, query: any) => {
+      if (url === '/organization/_query/no-paging') {
+        if (!query.filter['id$in']) {
+          return { success: true, result: partial ? { data: candidates.slice(0, 1), total: 2 } : candidates }
+        }
+        if (query.filter['id$in'].length === 1) {
+          assert.deepEqual(query.filter['id$in'], ['b'])
+          return { success: true, result: retained ? [candidates[1]] : [] }
+        }
+        assert.deepEqual(query.filter, { 'id$in': ['west', 'east'] })
+        return { success: true, result: visible }
+      }
+      assert.equal(url, '/device-instance/detail/_query')
+      filters.push(query.filter)
+      return { success: true, result: { total: 0, data: [] } }
+    }) as typeof request.post
+    await assert.rejects(search(), { code: 'scope.selection.cancelled' })
+    await assert.rejects(search('west'), { code: 'scope.selection.invalid' })
+    visible = []
+    await assert.rejects(search('a'), { code: 'scope.selection.incomplete' })
+    visible = parents
+    partial = true
+    await assert.rejects(search('a'), { code: 'scope.selection.incomplete' })
+    assert.equal(selections, 2)
+    partial = false
+    retained = false
+    await assert.rejects(search('b'), { code: 'scope.selection.invalid' })
+    assert.equal(filters.length, 0)
+    retained = true
+    const result = await search('b')
+    assert.equal(selections, 4)
+    assert.equal(filters.length, 1)
+    assert.deepEqual(JSON.parse(filters[0]['id$dim-assets']).targets, [{ type: 'org', id: 'b' }])
+    assert.deepEqual(result.summary.selectedOrganizations, [{ id: 'b', name: 'Support', code: '' }])
+    assert.deepEqual(result.summary.organizationCandidates, result.summary.selectedOrganizations)
+    assert.equal(JSON.stringify(result.summary).includes('parentId'), false)
+  } finally {
+    request.post = original
+  }
+})
+
+test('device search advertises only available filters and refuses stale organization arguments before transport', async () => {
+  const restricted = createContext(['device/Instance'])
+  const authorized = createContext(['device/Instance', 'system/Department'])
+  const searchFor = (context: typeof authorized) => {
+    const entries = deviceInstanceHomeAgentProvider.getClientTools?.(context)
+    const tool = Array.isArray(entries) && entries.find(entry => entry.id === 'device_instance_search')
+    if (!tool || !('execute' in tool)) throw new Error('Device search unavailable')
+    return tool
+  }
+  const fields = ['organizationId', 'organizationName', 'organizationKeyword']
+  const current = searchFor(restricted)
+  const previous = searchFor(authorized)
+  const ids = previous.inputs?.map(input => input.id) || []
+  assert.deepEqual(ids.filter(id => fields.includes(id)), fields)
+  assert.deepEqual(current.inputs?.map(input => input.id), ids.filter(id => !fields.includes(id)))
+  const original = request.post
+  let calls = 0
+  try {
+    request.post = (async () => {
+      calls++
+      throw new Error('Unexpected device query')
+    }) as typeof request.post
+    for (const tool of [previous, current]) {
+      for (const field of fields) {
+        const result = await tool.execute({ [field]: 'Warehouse' }, restricted, { id: 'search', toolName: tool.id })
+        assert.equal(result.failureDisposition, 'permission/user')
+        assert.equal(result.retryable, false)
+      }
+    }
+    assert.equal(calls, 0)
+  } finally {
+    request.post = original
   }
 })
 

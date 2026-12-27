@@ -31,6 +31,7 @@ const DEVICE_DASHBOARD_OVERVIEW_TOOL = 'device_dashboard_get_overview';
 const DEVICE_DASHBOARD_PRODUCT_STATS_TOOL = 'device_dashboard_get_product_stats';
 const DEVICE_DASHBOARD_DEVICE_STATS_TOOL = 'device_dashboard_get_device_stats';
 const DEVICE_DASHBOARD_ONLINE_TREND_TOOL = 'device_dashboard_get_online_trend';
+const dashboardReadCapability = (key: string) => `device.dashboard.${key.toLowerCase()}.read`;
 const DEVICE_DASHBOARD_MESSAGE_AGGREGATION_TOOL = 'device_dashboard_analyze_message_aggregation';
 
 const isDeviceDashboardRoute = (context: HomeAgentCapabilityContext) => (
@@ -78,13 +79,12 @@ const getWorkflowGuides = (): HomeAgentWorkflowGuide[] => [
       {
         title: i18n.global.t('DashBoard.homeAgent.workflow.messageAggregation.step.range.title'),
         description: i18n.global.t('DashBoard.homeAgent.workflow.messageAggregation.step.range.description'),
-        inputs: { timeRange: 'today|24h|7d|30d|custom', startTime: 'custom-start', endTime: 'custom-end' },
         required: true,
       },
       {
         title: i18n.global.t('DashBoard.homeAgent.workflow.messageAggregation.step.aggregate.title'),
         description: i18n.global.t('DashBoard.homeAgent.workflow.messageAggregation.step.aggregate.description'),
-        tools: [DEVICE_DASHBOARD_MESSAGE_AGGREGATION_TOOL],
+        capability: dashboardReadCapability('messageAggregation'),
         required: true,
       },
       {
@@ -449,7 +449,7 @@ const defineDashboardTool = <TResult extends Record<string, unknown>>(
     description: {
       text: i18n.global.t(`DashBoard.homeAgent.tool.${localeKey}.description`),
       help: i18n.global.t(`DashBoard.homeAgent.tool.${localeKey}.help`),
-      capabilities: [`device.dashboard.${localeKey}.read`],
+      capabilities: [dashboardReadCapability(localeKey)],
     },
     presentation: {
       displayName: i18n.global.t(`DashBoard.homeAgent.tool.${localeKey}.displayName`),

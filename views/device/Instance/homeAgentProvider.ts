@@ -5,7 +5,9 @@ import type {
   HomeAgentCapabilityContext,
   HomeAgentCapabilityProvider,
 } from '@jetlinks-web-core/layout/components/AiChat/homeAgentContracts';
-import type { AiClientToolDefinition } from '@jetlinks-web-core/layout/components/AiChat/clientTools';
+import type { AiClientToolCall, AiClientToolDefinition } from '@jetlinks-web-core/layout/components/AiChat/clientTools';
+import { selectDomainAgentScopeCandidate } from '@jetlinks-web-core/layout/components/AiChat/clientToolScope';
+import { DomainAgentInputError } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools';
 import { clientToolOutput, defineClientTool } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi';
 import { adaptDeviceSearchPage, deviceRecordSet, resolveSearchPage, withDeviceDisplayValues } from '../../../agentCapabilities/deviceSearchResult';
 import { saveAiAgentHandoff } from '@jetlinks-web-core/layout/components/AiChat/agentHandoff';
@@ -14,6 +16,7 @@ import { findDeviceAgentMenu, isDeviceAgentMenuRoute } from '../../../agentCapab
 import { resolveDeviceAgentDetailNavigation } from '../../../agentCapabilities/deviceAgentNavigation';
 import { toDevice } from '../../../api/device';
 
+const DEVICE_INSTANCE_SEARCH_CAPABILITY = 'asset.device.search';
 const DEVICE_INSTANCE_SEARCH_TOOL = 'device_instance_search';
 const DEVICE_DETAIL_AGENT_CLIENT_ID = 'deviceDetailChat';
 const DEVICE_AGENT_SUBJECT_TYPE = 'device';
@@ -133,12 +136,7 @@ const getSpecificDeviceWorkflowGuides = () => [
       {
         title: i18n.global.t('Instance.homeAgent.workflow.specificDevice.step.search.title'),
         description: i18n.global.t('Instance.homeAgent.workflow.specificDevice.step.search.description'),
-        tools: [DEVICE_INSTANCE_SEARCH_TOOL],
-        inputs: {
-          keyword: 'device-id-or-name-clue',
-          organizationName: 'optional-organization-clue',
-          limit: 5,
-        },
+        capability: DEVICE_INSTANCE_SEARCH_CAPABILITY,
         required: true,
       },
       {
@@ -256,26 +254,66 @@ const compactOrganization = (item: Record<string, any>) => ({
   code: normalizeText(item.code),
 });
 
-const searchOrganizations = async (keyword: string) => {
-  const response = await getOrgList({
-    paging: false,
-    filter: {
-      'id$like$ignoreCase': likeValue(keyword),
-      '$or$name$like$ignoreCase': likeValue(keyword),
-    },
-  });
-
+const queryOrganizations = async (filter: Record<string, unknown>) => {
+  const response = await getOrgList({ paging: false, filter });
   if (response?.success === false) {
     throw new Error(response?.message || 'organization search failed');
   }
-
-  return resolveSearchPage(response)
-    .list
-    .map(compactOrganization)
-    .filter((item) => item.id);
+  return resolveSearchPage(response);
 };
 
-const resolveOrganizationFilter = async (args: Record<string, any>, context: HomeAgentCapabilityContext) => {
+type OrganizationChoice = ReturnType<typeof compactOrganization>;
+
+const chooseOrganization = async (
+  call: AiClientToolCall,
+  matches: OrganizationChoice[],
+  rows: Record<string, any>[],
+  context: HomeAgentCapabilityContext,
+) => {
+  const locale = call.executionContext?.locale;
+  const message = (key: string) => i18n.global.t(`Instance.homeAgent.tool.search.${key}`, {}, { locale });
+  const byChild = new Map(rows.map(row => [normalizeText(row.id), normalizeText(row.parentId)]));
+  const labels = matches.map(item => [item.name, item.code].filter(Boolean).join(' · '));
+  const parents = new Map<string, string>();
+  if (new Set(labels).size < matches.length) {
+    const ids = [...new Set(matches.map(item => byChild.get(item.id)).filter(Boolean))];
+    if (ids.length) {
+      const { list } = await queryOrganizations({ 'id$in': ids });
+      for (const row of list) parents.set(normalizeText(row.id), normalizeText(row.name));
+    }
+  }
+  const choices = matches.map((value, index) => ({
+    id: value.id,
+    title: [parents.get(byChild.get(value.id) || ''), labels[index]].filter(Boolean).join(' / '),
+    value,
+  }));
+  const distinguishable = new Set(choices.map(item => item.title)).size === choices.length;
+  const selection = await selectDomainAgentScopeCandidate(call, choices, distinguishable, choices.length, {
+    question: message('organizationSelect'),
+    cancel: i18n.global.t('I18n.cancel', {}, { locale }),
+    required: message('organizationSelect'),
+    cancelled: message('organizationCancelled'),
+    incomplete: message('organizationRefine'),
+    invalid: message('organizationRefine'),
+  });
+  // The directory grant or membership can change while the user is choosing.
+  const selected = selection.value;
+  if (!isOrganizationFilterAvailable(context)) {
+    throw new DomainAgentInputError('scope.selection.invalid', message('organizationNoPermission'), 'terminal');
+  }
+  const { list } = await queryOrganizations({ 'id$in': [selected.id] });
+  call.signal?.throwIfAborted();
+  if (list.length !== 1 || normalizeText(list[0].id) !== selected.id
+    || normalizeText(list[0].parentId) !== byChild.get(selected.id)) {
+    throw new DomainAgentInputError('scope.selection.invalid', message('organizationRefine'), 'terminal');
+  }
+  return compactOrganization(list[0]);
+};
+
+const resolveOrganizationFilter = async (
+  args: Record<string, any>, context: HomeAgentCapabilityContext, call?: AiClientToolCall,
+) => {
+  const locale = call?.executionContext?.locale;
   const organizationId = firstTextArg(args, 'organizationId', 'orgId');
   const organizationName = firstTextArg(args, 'organizationName', 'orgName');
   const organizationKeyword = firstTextArg(args, 'organizationKeyword', 'orgKeyword');
@@ -294,7 +332,7 @@ const resolveOrganizationFilter = async (args: Record<string, any>, context: Hom
       filter: {},
       candidates: [],
       selected: [],
-      error: i18n.global.t('Instance.homeAgent.tool.search.organizationNoPermission'),
+      error: i18n.global.t('Instance.homeAgent.tool.search.organizationNoPermission', {}, { locale }),
     };
   }
 
@@ -307,7 +345,15 @@ const resolveOrganizationFilter = async (args: Record<string, any>, context: Hom
     };
   }
 
-  const candidates = await searchOrganizations(keyword);
+  const { list, total } = await queryOrganizations({
+    'id$like$ignoreCase': likeValue(keyword),
+    '$or$name$like$ignoreCase': likeValue(keyword),
+  });
+  const candidates = list.map(compactOrganization).filter(item => item.id);
+  if (candidates.length !== list.length || (total !== undefined && list.length !== total)) {
+    throw new DomainAgentInputError('scope.selection.incomplete',
+      i18n.global.t('Instance.homeAgent.tool.search.organizationRefine', {}, { locale }), 'terminal');
+  }
   if (!candidates.length) {
     return {
       filter: {},
@@ -324,21 +370,17 @@ const resolveOrganizationFilter = async (args: Record<string, any>, context: Hom
       || normalizeComparableText(item.code) === comparableName);
   // A name or code may be shared by different organizations. Never combine their asset scopes.
   const matches = organizationId || exactMatches.length ? exactMatches : candidates;
-  const selected = matches.length === 1 ? matches : [];
-
-  if (!selected.length) {
-    return {
-      filter: {},
-      candidates,
-      selected: [],
-      needsSelection: true,
-    };
+  const interactive = matches.length > 1 && call?.requestInput;
+  if (!interactive && matches.length !== 1) {
+    return { filter: {}, candidates, selected: [], needsSelection: true };
   }
 
+  const selected = interactive ? await chooseOrganization(call, matches, list, context) : matches[0];
   return {
-    filter: organizationAssetFilter(selected.map((item) => item.id)),
-    candidates,
-    selected,
+    filter: organizationAssetFilter([selected.id]),
+    // Unselected options belong to the local interaction, not to the completed search.
+    candidates: interactive ? [selected] : candidates,
+    selected: [selected],
   };
 };
 
@@ -394,6 +436,7 @@ const compactDevice = (
   context: HomeAgentCapabilityContext,
   userGoal?: unknown,
   searchContext?: Record<string, any>,
+  locale?: string,
 ) => {
   const id = normalizeText(item.id);
   const title = normalizeText(item.name) || id;
@@ -426,19 +469,20 @@ const compactDevice = (
     detailLink,
     markdownLink: detailLink ? `[${i18n.global.t('Instance.homeAgent.detailLink', [title])}](${detailLink})` : undefined,
     ...(searchContext ? { handoff: { contextPrepared: !!handoffReady } } : {}),
-  });
+  }, locale);
 };
 
-const searchDevices = async (args: Record<string, any>, context: HomeAgentCapabilityContext) => {
+const searchDevices = async (args: Record<string, any>, context: HomeAgentCapabilityContext, call?: AiClientToolCall) => {
+  const locale = call?.executionContext?.locale;
   const menu = findDeviceAgentMenu(context, 'instance');
   if (!menu) {
     return {
       ok: false,
-      error: i18n.global.t('Instance.homeAgent.tool.search.noPermission'),
+      error: i18n.global.t('Instance.homeAgent.tool.search.noPermission', {}, { locale }),
     };
   }
 
-  const organizationFilter = await resolveOrganizationFilter(args, context);
+  const organizationFilter = await resolveOrganizationFilter(args, context, call);
   if (organizationFilter.error) {
     return {
       ok: false,
@@ -454,11 +498,11 @@ const searchDevices = async (args: Record<string, any>, context: HomeAgentCapabi
       organizationCandidates: organizationFilter.candidates,
       needsOrganizationSelection: true,
       summary: organizationFilter.notFound
-        ? i18n.global.t('Instance.homeAgent.tool.search.organizationNotFound')
+        ? i18n.global.t('Instance.homeAgent.tool.search.organizationNotFound', {}, { locale })
         : i18n.global.t('Instance.homeAgent.tool.search.organizationNeedSelection', [
           organizationFilter.candidates.length,
-        ]),
-      instruction: i18n.global.t('Instance.homeAgent.tool.search.organizationInstruction'),
+        ], { locale }),
+      instruction: i18n.global.t('Instance.homeAgent.tool.search.organizationInstruction', {}, { locale }),
     };
   }
 
@@ -508,6 +552,7 @@ const searchDevices = async (args: Record<string, any>, context: HomeAgentCapabi
       context,
       explicitUserGoal || latestUserGoal,
       handoffSearchContext,
+      locale,
     )),
     summary: total === undefined ? undefined : i18n.global.t('Instance.homeAgent.tool.search.summary', [
       total,
@@ -516,7 +561,7 @@ const searchDevices = async (args: Record<string, any>, context: HomeAgentCapabi
   };
 };
 
-const createDeviceInstanceTools = (): AiClientToolDefinition<HomeAgentCapabilityContext>[] => {
+const createDeviceInstanceTools = (context: HomeAgentCapabilityContext): AiClientToolDefinition<HomeAgentCapabilityContext>[] => {
   const tool = defineClientTool<Record<string, any>, HomeAgentCapabilityContext, Awaited<ReturnType<typeof searchDevices>>>({
     id: DEVICE_INSTANCE_SEARCH_TOOL,
     presentation: {
@@ -526,7 +571,7 @@ const createDeviceInstanceTools = (): AiClientToolDefinition<HomeAgentCapability
     description: {
       text: i18n.global.t('Instance.homeAgent.tool.search.description'),
       help: i18n.global.t('Instance.homeAgent.tool.search.help'),
-      capabilities: ['asset.device.search'],
+      capabilities: [DEVICE_INSTANCE_SEARCH_CAPABILITY],
     },
     inputs: [
       {
@@ -634,27 +679,15 @@ const createDeviceInstanceTools = (): AiClientToolDefinition<HomeAgentCapability
         required: false,
         valueType: 'string',
       },
-      {
-        id: 'organizationId',
-        name: 'organizationId',
-        description: i18n.global.t('Instance.homeAgent.tool.search.organizationId'),
-        required: false,
-        valueType: 'string',
-      },
-      {
-        id: 'organizationName',
-        name: 'organizationName',
-        description: i18n.global.t('Instance.homeAgent.tool.search.organizationName'),
-        required: false,
-        valueType: 'string',
-      },
-      {
-        id: 'organizationKeyword',
-        name: 'organizationKeyword',
-        description: i18n.global.t('Instance.homeAgent.tool.search.organizationKeyword'),
-        required: false,
-        valueType: 'string',
-      },
+      ...(isOrganizationFilterAvailable(context)
+        ? ['organizationId', 'organizationName', 'organizationKeyword'].map(id => ({
+            id,
+            name: id,
+            description: i18n.global.t(`Instance.homeAgent.tool.search.${id}`),
+            required: false,
+            valueType: 'string' as const,
+          }))
+        : []),
       {
         id: 'limit',
         name: 'limit',
@@ -676,7 +709,7 @@ const createDeviceInstanceTools = (): AiClientToolDefinition<HomeAgentCapability
     ],
     effect: { kind: 'READ' },
     owner: { module: 'device-manager-ui', group: 'device-search' },
-    execute: async (args, context) => adaptDeviceSearchPage(await searchDevices(args, context)),
+    execute: async (args, context, call) => adaptDeviceSearchPage(await searchDevices(args, context, call)),
   });
   // Retain explicit legacy arguments for replay. New handoffs already have the request and search context.
   tool.expands = { ...tool.expands, 'x-model-compatibility': { legacyArguments: ['userGoal', 'handoffContext'] } };
@@ -714,7 +747,7 @@ export const deviceInstanceHomeAgentProvider: HomeAgentCapabilityProvider = {
   getCapabilities: (context) => (isDeviceInstanceAvailable(context)
     ? createDeviceInstanceCapabilities(context)
     : []),
-  getClientTools: (context) => (isDeviceInstanceAvailable(context) ? createDeviceInstanceTools() : []),
+  getClientTools: (context) => (isDeviceInstanceAvailable(context) ? createDeviceInstanceTools(context) : []),
   getPromptExamples: (context) => (isDeviceInstanceRoute(context)
     ? getPromptExamples()
     : []),

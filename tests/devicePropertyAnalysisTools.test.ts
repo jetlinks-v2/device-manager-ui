@@ -444,8 +444,10 @@ test('aggregate output preserves renderer-neutral records and semantic fields fo
     execute: () => devicePropertyAnalysisResult({ records: points, fields }),
   })
 
-  assert.deepEqual(tool.routing?.produces, [DEVICE_PROPERTY_ANALYSIS_OUTPUTS.aggregate.name])
-  assert.deepEqual(tool.routing?.resultDeliveries, ['auto'])
+  assert.deepEqual(tool.routing?.produces, [
+    DEVICE_PROPERTY_ANALYSIS_OUTPUTS.aggregate.name, DEVICE_PROPERTY_ANALYSIS_OUTPUTS.historySummary.name,
+  ])
+  assert.deepEqual(tool.routing?.resultDeliveries, ['auto', 'inline'])
   assert.deepEqual(tool.routing?.capabilities, ['subject.property.aggregate'])
   assert.deepEqual(tool.routing?.analyticalCapability?.output, {
     shape: DEVICE_PROPERTY_ANALYSIS_OUTPUTS.aggregate.shape,
@@ -463,7 +465,8 @@ test('aggregate output preserves renderer-neutral records and semantic fields fo
 
   const prepared = await tool.execute({}, {}, callFor(tool.id)) as any
   assert.equal(prepared.data, undefined)
-  assert.deepEqual(prepared.__clientToolOutputs.output0, points)
+  assert.deepEqual(prepared.__clientToolOutputs, { output0: points })
+  assert.equal(prepared.outputBindings.length, 1)
   assert.equal(prepared.outputBindings[0].name, DEVICE_PROPERTY_ANALYSIS_OUTPUTS.aggregate.name)
   assert.equal(prepared.outputBindings[0].shape, DEVICE_PROPERTY_ANALYSIS_OUTPUTS.aggregate.shape)
   assert.equal(prepared.outputBindings[0].path, '$.__clientToolOutputs.output0')

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { request } from '@jetlinks-web/core'
+import i18n from '@jetlinks-web-core/locales'
 import type { AiClientToolOutputField, ClientToolExecutionResult } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi'
 import type { HomeAgentCapabilityContext } from '@jetlinks-web-core/layout/components/AiChat/homeAgentContracts'
 import zh from '../locales/lang/zh.json'
@@ -16,11 +17,60 @@ import {
 
 import { deviceMetricsService } from '../agentCapabilities/deviceAnalysis/deviceMetrics.service.ts'
 import { createDeviceAnalysisTools } from '../agentCapabilities/deviceAnalysis/tools.ts'
-import { adaptDeviceSearchPage, deviceRecordSet, resolveSearchPage } from '../agentCapabilities/deviceSearchResult'
+import { adaptDeviceSearchPage, deviceRecordSet, resolveSearchPage, withDeviceDisplayValues } from '../agentCapabilities/deviceSearchResult'
+import tw from '../locales/lang/zh-TW.json'
+
+test('device display values respect the execution locale without rewriting the source dictionary', t => {
+  const catalogs: Record<string, Record<string, string>> = { zh, en, ja, 'zh-TW': tw }
+  t.mock.method(i18n.global, 't', (key: string, _params: unknown, options?: { locale?: string }) =>
+    catalogs[options?.locale ?? 'zh']?.[key] ?? key)
+  for (const value of ['disabled', 'offline', 'online']) {
+    const state = { value, text: 'from device' }
+    for (const [locale, messages] of Object.entries(catalogs)) {
+      const record = withDeviceDisplayValues({ state }, locale)
+      const key = `IotDeviceDetail.connection.status.${value}`
+      assert.ok(messages[key])
+      assert.equal(record.stateText, messages[key])
+      assert.equal(record.state, state)
+      assert.equal(state.text, 'from device')
+    }
+  }
+  assert.equal(withDeviceDisplayValues({ state: { value: 'other', text: 'unmapped' } }, 'ja').stateText, 'unmapped')
+  for (const value of ['device', 'gateway', 'childrenDevice']) {
+    const deviceType = { value, text: 'from source' }
+    for (const [locale, messages] of Object.entries(catalogs)) {
+      const result = withDeviceDisplayValues({ deviceType }, locale)
+      const key = `IotDeviceList.deviceType.${value}`
+      assert.ok(messages[key])
+      assert.equal(result.deviceTypeText, messages[key])
+      assert.equal(result.deviceType, deviceType)
+      assert.equal(deviceType.text, 'from source')
+    }
+  }
+  const custom = { value: 'custom', text: 'vendor type' }
+  assert.equal(withDeviceDisplayValues({ deviceType: custom }, 'ja').deviceTypeText, custom.text)
+  assert.equal('deviceTypeText' in withDeviceDisplayValues({ deviceType: {} }, 'ja'), false)
+})
 
 test('device record counts use the producer label independently of the selected fields', () => {
   const records = deviceRecordSet(() => [])
   assert.equal(records.resolveLabel?.({}, [], [], 'en'), 'UnifiedDeviceList.title')
+})
+
+test('search columns translate their declared labels using the execution locale', t => {
+  const records = deviceRecordSet(() => [])
+  const columns = records.fields ?? []
+  assert.deepEqual(columns.map(field => field.name), ['name', 'id', 'stateText', 'productName', 'deviceTypeText'])
+  const translate = t.mock.method(i18n.global, 't')
+  for (const [locale, messages] of Object.entries({ zh, en, ja })) {
+    for (const field of columns) {
+      const key = field.label
+      assert.ok(key && Object.hasOwn(messages, key), `${locale}: ${field.name}`)
+      assert.deepEqual(records.fieldLabels?.(field, locale), { label: key })
+      assert.deepEqual(translate.mock.calls.at(-1)?.arguments.slice(-1), [{ locale }])
+    }
+  }
+  assert.equal(records.fieldLabels?.({ ...columns[0], name: 'unknown' }, 'ja'), undefined)
 })
 
 const expectPage = <T>(result: ClientToolExecutionResult<T>, outcome: 'success' | 'partial') => {

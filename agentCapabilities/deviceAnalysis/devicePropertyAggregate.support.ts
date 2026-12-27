@@ -1,5 +1,6 @@
 import i18n from '@jetlinks-web-core/locales'
 import { sourceCount } from '../devicePage'
+import { propertyUnits } from '../../views/device/agentTools/deviceMetadata'
 import {
   withAiClientToolEvidence,
   type AiClientToolEvidence,
@@ -18,6 +19,8 @@ import {
   IOT_DEVICE_PROPERTY_ANALYSIS_MODES,
   IOT_DEVICE_PROPERTY_INTERVALS,
 } from './constants'
+
+export { propertyUnits }
 
 export type IotDevicePropertyAggregate = typeof IOT_DEVICE_PROPERTY_AGGREGATES[number]
 export type IotDevicePropertyAnalysisMode = typeof IOT_DEVICE_PROPERTY_ANALYSIS_MODES[number]
@@ -286,19 +289,6 @@ const propertyIdOf = (property: unknown) => {
 const propertyTypeOf = (property: Record<string, unknown>) => {
   const valueType = property.valueType
   return text(typeof valueType === 'string' ? valueType : asRecord(valueType).type || property.dataType).toLowerCase()
-}
-
-/** The model owns both the canonical unit and its label, independently of the observed value. */
-export const propertyUnits = (property: Record<string, unknown>) => {
-  const valueType = asRecord(property.valueType)
-  const expands = asRecord(valueType.expands)
-  return {
-    unit: text(valueType.unit || expands.unit) || undefined,
-    unitLabel: text(
-      valueType.unitName ?? valueType.unitText ?? valueType.unitLabel
-        ?? expands.unitName ?? expands.unitText ?? expands.unitLabel,
-    ) || undefined,
-  }
 }
 
 const supportedAggregates = (

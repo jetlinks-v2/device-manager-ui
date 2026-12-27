@@ -1,41 +1,52 @@
 import { clientToolOutput, clientToolResult } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi'
 import { resolveDomainAgentMessage } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools'
 import i18n from '@jetlinks-web-core/locales'
+import { parseDeviceTypeValue } from '../utils/deviceType'
 import { IOT_DEVICE_STATES } from './deviceAnalysis/constants'
 import { pageCoverage, sourceCount } from './devicePage'
 
 interface DeviceRow {
   id?: string
   state?: { value?: string; text?: string }
-  deviceType?: { text?: string }
+  deviceType?: { value?: string; text?: string }
 }
 
 // Only the producer knows which dictionary values and columns represent the device list.
 // Retain the original dictionaries, object reference and navigation for their existing consumers.
+const deviceColumns = [
+  { name: 'name', role: 'label', key: 'IotDeviceList.table.device' },
+  { name: 'id', role: 'identifier', key: 'IotDeviceDetail.detail.deviceId' },
+  { name: 'stateText', role: 'state', key: 'IotDeviceList.table.status' },
+  { name: 'productName', role: 'label', key: 'IotDeviceList.table.productName' },
+  { name: 'deviceTypeText', role: 'label', key: 'IotDeviceList.table.deviceType' },
+] as const
+
 export const deviceRecordSet = <T>(select: (result: T) => DeviceRow[]) => clientToolOutput.recordSet<T>({
   name: 'device-records',
   shape: 'tabular.records',
   resolveLabel: (_result, _value, _fields, locale) => i18n.global.t('UnifiedDeviceList.title', {}, { locale }),
   recordPath: '$',
-  fields: [
-    { name: 'name', type: 'string', role: 'label', label: resolveDomainAgentMessage('IotDeviceList.table.device') },
-    { name: 'id', type: 'string', role: 'identifier', label: resolveDomainAgentMessage('IotDeviceDetail.detail.deviceId') },
-    { name: 'stateText', type: 'string', role: 'state', label: resolveDomainAgentMessage('IotDeviceList.table.status') },
-    { name: 'productName', type: 'string', role: 'label', label: resolveDomainAgentMessage('IotDeviceList.table.productName') },
-    { name: 'deviceTypeText', type: 'string', role: 'label', label: resolveDomainAgentMessage('IotDeviceList.table.deviceType') },
-  ],
+  fields: deviceColumns.map(({ name, role, key }) => ({
+    name, type: 'string', role, label: resolveDomainAgentMessage(key),
+  })),
+  fieldLabels: (field, locale) => {
+    const column = deviceColumns.find(item => item.name === field.name)
+    return column ? { label: i18n.global.t(column.key, {}, { locale }) } : undefined
+  },
   select,
 })
 
-export const withDeviceDisplayValues = <T extends DeviceRow>(row: T) => {
+export const withDeviceDisplayValues = <T extends DeviceRow>(row: T, locale?: string) => {
   const code = row.state?.value
   const stateText = IOT_DEVICE_STATES.some(value => value === code)
-    ? resolveDomainAgentMessage(`IotDeviceDetail.connection.status.${code}`)
+    ? i18n.global.t(`IotDeviceDetail.connection.status.${code}`, {}, { locale })
     : row.state?.text
+  const type = parseDeviceTypeValue(row.deviceType?.value)
+  const deviceTypeText = type ? i18n.global.t(`IotDeviceList.deviceType.${type}`, {}, { locale }) : row.deviceType?.text
   return {
     ...row,
     ...(stateText ? { stateText } : {}),
-    ...(row.deviceType?.text ? { deviceTypeText: row.deviceType.text } : {}),
+    ...(deviceTypeText ? { deviceTypeText } : {}),
   }
 }
 

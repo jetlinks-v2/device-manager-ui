@@ -498,7 +498,7 @@ export const createDeviceAnalysisTools = () => defineClientTools<GeneralAgentCon
   defineClientToolFactory('device_search', () => readonlyTool('device_search', [
     input('keyword'), input('state', domainAgentEnumValueType(IOT_DEVICE_STATES)), input('productId'), input('productName'), input('area'), input('group'),
     input('pageIndex', domainAgentIntegerValueType(0, 10000)), input('pageSize', domainAgentIntegerValueType(1, 50)),
-  ], deviceAnalysisService.search)),
+  ], (args, context, call) => deviceAnalysisService.search(args, context, call?.executionContext?.locale))),
   defineClientToolFactory('device_get_state_summary', () => readonlyTool('device_get_state_summary', [
     input('productId'), input('productName'), input('area'), input('group'),
   ], deviceMetricsService.stateSummary)),

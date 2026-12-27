@@ -20,6 +20,7 @@ import { findDeviceAgentMenu, isDeviceAgentMenuRoute } from '../../../agentCapab
 
 const DEVICE_PRODUCT_MENU_CODE = 'device/Product';
 const DEVICE_PRODUCT_DETAIL_ROUTE = 'device/Product/Detail';
+const DEVICE_PRODUCT_SEARCH_CAPABILITY = 'asset.product.search';
 const DEVICE_PRODUCT_SEARCH_TOOL = 'device_product_search';
 const PRODUCT_SEARCH_INPUT_IDS = [
   'keyword', 'idOrName', 'id', 'name', 'state', 'deviceType',
@@ -292,8 +293,7 @@ const getProductWorkflowGuides = (): HomeAgentWorkflowGuide[] => [
       {
         title: i18n.global.t('Product.homeAgent.workflow.resolveProduct.step.search.title'),
         description: i18n.global.t('Product.homeAgent.workflow.resolveProduct.step.search.description'),
-        tools: [DEVICE_PRODUCT_SEARCH_TOOL],
-        inputs: { keyword: 'product-id-or-name-clue', limit: 5 },
+        capability: DEVICE_PRODUCT_SEARCH_CAPABILITY,
         required: true,
       },
       {
@@ -317,7 +317,7 @@ const createProductTools = (): AiClientToolDefinition<HomeAgentCapabilityContext
     description: {
       text: i18n.global.t('Product.homeAgent.tool.search.description'),
       help: i18n.global.t('Product.homeAgent.tool.search.help'),
-      capabilities: ['asset.product.search'],
+      capabilities: [DEVICE_PRODUCT_SEARCH_CAPABILITY],
     },
     inputs: PRODUCT_SEARCH_INPUT_IDS.map((id) => ({
       id,

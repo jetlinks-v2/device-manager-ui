@@ -2,6 +2,7 @@ import type { AiClientToolCall } from '@jetlinks-web-core/layout/components/AiCh
 import { createDomainAgentRecordSetCardinality } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools'
 import { parseIotDevicePropertyQueryPage } from '../../../agentCapabilities/deviceAnalysis/devicePropertyAggregate.support'
 import { getPropertyData } from '../../../api/instance'
+import { isNumericPropertyType } from './deviceMetadata'
 import { devicePropertyAnalysisResult } from './devicePropertyAnalysisTools'
 import { withDevicePropertyAggregateTimeZone } from './propertyAggregateTimeZone'
 import { describeDeviceToolTimeRange, resolveDeviceToolTimeRange } from './timeRangeSupport'
@@ -20,7 +21,7 @@ const propertyValue = (item: Row, propertyId: string) => {
 type ReadingUnits = { unit?: string; unitLabel?: string }
 const unitText = (value: unknown) => typeof value === 'string' ? value.trim() || undefined : undefined
 
-const displayValue = (value: unknown, { unit, unitLabel }: ReadingUnits, history: boolean) => {
+export const formatPropertyReadingValue = (value: unknown, { unit, unitLabel }: ReadingUnits, history = false) => {
   if (value == null) return undefined
   if (typeof value === 'object') {
     // Structured history remains JSON text for display, never a numeric operand.
@@ -50,9 +51,9 @@ export const propertyReading = (
   const unitLabel = unitText(item.unitLabel)
   const units = unit || unitLabel ? { unit, unitLabel } : modelUnits
   const history = mode === 'history'
-  const rawDisplay = mode === 'legacy' ? undefined : displayValue(value, units, history)
+  const rawDisplay = mode === 'legacy' ? undefined : formatPropertyReadingValue(value, units, history)
   const formattedValue = value !== null && (history || rawDisplay !== undefined)
-    ? displayValue(formatValue, units, history) ?? rawDisplay
+    ? formatPropertyReadingValue(formatValue, units, history) ?? rawDisplay
     : undefined
   return {
     timestamp: item.timestamp ?? item.time,
@@ -68,6 +69,20 @@ export const propertyHistoryRecord = (item: Row, propertyId: string, compact: Co
   ...propertyReading(item, propertyId, compact, 'history'),
   messageId: item.messageId,
 })
+
+// Only the returned observations can prove a shared measure. A current model or a formatted label cannot.
+const historyValueUnits = (rows: Record<string, unknown>[], deviceId: string, propertyId: string) => {
+  const first = rows[0]
+  if (!first || !isNumericPropertyType(first.type)) return
+  const unit = unitText(first.unit)
+  const unitLabel = unitText(first.unitLabel)
+  if (unit && rows.every(row => row.deviceId === deviceId && row.property === propertyId
+    && row.type === first.type && Number.isFinite(row.value)
+    && unitText(row.unit) === unit && unitText(row.unitLabel) === unitLabel)) {
+    // Keep the source symbol for display. The binding normalizes unit codes.
+    return { unit, unitLabel: unitLabel ?? unit }
+  }
+}
 
 /** Resolve open bounds once so the evidence and every page refer to the same interval. */
 export const propertyHistoryQuery = (
@@ -117,7 +132,7 @@ export const propertyHistoryPage = (
     summary: () => devicePropertyAnalysisResult({ ...summary, timeRange: requestedRange, samples: records }, {
       ...scope, complete: total !== undefined, truncated,
     }),
-    detail: () => devicePropertyAnalysisResult({ records }, {
+    detail: () => devicePropertyAnalysisResult({ records, valueUnits: historyValueUnits(page.records, deviceId, propertyId) }, {
       ...scope, complete: total === returned, truncated, limitReason: truncated ? 'records' : undefined,
     }),
   }
