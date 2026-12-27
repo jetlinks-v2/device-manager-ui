@@ -5,19 +5,19 @@
         ><a-button size="small" @click="retry">{{ t('LatestValue.help.retry') }}</a-button></template
       >
     </a-alert>
-    <div v-if="parsingInitializing" class="parsing-loading-wrap">
+    <div v-else-if="parsingInitializing" class="parsing-loading-wrap">
       <a-spin size="large" :tip="t('ModbusMapping.ui.loadingConfig')" />
     </div>
     <template v-else>
       <div class="parsing-type-bar">
         <div class="parsing-type-bar-left">
-          <a-dropdown v-if="parsingCodecMenuItems.length > 1" trigger="click" placement="bottomLeft">
+          <a-dropdown v-if="parsingCodecMenuItems.length > (ruleType ? 1 : 0)" trigger="click" placement="bottomLeft">
             <button type="button" class="parsing-type-trigger">
               <span class="parsing-type-trigger-text">{{ currentTypeLabel }}</span>
               <AIcon type="DownOutlined" class="parsing-type-trigger-caret" />
             </button>
             <template #overlay>
-              <a-menu :selected-keys="[ruleType]" class="parsing-type-menu" @click="onRuleTypeMenuClick">
+              <a-menu :selected-keys="ruleType ? [ruleType] : []" class="parsing-type-menu" @click="onRuleTypeMenuClick">
                 <a-menu-item v-for="opt in parsingCodecMenuItems" :key="opt.ruleKey">
                   {{ opt.label }}
                 </a-menu-item>
@@ -41,23 +41,12 @@
               {{ t('ModbusMapping.ui.reload') }}
             </j-permission-button>
             <j-permission-button
-              v-if="ruleType === 'javascript'"
               size="small"
               type="primary"
               hasPermission="device/Instance:update"
-              :loading="scriptCodecRef?.savingConfig"
-              @click="onScriptSave"
-            >
-              <SaveOutlined />
-              {{ t('ModbusMapping.ui.save') }}
-            </j-permission-button>
-            <j-permission-button
-              v-else
-              size="small"
-              type="primary"
-              hasPermission="device/Instance:update"
-              :loading="modbusMappingRef?.saving"
-              @click="onModbusSave"
+              :disabled="!ruleType || parsingReloading"
+              :loading="ruleType === 'javascript' ? scriptCodecRef?.savingConfig : modbusMappingRef?.saving"
+              @click="ruleType === 'javascript' ? onScriptSave() : onModbusSave()"
             >
               <SaveOutlined />
               {{ t('ModbusMapping.ui.save') }}
@@ -67,10 +56,11 @@
       </div>
 
       <div class="parsing-body">
+        <UnavailableDeviceCodec v-if="!ruleType" :codec="codecState" />
         <ScriptTransparentCodec
-          v-if="ruleType === 'javascript'"
+          v-else-if="ruleType === 'javascript'"
           ref="scriptCodecRef"
-          :codec="codecState"
+          :codec="codecState?.provider === 'jsr223' ? codecState : null"
           @updated="getDeviceCode"
         />
         <div v-else-if="ruleType === 'modbus'" class="parsing-modbus-fill">
@@ -86,6 +76,7 @@
 </template>
 
 <script setup lang="ts">
+import UnavailableDeviceCodec from '../../../components/UnavailableDeviceCodec.vue'
 import ModbusMapping from './ModbusMapping.vue'
 import ScriptTransparentCodec from './ScriptTransparentCodec.vue'
 defineOptions({ name: 'Parsing' })

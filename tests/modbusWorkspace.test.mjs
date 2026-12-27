@@ -337,10 +337,41 @@ test('KeepAlive 停用隔离迟到的映射，恢复重试被打断的读取，�
   assert.equal(reads, 2)
 })
 
+test('停用的存量脚本只读，主动切换才挂载可用编辑器，重载重新核对支持列表', async t => {
+  let supports = [{ id: 'modbus' }]
+  const f = detailComponents(t, {
+    '@jetlinks-web-core/layout': { FullPage: shell('page') },
+    '@jetlinks-web-core/components/CodeBlock/index.vue': shell('code-block'),
+    '@ant-design/icons-vue': { SaveOutlined: shell('save'), ReloadOutlined: shell('reload') },
+    '@device-manager-ui/api/deviceDetail': { iotDeviceDetailRealApi: {
+      getTransparentCodecSupports: async () => ok(supports),
+      getDeviceTransparentCodec: async () => ok({ provider: 'jsr223', configuration: { script: 'return 42' } }),
+    } },
+    '../../hooks/useDeviceDetailPermissions': { useDeviceDetailPermissions: () => () => true },
+    'ant-design-vue': { message: { success() {}, error() {} } },
+  }, ['UnavailableDeviceCodec'])
+  f.mount('views/device/list/components/device-detail/IotDeviceParsingTab.vue', { device: { id: 'A' }, productId: 'P' })
+  await flush()
+  assert.match(f.text(), /return 42/)
+  assert.equal(f.all('a-alert')[0].props.type, 'warning')
+  assert.equal(f.all('ModbusMapping').length, 0)
+  assert.equal(f.all('IotDeviceScriptTransparentCodec').length, 0)
+  assert.ok(f.all('j-permission-button').every(button => button.props.disabled))
+  await f.all('a-radio-group')[0].props['onUpdate:value']('modbus')
+  await flush()
+  assert.equal(f.all('ModbusMapping').length, 1)
+  supports = []
+  await f.all('a-button').find(button => textContent(button).endsWith('.reload')).props.onClick()
+  await flush()
+  assert.match(f.text(), /return 42/)
+  assert.equal(f.all('a-radio-button').length, 0)
+  assert.equal(f.all('ModbusMapping').length, 0)
+})
+
 test('能力接口缺失时保留两种内置解析器，首次配置失败可重试且未确认切换不丢编辑', async t => {
   let reads = 0
   const f = detailComponents(t, { '@device-manager-ui/api/deviceDetail': { iotDeviceDetailRealApi: {
-    getTransparentCodecSupports: async () => { throw Error('legacy') },
+    getTransparentCodecSupports: async () => { throw Object.assign(Error('legacy'), { response: { status: 404 } }) },
     getDeviceTransparentCodec: async () => ++reads === 1 ? { status: 503 } : ok({ provider: 'modbus' }),
   } }, 'ant-design-vue': { message: { success() {}, error() {} } } })
   const scope = effectScope()

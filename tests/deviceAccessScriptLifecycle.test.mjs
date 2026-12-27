@@ -189,6 +189,48 @@ test('upstream codec loading rejects the old product response and retries the cu
   assert.equal(view.codecState.value, null)
 })
 
+test('unavailable device codecs keep their saved provider and reject implicit saves until explicitly switched', async t => {
+  let provider = 'modbus', saves = 0
+  const e = environment(t, {
+    getTransparentCodecSupports: async () => ({ status: 200, result: [{ id: 'jsr223' }] }),
+    deviceCode: async () => ({ status: 200, result: { provider, configuration: { saved: 42 } } }),
+  })
+  const s = e.scope.run(() => e.modules.load(base + 'Parsing/useDeviceParsingPage.ts').useDeviceParsingPage())
+  await settle()
+  for (const id of ['modbus', 'custom']) {
+    if (id !== provider) {
+      provider = id
+      await s.onTopReload()
+    }
+    assert.equal(s.ruleType.value, undefined)
+    assert.deepEqual(s.codecState.value, { provider, configuration: { saved: 42 } })
+    s.onRuleTypeMenuClick({ key: 'modbus' })
+    assert.equal(s.ruleType.value, undefined)
+    s.scriptCodecRef.value = { saveCodec() { saves++ } }
+    s.onScriptSave()
+    assert.equal(saves, 0)
+  }
+  s.onRuleTypeMenuClick({ key: 'javascript' })
+  assert.equal(s.ruleType.value, 'javascript')
+  assert.equal(saves, 0)
+})
+
+test('a failed capability lookup can retry and an empty list never creates an editor', async t => {
+  let offline = true
+  const e = environment(t, {
+    getTransparentCodecSupports: async () => offline ? { status: 503 } : { status: 200, result: [] },
+    deviceCode: async () => ({ status: 200, result: null }),
+  })
+  const s = e.scope.run(() => e.modules.load(base + 'Parsing/useDeviceParsingPage.ts').useDeviceParsingPage())
+  await settle()
+  assert.ok(s.error.value)
+  offline = false
+  await s.retry()
+  assert.equal(s.error.value, '')
+  assert.equal(s.ruleType.value, undefined)
+  assert.deepEqual(s.parsingCodecMenuItems.value, [])
+})
+
 test('optional support and provider failures retain the main document without querying credentials', async t => {
   let credentialCalls = 0
   const e = environment(t, {

@@ -9,7 +9,7 @@
     <template v-else>
       <div class="parsing-type-bar">
         <div class="parsing-type-bar__left">
-          <a-radio-group :value="ruleType" :disabled="reloading || saving" button-style="solid" @update:value="value => onRuleTypeMenuClick({ key: value })">
+          <a-radio-group v-if="codecMenuItems.length" :value="ruleType ?? ''" :disabled="reloading || saving" button-style="solid" @update:value="value => onRuleTypeMenuClick({ key: value })">
             <a-radio-button v-for="option in codecMenuItems" :key="option.ruleKey" :value="option.ruleKey">{{ option.label }}</a-radio-button>
           </a-radio-group>
           <span class="parsing-type-desc">{{ currentTypeDesc }}</span>
@@ -62,12 +62,13 @@
       </div>
 
       <div class="parsing-body">
+        <UnavailableDeviceCodec v-if="!ruleType" :codec="codecState" />
         <IotDeviceScriptTransparentCodec
-          v-if="ruleType === 'javascript'"
+          v-else-if="ruleType === 'javascript'"
           ref="scriptCodecRef"
           :device="device"
           :product-id="productId"
-          :codec="codecState"
+          :codec="codecState?.provider === 'jsr223' ? codecState : null"
           @updated="loadDeviceCodec()"
         />
         <FullPage v-else class="parsing-modbus" :padding="0">
@@ -88,6 +89,7 @@
 import { computed, toRef } from 'vue'
 import { FullPage } from '@jetlinks-web-core/layout'
 import { SaveOutlined, ReloadOutlined } from '@ant-design/icons-vue'
+import UnavailableDeviceCodec from '../../../components/UnavailableDeviceCodec.vue'
 import ModbusMapping from '@device-manager-ui/views/device/Instance/Detail/Parsing/ModbusMapping.vue'
 import IotDeviceScriptTransparentCodec from './IotDeviceScriptTransparentCodec.vue'
 import { useDeviceDetailPermissions } from '../../hooks/useDeviceDetailPermissions'
