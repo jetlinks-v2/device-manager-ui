@@ -751,7 +751,7 @@ export const aggregateDevices_api = async (query: DeviceAggregationQuery, baseTe
   return unwrapResult<Array<Record<string, unknown>>>(response)
 }
 
-export const getDeviceDetail_api = async (deviceId: string): Promise<IotDevice | null> => {
+export const getDeviceDetail_api = async (deviceId: string, signal?: AbortSignal): Promise<IotDevice | null> => {
   const response = await request.post('/device/instance/detail/_query', buildQueryBody({
     pageIndex: 0,
     pageSize: 1,
@@ -762,7 +762,7 @@ export const getDeviceDetail_api = async (deviceId: string): Promise<IotDevice |
         value: deviceId,
       },
     ],
-  })) as ApiResponse<PagerResult<DeviceDetailResponse>>
+  }), signal ? { signal } : undefined) as ApiResponse<PagerResult<DeviceDetailResponse>>
   const item = response.result?.data?.[0]
 
   if (!item) return null

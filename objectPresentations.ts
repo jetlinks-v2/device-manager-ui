@@ -61,6 +61,7 @@ export default {
   },
   device: {
     typeId: 'device',
+    preview: { component: defineAsyncComponent(() => import('./components/preview/DevicePreview.vue')) },
     members: [
       { ref: { providerId: 'device-data', kind: 'query', id: 'snapshots' },
         component: defineAsyncComponent(() => import('./components/ObjectPropertySnapshots.vue')) },
