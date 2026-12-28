@@ -2,12 +2,14 @@ import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { request } from '@jetlinks-web/core'
 import i18n from '@jetlinks-web-core/locales'
+import { toAiClientToolSessionDefinition } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi'
 import type { AiClientToolOutputField, ClientToolExecutionResult } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi'
 import type { HomeAgentCapabilityContext } from '@jetlinks-web-core/layout/components/AiChat/homeAgentContracts'
 import zh from '../locales/lang/zh.json'
 import en from '../locales/lang/en.json'
 import ja from '../locales/lang/ja.json'
 import { deviceDashboardHomeAgentProvider } from '../views/device/DashBoard/homeAgentProvider'
+import { getIotDeviceScopeTerms } from '../deviceListProvider'
 
 import {
   createDomainAgentAggregateCardinality,
@@ -141,7 +143,7 @@ const stateSummary = {
 
 const stateSummaryFields = Object.keys(stateSummary)
 
-const dictionaries: Record<string, Record<string, unknown>> = { zh, en, ja }
+const dictionaries: Record<string, Record<string, unknown>> = { zh, 'zh-TW': tw, en, ja }
 const checkStateUnits = async (
   t: TestContext,
   fields: AiClientToolOutputField[],
@@ -167,7 +169,7 @@ const deviceContext = (): HomeAgentCapabilityContext => {
   }
 }
 
-test('dashboard keeps its detail object and binds only the four returned state measures', async (t: TestContext) => {
+test('dashboard binds the same device scope to all four state measures and the source label', async (t: TestContext) => {
   const context = deviceContext()
   const tools = deviceDashboardHomeAgentProvider.getClientTools?.(context)
   const tool = Array.isArray(tools) && tools.find(item => item.id === 'device_dashboard_get_device_stats')
@@ -181,12 +183,16 @@ test('dashboard keeps its detail object and binds only the four returned state m
   assert.equal(output?.recordPath, '$.device')
   assert.deepEqual(fields.map(field => field.name), Object.keys(device))
   const scope = 'DashBoard.homeAgent.tool.deviceStats'
-  assert.equal(output?.label, `${scope}.scope`)
+  const [input] = toAiClientToolSessionDefinition(tool).inputs as any[]
+  assert.equal(input.id, 'deviceScope')
+  assert.equal(input.expands.required, true)
+  assert.deepEqual(input.valueType.elements.map((item: any) => item.value), ['iot', 'all'])
+  assert.equal(output?.label, 'DashBoard.homeAgent.capability.deviceStats.name')
   assert.deepEqual(fields, commonFields.filter(field => Object.hasOwn(device, field.name)).map(field =>
     field.name === 'total' || field.name === 'offline' ? { ...field, label: `${scope}.${field.name}` } : field))
   assert.equal(commonFields.find(field => field.name === 'offline')?.label, 'IotGeneralAgent.metrics.offlineDevices')
   for (const [locale, messages] of Object.entries(dictionaries)) {
-    for (const key of [output.label, ...fields.map(field => field.label), `${scope}.description`, `${scope}.help`]) {
+    for (const key of [output.label, ...fields.map(field => field.label), `${scope}.description`, `${scope}.help`, `${scope}.scope`, 'UnifiedDeviceList.iotScope']) {
       const message = key && messages[key]
       assert.ok(typeof message === 'string' && message.trim(), `${locale}: ${key}`)
     }
@@ -194,6 +200,7 @@ test('dashboard keeps its detail object and binds only the four returned state m
   }
   const originalPost = request.post
   let calls = 0
+  let expectedScope = 'all'
   let rows: Array<{ state: string | null; total: number }> = [
     { state: 'offline', total: device.offline }, { state: 'online', total: device.online },
   ]
@@ -202,16 +209,17 @@ test('dashboard keeps its detail object and binds only the four returned state m
     assert.equal(url, '/device/instance/_aggregation')
     assert.deepEqual(body.groupBy, [{ column: 'state' }])
     assert.deepEqual(body.columns, [{ column: 'id', alias: 'total', aggregation: 'COUNT' }])
-    assert.deepEqual(body.filter.terms.flatMap((item: any) => item.terms), [])
+    assert.deepEqual(body.filter.terms.flatMap((item: any) => item.terms),
+      expectedScope === 'iot' ? getIotDeviceScopeTerms() : [])
     return { status: 200, result: rows }
   }) as typeof request.post
   try {
     const result = await tool.execute({}, context, { id: 'dashboard-stats-call', toolName: tool.id })
     assert.equal(calls, 1)
-    assert.deepEqual(result.__clientToolOutputs.output0, { ok: true, device })
+    assert.deepEqual(result.__clientToolOutputs.output0, { ok: true, deviceScope: 'all', device })
     assert.deepEqual(result.summary.device, device)
     assert.equal(result.outputBindings[0].recordPath, '$.device')
-    assert.equal(result.outputBindings[0].label, output.label)
+    assert.equal(result.outputBindings[0].label, `${scope}.scope`)
     assert.deepEqual(result.outputBindings[0].fields, output?.fields)
     const visible = [
       { accessProvider: 'mqtt-server-gateway', state: 'online' },
@@ -221,8 +229,23 @@ test('dashboard keeps its detail object and binds only the four returned state m
       { accessProvider: 'fixed-media', state: 'offline' },
     ]
     rows = Array.from(Map.groupBy(visible, item => item.state), ([state, items]) => ({ state, total: items.length }))
-    const all = await tool.execute({}, context, { id: 'all-devices', toolName: tool.id })
+    const all = await tool.execute({ deviceScope: 'all' }, context, { id: 'all-devices', toolName: tool.id })
     assert.deepEqual(all.summary.device, { total: 5, online: 2, offline: 2, onlineRate: 40 })
+    assert.equal(all.outputBindings[0].label, `${scope}.scope`)
+    expectedScope = 'iot'
+    rows = rows.map(row => ({
+      ...row,
+      total: visible.filter(item => item.state === row.state && item.accessProvider === 'mqtt-server-gateway').length,
+    }))
+    const iot = await tool.execute({ deviceScope: 'iot' }, context, { id: 'iot-devices', toolName: tool.id })
+    assert.equal(calls, 3)
+    assert.equal(iot.summary.deviceScope, 'iot')
+    assert.deepEqual(iot.summary.device, { total: 3, online: 1, offline: 1, onlineRate: 33.33 })
+    assert.equal(iot.outputBindings[0].label, 'UnifiedDeviceList.iotScope')
+    assert.deepEqual(iot.outputBindings[0].fields, fields)
+    await assert.rejects(async () => tool.execute({ deviceScope: 'unknown' }, context, { id: 'bad-scope', toolName: tool.id }))
+    assert.equal(calls, 3)
+    expectedScope = 'all'
     rows = [{ state: 'online', total: 2 }, { state: 'notActive', total: 1 }, { state: null, total: 2 }]
     const mixed = await tool.execute({}, context, { id: 'mixed', toolName: tool.id })
     assert.deepEqual(mixed.summary.device, { total: 5, online: 2, offline: 0, onlineRate: 40 })
@@ -232,9 +255,10 @@ test('dashboard keeps its detail object and binds only the four returned state m
       assert.deepEqual(empty.summary.device, { total: 0, online: 0, offline: 0, onlineRate: 0 })
       return empty.outputBindings[0].fields
     })
-    assert.equal(calls, 3 + Object.keys(dictionaries).length)
+    assert.equal(calls, 4 + Object.keys(dictionaries).length)
     request.post = (async () => ({ status: 403, result: [], message: 'denied' })) as typeof request.post
     await assert.rejects(async () => tool.execute({}, context, { id: 'denied', toolName: tool.id }), /denied/)
+    await assert.rejects(async () => tool.execute({ deviceScope: 'iot' }, context, { id: 'iot-denied', toolName: tool.id }), /denied/)
   } finally {
     request.post = originalPost
   }

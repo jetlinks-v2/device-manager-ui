@@ -12,10 +12,13 @@ import {
   clientToolResult,
   defineClientTool,
   defineClientToolAnalyticalProducer,
+  type ClientToolInput,
   type ClientToolOutput,
 } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi';
 import {
   createDomainAgentTimeScopeContract,
+  domainAgentEnumValueType,
+  resolveDomainAgentEnum,
   resolveDomainAgentTimeRange,
 } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools';
 import {
@@ -23,6 +26,7 @@ import {
   productCount,
 } from '../../../api/dashboard';
 import { aggregateDevices_api } from '../../../api/device';
+import { getIotDeviceScopeTerms } from '../../../deviceListProvider';
 import { findDeviceAgentMenu, isDeviceAgentMenuRoute } from '../../../agentCapabilities/deviceMenus';
 import { createDeviceMessageTrendFields } from '../../../agentCapabilities/deviceTrendFields';
 import { createDeviceStateFields, deviceStateUnitLabels } from '../../../agentCapabilities/deviceStateFields';
@@ -215,12 +219,14 @@ const getProductStats = async () => {
   };
 };
 
-const getDeviceStats = async () => {
-  // The dashboard covers all authorized devices, without the device list's default filters.
+const deviceScopes = ['iot', 'all'] as const;
+type DeviceScope = typeof deviceScopes[number];
+
+const getDeviceStats = async (deviceScope: DeviceScope = 'all') => {
   const rows = await aggregateDevices_api({
     groupBy: [{ column: 'state' }],
     columns: [{ column: 'id', alias: 'total', aggregation: 'COUNT' }],
-  }, []);
+  }, deviceScope === 'iot' ? getIotDeviceScopeTerms() : []);
   const totalValue = rows.reduce((sum, row) => sum + Number(row.total), 0);
   const onlineValue = Number(rows.find(row => row.state === 'online')?.total ?? 0);
   const offlineValue = Number(rows.find(row => row.state === 'offline')?.total ?? 0);
@@ -423,7 +429,15 @@ const getDashboardOverview = async () => {
 
 const dashboardStatistics = { name: 'dashboard-statistics', shape: 'device.dashboard.statistics' };
 
-const deviceStatsLabel = (locale?: string) => i18n.global.t('DashBoard.homeAgent.tool.deviceStats.scope', {}, { locale });
+const deviceStatsLabel = (scope: DeviceScope, locale?: string) => i18n.global.t(
+  scope === 'iot' ? 'UnifiedDeviceList.iotScope' : 'DashBoard.homeAgent.tool.deviceStats.scope', {}, { locale },
+);
+
+const queryDeviceStats = async ({ deviceScope = 'all' }: Record<string, unknown>) => {
+  // Older dashboard calls had no scope and covered all visible devices.
+  const scope = resolveDomainAgentEnum(deviceScope, deviceScopes, { name: 'deviceScope' });
+  return { ok: true, deviceScope: scope, device: await getDeviceStats(scope) };
+};
 
 const deviceStatsFieldKeys: Record<string, string> = {
   total: 'DashBoard.homeAgent.tool.deviceStats.total',
@@ -441,7 +455,7 @@ const defineDashboardTool = <TResult extends Record<string, unknown>>(
   id: string,
   localeKey: string,
   query: (args: Record<string, any>) => Promise<TResult>,
-  options?: { output: ClientToolOutput<TResult>; measure?: 'uplink_messages' | 'online_devices' },
+  options?: { output: ClientToolOutput<TResult>; inputs?: ClientToolInput[]; measure?: 'uplink_messages' | 'online_devices' },
 ) => {
   const timeScope = options?.measure ? dashboardTimeScope() : undefined;
   return defineClientTool<Record<string, any>, HomeAgentCapabilityContext, TResult>({
@@ -455,7 +469,7 @@ const defineDashboardTool = <TResult extends Record<string, unknown>>(
       displayName: i18n.global.t(`DashBoard.homeAgent.tool.${localeKey}.displayName`),
       progressText: i18n.global.t(`DashBoard.homeAgent.tool.${localeKey}.progressText`),
     },
-    inputs: timeScope?.inputs || [],
+    inputs: timeScope?.inputs ?? options?.inputs ?? [],
     ...(options?.measure && timeScope ? {
       inputAlternatives: timeScope.inputAlternatives,
       temporal: timeScope.temporal,
@@ -534,14 +548,19 @@ const createDeviceDashboardTools = (): AiClientToolDefinition<HomeAgentCapabilit
   defineDashboardTool(DEVICE_DASHBOARD_PRODUCT_STATS_TOOL, 'productStats', async () => ({
     ok: true, product: await getProductStats(),
   })),
-  defineDashboardTool(DEVICE_DASHBOARD_DEVICE_STATS_TOOL, 'deviceStats', async () => ({
-    ok: true, device: await getDeviceStats(),
-  }), {
-    output: clientToolOutput.detail({
+  defineDashboardTool(DEVICE_DASHBOARD_DEVICE_STATS_TOOL, 'deviceStats', queryDeviceStats, {
+    inputs: [{
+      id: 'deviceScope',
+      name: 'deviceScope',
+      description: deviceScopes.map(scope => `${scope} = ${deviceStatsLabel(scope)}`).join(', '),
+      required: true,
+      valueType: domainAgentEnumValueType(deviceScopes),
+    }],
+    output: clientToolOutput.detail<Awaited<ReturnType<typeof queryDeviceStats>>>({
       ...dashboardStatistics,
       recordPath: '$.device',
-      label: deviceStatsLabel(),
-      resolveLabel: (_result, _value, _fields, locale) => deviceStatsLabel(locale),
+      label: i18n.global.t('DashBoard.homeAgent.capability.deviceStats.name'),
+      resolveLabel: (result, _value, _fields, locale) => deviceStatsLabel(result.deviceScope, locale),
       fields: createDeviceStateFields()
         .filter(field => Object.hasOwn(deviceStatsFieldKeys, field.name))
         .map(field => ({ ...field, label: deviceStatsFieldLabel(field.name) })),
