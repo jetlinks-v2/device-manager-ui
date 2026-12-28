@@ -23,7 +23,6 @@ interface RealtimeOptions {
   device: Ref<IotDevice | null>
   productTemplate: Ref<DeviceTemplate | null>
   activeTab: Ref<string>
-  dataInnerTab: Ref<string>
   initializing: Ref<boolean>
   hasCustomContent: () => boolean
   currentLoad: () => DetailLoad
@@ -104,7 +103,7 @@ export function useIotDeviceDetailRealtime(options: RealtimeOptions) {
   const knownKeys = computed(() => collectDeviceRealtimePropertyKeys(device.value, productTemplate.value))
   const overviewKeys = computed(() => collectOverviewPropertyKeys(device.value?.thingModelMetadata))
   const activeKeys = computed(() => options.activeTab.value === 'overview' ? overviewKeys.value
-    : options.activeTab.value === 'data' && options.dataInnerTab.value === 'property' ? propertyPageKeys.value : [])
+    : options.activeTab.value === 'data' ? propertyPageKeys.value : [])
   const signature = computed(() => JSON.stringify([props.embedded?.panel, activeKeys.value]))
   let requestedSelection: string | undefined, appliedSelection: string | undefined
   const keyRevisions = new Map<string, number>()
@@ -112,8 +111,6 @@ export function useIotDeviceDetailRealtime(options: RealtimeOptions) {
   const snapshotStates = ref(new Map<string, 'ready' | 'error'>())
   function propertySnapshotState(row: RealtimePropertyRow): PropertySnapshotState {
     if (row.hasValue || row.value !== '--' || (device.value && !device.value.productKey)) return 'ready'
-    // 深链进入事件/功能/追踪子页时不会创建属性快照查询；这些属性不能显示为永久 loading。
-    if (!activeKeys.value.includes(row.identifier)) return 'ready'
     return snapshotStates.value.get(row.identifier) ?? 'loading'
   }
   const retiringRows = shallowRef<RealtimePropertyRow[]>([])

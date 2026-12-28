@@ -96,7 +96,7 @@
               :events="realtimeEvents"
               :can-write="deviceUpdatePermission"
               :property-snapshot-state="propertySnapshotState"
-              :initial-pane="dataInnerTab === 'property' ? 'property' : 'event'"
+              :initial-pane="dataInnerTab === 'event' ? 'event' : 'property'"
               @property-value="mergeRealtimePropertyValue"
               @visible-keys-change="setPropertyPageRealtimeKeys"
               @property-snapshot-retry="retryPropertySnapshot"

@@ -65,7 +65,7 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
   const deviceUpdatePermission = computed(() => props.embedded?.updatePermission ?? canDeviceAction('update'))
   const { dataInnerTab, ...navigation } = useIotDeviceDetailNavigation(props, extensionTabs)
   const realtime = useIotDeviceDetailRealtime({
-    props, device, productTemplate, activeTab: navigation.activeTab, dataInnerTab, initializing: session.initializing,
+    props, device, productTemplate, activeTab: navigation.activeTab, initializing: session.initializing,
     hasCustomContent, currentLoad, isCurrentLoad, isSameAcceptedIdentity,
   })
   watch([device, realtime.realtimeActive], ([current, active]) => {
@@ -153,7 +153,7 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
   })
   return {
     ready, $t, deviceUpdatePermission, detailContent, canDeviceAction, canInlineEditDeviceMetadata,
-    ...session.view, ...navigation, ...parentDeviceLink, ...actions.view, ...tags.view, ...realtime.view,
+    ...session.view, ...navigation, dataInnerTab, ...parentDeviceLink, ...actions.view, ...tags.view, ...realtime.view,
   }
 }
 

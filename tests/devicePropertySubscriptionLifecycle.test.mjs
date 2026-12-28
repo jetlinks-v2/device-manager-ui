@@ -145,6 +145,7 @@ test('only overview and property tabs consume realtime properties', async t => {
   await flush()
   assert.deepEqual(f.activeKeys(), [['visible']])
   f.route.query.sub = 'event'
+  f.state.setPropertyPageRealtimeKeys([])
   await flush()
   assert.deepEqual(f.activeKeys(), [])
   for (const tab of ['access', 'logs', 'alarm', 'thing-model', 'commands', 'property-rules']) {
@@ -155,6 +156,28 @@ test('only overview and property tabs consume realtime properties', async t => {
   }
   assert.deepEqual(snapshots, [['focused', 'visible'], ['visible']])
   assert.equal(f.propertyCallbacks.length, 2)
+})
+
+test('a data-event deep link waits to query until the property pane becomes visible', async t => {
+  const snapshots = []
+  const f = createDetail(t, {
+    query: { tab: 'data', sub: 'event' }, properties: ['cpu'],
+    api: { async queryDashboard([query]) { snapshots.push([...query.params.properties]); return { result: [] } } },
+  })
+  await f.state.ready
+  assert.equal(f.state.dataInnerTab.value, 'event')
+  const detailView = readFileSync(new URL('../views/device/list/components/IotDeviceDetailView.vue', import.meta.url), 'utf8')
+  assert.match(detailView, /:initial-pane="dataInnerTab === 'event' \? 'event' : 'property'"/)
+  assert.deepEqual(snapshots, [])
+  assert.equal(f.propertyCallbacks.length, 0)
+
+  f.route.query.sub = 'property'
+  await flush()
+  f.state.setPropertyPageRealtimeKeys(['cpu'])
+  await flush()
+  assert.deepEqual(snapshots, [['cpu']])
+  assert.equal(f.propertyCallbacks.length, 1)
+  assert.deepEqual(f.activeKeys(), [['cpu']])
 })
 
 test('KeepAlive deactivation releases the property stream and activation creates one current session', async () => {
