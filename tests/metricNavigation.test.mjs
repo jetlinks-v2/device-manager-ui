@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { readFile } from 'node:fs/promises'
 import { loadMetricTestModule as load } from './metricTestModule.mjs'
 import { effectScope, nextTick, ref } from 'vue'
 
@@ -284,4 +285,10 @@ test('security context changes cancel both list loading and independent selected
     assert.equal(emitted.at(-1).label, 'Current project')
     assert.equal(state.nodes.value[0].label, 'Current project')
   } finally { scope.stop(); delete globalThis.__metricNavHeaders }
+})
+
+
+test('metric object navigator exposes the after-search extension slot', async () => {
+  const source = await readFile(new URL('../views/device/metrics/navigation/MetricObjectNavigator.vue', import.meta.url), 'utf8')
+  assert.match(source, /<slot name="after-search" \/>/)
 })

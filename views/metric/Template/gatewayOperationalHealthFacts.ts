@@ -44,7 +44,7 @@ export function addGatewayResultFacts(
     const stage = metric(status)
     const seen = factTime(last)
     const stopped = `(${stage} == 3 || ${stage} == 6)`
-    const knownReport = `${metric(last)} != null && ${seen} >= ${activationTime}`
+    const knownReport = `${metric(last)} != null && ${activationTime} != null && ${seen} >= ${activationTime}`
     return [`'${threshold}': params['${threshold}']`,
       `'${status}': ${sameRound(status)} ? (${stage} == 5 ? 2 : (${stage} == 6 ? 3 : ${stage})) : null`,
       `'${last}': ${stopped} && ${knownReport} ? ${seen} : null`]
@@ -52,7 +52,7 @@ export function addGatewayResultFacts(
   const totalWeight = deductions.map(({ weight }) => `params['${weight}']`).join(' + ')
   entries.push(...deductions.map(({ id, weight }) =>
     `'${id}': ${sameRound(id)} && ${sameRound('rawHealthScore')} ? ${metric(id)} * 1.0 * params['${weight}'] / (${totalWeight}) : null`))
-  entries.push(`'connection': ${metric('connection')}`,
+  entries.push(`'connection': ${sameRound('connection')} ? ${metric('connection')} : null`,
     `'disconnects': ${sameRound('connectionStatistics')} ? ${metric('connectionStatistics')}['inactiveCount'] : null`,
     `'connectionSeconds': ${sameRound('connectionDuration')} ? ${metric('connectionDuration')} : null`,
     `'recoverySeconds': ${onlineRecoverySeconds}`,

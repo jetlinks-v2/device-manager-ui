@@ -106,12 +106,10 @@ test('uses the platform card contract for state colors and localized hover expla
 test('both card views show the original reading only for the same device, evaluation and observation', async () => {
   const { metricCardReading, metricResultFacts, metricVisibleOutputs } = await loadMetricTestModule('../../rule-engine-manager-ui/components/Metric/resultSummary.ts')
   const snapshot = template.definitions.find(rule => rule.id === 'operatingCardObservation')
-  assert.deepEqual(snapshot.inputs.map(input => input.metricId), ['operatingObservationFact'])
-  const sameRound = snapshot.expressionTree.root.condition.operands[1]
-  assert.deepEqual(sameRound.left.path, ['operatingObservationFact', 'evaluationTime'])
-  assert.equal(sameRound.operator, 'eq')
-  assert.deepEqual(sameRound.right.path, ['processTime'])
-  assert.equal(snapshot.expressionTree.root.whenTrue.id, 'operatingObservationFact')
+  assert.deepEqual(snapshot.inputs.map(input => input.metricId), ['point'])
+  assert.deepEqual(snapshot.expressionTree.root.condition.operands[2].operands[0].operands[1].left.path, ['point', 'inputTimeEnd'])
+  assert.equal(snapshot.expressionTree.root.whenTrue.id, 'point')
+  assert.deepEqual(template.outputs.find(item => item.metricId === 'operatingCardObservation').options.displayUnitFromInput, { input: 'point', difference: false })
   assert.equal(snapshot.expressionTree.root.whenFalse.value, null)
   assert.deepEqual(metricVisibleOutputs(template).map(item => item.metricId), ['condition', 'deviation', 'observationAge', 'risk', 'operatingObservationFact'])
   const condition = template.outputs.find(item => item.metricId === 'condition')

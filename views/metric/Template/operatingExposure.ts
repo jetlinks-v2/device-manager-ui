@@ -149,10 +149,10 @@ output(observationFact, observationLabel, when(usable, value, absent), {
     'The actual device property value used in this evaluation.', '今回の工況判定に使用した機器の属性報告値です。'),
 })
 
-// 展示快照不出现在输出选择器中，单独引用同轮监测值，保留原输出的历史入口。
+// 展示快照直接使用本轮原始证据，避免复合规则二跳时丢失观测时间和单位。
 const cardObservationLabel = text('工况卡片读数', 'Operating condition card reading', '動作状態カードの観測値')
-output(cardObservation, cardObservationLabel, when(fromThisEvaluation(observationFact), ref(observationFact), absent), {
-  inputs: [input(observationFact, 'optional')], persist: false, hint: cardObservationLabel,
+output(cardObservation, cardObservationLabel, when(usable, value, absent), {
+  persist: false, displayUnitFromInput: { input: point, difference: false }, hint: cardObservationLabel,
 })
 
 const device = 'example-exposure-device'

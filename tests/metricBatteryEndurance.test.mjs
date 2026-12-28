@@ -44,6 +44,9 @@ test('keeps state, estimated days and activity count in history, with diagnostic
   assert.deepEqual(state.map(({ value, text }) => [value, text]), [
     [0, '续航充足'], [1, '进入换电窗口'], [2, '需尽快换电'], [3, '已到安全余量'], [4, '无法估算'],
   ])
+  const stateNotes = template.outputs.find(({ metricId }) => metricId === 'enduranceState').options.cardReading.stateNotes
+  assert.equal(Array.isArray(stateNotes[4]), true)
+  assert.match(template.outputs.find(({ metricId }) => metricId === 'enduranceState').options.cardReading.note.zh, /由本轮有效数据计算/)
 })
 
 test('shows the estimate alongside its matching status without borrowing older results', async () => {
