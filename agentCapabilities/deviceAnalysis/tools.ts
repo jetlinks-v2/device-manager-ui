@@ -1,7 +1,7 @@
 import i18n from '@jetlinks-web-core/locales'
 import { deviceRecordSet } from '../deviceSearchResult'
 import { createDeviceMessageTrendFields } from '../deviceTrendFields'
-import { createDeviceStateFields } from '../deviceStateFields'
+import { createDeviceStateFields, deviceStateUnitLabels } from '../deviceStateFields'
 import {
   clientToolOutput,
   defineClientTool,
@@ -420,6 +420,7 @@ const deviceOutputs = (id: string): ClientToolOutput<any> | ClientToolOutput<any
     select: selectData,
     recordPath: '$',
     fields: createDeviceStateFields(),
+    fieldLabels: deviceStateUnitLabels,
   })
 }
 

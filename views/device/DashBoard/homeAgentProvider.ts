@@ -25,7 +25,7 @@ import {
 import { aggregateDevices_api } from '../../../api/device';
 import { findDeviceAgentMenu, isDeviceAgentMenuRoute } from '../../../agentCapabilities/deviceMenus';
 import { createDeviceMessageTrendFields } from '../../../agentCapabilities/deviceTrendFields';
-import { createDeviceStateFields } from '../../../agentCapabilities/deviceStateFields';
+import { createDeviceStateFields, deviceStateUnitLabels } from '../../../agentCapabilities/deviceStateFields';
 
 const DEVICE_DASHBOARD_OVERVIEW_TOOL = 'device_dashboard_get_overview';
 const DEVICE_DASHBOARD_PRODUCT_STATS_TOOL = 'device_dashboard_get_product_stats';
@@ -545,7 +545,10 @@ const createDeviceDashboardTools = (): AiClientToolDefinition<HomeAgentCapabilit
       fields: createDeviceStateFields()
         .filter(field => Object.hasOwn(deviceStatsFieldKeys, field.name))
         .map(field => ({ ...field, label: deviceStatsFieldLabel(field.name) })),
-      fieldLabels: (field, locale) => ({ label: deviceStatsFieldLabel(field.name, locale) }),
+      fieldLabels: (field, locale) => ({
+        label: deviceStatsFieldLabel(field.name, locale),
+        ...deviceStateUnitLabels(field, locale),
+      }),
     }),
   }),
   defineDashboardTool(DEVICE_DASHBOARD_ONLINE_TREND_TOOL, 'onlineTrend', queryOnlineTrend,

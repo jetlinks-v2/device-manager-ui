@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 import { request } from '@jetlinks-web/core'
 import i18n from '@jetlinks-web-core/locales'
 import type { AiClientToolOutputField, ClientToolExecutionResult } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi'
@@ -141,13 +141,34 @@ const stateSummary = {
 
 const stateSummaryFields = Object.keys(stateSummary)
 
-test('dashboard keeps its detail object and binds only the four returned state measures', async () => {
+const dictionaries: Record<string, Record<string, unknown>> = { zh, en, ja }
+const checkStateUnits = async (
+  t: TestContext,
+  fields: AiClientToolOutputField[],
+  execute: (locale: string) => Promise<AiClientToolOutputField[]>,
+) => {
+  const key = 'IotDeviceGroups.unit.device'
+  for (const field of fields) assert.equal(field.unitLabel, field.unit === 'count' ? key : undefined)
+  t.mock.method(i18n.global, 't', (id: string, _params: unknown, options?: { locale?: string }) =>
+    id === key && options?.locale ? String(dictionaries[options.locale][key]) : id)
+  for (const [locale, messages] of Object.entries(dictionaries)) {
+    assert.ok(messages[key])
+    assert.deepEqual(await execute(locale), fields.map(field =>
+      field.unit === 'count' ? { ...field, unitLabel: messages[key] } : field))
+  }
+}
+
+const deviceContext = (): HomeAgentCapabilityContext => {
   const menu = { code: 'device/Instance', name: 'Devices', title: 'Devices', breadcrumb: [], keywords: [] }
-  const context: HomeAgentCapabilityContext = {
+  return {
     currentRoute: {}, menus: [menu], capabilities: [],
     findMenu: value => value === menu.code ? menu : undefined,
     navigateToMenu: () => false, navigateToRoute: () => false,
   }
+}
+
+test('dashboard keeps its detail object and binds only the four returned state measures', async (t: TestContext) => {
+  const context = deviceContext()
   const tools = deviceDashboardHomeAgentProvider.getClientTools?.(context)
   const tool = Array.isArray(tools) && tools.find(item => item.id === 'device_dashboard_get_device_stats')
   if (!tool || !('execute' in tool)) throw new Error('Device statistics tool unavailable')
@@ -164,7 +185,6 @@ test('dashboard keeps its detail object and binds only the four returned state m
   assert.deepEqual(fields, commonFields.filter(field => Object.hasOwn(device, field.name)).map(field =>
     field.name === 'total' || field.name === 'offline' ? { ...field, label: `${scope}.${field.name}` } : field))
   assert.equal(commonFields.find(field => field.name === 'offline')?.label, 'IotGeneralAgent.metrics.offlineDevices')
-  const dictionaries: Record<string, Record<string, unknown>> = { zh, en, ja }
   for (const [locale, messages] of Object.entries(dictionaries)) {
     for (const key of [output.label, ...fields.map(field => field.label), `${scope}.description`, `${scope}.help`]) {
       const message = key && messages[key]
@@ -207,9 +227,12 @@ test('dashboard keeps its detail object and binds only the four returned state m
     const mixed = await tool.execute({}, context, { id: 'mixed', toolName: tool.id })
     assert.deepEqual(mixed.summary.device, { total: 5, online: 2, offline: 0, onlineRate: 40 })
     rows = []
-    const empty = await tool.execute({}, context, { id: 'empty', toolName: tool.id })
-    assert.deepEqual(empty.summary.device, { total: 0, online: 0, offline: 0, onlineRate: 0 })
-    assert.equal(calls, 4)
+    await checkStateUnits(t, fields, async locale => {
+      const empty = await tool.execute({}, context, { id: 'empty', toolName: tool.id, executionContext: { locale } })
+      assert.deepEqual(empty.summary.device, { total: 0, online: 0, offline: 0, onlineRate: 0 })
+      return empty.outputBindings[0].fields
+    })
+    assert.equal(calls, 3 + Object.keys(dictionaries).length)
     request.post = (async () => ({ status: 403, result: [], message: 'denied' })) as typeof request.post
     await assert.rejects(async () => tool.execute({}, context, { id: 'denied', toolName: tool.id }), /denied/)
   } finally {
@@ -258,7 +281,7 @@ test('device state summary declares exact user-visible fields for terminal narra
   )
 })
 
-test('device state summary exposes only authoritative metrics to the model', async () => {
+test('device state summary exposes only authoritative metrics to the model', async (t: TestContext) => {
   assert.equal(deviceMetricsService.stateSummary.toString().includes('snapshotAt'), false)
 
   const executeStateSummary = deviceMetricsService.stateSummary
@@ -275,7 +298,10 @@ test('device state summary exposes only authoritative metrics to the model', asy
     const factory = createDeviceAnalysisTools().find(item => item.id === 'device_get_state_summary')
     assert.ok(factory)
     const tool = factory.build()
-    const result = await tool.execute({}, {}, { id: 'state-summary-call', toolName: tool.id }) as any
+    const execute = async (locale?: string) => tool.execute({}, deviceContext(), {
+      id: 'state-summary-call', toolName: tool.id, executionContext: { locale },
+    }) as any
+    const result = await execute()
     const modelVisibleValues = [
       result.summary,
       result.__clientToolOutputs?.output0,
@@ -289,6 +315,7 @@ test('device state summary exposes only authoritative metrics to the model', asy
       assert.deepEqual(value, stateSummary)
     }
     assert.deepEqual(result.outputBindings?.[0]?.fields?.map((field: any) => field.name), stateSummaryFields)
+    await checkStateUnits(t, result.outputBindings[0].fields, async locale => (await execute(locale)).outputBindings[0].fields)
   } finally {
     deviceMetricsService.stateSummary = executeStateSummary
   }

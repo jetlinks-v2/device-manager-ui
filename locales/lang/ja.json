@@ -6985,7 +6985,7 @@
   "IotGeneralAgent.inputs.handoff": "単一デバイスの詳細分析の場合は true に設定すると、元の質問がデバイスアシスタントに一括で事前入力されます",
   "IotGeneralAgent.tools.device_search.name": "デバイスを検索",
   "IotGeneralAgent.tools.device_search.progress": "権限のあるデバイスを検索中",
-  "IotGeneralAgent.tools.device_search.description": "キーワード、状態、製品、エリア、またはグループで、アクセス権のあるデバイスを検索します。1件のみ該当した場合は、構造化されたデバイス識別子と制御された詳細への入口を返します。",
+  "IotGeneralAgent.tools.device_search.description": "キーワード、状態、製品、エリア、グループでデバイスを絞り込みます。条件なしではプロジェクト内で閲覧できる全デバイスをページ単位で返します。閲覧権限だけでは特定の主体との関係は確認できません。関係で範囲を絞る場合は対応する関係クエリを使います。1件のみ該当した場合は、構造化されたデバイス識別子と制御された詳細への入口を返します。",
   "IotGeneralAgent.tools.device_get_state_summary.name": "デバイス状態統計",
   "IotGeneralAgent.tools.device_get_state_summary.progress": "デバイス状態を集計中",
   "IotGeneralAgent.tools.device_get_state_summary.description": "デバイスの現在の総数、オンライン、オフライン、未アクティベート、データなし、およびオンライン率のスナップショットを集計します。",

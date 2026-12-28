@@ -7867,7 +7867,7 @@
   "IotGeneralAgent.inputs.handoff": "Set true for deep single-device analysis to prefill the original question once in the device assistant",
   "IotGeneralAgent.tools.device_search.name": "Search devices",
   "IotGeneralAgent.tools.device_search.progress": "Searching authorized devices",
-  "IotGeneralAgent.tools.device_search.description": "Search authorized devices by keyword, state, product, area, or group. A single match includes a structured device identity and controlled detail entry.",
+  "IotGeneralAgent.tools.device_search.description": "List authorized devices by keyword, state, product, area, or group. Without filters this pages through all visible devices in the project. Visibility does not establish a relationship with a subject. Use the corresponding relationship query for that scope. A single match includes a structured device identity and controlled detail entry.",
   "IotGeneralAgent.tools.device_get_state_summary.name": "Device state summary",
   "IotGeneralAgent.tools.device_get_state_summary.progress": "Calculating device states",
   "IotGeneralAgent.tools.device_get_state_summary.description": "Summarize the current total, online, offline, inactive, no-data, and online-rate snapshot.",

@@ -7862,7 +7862,7 @@
   "IotGeneralAgent.inputs.handoff": "单设备深度分析时设为 true，将原问题一次性预填到设备助手",
   "IotGeneralAgent.tools.device_search.name": "查询设备",
   "IotGeneralAgent.tools.device_search.progress": "正在查询授权设备",
-  "IotGeneralAgent.tools.device_search.description": "按关键词、状态、产品、区域或分组查询有权访问的设备；单一命中时返回结构化设备标识和受控详情入口。",
+  "IotGeneralAgent.tools.device_search.description": "按关键词、状态、产品、区域或分组分页列出授权设备。无筛选时列出项目内全部可见设备，不能据此判定设备与某个主体的关系。按关系限定范围时请使用相应的关系查询。单一命中时返回结构化设备标识和受控详情入口。",
   "IotGeneralAgent.tools.device_get_state_summary.name": "设备状态统计",
   "IotGeneralAgent.tools.device_get_state_summary.progress": "正在统计设备状态",
   "IotGeneralAgent.tools.device_get_state_summary.description": "统计设备当前总量、在线、离线、未激活、无数据和在线率快照。",
