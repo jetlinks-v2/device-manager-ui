@@ -138,7 +138,7 @@ for (const failure of ['metric error', 'connection lost']) {
     const first = install(createInput, { onBaseInstalled: (installed) => { recovery = installed } })
     await waitForRequest()
     const firstRequest = requests[0]
-    assert.equal(firstRequest.url, '/marketplace/device-library/cap-1/1.0.0/_install')
+    assert.equal(firstRequest.url, '/marketplace/capabilities/cap-1/1.0.0/_install')
     assert.equal(firstRequest.body.configuration.device.name, 'Sensor')
     firstRequest.observer.next(installationResource('device-template', 'product-1'))
     firstRequest.observer.next(installationResource('device-instance', 'device-1'))
@@ -152,7 +152,7 @@ for (const failure of ['metric error', 'connection lost']) {
     const second = install(createInput, { recovery })
     await waitForRequest()
     const secondRequest = requests[1]
-    assert.match(secondRequest.url, /1.0.0\/_upgrade$/)
+    assert.equal(secondRequest.url, '/marketplace/capabilities/cap-1/1.0.0/_upgrade')
     assert.deepEqual(secondRequest.body, {
       configuration: { projectId: '', updateProduct: false, requiredProductId: 'product-1' },
       upgrade: { targetDataIds: ['product-1'] },
