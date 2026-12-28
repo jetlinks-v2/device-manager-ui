@@ -36,6 +36,22 @@ test('label combinations are neither treated as occupied IDs nor filtered', () =
   assert.equal(nodeFilterOptions(options, 'id', combination, ['node-a']), options)
 })
 
+test('null filters and configurations are treated as empty values without crashing', () => {
+  assert.equal(otherConfiguredNodeIds(null, 0).length, 0)
+  assert.equal(otherConfiguredNodeIds([{ tagsFilter: null }, null, { tagsFilter: [{ column: 'id', value: 'node-a' }] }], 1)[0], 'node-a')
+  assert.deepEqual(nodeFilterOptions(null, 'id', null, null), [])
+  assert.deepEqual(nodeFilterOptions(options, 'id', null, ['node-a']), options)
+})
+
+test('only a single direct equality ID is considered an occupied node', () => {
+  const configurations = [
+    { tagsFilter: [{ column: 'id', value: 'node-a', termType: 'not' }] },
+    { tagsFilter: [{ terms: [{ column: 'id', value: 'node-a' }] }] },
+    { tagsFilter: [{ column: 'id', value: 'node-b', termType: 'eq' }] },
+  ]
+  assert.deepEqual(otherConfiguredNodeIds(configurations, -1), ['node-b'])
+  assert.deepEqual(nodeFilterOptions(options, 'id', [{ column: 'id', value: 'node-a' }], ['node-b']), [options[0]])
+})
 test('the independent configuration form passes sibling IDs to the node picker', () => {
   const detail = new URL('../views/link/Type/Detail/', import.meta.url)
   const { descriptor, errors } = parse(readFileSync(new URL('NodeSelect.vue', detail), 'utf8'))

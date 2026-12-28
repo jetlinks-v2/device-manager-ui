@@ -114,7 +114,7 @@ const show = () => {
 };
 
 const valueList = (column) => nodeFilterOptions(
-  props.tagValueObj[column], column, formData.list, props.occupiedNodeIds, explicitNodeId(props.value),
+  props.tagValueObj?.[column], column, formData.list, props.occupiedNodeIds, explicitNodeId(props.value),
 )
 const formRef = ref();
 
@@ -175,7 +175,7 @@ const onDelete = (index) =>{
     formRef.value.validate()
 }
 
-const handleChangeColumn = (index, value) => {
+const handleChangeColumn = (index) => {
   formData.list[index].value = undefined
 }
 
@@ -208,7 +208,7 @@ const handleOk = () => {
 }
 
 watch(() => props.value, (val) => {
-  if(val) {
+  if(Array.isArray(val)) {
     val.forEach((item, index) => {
       formData.list[index].column = item.column
       formData.list[index].value = item.value;
@@ -225,7 +225,8 @@ watch(() => props.value, (val) => {
 }, { immediate: true })
 
 watch(() => visible.value, (val) => {
-  props.value?.forEach((item, index) => {
+  const value = Array.isArray(props.value) ? props.value : []
+  value.forEach((item, index) => {
     formData.list[index].column = item.column
     formData.list[index].value = item.value;
     formData.list[index].type = item.type
