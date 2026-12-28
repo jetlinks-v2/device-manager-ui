@@ -14,7 +14,7 @@ export interface DeviceScriptCodecConfiguration {
   configuration?: { script?: string; lang?: string }
 }
 export type DeviceScriptCodecProps = { codec: DeviceScriptCodecConfiguration | null }
-export type DeviceScriptCodecEvents = { (event: 'updated'): void }
+export type DeviceScriptCodecEvents = { (event: 'updated' | 'restored'): void }
 interface CodecResponse<T> {
   status?: number
   success?: boolean
@@ -140,13 +140,14 @@ export function useDeviceScriptCodec(props: Readonly<DeviceScriptCodecProps>, em
         result(await delDeviceCode(productId, id))
       },
       () => {
-        emit('updated')
+        readOnly.value = true
+        emit('restored')
         onlyMessage($t('Parsing.index.217769-16'))
       },
     )
   }
   async function saveCodec() {
-    if (mutation.loading.value) return
+    if (readOnly.value || mutation.loading.value) return
     const { id, productId } = instanceStore.current
     if (!id || !productId) return
     const body = { provider: 'jsr223', configuration: { script: editorValue.value, lang: 'javascript' } }
@@ -186,11 +187,11 @@ export function useDeviceScriptCodec(props: Readonly<DeviceScriptCodecProps>, em
   }
   watch(() => props.codec, applyCodecFromProps, { deep: true, immediate: true })
   watch(
-    () => [
-      instanceStore.current.id,
-      instanceStore.current.productId,
-      instanceStore.current.protocol,
-      instanceStore.current.transport,
+    [
+      () => instanceStore.current.id,
+      () => instanceStore.current.productId,
+      () => instanceStore.current.protocol,
+      () => instanceStore.current.transport,
     ],
     () => {
       for (const request of [tipsRequest, topicsRequest, testing, mutation]) {

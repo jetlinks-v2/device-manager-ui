@@ -28,7 +28,7 @@ function dialogs() {
 async function guardModule(ui) {
   return load('views/device/components/useCodecLeaveGuard.ts', { 'ant-design-vue': ui, 'vue-router': { onBeforeRouteLeave() {}, onBeforeRouteUpdate() {} } })
 }
-async function deviceHarness(overrides = {}, independent = false) {
+async function deviceHarness(overrides = {}, independent = false, onUpdated = () => {}) {
   const ui = dialogs(), requests = []
   const guard = await guardModule(ui)
   const api = {
@@ -36,7 +36,6 @@ async function deviceHarness(overrides = {}, independent = false) {
     queryTransparentCodecTips: async () => ({ status: 200, result: '' }),
     saveDeviceTransparentCodec: async (...args) => { requests.push(['save', ...args]); return { status: 200 } },
     deleteDeviceTransparentCodec: async (...args) => { requests.push(['delete', ...args]); return { status: 200 } },
-    getDeviceTransparentCodec: async () => ({ status: 200, result: { configuration: { script: 'product-script' } } }),
     testTransparentDecode: async payload => { requests.push(['debug', payload]); return { status: 200, result: { success: true, outputs: [{ temperature: 25 }] } } },
     ...overrides,
   }
@@ -46,7 +45,7 @@ async function deviceHarness(overrides = {}, independent = false) {
   })
   const props = vue.reactive({ device: { id: 'device', transport: 'MQTT', protocol: 'protocol' }, productId: 'product',
     codec: { deviceId: independent ? 'device' : undefined, configuration: { script: independent ? 'device-script' : 'product-script' } } })
-  const scope = vue.effectScope(), state = scope.run(() => useIotDeviceScriptTransparentCodec(props, () => {}))
+  const scope = vue.effectScope(), state = scope.run(() => useIotDeviceScriptTransparentCodec(props, onUpdated))
   return { state, scope, ui, requests, props }
 }
 
@@ -195,11 +194,10 @@ test('late topic, tips and save responses cannot cross device sessions', async (
 
 test('late restore responses cannot replace the current device codec', async () => {
   const deletes = []
-  const inherited = []
+  let updates = 0
   const { state: s, props, scope, ui } = await deviceHarness({
     deleteDeviceTransparentCodec: () => new Promise(resolve => deletes.push(resolve)),
-    getDeviceTransparentCodec: () => new Promise(resolve => inherited.push(resolve)),
-  }, true)
+  }, true, () => updates++)
   s.resetDeviceCodec()
   const dialog = ui.opened[0]
   dialog.config.onOk(() => {})
@@ -210,7 +208,7 @@ test('late restore responses cannot replace the current device codec', async () 
   props.productId = 'product-b'
   deletes[0]({ status: 200 })
   await tick()
-  assert.equal(inherited.length, 0)
+  assert.equal(updates, 0)
   assert.equal(s.editorValue.value, 'device-script')
   assert.equal(s.resettingConfig.value, false)
   scope.stop()
@@ -307,9 +305,68 @@ test('debug request failure produces a recoverable result and retains the simula
   scope.stop()
 })
 
+test('refreshing the same device during restore keeps the save lock until deletion completes', async t => {
+  const deletion = Promise.withResolvers()
+  let updates = 0
+  const { state: s, props, scope, ui, requests } = await deviceHarness({
+    deleteDeviceTransparentCodec: () => deletion.promise,
+  }, true, () => updates++)
+  t.after(() => scope.stop())
+  s.resetDeviceCodec()
+  ui.opened[0].config.onOk(() => {})
+  props.device = { ...props.device, name: 'refreshed device' }
+  await tick()
+  assert.equal(await s.saveCodec(), false)
+  deletion.resolve({ status: 200 })
+  await tick()
+  assert.equal(updates, 1)
+  assert.equal(await s.saveCodec(), false)
+  assert.deepEqual(requests, [])
+})
+
+test('restore re-reads the effective rule once and blocks saves through failure and retry', async t => {
+  const pending = Promise.withResolvers()
+  let reads = 0
+  const api = {
+    getTransparentCodecSupports: async () => ({ status: 200, result: [{ id: 'jsr223' }] }),
+    getDeviceTransparentCodec: async () => {
+      if (++reads === 2) return pending.promise
+      return { status: 200, result: reads === 1 ? props.codec : { provider: 'custom', configuration: { keep: 42 } } }
+    },
+  }
+  const { state: s, props, scope, requests, ui } = await deviceHarness(api, true, () => page.loadDeviceCodec())
+  t.after(() => scope.stop())
+  const { useIotDeviceParsingTab } = await load('views/device/list/components/device-detail/useIotDeviceParsingTab.ts', {
+    'ant-design-vue': ui, 'api/deviceDetail': { iotDeviceDetailRealApi: api },
+    deviceCodecTypes: await load('views/device/components/deviceCodecTypes.ts', {}),
+  })
+  props.codec.provider = 'jsr223'
+  const page = scope.run(() => useIotDeviceParsingTab(props))
+  page.scriptCodecRef.value = s
+  await tick()
+  s.resetDeviceCodec()
+  ui.opened[0].config.onOk(() => {})
+  await tick()
+  assert.equal(reads, 2)
+  page.save()
+  pending.resolve({ status: 503 })
+  await tick()
+  page.save()
+  assert.deepEqual(requests.map(([action]) => action), ['delete'])
+  assert.equal(page.failed.value, true)
+  await page.reload()
+  assert.equal(reads, 3)
+  assert.equal(page.ruleType.value, undefined)
+  assert.equal(page.codecState.value.configuration.keep, 42)
+  page.save()
+  assert.deepEqual(requests.map(([action]) => action), ['delete'])
+})
+
 test('restore requires confirmation, discards an unsaved override locally and deletes only a saved override', async () => {
   for (const independent of [false, true]) {
-    const { state: s, ui, requests, scope } = await deviceHarness({}, independent)
+    const { state: s, ui, requests, scope, props } = await deviceHarness({}, independent, () => {
+      props.codec = { provider: 'jsr223', configuration: { script: 'product-script' } }
+    })
     s.beginEdit(); s.editorValue.value = 'draft'
     s.resetDeviceCodec()
     assert.equal(requests.length, 0)
@@ -322,6 +379,7 @@ test('restore requires confirmation, discards an unsaved override locally and de
     assert.equal(requests.filter(([action]) => action === 'delete').length, independent ? 1 : 0)
     assert.equal(s.editorValue.value, 'product-script')
     assert.equal(s.readOnly.value, true)
+    assert.equal(await s.saveCodec(), false)
     assert.equal(s.isDirty.value, false)
     scope.stop()
   }

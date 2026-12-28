@@ -150,6 +150,43 @@ test('script tips, tests and saves are isolated by device and duplicate or cance
   assert.equal(view.error.value, 'save failed')
 })
 
+test('restoring a device script blocks stale saves until the inherited script is explicitly edited', async t => {
+  const deletion = deferred(), inherited = deferred(), saves = []
+  let deleted = false
+  const e = environment(t, {
+    queryCodeTips: async () => ({ status: 200 }), getProtocal: async () => ({ status: 200 }),
+    getTransparentCodecSupports: async () => ({ status: 200, result: [{ id: 'jsr223' }] }),
+    deviceCode: async () => deleted ? inherited.promise : { status: 200, result: { provider: 'jsr223', deviceId: 'a', configuration: { script: 'device' } } },
+    delDeviceCode: async () => { await deletion.promise; deleted = true; return { status: 200 } },
+    saveDeviceCode: async (...args) => { saves.push(args); return { status: 200 } },
+  })
+  const page = e.scope.run(() => e.modules.load(base + 'Parsing/useDeviceParsingPage.ts').useDeviceParsingPage())
+  await settle()
+  const props = { get codec() { return page.codecState.value } }
+  const s = e.scope.run(() => e.modules.load(base + 'Parsing/useDeviceScriptCodec.ts').useDeviceScriptCodec(props,
+    event => event === 'restored' ? page.retry() : page.getDeviceCode()))
+  assert.equal(s.readOnly.value, false)
+  const restoring = s.rest()
+  e.store.current = { ...e.store.current, name: 'same device' }
+  await settle()
+  assert.equal(s.savingConfig.value, true)
+  await s.saveCodec()
+  deletion.resolve()
+  await restoring
+  await s.saveCodec()
+  assert.equal(saves.length, 0)
+  assert.equal(page.ruleType.value, undefined)
+  inherited.resolve({ status: 200, result: { provider: 'jsr223', configuration: { script: 'product' } } })
+  await settle()
+  assert.equal(s.editorValue.value, 'product')
+  await s.saveCodec()
+  assert.equal(saves.length, 0)
+  s.readOnly.value = false
+  s.editorValue.value = 'override'
+  await s.saveCodec()
+  assert.deepEqual(saves.map(([product, device, body]) => [product, device, body.configuration.script]), [['product-a', 'a', 'override']])
+})
+
 test('upstream codec loading rejects the old product response and retries the current failure', async t => {
   const codes = [], e = environment(t, {
     getTransparentCodecSupports: async () => ({ status: 200, result: [{ id: 'jsr223' }, { id: 'modbus' }] }),
@@ -187,6 +224,48 @@ test('upstream codec loading rejects the old product response and retries the cu
   codes[3].resolve({ status: 200, result: { deviceId: 'c', configuration: { script: 'disposed' } } })
   await settle()
   assert.equal(view.codecState.value, null)
+})
+
+test('unavailable device codecs keep their saved provider and reject implicit saves until explicitly switched', async t => {
+  let provider = 'modbus', saves = 0
+  const e = environment(t, {
+    getTransparentCodecSupports: async () => ({ status: 200, result: [{ id: 'jsr223' }] }),
+    deviceCode: async () => ({ status: 200, result: { provider, configuration: { saved: 42 } } }),
+  })
+  const s = e.scope.run(() => e.modules.load(base + 'Parsing/useDeviceParsingPage.ts').useDeviceParsingPage())
+  await settle()
+  for (const id of ['modbus', 'custom']) {
+    if (id !== provider) {
+      provider = id
+      await s.onTopReload()
+    }
+    assert.equal(s.ruleType.value, undefined)
+    assert.deepEqual(s.codecState.value, { provider, configuration: { saved: 42 } })
+    s.onRuleTypeMenuClick({ key: 'modbus' })
+    assert.equal(s.ruleType.value, undefined)
+    s.scriptCodecRef.value = { saveCodec() { saves++ } }
+    s.onScriptSave()
+    assert.equal(saves, 0)
+  }
+  s.onRuleTypeMenuClick({ key: 'javascript' })
+  assert.equal(s.ruleType.value, 'javascript')
+  assert.equal(saves, 0)
+})
+
+test('a failed capability lookup can retry and an empty list never creates an editor', async t => {
+  let offline = true
+  const e = environment(t, {
+    getTransparentCodecSupports: async () => offline ? { status: 503 } : { status: 200, result: [] },
+    deviceCode: async () => ({ status: 200, result: null }),
+  })
+  const s = e.scope.run(() => e.modules.load(base + 'Parsing/useDeviceParsingPage.ts').useDeviceParsingPage())
+  await settle()
+  assert.ok(s.error.value)
+  offline = false
+  await s.retry()
+  assert.equal(s.error.value, '')
+  assert.equal(s.ruleType.value, undefined)
+  assert.deepEqual(s.parsingCodecMenuItems.value, [])
 })
 
 test('optional support and provider failures retain the main document without querying credentials', async t => {

@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { useInstanceStore } from '../../../../../store/instance'
 import { deviceCode, getTransparentCodecSupports } from '../../../../../api/instance'
 import { computed, onActivated, onDeactivated, ref, watch } from 'vue'
+import { loadDeviceCodecTypes, selectDeviceCodecType, type DeviceRuleType } from '../../../components/deviceCodecTypes'
 import { useDeviceRequestSession } from '../../../list/hooks/useDeviceRequestSession'
 
 interface CodecResponse<T> {
@@ -13,8 +14,6 @@ interface CodecResponse<T> {
   result?: T
   message?: string
 }
-const PROVIDER_UI_RULE: Record<string, 'javascript' | 'modbus'> = { jsr223: 'javascript', modbus: 'modbus' }
-const DEFAULT_SUPPORTS = [{ id: 'jsr223' }, { id: 'modbus' }]
 
 /** 配置读取绑定设备和产品快照，旧加载、刷新和缓存页响应不能覆盖当前编辑器。 */
 export function useDeviceParsingPage() {
@@ -26,9 +25,9 @@ export function useDeviceParsingPage() {
   const parsingReloading = ref(false)
   const initialized = ref(false)
   const parsingInitializing = computed(() => !initialized.value && request.loading.value)
-  const ruleType = ref<'javascript' | 'modbus'>('javascript')
+  const ruleType = ref<DeviceRuleType>()
   const codecState = ref<DeviceScriptCodecConfiguration | null>(null)
-  const parsingCodecSupports = ref<{ id: string }[]>([])
+  const availableTypes = ref<DeviceRuleType[]>([])
   const descriptions = computed(() => ({
     javascript: t('ModbusMapping.ui.javascriptDescription'),
     modbus: t('ModbusMapping.ui.modbusDescription'),
@@ -38,39 +37,15 @@ export function useDeviceParsingPage() {
     modbus: t('ModbusMapping.ui.modbusLabel'),
   }))
   const parsingCodecMenuItems = computed(() =>
-    parsingCodecSupports.value.map((support) => {
-      const ruleKey = PROVIDER_UI_RULE[support.id]!
-      return { ruleKey, label: labels.value[ruleKey] }
-    }),
+    availableTypes.value.map(ruleKey => ({ ruleKey, label: labels.value[ruleKey] })),
   )
-  const currentTypeLabel = computed(() => labels.value[ruleType.value])
-  const currentTypeDesc = computed(() => descriptions.value[ruleType.value])
+  const currentTypeLabel = computed(() => ruleType.value ? labels.value[ruleType.value] : codecState.value?.provider)
+  const currentTypeDesc = computed(() => ruleType.value ? descriptions.value[ruleType.value] : '')
   let active = true
 
-  function pickRuleType(provider: string | undefined, supports: { id: string }[]): 'javascript' | 'modbus' {
-    const preferred = provider === 'modbus' ? 'modbus' : 'jsr223'
-    return (
-      PROVIDER_UI_RULE[supports.find((support) => support.id === preferred)?.id || supports[0]?.id || 'jsr223'] ||
-      'javascript'
-    )
-  }
-  async function readSupports(): Promise<{ id: string }[]> {
-    try {
-      const response: CodecResponse<{ id?: string }[]> = await getTransparentCodecSupports()
-      const supports =
-        response.status === 200
-          ? (response.result || [])
-              .filter((support) => support.id && PROVIDER_UI_RULE[support.id])
-              .map((support) => ({ id: support.id! }))
-          : []
-      return supports.length ? supports : DEFAULT_SUPPORTS
-    } catch {
-      return DEFAULT_SUPPORTS
-    }
-  }
   async function readCode(productId: string, deviceId: string) {
     const response: CodecResponse<DeviceScriptCodecConfiguration | null> = await deviceCode(productId, deviceId)
-    if (response.status !== 200 && !response.success)
+    if (response.status !== 200 || response.success === false)
       throw new Error(response.message || `HTTP ${response.status || 500}`)
     return response.result || null
   }
@@ -85,57 +60,59 @@ export function useDeviceParsingPage() {
       () => readCode(productId, id),
       (codec) => {
         codecState.value = codec
-        ruleType.value = pickRuleType(codec?.provider, parsingCodecSupports.value)
+        ruleType.value = selectDeviceCodecType(codec?.provider, availableTypes.value)
       },
     )
   }
   async function loadParsingConfig() {
     const { productId, id } = instanceStore.current
     initialized.value = false
+    availableTypes.value = []
+    ruleType.value = undefined
     if (!productId || !id) {
       request.invalidate()
       codecState.value = null
-      ruleType.value = 'javascript'
       return
     }
     await request.run(
       async (signal) => {
-        const supports = await readSupports()
+        const supports = await loadDeviceCodecTypes(getTransparentCodecSupports).catch(() => {
+          throw new Error(t('Product.codec.loadFailed'))
+        })
         signal.throwIfAborted()
         const codec = await readCode(productId, id)
         return { supports, codec }
       },
       ({ supports, codec }) => {
-        parsingCodecSupports.value = supports
+        availableTypes.value = supports
         codecState.value = codec
-        ruleType.value = pickRuleType(codec?.provider, supports)
+        ruleType.value = selectDeviceCodecType(codec?.provider, supports)
         initialized.value = true
       },
     )
   }
   async function onTopReload() {
-    if (parsingReloading.value) return
+    if (parsingReloading.value || scriptCodecRef.value?.savingConfig || modbusMappingRef.value?.saving) return
     const deviceId = instanceStore.current.id
     parsingReloading.value = true
     try {
-      if (ruleType.value === 'modbus') await modbusMappingRef.value?.loadConfig()
-      else await getDeviceCode()
+      await loadParsingConfig()
     } finally {
       if (instanceStore.current.id === deviceId) parsingReloading.value = false
     }
   }
   function onModbusSave() {
-    void modbusMappingRef.value?.saveConfig()
+    if (ruleType.value === 'modbus') void modbusMappingRef.value?.saveConfig()
   }
   function onScriptSave() {
-    void scriptCodecRef.value?.saveCodec()
+    if (ruleType.value === 'javascript') void scriptCodecRef.value?.saveCodec()
   }
   function onRuleTypeMenuClick(info: { key: string | number }) {
-    const key = String(info.key)
-    if (key === 'javascript' || key === 'modbus') ruleType.value = key
+    const next = availableTypes.value.find(type => type === info.key)
+    if (next && !parsingReloading.value && !scriptCodecRef.value?.savingConfig) ruleType.value = next
   }
   watch(
-    () => [instanceStore.current.id, instanceStore.current.productId],
+    [() => instanceStore.current.id, () => instanceStore.current.productId],
     () => {
       request.invalidate()
       request.error.value = ''

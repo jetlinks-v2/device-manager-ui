@@ -51,6 +51,7 @@ export function useMappingConfiguration(
   const acceptedCodec = ref<{ provider: string; configuration: Record<string, any> }>()
 
   const saving = ref(false)
+  const inherited = ref(false)
   const snapshot = () => JSON.stringify({ mappings: mappings.value, modbusLinkType: modbusLinkType.value })
   const savedSnapshot = ref(snapshot())
   function invalidate() {
@@ -60,6 +61,7 @@ export function useMappingConfiguration(
   }
   watch(scopeKey, () => {
     invalidate()
+    inherited.value = false
     acceptedCodec.value = undefined
     failed.value = false
     mappings.value = []
@@ -69,6 +71,7 @@ export function useMappingConfiguration(
   onScopeDispose(invalidate)
 
   const isDirty = computed(() => !loading.value && snapshot() !== savedSnapshot.value)
+  const saveDisabled = computed(() => saving.value || loading.value || failed.value || (inherited.value && !isDirty.value))
   function discardChanges() {
     const saved = JSON.parse(savedSnapshot.value)
     mappings.value = saved.mappings
@@ -233,6 +236,7 @@ export function useMappingConfiguration(
         mapping && typeof mapping === 'object' && 'modbusLinkType' in mapping ? mapping.modbusLinkType : undefined
       )
       mappings.value = rows
+      inherited.value = !productTarget.value && codec?.provider === 'modbus' && !codec.deviceId
       savedSnapshot.value = snapshot()
       return true
     } catch {
@@ -244,7 +248,7 @@ export function useMappingConfiguration(
   }
 
   async function saveConfig(): Promise<boolean> {
-    if (saving.value || loading.value || failed.value) return false
+    if (saveDisabled.value) return false
     const pId = productId.value
     const dId = thingId.value
     if (!pId || !dId) {
@@ -264,6 +268,7 @@ export function useMappingConfiguration(
       const res: any = await (productTarget.value ? saveProductCode(pId, payload) : saveDeviceCode(pId, dId, payload))
       if (res.status === 200 && request === saveRequest && key === scopeKey.value) {
         savedSnapshot.value = submittedSnapshot
+        inherited.value = false
         acceptedCodec.value = payload
         message.success(translate('ModbusMapping.feedback.saved'))
         return true
@@ -292,6 +297,7 @@ export function useMappingConfiguration(
     cancelLoad,
     loadConfig,
     saveConfig,
+    saveDisabled,
     isDirty,
     discardChanges
   }

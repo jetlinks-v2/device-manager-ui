@@ -161,12 +161,9 @@ codec.onUpstream(function(ctx){
     try {
       const res: any = await iotDeviceDetailRealApi.deleteDeviceTransparentCodec(session.productId, session.deviceId)
       if (!isCurrentSession(session)) return false
-      if (res.status !== 200) return false
-      const inherited: any = await iotDeviceDetailRealApi.getDeviceTransparentCodec(session.productId, session.deviceId)
-      if (!isCurrentSession(session)) return false
-      if (inherited.status !== 200) return false
-      applyCodec(inherited.result ?? null)
-      message.success($t('IotDeviceDetail.accessDetail.resetSuccess'))
+      if (res.status !== 200 || res.success === false) return false
+      // 删除后立即撤销旧草稿，继承的规则可能属于其他解析器，由页签统一读取。
+      applyCodec(null)
       emitUpdated()
       return true
     } catch { return false }
@@ -309,7 +306,7 @@ codec.onUpstream(function(ctx){
   )
 
   watch(
-    () => [props.device.id, props.device.protocol, props.device.transport, props.productId] as const,
+    [() => props.device.id, () => props.device.protocol, () => props.device.transport, () => props.productId],
     () => {
       sessionVersion += 1
       debugRequest += 1

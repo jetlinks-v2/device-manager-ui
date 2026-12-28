@@ -147,7 +147,7 @@ const {
   retry,
   cancelTest,
 } = useDeviceScriptCodec(props, emit)
-defineExpose({ saveCodec, savingConfig })
+defineExpose({ saveCodec, savingConfig, readOnly })
 </script>
 
 <style scoped lang="less" src="./DeviceScriptCodec.less"></style>
