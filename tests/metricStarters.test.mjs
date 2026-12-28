@@ -9,29 +9,59 @@ const { captureTemplateExample, exampleFacts } = await loadMetricTestModule('../
 const { structureMetricTemplate } = await loadMetricTestModule('../../rule-engine-manager-ui/components/Metric/template/structureExpressions.ts')
 const { propertyMethod, sourceItems, sourceGroups } = await loadMetricTestModule('../../rule-engine-manager-ui/components/Metric/source-picker/sources/catalog.ts')
 
-test('periodic reporting shows health and two supporting counts with a configurable lookback', () => {
+test('periodic reporting exposes a graded status and the two supporting shortage readings', () => {
   const { name, template, simulation } = starters.find(item => item.id === 'periodic-reporting-quality')
   assert.equal(name, '属性周期上报质量')
-  assert.equal(template.version, '3')
+  assert.equal(template.version, '4')
+  assert.equal(simulation.configuration.templateVersion, template.version)
   assert.deepEqual(template.inputDefinitions.map(item => item.id), ['point'])
+  assert.equal(template.inputDefinitions[0].presence, 'optional')
   assert.deepEqual(simulation.configuration.inputMappings, { point: { kind: 'property', id: 'temperature' } })
   assert.deepEqual(template.outputs.filter(item => item.publish).map(item => item.metricId), ['reportingStatus'])
-  assert.ok(!template.definitions.some(item => ['sampleShortage', 'reportingState', 'delayExceeded'].includes(item.id)))
+  assert.ok(!template.definitions.some(item => ['sampleShortage', 'reportingState', 'delayExceeded', 'healthScore', 'healthLevel'].includes(item.id)))
   const period = template.parameterDefinitions.find(item => item.name === '统计周期')
   assert.equal(period.expands.defaultValue, 300_000)
   assert.equal(template.inputDefinitions[0].lookbackParameter, period.id)
   assert.deepEqual(template.options.presentation.settings, {
-    primaryOutput: 'healthScore', summaryOutputs: ['actualCount', 'missingRate'],
+    primaryOutput: 'reportingStatus', summaryOutputs: ['missingCount', 'missingRate'],
   })
-  const output = key => template.outputs.find(item => item.metricId === key)
-  assert.equal(output('healthScore').label, '健康度评分')
-  assert.equal(output('healthScore').valueType, 'int')
-  assert.equal(output('healthScore').displayHint, undefined)
-  assert.equal(output('reportingStatus').label, '上报质量')
-  assert.equal(output('reportingStatus').publish, true)
-  const edge = starters.find(item => item.id === 'edge-gateway-operational-health').template
-  assert.deepEqual(output('healthScore').options.cardReading.levelHint,
-    edge.outputs.find(item => item.metricId === 'healthScore').options.cardReading.levelHint)
+  const status = template.outputs.find(item => item.metricId === 'reportingStatus')
+  assert.equal(status.label, '上报质量')
+  assert.equal(status.publish, true)
+  assert.match(status.displayHint.zh, /根据实际样本数.*评估上报质量/)
+  assert.doesNotMatch(status.displayHint.zh, /请检查|请确保/)
+  assert.deepEqual(status.options.cardReading.detailOutputs, { actual: 'actualCount' })
+  assert.deepEqual(status.options.cardReading.detailDurations, { period: { start: 'windowStart', end: 'evaluatedAt' } })
+  assert.deepEqual(template.outputs.map(item => [item.metricId, item.persist]), [
+    ['reportingStatus', true], ['expectedCount', false], ['actualCount', true], ['missingCount', false],
+    ['excessCount', false], ['overLimitCount', false], ['missingRate', false], ['windowStart', false], ['evaluatedAt', false],
+  ])
+  const definition = template.definitions.find(item => item.id === 'reportingStatus')
+  assert.deepEqual(definition.inputs.map(item => item.metricId), ['assessedCount', 'shortageScore', 'excessScore'])
+  assert.deepEqual(definition.resultType.elements.map(({value, text, icon}) => [value, text, icon]), [
+    [0, '未评估', 'color:#8c8c8c'], [1, '正常', 'color:#52c41a'], [2, '漏报', 'color:#faad14'],
+    [3, '超额上报', 'color:#faad14'], [4, '指标参数配置错误', 'color:#8c8c8c'],
+    [5, '严重漏报', 'color:#fa8c16'], [6, '严重超额上报', 'color:#fa8c16'], [7, '异常', 'color:#ff4d4f'],
+  ])
+})
+
+test('periodic reporting explains the grade with matching counts and omits redundant hints', async () => {
+  const { template } = starters.find(item => item.id === 'periodic-reporting-quality')
+  const { metricCardReading } = await loadMetricTestModule('../../rule-engine-manager-ui/components/Metric/resultSummary.ts')
+  const declarations = Object.fromEntries(template.outputs.map(output => [output.metricId, output]))
+  const time = 1_794_800_000_000
+  const sample = value => ({ value, evaluationTime: time, status: 'success', quality: { valid: true } })
+  const results = { expectedCount: sample(60), actualCount: sample(54), missingCount: sample(6) }
+  const read = (state, outputs = results) => metricCardReading(declarations.reportingStatus, sample(state), undefined, template, outputs, 'zh-CN').hint
+  assert.equal(read(2), '应报 60 条，实际 54 条，漏报 6 条。')
+  assert.equal(read(1), '应报 60 条，实际 54 条，实际样本数在允许范围内。')
+  assert.equal(read(6, { actualCount: sample(72), overLimitCount: sample(6) }), '实际 72 条，超出最高允许次数 6 条。')
+  assert.equal(read(2, { ...results, missingCount: { ...results.missingCount, evaluationTime: time - 1 } }), declarations.reportingStatus.displayHint.zh)
+  assert.match(read(4), /无法评估上报质量/)
+  for (const key of ['missingCount', 'missingRate', 'excessCount', 'overLimitCount']) {
+    assert.equal(metricCardReading(declarations[key], sample(6), undefined, template, results, 'zh-CN').hint, undefined)
+  }
+  assert.deepEqual(template.parameterDefinitions.filter(item => item.description).map(item => item.id), ['p', 'm', 'u'])
 })
 
 test('default references cover IoT capabilities with the scoped health examples and without retired references',()=>{
@@ -43,8 +73,11 @@ test('default references cover IoT capabilities with the scoped health examples 
     assert.ok(template.definitions.length && template.outputs.length)
     const structured=structureMetricTemplate(template)
     assert.equal(structured.converted,0,'default references must already use the structured contract')
-    // The structured AST has no object constructor.
-    assert.deepEqual(structured.unsupported,template.id === 'iot-edge-gateway-operational-health' ? ['operationalResultFacts.expression'] : [])
+    // The frontend expression editor does not support constructing read-only facts objects.
+    assert.deepEqual(structured.unsupported, ({
+      'iot-edge-gateway-operational-health': ['operationalResultFacts.expression'],
+      'iot-battery-endurance': ['enduranceResultFacts.expression'],
+    })[template.id] || [])
     assert.ok(captureTemplateExample(template,simulation),'facts must remain editable and portable')
     assert.deepEqual(Object.keys(simulation.configuration.inputMappings).sort(),template.inputDefinitions.map(item=>item.id).sort())
   }
@@ -208,12 +241,12 @@ test('gateway operational health only binds gateway resources and platform conne
   const starter = starters.find(item => item.id === 'edge-gateway-operational-health')
   const { template, simulation } = starter
   assert.equal(starter.setup, undefined)
-  assert.equal(template.version, '11')
+  assert.equal(template.version, '12')
   assert.equal(simulation.configuration.templateVersion, template.version)
   assert.equal(template.thingType, 'device')
   assert.deepEqual(template.inputDefinitions.map(item => item.id), ['cpu','memory','capacity','busy','queue','drops','connectionState','ioWait','heap','receive','send'])
   assert.ok(template.definitions.every(rule => rule.window.emitPolicy === 'onSchedule' && rule.window.emitInterval === 'PT1M'))
-  assert.deepEqual(template.options.presentation.settings, {primaryOutput:'healthScore',summaryOutputs:['connectionHealth','connectionDuration','monitoringState'],resultFactsOutput:'operationalResultFacts'})
+  assert.deepEqual(template.options.presentation.settings, {primaryOutput:'healthScore',summaryOutputs:['connectionHealth','monitoringState'],resultFactsOutput:'operationalResultFacts'})
   assert.ok(template.parameterDefinitions.every(item => item.id.length <= 3 && item.expands.editable && item.name.length > 3))
   assert.equal(simulation.configuration.enabledAt, simulation.samples[0].processTime)
   const score = template.definitions.find(item => item.id === 'rawHealthScore')
@@ -347,4 +380,106 @@ test('gateway states use explicit colors without inferring them from numeric val
   assert.equal(scoreReading.levelOutput, 'healthLevel')
   assert.equal(scoreReading.levelFirst, true)
   assert.equal(template.outputs.find(output => output.metricId === 'connectionDuration').options.resultSummary.stateOutput, 'connection')
+})
+
+test('gateway observing and recovery decisions respect missing starts and inclusive boundaries', () => {
+  const { template } = starters.find(item => item.id === 'edge-gateway-operational-health')
+  const evaluate = (node, context) => {
+    const get = child => evaluate(child, context)
+    switch (node.type) {
+      case 'literal': return node.valueType === 'int' ? Number(node.value) : node.value
+      case 'reference': return node.path.reduce((value, key) => value?.[key] ?? null, context[node.id] ?? null)
+      case 'conditional': return get(node.condition) ? get(node.whenTrue) : get(node.whenFalse)
+      case 'logical': return node.operator === 'and' ? node.operands.every(get) : node.operands.some(get)
+      case 'binary': {
+        const a = get(node.left), b = get(node.right)
+        switch (node.operator) {
+          case 'eq': return a === b
+          case 'ne': return a !== b
+          case 'ge': return a >= b
+          case 'lt': return a < b
+          default: throw new Error(`Unexpected operator ${node.operator}`)
+        }
+      }
+      default: throw new Error(`Unexpected node ${node.type}`)
+    }
+  }
+  const tree = template.definitions.find(rule => rule.id === 'connectionHealth').expressionTree.root
+  const time = 1_794_800_000_000
+  const status = (duration, inactiveCount, coverage = .95, evaluationTime = time, connection = 1) => evaluate(tree, {
+    connection, connectionStatistics: { inactiveCount, coverage }, params: { cd: 3 }, sample: { processTime: time },
+    metricValues: { connection: { state: { duration } }, connectionStatistics: { evaluationTime } },
+  })
+  assert.equal(status(null, 4), 4, 'even confirmed disconnects do not establish a continuous online interval')
+  assert.equal(status(null, 0), 4, 'full history does not substitute for the online start')
+  assert.equal(status(179.999, 4), 5)
+  assert.equal(status(180, 3, .1), 2)
+  assert.equal(status(180, 2), 1)
+  assert.equal(status(180, 4, .95, time - 1), 4, 'ignore previous evaluations of the hourly statistics')
+  assert.equal(status(3600, 0, .1), 1)
+  assert.equal(status(null, 0, 0, time, 0), 0)
+  assert.equal(status(null, 0, 0, time, null), 3)
+  const resourceRules = template.definitions.filter(rule => rule.temporalCondition)
+  assert.deepEqual(resourceRules.map(rule => rule.id), ['cpuAbnormal', 'memoryAbnormal', 'diskIoAbnormal', 'networkAbnormal'])
+  for (const rule of resourceRules) {
+    assert.equal(rule.temporalCondition.maxNoData, 'PT3M0.001S')
+    assert.equal(rule.temporalCondition.dwell, 'PT5M')
+    assert.equal(rule.temporalCondition.recovery, 'PT2M')
+    assert.ok(rule.inputs.every(input => input.maxAge === 'PT3M'))
+  }
+})
+
+test('gateway parameters and result hints explain the current evaluation in all template languages', async () => {
+  const { template } = starters.find(item => item.id === 'edge-gateway-operational-health')
+  const { metricCardReading, metricResultSummary } = await loadMetricTestModule('../../rule-engine-manager-ui/components/Metric/resultSummary.ts')
+  const { metricMessages } = await loadMetricTestModule('../../rule-engine-manager-ui/components/Metric/messages.ts')
+  const time = 1_794_800_000_000
+  const output = id => template.outputs.find(item => item.metricId === id)
+  const sample = (value, evaluationTime = time) => ({ value, evaluationTime, status: 'success', quality: { valid: true } })
+  const t = (key, args = {}) => (metricMessages.zh[key] || key).replace(/\{(\w+)\}/g, (_, field) => args[field])
+  const read = (id, value, evidence = {}, siblings = {}, locale = 'zh-CN', factsTime = time) =>
+    metricCardReading(output(id), sample(value), sample(evidence, factsTime), template, siblings, locale, t)
+  const current = { cpu: 91, cr: 92, memory: 96, mr: 94, drops: 3, nr: 2 }
+  assert.match(read('cpuState', 1, current).hint, /91%.*阈值 92%.*尚未解除.*5 分钟.*2 分钟/)
+  assert.doesNotMatch(read('cpuState', 1, current, {}, 'zh-CN', time - 1).hint, /91%|92%/)
+  assert.match(read('memoryState', 1, current).hint, /96%.*94%/)
+  assert.equal(template.definitions.find(rule => rule.id === 'networkState').resultType.elements[1].text, '网络持续丢包')
+  assert.match(read('networkState', 1, current).hint, /3%.*2%/)
+  const disk = { capacity: 97, vr: 95, busy: 98, br: 94, queue: 6, qr: 4 }
+  assert.match(read('diskState', 3, disk).hint, /97%.*95%.*98%.*94%.*6.*阈值 4/)
+  assert.doesNotMatch(read('diskState', 1, disk).hint, /I\/O 繁忙率/)
+  const short = { connectionSeconds: 121, recoverySeconds: 180, disconnects: 3, cd: 3 }
+  assert.match(read('connectionHealth', 5, short).hint, /在线 2分 1秒.*未满.*3分/)
+  assert.match(read('connectionHealth', 2, short).hint, /掉线 3 次.*阈值（3 次）/)
+  assert.doesNotMatch(read('connectionHealth', 5, short, {}, 'zh-CN', time - 1).hint, /1秒/)
+  assert.match(read('connectionHealth', 4).hint, /上线起点未知/)
+  assert.match(read('connectionDuration', 15).hint, /不是累计时长/)
+  const reporting = { cpuReporting: 2, enabledAt: time - 360_000, memoryReporting: 3, last_memory: time - 420_000 }
+  assert.match(read('monitoringState', 3, reporting).hint, /CPU 使用率首次上报超时.*6分.*内存使用率停报.*7分/)
+  assert.doesNotMatch(metricResultSummary(output('monitoringState'), sample(3), sample(reporting), 'zh-CN', t).detail, /6分|7分/)
+  assert.match(read('monitoringState', 3, { memoryReporting: 3, offlineAge: 360 }).hint, /内存使用率停报.*6分/)
+  assert.doesNotMatch(read('monitoringState', 3, { memoryReporting: 3 }).hint, /\d分|1970/)
+  const deductions = { cpuAbnormalDeduction: 10, memoryAbnormalDeduction: 0, diskCapacityAbnormalDeduction: 0,
+    diskIoAbnormalDeduction: 0, networkAbnormalDeduction: 0, connectionDeduction: 7.142857 }
+  const score = read('healthScore', 83, deductions, { healthLevel: sample('attention') })
+  assert.equal(score.hint, 'CPU 扣 10 分 · 平台连接 扣 7.143 分')
+  assert.equal(score.primaryState.text, '需关注')
+  assert.match(score.detailHint, /按取整前评分.*80 至不足 90 分/)
+  assert.doesNotMatch(read('healthScore', 83, { ...deductions, connectionDeduction: null }).hint, /扣 10 分/)
+  assert.doesNotMatch(read('healthScore', 83, deductions, {}, 'zh-CN', time - 1).hint, /扣 10 分/)
+  assert.match(read('healthLevel', 'unknown').hint, /未得到有效/)
+  assert.equal(output('operationalResultFacts').options?.cardReading, undefined)
+  assert.equal(template.parameterDefinitions.length, 16)
+  for (const parameter of template.parameterDefinitions) {
+    const description = template.options.i18nMessages[`parameter.${parameter.id}.description`]
+    assert.equal(parameter.description, description.zh)
+    assert.ok(description.en.length > 10 && description.ja.length > 10)
+  }
+  for (const locale of ['en', 'ja']) assert.ok(read('connectionDuration', 15, {}, {}, locale).hint !== read('connectionDuration', 15).hint)
+  const snapshot = template.definitions.find(rule => rule.id === 'operationalResultFacts')
+  assert.ok(snapshot.expression.length <= 10_000, 'Spring SpEL default expression length limit')
+  for (const key of [...Object.keys(deductions), 'rawHealthScore', 'connectionDuration', 'connectionStatistics']) {
+    assert.ok(snapshot.inputs.some(input => input.metricId === key && input.presence === 'optional'))
+    assert.ok(snapshot.expression.includes(`metricValues['${key}'].getEvaluationTime()`))
+  }
 })

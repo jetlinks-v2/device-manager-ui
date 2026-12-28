@@ -16,29 +16,47 @@ const minute = 60_000
 const trendLookback = 'trendLookback'
 const defaultLookback = 15 * minute
 const level = 'level'
+const observationExpiresAt = 'observationExpiresAt'
 const numeric = { type: 'double' }
 const template: MetricTemplate = {
-  id: `iot-${id}`, version: '5', thingType: 'device', name: name.zh, enabled: true,
+  id: `iot-${id}`, version: '6', thingType: 'device', name: name.zh, enabled: true,
   inputDefinitions: [{ id: level, name: local('input.level.name', text('井内水深', 'Water depth', '井内の水深')),
     valueType: numeric, unit: 'm', presence: 'optional', lookbackParameter: trendLookback, source: { lookback: 'PT15M', maxPoints: 512 } }],
   parameterDefinitions: [], parameters: {}, definitions: [], outputs: [],
   options: { category: 'environment', icon: 'DashboardOutlined', description: description.zh, notes: notes.zh, i18nMessages: messages,
     inputHints: { [level]: { sources: ['property'] } },
-    presentation: { settings: { primaryOutput: 'risk', summaryOutputs: ['margin', 'riseRate'] } } },
+    presentation: { settings: { primaryOutput: 'risk', summaryOutputs: ['margin', 'riseRate'], resultFactsOutput: observationExpiresAt } } },
 }
 
-template.parameterDefinitions.push({ id: 'rimHeight', name: local('parameter.rimHeight.name', text('井口距井底高度', 'Rim height above bottom', '底から上端までの高さ')),
-  valueType: { type: 'double', min: 0, unit: 'm', scale: 3 }, expands: { editable: true } })
-template.parameterDefinitions.push({ id: trendLookback, name: local(`parameter.${trendLookback}.name`, text('趋势回看时长', 'Trend lookback', '傾向の参照期間')),
-  valueType: { type: 'long', min: 3 * minute, max: defaultLookback },
-  expands: { editable: true, editor: 'durationMillis', defaultValue: defaultLookback } })
-for (const [key, label, defaultValue] of [
-  ['observationValidity', text('观测有效时长', 'Observation validity', '観測の有効時間'), 6 * minute],
-  ['warningLead', text('预警提前量', 'Warning lead time', '警告の先行時間'), 10 * minute],
-  ['forecastHorizon', text('预警预测时长上限', 'Maximum forecast duration for warnings', '警告対象の予測時間上限'), 60 * minute],
+function parameter(key: string, label: Text, description: Text, valueType: Record<string, unknown>, expands: Record<string, unknown> = {}) {
+  template.parameterDefinitions.push({ id: key, name: local(`parameter.${key}.name`, label),
+    description: local(`parameter.${key}.description`, description), valueType, expands: { editable: true, ...expands } })
+}
+parameter('rimHeight', text('井口距井底高度', 'Rim height above bottom', '底から上端までの高さ'),
+  text('与水深采用同一零点，单位为米，必须大于 0。',
+    'Use the same zero point as the depth reading. Enter a height greater than zero in metres.',
+    '水深と同じ基準を使い、メートル単位で 0 より大きい値を指定します。'),
+  { type: 'double', min: 0, unit: 'm', scale: 3 })
+parameter(trendLookback, text('趋势回看时长', 'Trend lookback', '傾向の参照期間'),
+  text('默认 15 分钟，可设 3–15 分钟，每轮最多读取 512 点。拟合至少需要 3 个有效点，首尾跨度至少 3 分钟，相邻间隔不超过 3 分钟。',
+    'Default: 15 minutes. Range: 3–15 minutes, with up to 512 readings per evaluation. The fit needs at least three valid readings spanning at least three minutes, with no gap greater than three minutes.',
+    '既定は 15 分、設定範囲は 3～15 分です。1 回の評価で最大 512 点を読み込み、有効値が 3 点以上、最初と最後の間隔が 3 分以上、隣り合う観測の間隔が 3 分以下の場合に傾向を求めます。'),
+  { type: 'long', min: 3 * minute, max: defaultLookback }, { editor: 'durationMillis', defaultValue: defaultLookback })
+for (const [key, label, description, defaultValue] of [
+  ['observationValidity', text('观测有效时长', 'Observation validity', '観測の有効時間'),
+    text('默认 6 分钟。从最新水深观测的上报时刻起算，达到该时长即过期，不再预测。',
+      'Default: six minutes from the latest depth reading. At that age, the reading expires and no prediction is made.',
+      '既定は 6 分です。最新の水深の報告時刻から数え、この時間に達すると観測値が期限切れとなり、予測しません。'), 6 * minute],
+  ['warningLead', text('预警提前量', 'Warning lead time', '警告の先行時間'),
+    text('默认 10 分钟。预测时长未超过预警上限，且预计剩余时间大于 0、不大于此值时，判为即将到达井口。',
+      'Default: 10 minutes. The warning applies when the forecast is within the warning cap and the positive time remaining is at or below this value.',
+      '既定は 10 分です。予測時間が警告対象の上限以内で、予測残り時間が正かつ設定値以下の場合、まもなく上端に到達すると判定します。'), 10 * minute],
+  ['forecastHorizon', text('预警预测时长上限', 'Maximum forecast duration for warnings', '警告対象の予測時間上限'),
+    text('默认 60 分钟。从最新观测时刻起算，不得小于预警提前量。超过上限，或上限与提前量的配置关系不正确时，仍可展示有效估算，但不作预警判定。',
+      'Default: 60 minutes from the latest reading. Must be at least the warning lead time. A valid estimate can still be shown if it exceeds the cap or if the cap is set below the lead time, but it does not trigger a warning.',
+      '既定は最新の観測時刻から 60 分です。警告の先行時間以上に設定します。予測時間が上限を超えた場合や上限が先行時間より短い場合も、有効な推定は表示しますが、警告判定は行いません。'), 60 * minute],
 ] as const) {
-  template.parameterDefinitions.push({ id: key, name: local(`parameter.${key}.name`, label), valueType: { type: 'long', min: minute },
-    expands: { editable: true, editor: 'durationMillis', defaultValue } })
+  parameter(key, label, description, { type: 'long', min: minute }, { editor: 'durationMillis', defaultValue })
 }
 
 const depth = ref(level)
@@ -119,7 +137,7 @@ output('risk', text('井口越界风险', 'Rim crossing risk', '上端到達リ�
     '上端への実測到達を優先します。最新観測からの予測時間が警告対象の上限を超える場合は、推定のみ表示します。上限以内で先行時間に入った場合に警告します。予測時刻の経過は実測到達ではありません。'),
   { kind: 'enum', persist: false, presentation: { cardTrendOutput: 'margin', cardReading: {
     showEstimated: true, countdown: {
-      output: 'estimatedCrossingAt', validityParameter: 'observationValidity', defaultValidity: 6 * minute,
+      output: 'estimatedCrossingAt', validUntilFromFacts: true,
       label: text('预计 {duration}后到达井口', 'Expected to reach the rim in {duration}', '上端到達まであと {duration} の見込み'),
       elapsedLabel: text('预计时刻已到，待实测确认', 'Expected time reached; awaiting observation', '予測時刻に到達・観測待ち'),
     },
@@ -153,6 +171,13 @@ output('estimatedCrossingAt', text('预计到达井口时刻', 'Estimated time o
     'Projected from the latest valid observation, not from each evaluation. Forecasts beyond the warning cap are still displayed. Blank when data is stale, insufficient, not rising, or the rim has been reached.',
     '最新の有効観測時刻から予測し、評価のたびに先送りしません。警告対象の上限を超えても推定は表示します。期限切れ、観測不足、上昇なし、実測到達時は空欄です。'),
   { kind: 'date', persist: false })
+
+// Carry the observation's absolute deadline without exposing execution parameters or changing the forecast.
+const expiryLabel = text('本轮观测到期时刻', 'Observation expiration for this evaluation', '今回の観測の有効期限')
+rule(observationExpiresAt, expiryLabel, [level],
+  when(and(hasDepth, validObservationSetting), binary('add', observedAt, validity), absent), { type: 'date' })
+template.outputs.push({ metricId: observationExpiresAt, label: local(`output.${observationExpiresAt}.label`, expiryLabel),
+  valueType: 'date', persist: false, publish: false })
 
 const device = 'example-manhole'
 const start = 1_794_800_000_000

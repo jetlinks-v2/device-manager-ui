@@ -1,6 +1,7 @@
 <template>
   <div class="metric-object-navigation">
     <a-flex align="center" :gap="8"><a-input-search v-model:value="state.keyword.value" style="flex:1;min-width:0" :placeholder="t('DeviceMetrics.searchObjects')" allow-clear @search="state.search" /><slot name="actions" /></a-flex>
+    <slot name="after-search" />
     <a-alert v-if="state.selectionError.value || tree && state.listError.value && !state.visibleNodes.value.length" type="error" :message="t('DeviceMetrics.objectLoadError')">
       <template #action><a-button size="small" @click="state.retry">{{ t('DeviceMetrics.retry') }}</a-button></template>
     </a-alert>
