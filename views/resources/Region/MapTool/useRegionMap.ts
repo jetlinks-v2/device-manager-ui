@@ -143,7 +143,9 @@ export function useRegionMap() {
   }
 
   const showGeoJsonFn = (geoJson: any) => {
-    pathData.value = regionState.type === MAP_TOOL.rectangle ? regionRectangleBounds(geoJson) : geoJson
+    pathData.value = regionState.type === MAP_TOOL.rectangle && Array.isArray(geoJson)
+      ? regionRectangleBounds(geoJson)
+      : geoJson
 
     addRecord({
       isEdit: true,
@@ -179,6 +181,7 @@ export function useRegionMap() {
   }
 
   const onRevoke = () => {
+    if (!hasHistory.value) return
     const item = revoke()
     if (regionState.type === MAP_TOOL.rectangle || item?.toolType === MAP_TOOL.rectangle) {
       if (item?.toolType) handleGeoJson(item.toolType, item.pathData)

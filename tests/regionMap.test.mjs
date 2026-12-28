@@ -65,6 +65,16 @@ test('saved rectangles reopen as two corners and legacy rectangles are normalize
   assert.deepEqual(savedCoordinates(saved[0]), coordinates)
 })
 
+test('reopening a rectangle does not convert GeoJSON objects or mutate state when undo is unavailable', () => {
+  const { editor, state } = rectangleEditor()
+  const geoJson = { type: 'FeatureCollection', features: [{ type: 'Feature', properties: { type: mapTool.rectangle } }] }
+  state.type = mapTool.rectangle
+  editor.mapActions.showGeoJson(geoJson)
+  assert.deepEqual(editor.pathData.value, geoJson)
+  editor.onRevoke()
+  assert.deepEqual(editor.pathData.value, geoJson)
+})
+
 test('degenerate rectangles are not submitted and polygon point paths keep their existing format', () => {
   const { editor, saved, warnings } = rectangleEditor()
   editor.changeToolType(mapTool.rectangle)

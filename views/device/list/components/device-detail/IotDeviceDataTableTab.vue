@@ -136,7 +136,7 @@
             />
             <footer>
               <SkeletonText v-if="snapshotState(liveProperty(item)) === 'loading'" :width="108" />
-              <span v-else-if="snapshotState(liveProperty(item)) === 'error'">{{ $t('comm.api.requestFailed') }}</span>
+              <span v-else-if="snapshotState(liveProperty(item)) === 'error'">{{ $t('comm.api.requestFailed') }} <a-button type="link" size="small" @click="emit('property-snapshot-retry', liveProperty(item).identifier)">{{ $t('LatestValue.help.retry') }}</a-button></span>
               <span v-else>{{ propertyReportTime(liveProperty(item)) }}</span>
             </footer>
           </article>

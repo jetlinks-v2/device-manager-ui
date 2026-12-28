@@ -220,6 +220,12 @@ export function useIotDeviceDetailRealtime(options: RealtimeOptions) {
     startRealtimeSubscriptions(context)
   }
 
+  function retryPropertySnapshot(identifier: string) {
+    if (!activeKeys.value.includes(identifier) || snapshotStates.value.get(identifier) !== 'error') return
+    snapshotStates.value.delete(identifier)
+    void refreshRealtime(currentLoad())
+  }
+
   function resetRealtimeValues(retiring = false, incoming?: IotDevice) {
     retiringRows.value = retiring ? placeholderRows(realtimeProperties.value.map(row => row.identifier)) : []
     keyRevisions.clear()
@@ -252,7 +258,7 @@ export function useIotDeviceDetailRealtime(options: RealtimeOptions) {
     pauseRealtime()
   })
   return {
-    view: { realtimeProperties, overviewRealtimeProperties, realtimeEvents, mergeRealtimePropertyValue, propertySnapshotState,
+    view: { realtimeProperties, overviewRealtimeProperties, realtimeEvents, mergeRealtimePropertyValue, propertySnapshotState, retryPropertySnapshot,
       setPropertyPageRealtimeKeys(keys: string[]) { propertyPageKeys.value = keys } },
     values, realtimeActive, syncPendingSelection, resetRealtimeValues, refreshRealtime, clearRealtimeSubscriptions, pauseRealtime, resumeRealtime,
   }

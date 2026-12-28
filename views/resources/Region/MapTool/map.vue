@@ -77,7 +77,7 @@
           </div>
         </div>
         <div class="tool-item-group">
-          <div :class="{'tool-item': true, 'disabled': !hasHistory }" @click="onRevoke">
+          <div :class="{'tool-item': true, 'disabled': !hasHistory }" @click="hasHistory && onRevoke()">
             <a-tooltip :title="$t('MapTool.map.633284-4')" >
               <AIcon type="RollbackOutlined" />
             </a-tooltip>

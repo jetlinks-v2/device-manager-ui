@@ -24,6 +24,7 @@ export type IotDeviceDataTableTabProps = {
 export type IotDeviceDataTableTabEvents = {
   'property-value': [value: DevicePropertyValue]
   'visible-keys-change': [keys: string[]]
+  'property-snapshot-retry': [identifier: string]
 }
 
 /** 管理设备DataTableTab的响应式展示状态与交互。 */

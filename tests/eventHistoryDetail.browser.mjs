@@ -21,7 +21,7 @@ const browserBinary = process.env.EVENT_DETAIL_BROWSER || [
   '/usr/bin/google-chrome', '/usr/bin/chromium',
 ].find(existsSync)
 assert.ok(browserBinary, 'Set EVENT_DETAIL_BROWSER to Chrome or Edge')
-const reviewRoot = resolve(process.platform === 'win32' ? 'D:/CodexData' : join(homedir(), 'CodexData'),
+const reviewRoot = resolve(process.env.VALIDATION_OUTPUT || (process.platform === 'win32' ? 'D:/CodexData' : join(homedir(), 'CodexData')),
   'page-review', 'device-property-pagination')
 
 const source = `
