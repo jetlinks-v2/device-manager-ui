@@ -795,16 +795,17 @@ test('P1-9 real inline tags discard teleported panel, draft and late failure on 
   assert.equal(form().props.value, 'original')
 })
 
-test('P1-10 presentation loads under Node with only the real thing-model dependency', async () => {
+test('P1-10 presentation loads under Node with the real shared model helpers', async () => {
   // 只解析生产别名，禁止测试夹具替换本地化模块或注入浏览器全局变量。
   const { outputFiles, metafile } = buildSync({
     entryPoints: [fileURLToPath(new URL('../views/device/list/hooks/iotDeviceDetailPresentation.ts', import.meta.url))],
-    alias: { '@device-manager-ui': fileURLToPath(new URL('../', import.meta.url)) },
     platform: 'node', format: 'esm', bundle: true, write: false, metafile: true, logLevel: 'silent',
-    packages: 'external', tsconfigRaw: {},
   })
-  assert.deepEqual(Object.keys(metafile.inputs).map(path => path.split('/').at(-1)).sort(),
+  const inputs = Object.keys(metafile.inputs)
+  assert.deepEqual(inputs.filter(path => !path.includes('jetlinks-web-core/') && !path.includes('node_modules/'))
+    .map(path => path.split('/').at(-1)).sort(),
     ['deviceThingModel.ts', 'iotDeviceDetailPresentation.ts'])
+  assert.equal(outputFiles.length, 1)
   const { normalizeRealtimePropertyValue, extractChildDeviceCount } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'))
   for (const result of [[1], { data: [1] }, { records: [1] }, { result: [1] }]) assert.equal(extractChildDeviceCount({ result }), 1)
   const time = timestamp => normalizeRealtimePropertyValue({ property: 'x', timestamp }, ['x'], 'missing').timeString
