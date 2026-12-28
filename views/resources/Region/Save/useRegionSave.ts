@@ -135,13 +135,14 @@ export function useRegionSave(props: EditorProps, emit: (event: 'close' | 'save'
   }
 
   function selectBuiltin(row: BuiltinRegion) {
-    if (!modelRef.name || modelRef.name === builtinName.value) modelRef.name = row.name
+    const filledName = !modelRef.name || modelRef.name === builtinName.value
+    if (filledName) modelRef.name = row.name
     selectedId.value = row.id
     builtinName.value = row.name
     modelRef.code = row.code
     modelRef.properties.catalogLevel = row.level
     scope.value = 'none'
-    formRef.value?.clearValidate('code')
+    formRef.value?.clearValidate(filledName && modelRef.name ? ['code', 'name'] : ['code'])
   }
 
   const weatherSummary = computed(() => {

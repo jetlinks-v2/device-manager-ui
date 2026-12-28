@@ -35,7 +35,7 @@
 
       <a-form-item v-if="changingSource && isBuiltin" name="code" :label="t('Region.edit.division')"
         :rules="[{ required: true, message: t('Region.builtin.select') }]">
-        <BuildIn :value="modelRef.code" :name="builtinName" :catalog="builtin" @select="selectBuiltin" />
+        <BuildIn v-model:value="modelRef.code" :name="builtinName" :catalog="builtin" @select="selectBuiltin" />
       </a-form-item>
       <a-form-item v-if="changingSource && !isBuiltin" name="code" :label="t('Save.index.968210-10')"
         :rules="[{ required: true, whitespace: true, message: t('Save.index.968210-11') }]">

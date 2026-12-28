@@ -10296,7 +10296,7 @@
   "Region.weather.bindHint": "Choose a weather location when editing this region",
   "Region.weather.selectArea": "Select a region",
   "Region.weather.regionsUnavailable": "Could not load regions",
-  "Region.builtin.select": "Select a built-in administrative area",
+  "Region.builtin.select": "Please select a built-in administrative area",
   "LeftTree.index.191696-1": "Add New Region",
   "Save.index.968210-4": "Add Method",
   "Region.weather.inheritedFrom": "Using the weather location of parent region “{name}”",

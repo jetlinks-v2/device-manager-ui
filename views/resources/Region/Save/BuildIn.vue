@@ -12,6 +12,7 @@
     :dropdown-render="renderMenu"
     @dropdown-visible-change="onVisible"
     @search="search"
+    @update:value="onUpdateValue"
     @select="onSelect"
   >
     <template #notFoundContent>
@@ -40,7 +41,10 @@ import type { BuiltinRegion } from '@device-manager-ui/api/geo/region'
 import type { useArea } from '../hooks'
 
 const props = defineProps<{ value?: string; name?: string; catalog: ReturnType<typeof useArea> }>()
-const emit = defineEmits<{ select: [row: BuiltinRegion] }>()
+const emit = defineEmits<{
+  'update:value': [value: string | undefined]
+  select: [row: BuiltinRegion]
+}>()
 const { t } = useI18n()
 const { roots, nodes, loading, failed, unsupported, initializing, keyword, page, more,
   loadBuiltin, search, searchPage, retry, initializeBuiltin, close } = props.catalog
@@ -53,6 +57,13 @@ function onVisible(open: boolean) {
 }
 
 const onLoad: NonNullable<TreeSelectProps['loadData']> = node => loadBuiltin({ id: node.id })
+
+// TreeSelect 在 select 前触发表单校验，需在 update:value 时同步写回区划代码。
+function onUpdateValue(selected: unknown) {
+  const next = selected && typeof selected === 'object' ? (selected as { value?: unknown }).value : selected
+  emit('update:value', next == null || next === '' ? undefined : String(next))
+}
+
 function onSelect(_value: unknown, node: unknown) {
   emit('select', node as BuiltinRegion)
 }

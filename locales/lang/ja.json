@@ -10124,7 +10124,7 @@
   "Region.weather.bindHint": "地域の編集で天気の地点を選択してください",
   "Region.weather.selectArea": "地域を選択してください",
   "Region.weather.regionsUnavailable": "地域の読み込みに失敗しました",
-  "Region.builtin.select": "組み込み行政区画を選択",
+  "Region.builtin.select": "組み込み行政区画を選択してください",
   "LeftTree.index.191696-1": "地域を追加",
   "Save.index.968210-4": "追加方法",
   "Region.weather.inheritedFrom": "上位地区「{name}」の気象位置を使用",

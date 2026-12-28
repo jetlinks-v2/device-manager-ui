@@ -10297,7 +10297,7 @@
   "Region.weather.bindHint": "在编辑地区中选择天气地点",
   "Region.weather.selectArea": "请选择地区",
   "Region.weather.regionsUnavailable": "地区数据加载失败",
-  "Region.builtin.select": "选择内置行政区划",
+  "Region.builtin.select": "请选择内置行政区划",
   "LeftTree.index.191696-1": "新增地区",
   "Save.index.968210-4": "添加方式",
   "Region.weather.inheritedFrom": "使用上级地区「{name}」的天气位置",

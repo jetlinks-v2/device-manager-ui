@@ -10,7 +10,11 @@ import { compileScript, parse } from 'vue/compiler-sfc'
 const require = createRequire(import.meta.url)
 const root = resolve(import.meta.dirname, '..')
 function load(filename, dependencies = {}) {
-  const { code } = transformSync(readFileSync(filename, 'utf8'), { loader: 'ts', format: 'cjs' })
+  const source = readFileSync(filename, 'utf8')
+  const script = filename.endsWith('.vue')
+    ? compileScript(parse(source, { filename }).descriptor, { id: filename, inlineTemplate: true }).content
+    : source
+  const { code } = transformSync(script, { loader: 'ts', format: 'cjs' })
   const module = { exports: {} }
   new Function('require', 'module', 'exports', code)(name => dependencies[name] || require(name), module, module.exports)
   return module.exports
@@ -702,17 +706,104 @@ test('map save and cancel keep the same region editing session after extraction'
   mounted.unmount()
 })
 
-test('child checks are lazy and stale responses cannot change the selected import scope', async () => {
-  const pending = []
-  const builtin = { hasChildren: (id, signal) => new Promise(done => pending.push({ id, signal, done })) }
-  const { useRegionSave } = load(resolve(root, 'views/resources/Region/Save/useRegionSave.ts'), {
+test('built-in division required messages ask for a selection in each language', () => {
+  const prompts = {
+    zh: '请选择内置行政区划',
+    en: 'Please select a built-in administrative area',
+    ja: '組み込み行政区画を選択してください',
+  }
+  for (const [language, prompt] of Object.entries(prompts)) {
+    const messages = JSON.parse(readFileSync(resolve(root, `locales/lang/${language}.json`), 'utf8'))
+    assert.equal(messages['Region.builtin.select'], prompt)
+  }
+})
+
+test('built-in selection updates the save model before field validation and then passes the full row', t => {
+  const saveDir = resolve(root, 'views/resources/Region/Save')
+  const shared = { vue, 'vue-i18n': { useI18n: () => ({ t: key => key }) } }
+  const BuildIn = load(resolve(saveDir, 'BuildIn.vue'), { ...shared, 'ant-design-vue': {} })
+  const modelRef = vue.reactive({ properties: { type: 'builtin' } })
+  const selected = []
+  const Save = load(resolve(saveDir, 'index.vue'), {
+    ...shared, './BuildIn.vue': BuildIn, './GeoJsonModal.vue': {}, '../weather/WeatherLocationField.vue': {},
+    '@jetlinks-web-core/store/system': { useSystemStore: () => ({}) },
+    '@jetlinks-web-core/components': { I18nTextField: () => null },
+    './useRegionSave': { useRegionSave: () => ({
+      modelRef, changingSource: true, isBuiltin: true, scope: 'none', selectBuiltin: row => selected.push(row),
+      weatherLocations: { available: vue.ref(false), failed: vue.ref(false) },
+    }) },
+  }).default
+  const builtin = { close() {}, failed: vue.ref(false), unsupported: vue.ref(false) }
+  const app = renderer.createApp(Save, { data: {}, mode: 'add', treeData: [], builtin })
+  for (const name of ['a-modal', 'a-form', 'a-form-item']) {
+    app.component(name, { inheritAttrs: false, setup: (_, { slots }) => () => vue.h('div', slots.default()) })
+  }
+  for (const name of ['a-radio-group', 'a-radio-button', 'a-input', 'a-form-item-rest', 'a-button', 'a-alert',
+    'a-select', 'a-select-option', 'a-space', 'a-spin', 'j-permission-button']) app.component(name, () => null)
+  let tree
+  app.component('a-tree-select', {
+    setup(_, { attrs, emit }) {
+      if (attrs.onSelect) tree = emit
+      return () => null
+    },
+  })
+  app.mount({ children: [] })
+  t.after(() => app.unmount())
+
+  const row = { id: 'district', code: '500103', name: '渝中区', level: 4 }
+  const value = { value: row.code, label: '渝中区 · 500103' }
+  const onFieldChange = () => assert.equal(modelRef.code, '500103')
+  tree('update:value', value)
+  tree('change', value)
+  onFieldChange()
+  assert.deepEqual(selected, [])
+  tree('select', value, row)
+  assert.deepEqual(selected, [row])
+  for (const [input, code] of [['100000', '100000'], [null, undefined], [{ value: 0 }, '0'], ['', undefined]]) {
+    tree('update:value', input)
+    assert.equal(modelRef.code, code)
+  }
+})
+
+function loadRegionSave() {
+  return load(resolve(root, 'views/resources/Region/Save/useRegionSave.ts'), {
     '../util': load(resolve(root, 'views/resources/Region/util.ts')),
     vue, '@device-manager-ui/api/geo/region': {}, '@jetlinks-web/utils': {},
     '@jetlinks-web-core/components': { i18nText: value => value },
     '../hooks': { useRegion: () => ({}) },
     '../weather/useWeatherLocations': { useWeatherLocations: () => ({ available: vue.ref(false) }) },
     'vue-i18n': { useI18n: () => ({ t: key => key, locale: vue.ref('en') }) },
-  })
+  }).useRegionSave
+}
+
+test('selecting a division clears name errors only for a nonempty automatic name', t => {
+  const useRegionSave = loadRegionSave()
+  const builtin = { hasChildren: async () => false }
+  const { state: editor, unmount } = mount(() => useRegionSave({ builtin, data: {}, treeData: [], mode: 'add' }, () => {}))
+  t.after(unmount)
+  const cleared = []
+  editor.formRef.value = { clearValidate: fields => cleared.push(fields) }
+  const row = { id: 'district', code: '500103', name: '渝中区', level: 4 }
+  editor.scope.value = 'all'
+  editor.selectBuiltin(row)
+  assert.equal(editor.modelRef.name, row.name)
+  assert.equal(editor.modelRef.properties.catalogLevel, row.level)
+  assert.equal(editor.scope.value, 'none')
+  assert.deepEqual(cleared.pop(), ['code', 'name'])
+
+  editor.selectBuiltin({ ...row, name: '' })
+  assert.equal(editor.modelRef.name, '')
+  assert.deepEqual(cleared.pop(), ['code'])
+  editor.modelRef.name = '自定义地区'
+  editor.selectBuiltin(row)
+  assert.equal(editor.modelRef.name, '自定义地区')
+  assert.deepEqual(cleared.pop(), ['code'])
+})
+
+test('child checks are lazy and stale responses cannot change the selected import scope', async () => {
+  const pending = []
+  const builtin = { hasChildren: (id, signal) => new Promise(done => pending.push({ id, signal, done })) }
+  const useRegionSave = loadRegionSave()
   const mounted = mount(() => useRegionSave({ builtin, data: { code: '100000' }, treeData: [], mode: 'edit' }, () => {}))
   const editor = mounted.state
   await flush()
