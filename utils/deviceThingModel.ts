@@ -1,78 +1,16 @@
-export type DeviceThingModelMetadata = {
-  properties?: Array<Record<string, any>>
-  functions?: Array<Record<string, any>>
-  events?: Array<Record<string, any>>
-  tags?: Array<Record<string, any>>
-}
+import { normalizeThingModelMetadata, resolveThingModelMetadata } from '@jetlinks-web-core/object-capability/metadata'
+import { isKeyMetricProperty } from '@jetlinks-web-core/object-capability/valueDisplay'
 
-const emptyMetadata = (): Required<DeviceThingModelMetadata> => ({
-  properties: [],
-  functions: [],
-  events: [],
-  tags: [],
-})
+export type DeviceThingModelMetadata = Partial<ReturnType<typeof normalizeThingModelMetadata>>
+export { normalizeThingModelMetadata as normalizeDeviceThingModelMetadata, isKeyMetricProperty }
 
-/** 将运行时返回的 JSON 字符串或对象规范为原版物模型可使用的结构。 */
-export function normalizeDeviceThingModelMetadata(value: unknown): Required<DeviceThingModelMetadata> {
-  if (!value) return emptyMetadata()
-
-  let source: any = value
-  if (typeof value === 'string') {
-    try {
-      source = JSON.parse(value)
-    } catch {
-      return emptyMetadata()
-    }
-  }
-
-  if (!source || typeof source !== 'object') return emptyMetadata()
-
-  return {
-    properties: Array.isArray(source.properties) ? source.properties : [],
-    functions: Array.isArray(source.functions) ? source.functions : [],
-    events: Array.isArray(source.events) ? source.events : [],
-    tags: Array.isArray(source.tags) ? source.tags : [],
-  }
-}
-
-const hasDefinitions = (metadata: Required<DeviceThingModelMetadata>) => (
-  metadata.properties.length > 0
-  || metadata.functions.length > 0
-  || metadata.events.length > 0
-  || metadata.tags.length > 0
-)
-
-/**
- * 设备未独立编辑时始终使用产品物模型；独立编辑后才读取设备自身物模型。
- * 重置设备物模型会把 independentMetadata 置回 false，因此会自然回到产品配置。
- */
+/** 重置独立编辑后优先读取产品模型，保留原设备入口。 */
 export function resolveEffectiveDeviceThingModel(input: {
   productMetadata?: unknown
   deviceMetadata?: unknown
   independentMetadata?: boolean
 }): Required<DeviceThingModelMetadata> {
-  const productMetadata = normalizeDeviceThingModelMetadata(input.productMetadata)
-  const deviceMetadata = normalizeDeviceThingModelMetadata(input.deviceMetadata)
-
-  if (input.independentMetadata && hasDefinitions(deviceMetadata)) return deviceMetadata
-  if (hasDefinitions(productMetadata)) return productMetadata
-  return deviceMetadata
-}
-
-/** 新写入只认 expands.isKeyMetric；读取时兼容已存在的等价历史标记。 */
-export function isKeyMetricProperty(property: Record<string, any> | undefined | null): boolean {
-  const expands = property?.expands ?? property ?? {}
-  if (Object.prototype.hasOwnProperty.call(expands.presentation ?? {}, 'primary')) return expands.presentation.primary === true
-  return [
-    expands.focus,
-    expands.focused,
-    expands.attention,
-    expands.concern,
-    expands.keyMetric,
-    expands.isKeyMetric,
-    expands.showInOverview,
-    property?.isKeyMetric,
-  ].some((value) => value === true || value === 'true' || value === 1 || value === '1')
+  return resolveThingModelMetadata(input.deviceMetadata, input.productMetadata, input.independentMetadata === true)
 }
 
 function propertyKey(property: Record<string, any>): string | undefined {
@@ -84,7 +22,7 @@ function propertyKey(property: Record<string, any>): string | undefined {
 export function selectOverviewProperties(metadata: unknown): Array<{ property: Record<string, any>; primary: boolean }> {
   const groups = new Map<string, Array<{ property: Record<string, any>; primary: boolean }>>()
   const seen = new Set<string>()
-  for (const property of normalizeDeviceThingModelMetadata(metadata).properties) {
+  for (const property of normalizeThingModelMetadata(metadata).properties) {
     const key = propertyKey(property)
     if (!key) continue
     if (seen.has(key)) continue

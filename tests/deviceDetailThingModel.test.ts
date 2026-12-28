@@ -4,9 +4,18 @@ import test from 'node:test'
 import {
   collectOverviewPropertyKeys,
   isKeyMetricProperty,
+  normalizeDeviceThingModelMetadata,
   resolveEffectiveDeviceThingModel,
   selectOverviewProperties,
 } from '../utils/deviceThingModel.ts'
+
+test('the existing device entry retains inherited events, tags and empty model fallback', () => {
+  const product = JSON.stringify({ events: [{ id: 'alarm' }], tags: [{ id: 'site' }] })
+  assert.deepEqual(resolveEffectiveDeviceThingModel({
+    independentMetadata: true, deviceMetadata: '{}', productMetadata: product,
+  }), normalizeDeviceThingModelMetadata(product))
+  assert.deepEqual(collectOverviewPropertyKeys('invalid'), [])
+})
 
 test('writes and reads the canonical key metric marker while accepting historical markers', () => {
   assert.equal(isKeyMetricProperty({ expands: { isKeyMetric: true } }), true)

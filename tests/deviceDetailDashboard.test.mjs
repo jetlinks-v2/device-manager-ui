@@ -34,6 +34,7 @@ async function bundle() {
     ${imports}
     export const entries = { ${widgetKinds.join(',')} }
   `, resolveDir: root, loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', packages: 'external',
+    alias: { '@jetlinks-web-core/object-capability': path.join(core, 'object-capability') },
     tsconfigRaw: { compilerOptions: {} }, plugins: [{ name: 'device-detail-boundaries', setup(api) {
       api.onResolve({ filter: /^@jetlinks-web-core\/components\/DashBoardCanvas\/object-context$/ },
         () => ({ path: path.join(core, 'components/DashBoardCanvas/object-context.ts') }))
