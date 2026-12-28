@@ -10139,6 +10139,7 @@
   "Region.layout.detailUnavailable": "地区の詳細を読み込めませんでした",
   "Region.map.loadFailed": "地区境界を読み込めませんでした",
   "Region.map.noGeometry": "表示できる地区境界がありません。GeoJSONをインポートするか地図サービスを設定してください。",
+  "Region.map.noBoundary": "この地区には境界範囲が設定されていません",
   "Region.map.boundary": "{name}の地区境界",
   "Region.map.readOnly": "地区範囲のプレビュー",
   "Region.map.source": "境界データの取得元",

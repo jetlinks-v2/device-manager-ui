@@ -41,9 +41,9 @@ export function useRegionMapView(area: Ref<MapArea>, width: Ref<number>) {
   const locations = new Map<string, GeoMapPoint>()
   const features = new Map<string, RegionFeatureCollection | undefined>()
   const shape = computed(() => {
-    if (scene.value?.scope) return scene.value.scope
     const values = scene.value?.boundary.features
     if (!values?.length) return undefined
+    if (scene.value?.scope) return scene.value.scope
     return values.length === 1 ? values[0].geometry : { type: 'GeometryCollection', coordinates: values.map(value => value.geometry) }
   })
   const coordinateSystem = computed(() => String(scene.value?.boundary.features[0]?.properties.coordinateSystem || 'GCJ-02'))
@@ -56,8 +56,8 @@ export function useRegionMapView(area: Ref<MapArea>, width: Ref<number>) {
   async function loadObjects() {
     stopObjects(); locations.clear(); pointsFailed.value = false; truncated.value = false; mismatched.value = 0
     requiresUpdate.value = false
-    if (!objectsVisible.value) { points.value = []; return }
-    if (!shape.value || !viewport.value) return
+    if (!objectsVisible.value || !shape.value) { points.value = []; return }
+    if (!viewport.value) return
     const request = new AbortController(); streamController = request; pointsLoading.value = true
     let received = false
     try {

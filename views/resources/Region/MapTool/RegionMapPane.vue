@@ -9,12 +9,12 @@
       <a-tooltip :title="t('Region.map.refresh')"><a-button type="text" :loading="loading" :aria-label="t('Region.map.refresh')" @click="load"><ReloadOutlined /></a-button></a-tooltip>
     </div>
     <a-skeleton v-if="loading && !scene" class="region-map-placeholder" active />
-    <a-empty v-else-if="!scene || !hasGeometry" class="region-map-placeholder" :description="t(failed ? 'Region.map.loadFailed' : 'Region.map.noGeometry')">
+    <a-empty v-else-if="!canRenderMap" class="region-map-placeholder" :description="t(failed ? 'Region.map.loadFailed' : 'Region.map.noGeometry')">
       <a-button v-if="failed" @click="load">{{ t('Region.weather.retry') }}</a-button>
     </a-empty>
     <template v-else>
       <div class="region-map-body" role="region" :aria-label="t('Region.map.boundary', { name: area.name })">
-        <RegionMapCanvas :key="area.id + ':' + revision" :view="view!" @viewport="updateViewport" @open="openDetail" />
+        <RegionMapCanvas :key="area.id + ':' + revision + ':' + hasMapKey" :view="view!" @viewport="updateViewport" @open="openDetail" />
         <div v-if="pointsLoading || layersLoading || loading" class="region-map-progress" role="status"><a-spin size="small" />
           <span v-if="layersLoading || loading">{{ t('Region.map.loadingBoundaries') }}</span>
           <span v-if="pointsLoading">{{ t('Region.map.loadingObjects', { count: points.length }) }}</span>
@@ -25,11 +25,12 @@
         <span v-if="objectsVisible && shape && !requiresUpdate && (!pointsFailed || points.length)">{{ t('Region.map.objectCount', { count: points.length }) }}</span>
         <span v-if="truncated" class="region-map-warning">{{ t('Region.map.limited', { count: MAP_OBJECT_LIMIT }) }}</span>
         <span v-if="requiresUpdate">{{ t('Region.map.requiresUpdate') }}</span>
-        <span v-if="scene.unavailable">{{ t('Region.map.missingBoundaries', { count: scene.unavailable }) }}</span>
+        <span v-if="scene?.unavailable">{{ t('Region.map.missingBoundaries', { count: scene.unavailable }) }}</span>
         <span v-if="mismatched">{{ t('Region.map.coordinateMismatch', { count: mismatched }) }}</span>
         <span v-if="layersLimited">{{ t('Region.map.boundariesLimited') }}</span>
         <a-button v-if="layersFailed || failed" type="link" size="small" @click="load">{{ t('Region.map.boundariesFailed') }}</a-button>
-        <span v-if="objectsVisible && !shape">{{ t('Region.map.noObjectScope') }}</span>
+        <span v-if="!hasGeometry">{{ t('Region.map.noBoundary') }}</span>
+        <span v-else-if="objectsVisible && !shape">{{ t('Region.map.noObjectScope') }}</span>
         <a-button v-if="pointsFailed" type="link" size="small" @click="loadObjects">{{ t('Region.map.objectsFailed') }}</a-button>
       </div>
     </template>
@@ -55,8 +56,10 @@ const { scene, points, loading, failed, load, childrenVisible, objectsVisible, p
   mismatched, coordinateSystem, shape, revision, loadObjects, updateViewport, layersLoading, layersFailed, layersLimited } = useRegionMapView(toRef(props, 'area'), width)
 const detailRoute = computed(() => ['iot-user-device-list/Detail', 'iot-user/device/list/Detail', 'device/Instance/Detail'].find(code => menu.hasMenu(code)))
 const hasGeometry = computed(() => !!scene.value && !!(scene.value.boundary.features.length || scene.value.children.features.length))
+const hasMapKey = computed(() => !!system.systemInfo.amap?.apiKey)
+const canRenderMap = computed(() => !!scene.value && (hasGeometry.value || hasMapKey.value))
 const view = computed(() => scene.value ? { scene: scene.value, points: objectsVisible.value ? points.value : [], childrenVisible: childrenVisible.value,
-  hasMapKey: !!system.systemInfo.amap?.apiKey, canOpenDetails: !!detailRoute.value } : undefined)
+  hasMapKey: hasMapKey.value, canOpenDetails: !!detailRoute.value } : undefined)
 const openDetail = (point: GeoMapPoint) => { if (detailRoute.value && point.objectType === 'device') void menu.jumpPage(detailRoute.value, { params: { id: point.objectId } }) }
 </script>
 <style scoped>

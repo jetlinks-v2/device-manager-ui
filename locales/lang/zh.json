@@ -10312,6 +10312,7 @@
   "Region.layout.detailUnavailable": "地区详情加载失败",
   "Region.map.loadFailed": "地区边界加载失败",
   "Region.map.noGeometry": "暂无可显示的地区边界，可导入 GeoJSON 或配置地图服务",
+  "Region.map.noBoundary": "当前地区暂无边界范围",
   "Region.map.boundary": "{name}的地区边界",
   "Region.map.readOnly": "地区范围预览",
   "Region.map.source": "边界数据来源",

@@ -5,10 +5,14 @@ import { resolve } from 'node:path'
 import test from 'node:test'
 import { transformSync } from 'esbuild'
 import * as vue from 'vue'
+import { compileScript, parse } from 'vue/compiler-sfc'
+import { renderToString } from 'vue/server-renderer'
 
 const require = createRequire(import.meta.url), root = resolve(import.meta.dirname, '..')
 function load(path, dependencies = {}, globals = {}) {
-  const { code } = transformSync(readFileSync(resolve(root, path), 'utf8'), { loader: 'ts', format: 'cjs' })
+  const source = readFileSync(resolve(root, path), 'utf8')
+  const script = path.endsWith('.vue') ? compileScript(parse(source, { filename: path }).descriptor, { id: 'region-map', inlineTemplate: true }).content : source
+  const { code } = transformSync(script, { loader: 'ts', format: 'cjs' })
   const module = { exports: {} }
   new Function('require', 'module', 'exports', ...Object.keys(globals), code)(name => dependencies[name] || require(name), module, module.exports, ...Object.values(globals))
   return module.exports
@@ -168,6 +172,92 @@ function hook(dependencies) {
 const viewport = { bounds: [-180,-90,180,90], width: 800, height: 500 }
 const settleViewport = async state => { state.updateViewport(viewport); await new Promise(resolve => setTimeout(resolve, 210)); await flush() }
 
+test('a server scope only enables object queries when the region has its own boundary', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const area = { id: '500108001', name: 'Street' }, scope = { areaId: area.id }, streams = []
+  let boundary = { features: [] }
+  const useView = hook({
+    getAreaMap: async () => ({ success: true, result: { area, scope, boundary, children: { features: [] }, unavailable: [] } }),
+    getGeoProvider: async () => ({ success: true, result: { supportsRangeSearch: true } }),
+    streamMapObjects: async (shape, _signal, batch) => {
+      streams.push(shape)
+      batch(api.geoMapPoints({ features: [point()] }))
+    },
+  })
+  const { state, unmount } = mount(() => useView(vue.ref(area), vue.ref(800)))
+  t.after(unmount)
+  await flush()
+  state.updateViewport(viewport)
+  t.mock.timers.tick(200); await flush()
+  assert.equal(state.shape.value, undefined)
+  assert.deepEqual(streams, [])
+  assert.equal(state.pointsFailed.value, false)
+
+  boundary = triangle
+  await state.load(); await flush()
+  assert.deepEqual(state.shape.value, scope)
+  assert.deepEqual(streams, [scope])
+  assert.equal(state.points.value.length, 1)
+
+  boundary = { features: [] }
+  await state.load(); await flush()
+  assert.deepEqual(streams, [scope])
+  assert.deepEqual(state.points.value, [])
+})
+
+async function renderPane({ hasMapKey, failed = false, children = { features: [] }, loading = false }) {
+  const area = { id: 'a', name: 'A' }
+  const scene = failed || loading ? undefined : { area, boundary: { features: [] }, children, unavailable: 0 }
+  const pane = load(`${regionMapToolPath}RegionMapPane.vue`, {
+    vue, '@vueuse/core': { useElementSize: () => ({ width: vue.ref(800) }) },
+    'vue-i18n': { useI18n: () => ({ t: key => key }) },
+    'ant-design-vue': { theme: { useToken: () => ({ token: vue.ref({}) }) } },
+    '@ant-design/icons-vue': new Proxy({}, { get: () => () => null }),
+    '@jetlinks-web-core/store/menu': { useMenuStore: () => ({ hasMenu: () => false }) },
+    '@jetlinks-web-core/store/system': { useSystemStore: () => ({ systemInfo: { amap: hasMapKey ? { apiKey: 'key' } : undefined } }) },
+    '@device-manager-ui/api/geo/map': api,
+    './RegionMapCanvas.vue': ({ view }) => vue.h('div', { 'data-canvas': view.hasMapKey ? 'amap' : 'echarts' }),
+    './useRegionMapView': { useRegionMapView: () => ({
+      scene: vue.ref(scene), failed: vue.ref(failed), loading: vue.ref(loading), shape: vue.ref(),
+      objectsVisible: vue.ref(true), childrenVisible: vue.ref(true), points: vue.ref([]), revision: vue.ref(0),
+    }) },
+  }).default
+  const app = vue.createSSRApp(pane, { area })
+  app.component('ATooltip', (_, { slots }) => slots.default())
+  app.component('AButton', (_, { slots }) => vue.h('button', slots.default()))
+  app.component('AEmpty', ({ description }, { slots }) => vue.h('div', { 'data-empty': description }, slots.default?.()))
+  app.component('ASkeleton', () => vue.h('div', 'skeleton'))
+  app.component('ASpin', () => null)
+  return renderToString(app)
+}
+
+test('a region without boundaries shows the configured base map or the no-geometry placeholder', async () => {
+  const map = await renderPane({ hasMapKey: true })
+  assert.match(map, /data-canvas="amap"/)
+  assert.match(map, /Region\.map\.noBoundary/)
+  assert.doesNotMatch(map, /data-empty|Region\.map\.noObjectScope/)
+  const empty = await renderPane({ hasMapKey: false })
+  assert.match(empty, /data-empty="Region\.map\.noGeometry"/)
+  assert.doesNotMatch(empty, /data-canvas/)
+})
+
+test('a group with child boundaries keeps the subregion hint and ECharts fallback', async () => {
+  const group = await renderPane({ hasMapKey: false, children: triangle })
+  assert.match(group, /data-canvas="echarts"/)
+  assert.match(group, /Region\.map\.noObjectScope/)
+  assert.doesNotMatch(group, /Region\.map\.noBoundary/)
+})
+
+test('a map key still requires a loaded scene and preserves the retry action on failure', async () => {
+  const pending = await renderPane({ hasMapKey: true, loading: true })
+  assert.match(pending, /skeleton/)
+  assert.doesNotMatch(pending, /data-canvas|data-empty/)
+  const failed = await renderPane({ hasMapKey: true, failed: true })
+  assert.match(failed, /data-empty="Region\.map\.loadFailed"/)
+  assert.match(failed, /<button>Region\.weather\.retry<\/button>/)
+  assert.doesNotMatch(failed, /data-canvas/)
+})
+
 test('region changes cancel stale requests and object callbacks cannot overwrite a newer scene', async () => {
   const pending = [], streams = []
   const useView = hook({ getAreaMap: (id, width, signal) => new Promise(resolve => pending.push({ id, signal, resolve })),
@@ -245,7 +335,7 @@ test('all map controls and bounded/partial states have Chinese, English and Japa
   const keys = new Set(['Region.map.parent', 'Region.map.limited', 'Region.map.objectsFailed', 'Region.map.coordinateMismatch'])
   for (const filename of ['RegionMapPane.vue', 'RegionMapCanvas.vue']) {
     const source = readFileSync(resolve(root, 'views/resources/Region/MapTool', filename), 'utf8')
-    for (const match of source.matchAll(/t\('(Region\.map\.[^']+)'/g)) keys.add(match[1])
+    for (const match of source.matchAll(/'(Region\.map\.[^']+)'/g)) keys.add(match[1])
   }
   for (const locale of ['zh', 'en', 'ja']) {
     const messages = JSON.parse(readFileSync(resolve(root, `locales/lang/${locale}.json`), 'utf8'))

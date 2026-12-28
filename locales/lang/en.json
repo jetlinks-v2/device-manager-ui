@@ -10311,6 +10311,7 @@
   "Region.layout.detailUnavailable": "Region details could not be loaded",
   "Region.map.loadFailed": "Unable to load the region boundary",
   "Region.map.noGeometry": "No boundary is available. Import GeoJSON or configure a map service.",
+  "Region.map.noBoundary": "No boundary is configured for this region",
   "Region.map.boundary": "Boundary of {name}",
   "Region.map.readOnly": "Region boundary preview",
   "Region.map.source": "Boundary data source",
