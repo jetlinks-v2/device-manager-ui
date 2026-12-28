@@ -614,6 +614,28 @@ test('readonly metric rows hide add/delete and render values without editors', a
   assert.doesNotMatch(html, /<button|<input/)
 })
 
+test('product detail renders a full-size image, falls back to AppstoreOutlined, and resets on URL changes', async () => {
+  const file = 'views/device/Product/Detail/components/ProductDetailSummary.vue'
+  const image = '/api/file/product-photo'
+  for (const photoUrl of [image, undefined]) {
+    const html = await render(file, { product: { ...row, photoUrl }, photoUrl, name: row.name, imageFailed: false, handleImageError() {} }, {
+      DetailHeader: { setup: (_, { slots }) => () => vue.h('header', { class: 'detail-header-icon-host' }, slots.icon?.()) },
+      AIcon: { props: ['type'], setup: props => () => vue.h('span', { 'data-icon': props.type }) },
+    })
+    if (photoUrl) {
+      assert.match(html, /class="product-summary__image"/)
+      assert.match(html, /src="\/api\/file\/product-photo"/)
+      assert.match(html, /alt="Temperature"/)
+    } else {
+      assert.match(html, /data-icon="AppstoreOutlined"/)
+      assert.doesNotMatch(html, /product-summary__image/)
+    }
+  }
+  const source = read(file)
+  assert.match(source, /@error="handleImageError"/)
+  assert.match(source, /watch\(photoUrl, \(\) => \{[\s\S]*imageFailed\.value = false/)
+})
+
 test('product summary keeps supported header actions visible without granting denied permissions', async () => {
   const file = 'views/device/Product/Detail/components/ProductDetailSummary.vue'
   const PermissionButton = {

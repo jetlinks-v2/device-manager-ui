@@ -1,7 +1,10 @@
 <template>
   <ContentPanel class="product-summary" fill>
     <DetailHeader variant="summary" :title="name">
-      <template #icon><AIcon type="AppstoreOutlined" /></template>
+      <template #icon>
+        <img v-if="photoUrl && !imageFailed" class="product-summary__image" :src="photoUrl" :alt="name" @error="handleImageError" />
+        <AIcon v-else type="AppstoreOutlined" />
+      </template>
       <template #titleExtra>
         <StatusTag :status="product.state === 1 ? 'success' : 'disabled'" :text="product.state === 1 ? $t('Detail.index.478940-2') : $t('Detail.index.478940-3')" />
         <AppTag :title="deviceType">{{ deviceType || $t('comm.table.empty') }}</AppTag>
@@ -52,7 +55,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import useClipboard from 'vue-clipboard3'
 import { onlyMessage } from '@jetlinks-web/utils'
@@ -72,6 +75,14 @@ const classification = computed(() => getI18nText(props.product, 'classifiedName
 const deviceType = computed(() => props.product.deviceType?.text || '')
 const manufacturer = computed(() => getI18nText(props.product, 'manufacturer'))
 const model = computed(() => getI18nText(props.product, 'model'))
+const photoUrl = computed(() => String(props.product.photoUrl || '').trim())
+const imageFailed = ref(false)
+watch(photoUrl, () => {
+  imageFailed.value = false
+})
+function handleImageError() {
+  imageFailed.value = true
+}
 /** 设备数量为零时不提供无结果的设备列表跳转。 */
 const hasDevices = computed(() => Number(props.product.count ?? 0) > 0)
 /** 复制产品 ID，并与设备详情保持一致地反馈复制结果。 */
@@ -84,6 +95,7 @@ async function copyProductId() {
 
 <style scoped>
 .product-summary { margin-block: var(--space-4); }
+.product-summary__image { display: block; width: 100%; height: 100%; object-fit: cover; }
 .product-summary__value.ant-btn { max-width: 100%; height: auto; padding: 0; font-size: inherit; line-height: inherit; text-align: left; }
 .product-summary__value.ant-btn :deep(> span:first-child) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
