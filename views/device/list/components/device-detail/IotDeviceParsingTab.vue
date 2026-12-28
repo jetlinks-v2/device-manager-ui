@@ -49,7 +49,7 @@
               type="primary"
               :has-permission="canUpdateDevice"
               :loading="saving"
-              :disabled="reloading || (ruleType === 'javascript' && scriptCodecRef?.saveDisabled)"
+              :disabled="reloading || (ruleType === 'javascript' ? scriptCodecRef?.saveDisabled : modbusMappingRef?.saveDisabled)"
               @click="save"
             >
               <template #icon>

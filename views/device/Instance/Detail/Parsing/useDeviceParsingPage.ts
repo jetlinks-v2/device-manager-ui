@@ -109,10 +109,10 @@ export function useDeviceParsingPage() {
   }
   function onRuleTypeMenuClick(info: { key: string | number }) {
     const next = availableTypes.value.find(type => type === info.key)
-    if (next && !parsingReloading.value) ruleType.value = next
+    if (next && !parsingReloading.value && !scriptCodecRef.value?.savingConfig) ruleType.value = next
   }
   watch(
-    () => [instanceStore.current.id, instanceStore.current.productId],
+    [() => instanceStore.current.id, () => instanceStore.current.productId],
     () => {
       request.invalidate()
       request.error.value = ''

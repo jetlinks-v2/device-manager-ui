@@ -192,7 +192,7 @@ export type ModbusTranslate = (key: string, values?: Record<string, unknown>) =>
 export interface DeviceCodecSnapshot {
   productId: string
   thingId: string
-  codec: { provider?: string; configuration?: Record<string, unknown> } | null
+  codec: { provider?: string; deviceId?: string; configuration?: Record<string, unknown> } | null
 }
 
 export interface ModbusMappingProps {

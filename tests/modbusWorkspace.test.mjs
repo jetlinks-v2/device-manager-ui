@@ -100,6 +100,23 @@ test('点位真实编辑保留零值、掩码联动、数值转换、复制删�
   assert.ok(f.text().includes('custom'))
 })
 
+test('继承的产品映射须实际修改才能保存为设备覆盖', async t => {
+  const register = { key: { slaveId: 1, type: 'HoldingRegisters', address: 0 }, registerCount: 1, codec: 'int16' }
+  const mapping = { properties: [{ property: 'temp', register }] }
+  const f = workspace(t, { deviceCode: async () => ok({ provider: 'modbus', configuration: { mapping } }) })
+  await flush()
+  const vm = f.instance.value
+  assert.equal(await vm.saveConfig(), false)
+  assert.equal(f.saves.length, 0)
+  assert.equal(vm.saveDisabled, true)
+  f.byClass('mm-point-card')[0].props.onClick()
+  await flush()
+  f.edit('registerAddress', '3_1')
+  assert.equal(vm.saveDisabled, false)
+  assert.equal(await vm.saveConfig(), true)
+  assert.deepEqual(f.saves[0].slice(0, 2), ['P', 'A'])
+})
+
 test('读取失败允许重试，解码输入展示原始字节和异常分支，读写编码使用当前映射', async t => {
   let reads = 0
   const f = workspace(t, { deviceCode: async () => ++reads === 1 ? { status: 500 } : empty() })

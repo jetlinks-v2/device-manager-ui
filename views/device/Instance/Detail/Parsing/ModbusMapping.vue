@@ -78,12 +78,12 @@ const { t, locale } = useI18n()
 const { mappingView, decodeView, encodeView, fillView, splitLayout, mappingConfiguration, mappingEditor, reloadConfig } =
   useModbusMapping(props)
 const { mmMainResizeRef, leftMainPercent, onMmMainSplitterMouseDown } = splitLayout
-const { saveConfig, loading, saving, failed, isDirty, discardChanges, acceptedCodec, confirmLeave } = mappingConfiguration
+const { saveConfig, saveDisabled, loading, saving, failed, isDirty, discardChanges, acceptedCodec, confirmLeave } = mappingConfiguration
 const { mappings } = mappingConfiguration
 const { addMapping, copyMapping, removeMapping } = mappingEditor
 const linkOptions = ['PDU', 'TCP', 'RTU'].map(value => ({ value, label: value }))
 
-defineExpose({ loadConfig: reloadConfig, saveConfig, addMapping, loading, saving, failed, isDirty, discardChanges, acceptedCodec, confirmLeave })
+defineExpose({ loadConfig: reloadConfig, saveConfig, saveDisabled, addMapping, loading, saving, failed, isDirty, discardChanges, acceptedCodec, confirmLeave })
 </script>
 <style scoped lang="less" src="./modbus/layout.less" />
 <style lang="less" src="./modbus/mapping/dropdown.less" />

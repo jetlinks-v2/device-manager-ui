@@ -44,7 +44,7 @@
               size="small"
               type="primary"
               hasPermission="device/Instance:update"
-              :disabled="!ruleType || parsingReloading"
+              :disabled="!ruleType || parsingReloading || (ruleType === 'javascript' ? scriptCodecRef?.readOnly : modbusMappingRef?.saveDisabled)"
               :loading="ruleType === 'javascript' ? scriptCodecRef?.savingConfig : modbusMappingRef?.saving"
               @click="ruleType === 'javascript' ? onScriptSave() : onModbusSave()"
             >
@@ -62,6 +62,7 @@
           ref="scriptCodecRef"
           :codec="codecState?.provider === 'jsr223' ? codecState : null"
           @updated="getDeviceCode"
+          @restored="retry"
         />
         <div v-else-if="ruleType === 'modbus'" class="parsing-modbus-fill">
           <ModbusMapping

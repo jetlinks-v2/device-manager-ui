@@ -49,14 +49,17 @@ export function useIotDeviceParsingTab(props: Readonly<IotDeviceParsingTabProps>
   }
 
   async function loadDeviceCodec(mode: 'initial' | 'reload' | 'updated' = 'updated') {
-    if (!active) return false
+    if (!active) {
+      initializing.value = true
+      return false
+    }
     const request = ++generation
     const deviceId = props.device.id
     const productId = props.productId
     const previousType = ruleType.value
     const current = () => active && request === generation && props.device.id === deviceId && props.productId === productId
     initializing.value = mode === 'initial'
-    reloading.value = mode === 'reload'
+    reloading.value = mode !== 'initial'
     failed.value = false
     try {
       if (mode === 'initial') {
@@ -66,9 +69,7 @@ export function useIotDeviceParsingTab(props: Readonly<IotDeviceParsingTabProps>
         availableTypes.value = []
       }
       if (!productId || !deviceId) return false
-      const types = mode === 'updated'
-        ? availableTypes.value
-        : await loadDeviceCodecTypes(iotDeviceDetailRealApi.getTransparentCodecSupports)
+      const types = await loadDeviceCodecTypes(iotDeviceDetailRealApi.getTransparentCodecSupports)
       if (!current()) return false
       const res: { status?: number; success?: boolean; result?: DeviceCodecSnapshot['codec'] } =
         await iotDeviceDetailRealApi.getDeviceTransparentCodec(productId, deviceId)
@@ -81,21 +82,18 @@ export function useIotDeviceParsingTab(props: Readonly<IotDeviceParsingTabProps>
       initialDeviceCodec.value = ruleType.value === 'modbus'
         ? { productId, thingId: deviceId, codec: res.result ?? null }
         : undefined
-      if (mode === 'reload') {
+      if (mode !== 'initial') {
         await nextTick()
         if (!current()) return false
         // 切入 Modbus 时新实例会自行加载，只有复用原实例才需要主动重载。
         if (ruleType.value === 'javascript') scriptCodecRef.value?.reloadCodec()
         else if (ruleType.value === 'modbus' && previousType === 'modbus') await modbusMappingRef.value?.loadConfig(initialDeviceCodec.value)
         if (!current() || modbusMappingRef.value?.failed) return false
-        message.success($t('deviceDetailOptimization.reloaded'))
+        message.success($t(mode === 'reload' ? 'deviceDetailOptimization.reloaded' : 'IotDeviceDetail.accessDetail.resetSuccess'))
       }
       return true
     } catch {
-      if (current()) {
-        if (mode !== 'updated') failed.value = true
-        else message.error($t('Product.codec.loadFailed'))
-      }
+      if (current()) failed.value = true
       return false
     } finally {
       if (current()) {
@@ -142,6 +140,7 @@ export function useIotDeviceParsingTab(props: Readonly<IotDeviceParsingTabProps>
   function suspend() {
     active = false
     generation++
+    if (reloading.value) initializing.value = true
     reloading.value = false
   }
   if (getCurrentInstance()) {
