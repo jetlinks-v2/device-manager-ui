@@ -179,19 +179,26 @@ const handleChangeColumn = (index) => {
   formData.list[index].value = undefined
 }
 
+const syncFormList = (val) => {
+  const items = Array.isArray(val) ? val.filter(Boolean) : []
+  formData.list = items.length
+    ? items.map(item => ({
+        id: randomString(8),
+        column: item.column,
+        value: item.value,
+        type: item.type,
+      }))
+    : [{ id: randomString(8), column: undefined, value: undefined, type: 'and' }]
+
+  const result = formData.list.filter(item => item.column)
+  searchText.value = result.length
+    ? result.map(item => `${item.column}-${item.value}`).join(';')
+    : $t('Detail.NodeSelect.141135-0')
+}
+
 const handleCancel = () => {
   visible.value = false;
-  formData.list.forEach((item, index) => {
-    if(props.value[index]?.column) {
-      item.column = props.value[index]?.column;
-      item.value = props.value[index]?.value;
-      item.type = props.value[index]?.type
-    } else {
-      item.column = undefined;
-      item.value = undefined;
-      item.type = 'and'
-    }
-  })
+  syncFormList(props.value)
 }
 const handleOk = () => {
   formRef.value.validate().then(() => {
@@ -207,37 +214,10 @@ const handleOk = () => {
   })
 }
 
-watch(() => props.value, (val) => {
-  if(Array.isArray(val)) {
-    val.forEach((item, index) => {
-      formData.list[index].column = item.column
-      formData.list[index].value = item.value;
-      formData.list[index].type = item.type
-    })
-    const result = formData.list.filter(item => item.column)
-    if (!result.length) {
-      return $t('Detail.NodeSelect.141135-0')
-    }
-    searchText.value = result.map(item => {
-      return `${item.column}-${item.value}`
-    }).join(';')
-  }
-}, { immediate: true })
+watch(() => props.value, syncFormList, { immediate: true })
 
 watch(() => visible.value, (val) => {
-  const value = Array.isArray(props.value) ? props.value : []
-  value.forEach((item, index) => {
-    formData.list[index].column = item.column
-    formData.list[index].value = item.value;
-    formData.list[index].type = item.type
-  })
-  const result = formData.list.filter(item => item.column)
-  if (!result.length) {
-    return $t('Detail.NodeSelect.141135-0')
-  }
-  searchText.value = result.map(item => {
-    return `${item.column}-${item.value}`
-  }).join(';')
+  syncFormList(props.value)
 })
 </script>
 <style lang="less" scoped>
