@@ -717,10 +717,29 @@ test('首页历史明细只标注本轮点名且原始行归属一致的设备�
   for (const message of [undefined, 'other', 'meter_1-A2', 'X-meter_1-A']) {
     assert.equal((await read(message)).outputBindings[0].label, undefined)
   }
-  for (const invalid of [[], ...[{ deviceId: 'other' }, { deviceId: undefined }, { property: 'other' }]
+  for (const invalid of [[], ...[{ deviceId: undefined }, { property: undefined }]
     .map(change => [row, { ...row, ...change }])]) {
     data = invalid
     assert.equal((await read(row.deviceId)).outputBindings[0]?.label, undefined)
+  }
+})
+
+test('历史明细、摘要和仅计数均拒绝明确指向其他设备或属性的响应', async t => {
+  const row = { deviceId: 'current', property: 'temp', timestamp: range.endTime, value: 3 }
+  const args = { ...range, deviceId: row.deviceId, propertyId: row.property }
+  const { call } = instance(t)
+  let data
+  transport(t, { post: async () => ({ result: { total: data.length, data } }) })
+  for (const conflict of [{ deviceId: 'other' }, { property: 'other' }]) {
+    data = [row, { ...row, ...conflict }]
+    await assert.rejects(() => domain('device_property_raw_records', args), /Invalid device property query response/)
+    await assert.rejects(() => domain('device_property_history_summary', args), /Invalid device property query response/)
+    const result = await call('device_property_raw_records', { ...range, propertyId: row.property })
+    assert.equal(result.success, false)
+    assert.equal(result.__clientToolOutputs, undefined)
+    data = [data[1]]
+    await assert.rejects(() => domain('device_property_history_summary', { ...args, sampleLimit: 0 }),
+      /Invalid device property query response/)
   }
 })
 
@@ -743,7 +762,7 @@ test('原始记录缺证明或同页口径不一时只保留时间和展示列�
     assert.equal(result.__clientToolOutputs.output0[0].value, first.value)
   }
   for (const changes of [
-    { deviceId: 'other' }, { property: 'other' }, { deviceId: undefined }, { property: undefined },
+    { deviceId: undefined }, { property: undefined },
     { type: 'float' }, { type: 'enum' }, { type: undefined }, { unit: '%' }, { unit: ' ' },
     { unitLabel: 'other' }, { value: '1' }, { value: null }, { value: false }, { value: Infinity },
     { value: undefined, formatValue: '42.00 ℃' },

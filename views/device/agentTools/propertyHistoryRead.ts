@@ -116,6 +116,10 @@ export const propertyHistoryPage = (
   const { deviceId, propertyId, requestedRange } = query
   const page = parseIotDevicePropertyQueryPage(response)
   // Validate the source page before hiding the one-row probe for count-only requests.
+  if (page.records.some(row => (row.deviceId != null && row.deviceId !== '' && row.deviceId !== deviceId)
+    || (row.property != null && row.property !== '' && row.property !== propertyId))) {
+    throw new Error('Invalid device property query response')
+  }
   const total = page.total !== undefined && page.total >= page.records.length ? page.total : undefined
   const records = page.records.slice(0, rowLimit).map(row => propertyHistoryRecord(row as Row, propertyId, compact))
   const returned = records.length
