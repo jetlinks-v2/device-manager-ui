@@ -10,9 +10,10 @@
               >
                 <img
                   class="device-detail-avatar-img"
-                  :src="getFileReadUrl(avatarSrc)"
+                  :src="avatarImage.src.value || avatarSrc"
+                  :referrerpolicy="avatarImage.referrerpolicy.value"
                   alt=""
-                  @error="avatarError = true"
+                  @error="handleAvatarError"
                 />
                 <span
                   class="device-detail-avatar-edit-mask"
@@ -239,7 +240,7 @@
 </template>
 
 <script setup lang="ts">
-import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
+import { useFileReadImage } from '@jetlinks-web-core/hooks/useFileReadImage'
 import { toRefs, type PropType } from 'vue'
 import DeviceDetailFishboneSkeleton from './DeviceDetailFishboneSkeleton.vue'
 import DeviceIdMapping from './components/DeviceIdMapping.vue'
@@ -282,6 +283,11 @@ const {
   handleCopyId,
   handleSaveName,
 } = toRefs(props.state)
+const avatarImage = useFileReadImage(() => avatarSrc.value)
+function handleAvatarError() {
+  if (avatarError.value) return
+  if (avatarImage.handleError()) avatarError.value = true
+}
 </script>
 
 <style scoped src="./DeviceInstanceDetailHeader.css"></style>

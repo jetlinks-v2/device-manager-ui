@@ -132,7 +132,7 @@
 </template>
 
 <script setup lang="ts">
-import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
+
 import CorePagination from '@jetlinks-web-core/components/CorePagination'
 import { useNow } from '@vueuse/core'
 import DeviceLatestValues from './DeviceLatestValues.vue'
@@ -187,7 +187,7 @@ function deviceIconType(device: IotDevice) {
 
 function deviceImageUrl(value?: string) {
   const parsed = parseIconValue(value)
-  return parsed.kind === 'image' ? getFileReadUrl(parsed.url) : ''
+  return parsed.kind === 'image' ? parsed.url : ''
 }
 
 function displayText(value?: string) {

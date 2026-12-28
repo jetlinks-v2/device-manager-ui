@@ -4,7 +4,7 @@ import { onlyMessage } from '@jetlinks-web/utils'
 import { useI18n } from 'vue-i18n'
 import { modifyByDeviceId } from '../../../../api/instance'
 import { device } from '../../../../assets'
-import { fileUpload, getFileReadUrl } from '@jetlinks-web-core/api/comm'
+import { fileUpload, getFileReadUrl, getFileReadFallbackUrl } from '@jetlinks-web-core/api/comm'
 import 'vue-cropper/dist/index.css'
 
 export const DevicePhotoEditorProps = {
@@ -31,6 +31,7 @@ export function useDevicePhotoEditor(
   const { t: $t } = useI18n()
   const loading = ref(false)
   const imageError = ref(false)
+  const useFallback = ref(false)
   const modelRef = reactive({
     photoUrl: '',
   })
@@ -38,26 +39,45 @@ export function useDevicePhotoEditor(
     const photo = props.imageSrc || props.data?.photoUrl || props.data?.devicePhotoUrl || device.deviceCard
     modelRef.photoUrl = photo
     imageError.value = false
+    useFallback.value = false
   })
   const source = computed(() => getFileReadUrl(modelRef.photoUrl))
+  const fallback = computed(() => getFileReadFallbackUrl(modelRef.photoUrl))
   const previewSrc = computed(() => {
-    return imageError.value ? device.deviceCard : source.value || device.deviceCard
+    if (imageError.value) return device.deviceCard
+    return (useFallback.value ? fallback.value : source.value) || device.deviceCard
   })
   const handleCancel = () => {
     emit('close')
   }
-  watchEffect(() => {
+  watchEffect((onCleanup) => {
     const src = source.value
     if (!src) return
-    // 预加载一次，确保图片不可访问时可以回退默认图
+    let disposed = false
+    // 预加载一次，确保图片不可访问时先尝试单次外部原址回退，再回退默认图
     const img = new Image()
+    let fallbackAttempted = false
     img.onload = () => {
+      if (disposed) return
       imageError.value = false
     }
     img.onerror = () => {
+      if (disposed) return
+      if (fallback.value && !fallbackAttempted) {
+        fallbackAttempted = true
+        useFallback.value = true
+        img.referrerPolicy = 'no-referrer'
+        img.src = fallback.value
+        return
+      }
       imageError.value = true
     }
     img.src = src
+    onCleanup(() => {
+      disposed = true
+      img.onload = null
+      img.onerror = null
+    })
   })
   const cropperRef = ref<any>(null)
   const handleOk = async () => {

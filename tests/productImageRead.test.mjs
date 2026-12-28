@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { h } from 'vue'
+import { computed, h, ref } from 'vue'
 import { createComponentLoader, createComponentRenderer, flush, walk } from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
 
 test('product summary previews the current address and only saves the raw cropped URL on confirmation', async t => {
@@ -14,7 +14,18 @@ test('product summary previews the current address and only saves the raw croppe
     'vue-clipboard3': { default: () => ({}), __esModule: true },
     '@jetlinks-web-core/utils': { onlyMessage() {} },
     '@jetlinks-web-core/components': { DetailActionMenu: { render() { return null } } },
-    '@jetlinks-web-core/services/file-address': { getFileReadUrl: value => '/current/file/_read?url=' + encodeURIComponent(value) },
+    '@jetlinks-web-core/services/file-address': {
+      getFileReadUrl: value => '/current/file/_read?url=' + encodeURIComponent(value),
+      getFileReadFallbackUrl: value => value?.startsWith('http') ? value : '',
+    },
+    '@jetlinks-web-core/hooks/useFileReadImage': {
+      useFileReadImage(raw) {
+        const phase = ref('primary')
+        const normalized = computed(() => typeof raw === 'function' ? raw() : raw)
+        const src = computed(() => phase.value === 'failed' ? '' : phase.value === 'fallback' ? normalized.value : '/current/file/_read?url=' + encodeURIComponent(normalized.value || ''))
+        return { src, referrerpolicy: computed(() => phase.value === 'fallback' ? 'no-referrer' : undefined), handleError() { if (phase.value === 'primary' && normalized.value?.startsWith('http')) { phase.value = 'fallback'; return false } phase.value = 'failed'; return true } }
+      },
+    },
     '@jetlinks-web-core/components/DetailHeader': {
       __esModule: true, default: { render() { return this.$slots.icon() }, inheritAttrs: false },
     },
@@ -42,6 +53,12 @@ test('product summary previews the current address and only saves the raw croppe
   t.after(() => app.unmount())
   const props = type => walk(root, node => node.type === type)[0]?.props
   assert.equal(props('AAvatar').src, '/current/file/_read?url=' + encodeURIComponent(source))
+  assert.equal(props('AAvatar')['load-error'](), false)
+  await flush()
+  assert.equal(props('AAvatar').src, source)
+  assert.equal(props('AAvatar')['load-error'](), true)
+  await flush()
+  assert.equal(props('AAvatar').src, undefined)
   props('popover').onOpenChange(true)
   await flush()
   assert.equal(props('ProUpload').modelValue, source)

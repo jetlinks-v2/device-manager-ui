@@ -2,11 +2,11 @@
   <section v-if="template" class="add-device-selected-template">
     <span class="add-device-selected-template__visual">
       <img
-        v-if="imageUrl"
-        :referrerpolicy="imageSource === 'external' ? 'no-referrer' : undefined"
-        :src="getFileReadUrl(imageUrl, imageSource)"
+        v-if="image.src.value"
+        :referrerpolicy="image.referrerpolicy.value"
+        :src="image.src.value"
         :alt="$t('IotDeviceList.iconAlt', { name: template.name })"
-        @error="imageFailed = true"
+        @error="image.handleError"
       >
       <AIcon v-else :type="categoryIcon" aria-hidden="true" />
     </span>
@@ -24,8 +24,9 @@
 </template>
 
 <script setup lang="ts">
-import { getFileReadUrl, type FileReadSource } from '@jetlinks-web-core/services/file-address'
-import { computed, ref, type PropType } from 'vue'
+import type { FileReadSource } from '@jetlinks-web-core/services/file-address'
+import { useFileReadImage } from '@jetlinks-web-core/hooks/useFileReadImage'
+import { computed, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { DeviceTemplateProductInput, IotDeviceProductTemplate } from '@device-manager-ui/api/device'
 import { deviceLibraryCategoryIcon } from '../hooks/device-library/useDeviceLibraryCard'
@@ -40,8 +41,7 @@ defineEmits<{
 }>()
 
 const { t: $t } = useI18n()
-const imageFailed = ref(false)
-const imageUrl = computed(() => imageFailed.value ? '' : String(props.template?.photoUrl || '').trim())
+const image = useFileReadImage(() => String(props.template?.photoUrl || '').trim(), () => props.imageSource)
 const categoryIcon = computed(() => deviceLibraryCategoryIcon(props.template?.category))
 const templateMeta = computed(() => [
   props.template?.manufacturer,

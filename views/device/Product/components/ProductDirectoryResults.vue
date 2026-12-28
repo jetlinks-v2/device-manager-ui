@@ -4,7 +4,8 @@
       <a-avatar
         class="product-results__avatar"
         shape="square"
-        :src="getFileReadUrl(record.photoUrl)"
+        :src="photoSrc(record) || undefined"
+        :load-error="() => handlePhotoError(record)"
         :size="36"
         :aria-label="productDisplayName(record)"
       >
@@ -252,8 +253,9 @@
 </template>
 
 <script setup lang="ts">
-import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
-import { computed, nextTick, ref, watch } from 'vue'
+import { getFileReadUrl, getFileReadFallbackUrl } from '@jetlinks-web-core/services/file-address'
+import type { FileReadImageState } from '@jetlinks-web-core/hooks/useFileReadImage'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRetainedScroll } from '@jetlinks-web-core/hooks/useRetainedScroll'
 import type { ThemeConfig } from 'ant-design-vue/es/config-provider/context'
 import { createReusableTemplate, useElementSize } from '@vueuse/core'
@@ -281,6 +283,20 @@ import {
   productModel,
   productProtocolName,
 } from './productDirectoryPresentation'
+const photoPhases = reactive<Record<string, FileReadImageState>>({})
+function photoKey(record: ProductDirectoryItem) { return `${record.id}:${record.photoUrl || ''}` }
+function photoSrc(record: ProductDirectoryItem) {
+  const phase = photoPhases[photoKey(record)] || 'primary'
+  if (phase === 'failed') return ''
+  return phase === 'fallback' ? getFileReadFallbackUrl(record.photoUrl) : getFileReadUrl(record.photoUrl)
+}
+function handlePhotoError(record: ProductDirectoryItem) {
+  const key = photoKey(record)
+  if ((photoPhases[key] || 'primary') === 'primary' && getFileReadFallbackUrl(record.photoUrl)) { photoPhases[key] = 'fallback'; return false }
+  photoPhases[key] = 'failed'
+  return true
+}
+
 
 const props = defineProps<{
   params: ProductListQuery

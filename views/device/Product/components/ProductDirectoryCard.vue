@@ -6,7 +6,8 @@
     @click="emit('view', product.id)"
   >
     <template #avatar
-      ><a-avatar class="product-directory-card__avatar" shape="square" :src="getFileReadUrl(product.photoUrl)" :size="44" :aria-label="name">
+      ><a-avatar class="product-directory-card__avatar" shape="square" :src="photo.src.value || undefined"
+        :load-error="photo.handleError" :size="44" :aria-label="name">
         <template #icon><ObjectTypeIcon type-id="product" /></template>
       </a-avatar></template>
     <template #title
@@ -113,7 +114,7 @@
   </CardSummary>
 </template>
 <script setup lang="ts">
-import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
+import { useFileReadImage } from '@jetlinks-web-core/hooks/useFileReadImage'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AutoFitText from '@jetlinks-web-core/components/AutoFitText/index.vue'
@@ -137,5 +138,7 @@ const protocol = computed(() => productProtocolName(props.product))
 const classification = computed(() => productClassification(props.product))
 const brandModel = computed(() => productBrandModel(props.product))
 const number = (value: number) => new Intl.NumberFormat(locale.value).format(value)
+
+const photo = useFileReadImage(() => props.product.photoUrl)
 </script>
 <style scoped src="./ProductDirectoryCard.css"></style>

@@ -16,7 +16,8 @@
             :disabled="busy"
             :aria-expanded="imageOpen"
           >
-            <a-avatar class="product-summary__avatar" shape="square" :src="getFileReadUrl(product.photoUrl)">
+            <a-avatar class="product-summary__avatar" shape="square" :src="photo.src.value || undefined"
+              :load-error="photo.handleError">
               <template #icon><ObjectTypeIcon type-id="product" /></template>
             </a-avatar><span class="product-summary__image-edit"><AIcon type="EditOutlined" /></span></button
           ><template #content
@@ -39,7 +40,8 @@
           v-else
           class="product-summary__avatar"
           shape="square"
-          :src="getFileReadUrl(product.photoUrl)"
+          :src="photo.src.value || undefined"
+              :load-error="photo.handleError"
           :aria-label="name"
         ><template #icon><ObjectTypeIcon type-id="product" /></template></a-avatar
       ></template>
@@ -169,7 +171,7 @@
   </div>
 </template>
 <script setup lang="ts">
-import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
+import { useFileReadImage } from '@jetlinks-web-core/hooks/useFileReadImage'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import useClipboard from 'vue-clipboard3'
@@ -278,5 +280,7 @@ async function copyProductId() {
   await toClipboard(props.product.id)
   onlyMessage($t('IotDeviceDetail.accessDetail.copied'))
 }
+
+const photo = useFileReadImage(() => props.product.photoUrl)
 </script>
 <style scoped src="./productDetailSummary.css"></style>
