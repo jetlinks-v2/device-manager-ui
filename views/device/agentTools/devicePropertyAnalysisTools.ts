@@ -102,6 +102,7 @@ export interface DeviceMetadataSearchResult extends DeviceMemberSource {
 
 export interface DevicePropertyHistoryResult extends JsonRecord {
   records: unknown
+  displayDeviceId?: string
   valueUnits?: { unit: string; unitLabel?: string }
 }
 
@@ -433,6 +434,9 @@ export const createDevicePropertyHistoryTool = <TContext>(
     ...DEVICE_PROPERTY_ANALYSIS_OUTPUTS.history,
     select: result => result.records,
     recordPath: '$',
+    resolveLabel: ({ displayDeviceId }, _rows, _fields, locale) => displayDeviceId
+      ? `${i18n.global.t('IotDeviceDetail.detail.deviceId', {}, { locale })} · ${displayDeviceId}`
+      : undefined,
     ...historyFields(),
   }),
   owner,

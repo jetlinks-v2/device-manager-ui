@@ -40,11 +40,12 @@ function transport(t, handlers) {
   Object.assign(request, handlers)
   t.after(() => { Object.assign(request, initial) })
 }
-function domain(toolName, args, codes = ['device/Instance']) {
+function domain(toolName, args, codes = ['device/Instance'], userMessage) {
   const menus = codes.map(code => ({ code }))
   const tool = createDeviceDomainTools().find(tool => tool.id === toolName)
   assert.ok(tool)
-  return tool.execute(args, { currentRoute: {}, menus, findMenu: id => menus.find(m => m.code === id) }, { id: 'domain', toolName })
+  return tool.execute(args, { currentRoute: {}, menus, findMenu: id => menus.find(m => m.code === id) },
+    { id: 'domain', toolName, executionContext: { userMessage } })
 }
 
 test('首页和详情聚合共用同一套时间参数及其说明', t => {
@@ -697,6 +698,30 @@ test('首页和详情从同一设备、同一属性的已声明记录绑定数�
       [[0, '0.00 千瓦', 'kW'], [1.5, '1.50 千瓦', 'kW']])
   }
   assert.equal(requests, 2)
+})
+
+test('首页历史明细只标注本轮点名且原始行归属一致的设备，身份与单位分别核对', async t => {
+  const row = { deviceId: 'meter_1-A', property: 'level', type: 'double', value: 0, timestamp: range.endTime }
+  const args = { ...range, deviceId: row.deviceId, propertyId: row.property }
+  let data = [row]
+  transport(t, { post: async () => ({ result: { total: data.length, data } }) })
+  const read = message => domain('device_property_raw_records', args, undefined, message)
+  for (const unit of [undefined, 'm']) {
+    data = [{ ...row, unit }]
+    const result = await read('查meter_1-A的读数')
+    assert.match(result.outputBindings[0].label, / · meter_1-A$/)
+    assert.equal(result.evidence.outputBindings[0].label, result.outputBindings[0].label)
+    assert.equal(result.__clientToolOutputs.output0[0].deviceId, undefined)
+    assert.equal(result.outputBindings[0].fields.length, unit ? 3 : 2)
+  }
+  for (const message of [undefined, 'other', 'meter_1-A2', 'X-meter_1-A']) {
+    assert.equal((await read(message)).outputBindings[0].label, undefined)
+  }
+  for (const invalid of [[], ...[{ deviceId: 'other' }, { deviceId: undefined }, { property: 'other' }]
+    .map(change => [row, { ...row, ...change }])]) {
+    data = invalid
+    assert.equal((await read(row.deviceId)).outputBindings[0]?.label, undefined)
+  }
 })
 
 test('原始记录缺证明或同页口径不一时只保留时间和展示列，不按首行、格式文本或当前物模型推断', async t => {

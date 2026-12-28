@@ -641,7 +641,7 @@ export const createDeviceDomainTools = (
     ],
     execute: async (args, context, call) => {
       const page = await readPropertyHistory(args, context, clampNumber(args.limit, 1, 50, 20), call.environment);
-      return page.detail();
+      return page.detail(call.executionContext?.userMessage);
     },
   }),
   createDevicePropertyAggregateTool<HomeAgentCapabilityContext>({

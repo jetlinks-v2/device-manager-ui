@@ -71,13 +71,12 @@ export const propertyHistoryRecord = (item: Row, propertyId: string, compact: Co
 })
 
 // Only the returned observations can prove a shared measure. A current model or a formatted label cannot.
-const historyValueUnits = (rows: Record<string, unknown>[], deviceId: string, propertyId: string) => {
+const historyValueUnits = (rows: Record<string, unknown>[]) => {
   const first = rows[0]
   if (!first || !isNumericPropertyType(first.type)) return
   const unit = unitText(first.unit)
   const unitLabel = unitText(first.unitLabel)
-  if (unit && rows.every(row => row.deviceId === deviceId && row.property === propertyId
-    && row.type === first.type && Number.isFinite(row.value)
+  if (unit && rows.every(row => row.type === first.type && Number.isFinite(row.value)
     && unitText(row.unit) === unit && unitText(row.unitLabel) === unitLabel)) {
     // Keep the source symbol for display. The binding normalizes unit codes.
     return { unit, unitLabel: unitLabel ?? unit }
@@ -132,8 +131,17 @@ export const propertyHistoryPage = (
     summary: () => devicePropertyAnalysisResult({ ...summary, timeRange: requestedRange, samples: records }, {
       ...scope, complete: total !== undefined, truncated,
     }),
-    detail: () => devicePropertyAnalysisResult({ records, valueUnits: historyValueUnits(page.records, deviceId, propertyId) }, {
-      ...scope, complete: total === returned, truncated, limitReason: truncated ? 'records' : undefined,
-    }),
+    detail: (userMessage?: string) => {
+      const sameSource = returned > 0 && page.records.every(row => row.deviceId === deviceId && row.property === propertyId)
+      // Only echo a complete device ID already supplied by the user. A query argument alone is not display evidence.
+      const named = sameSource && deviceId.length <= 64 && userMessage?.match(/[a-zA-Z0-9_-]+/g)?.includes(deviceId)
+      return devicePropertyAnalysisResult({
+        records,
+        valueUnits: sameSource ? historyValueUnits(page.records) : undefined,
+        ...(named ? { displayDeviceId: deviceId } : {}),
+      }, {
+        ...scope, complete: total === returned, truncated, limitReason: truncated ? 'records' : undefined,
+      })
+    },
   }
 }
