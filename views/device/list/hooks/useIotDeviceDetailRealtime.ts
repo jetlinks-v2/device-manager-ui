@@ -112,6 +112,8 @@ export function useIotDeviceDetailRealtime(options: RealtimeOptions) {
   const snapshotStates = ref(new Map<string, 'ready' | 'error'>())
   function propertySnapshotState(row: RealtimePropertyRow): PropertySnapshotState {
     if (row.hasValue || row.value !== '--' || (device.value && !device.value.productKey)) return 'ready'
+    // 深链进入事件/功能/追踪子页时不会创建属性快照查询；这些属性不能显示为永久 loading。
+    if (!activeKeys.value.includes(row.identifier)) return 'ready'
     return snapshotStates.value.get(row.identifier) ?? 'loading'
   }
   const retiringRows = shallowRef<RealtimePropertyRow[]>([])

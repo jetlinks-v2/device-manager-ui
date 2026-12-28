@@ -114,7 +114,7 @@ const show = () => {
 };
 
 const valueList = (column) => nodeFilterOptions(
-  props.tagValueObj[column], column, formData.list, props.occupiedNodeIds, explicitNodeId(props.value),
+  props.tagValueObj?.[column], column, formData.list, props.occupiedNodeIds, explicitNodeId(props.value),
 )
 const formRef = ref();
 
@@ -208,20 +208,14 @@ const handleOk = () => {
 }
 
 watch(() => props.value, (val) => {
-  if(val) {
-    val.forEach((item, index) => {
-      formData.list[index].column = item.column
-      formData.list[index].value = item.value;
-      formData.list[index].type = item.type
-    })
-    const result = formData.list.filter(item => item.column)
-    if (!result.length) {
-      return $t('Detail.NodeSelect.141135-0')
-    }
-    searchText.value = result.map(item => {
-      return `${item.column}-${item.value}`
-    }).join(';')
-  }
+  const items = Array.isArray(val) ? val : []
+  formData.list = items.length
+    ? items.map(item => ({ id: randomString(8), column: item?.column, value: item?.value, type: item?.type }))
+    : [{ id: randomString(8), column: undefined, value: undefined, type: 'and' }]
+  const result = formData.list.filter(item => item.column)
+  searchText.value = result.length
+    ? result.map(item => `${item.column}-${item.value}`).join(';')
+    : $t('Detail.NodeSelect.141135-0')
 }, { immediate: true })
 
 watch(() => visible.value, (val) => {

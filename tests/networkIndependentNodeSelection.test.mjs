@@ -18,6 +18,15 @@ test('standalone ID options exclude other configurations and become available wh
   assert.deepEqual(available(0), options)
 })
 
+test('null filters and configurations are treated as empty instead of crashing', () => {
+  assert.deepEqual(otherConfiguredNodeIds([
+    { tagsFilter: null },
+    null,
+    { tagsFilter: [id('node-a')] },
+  ], 1), ['node-a'])
+  assert.deepEqual(nodeFilterOptions(options, 'id', null, null), options)
+})
+
 test('opening a previously saved duplicate retains the current group selection', () => {
   assert.deepEqual(nodeFilterOptions(options, 'id', [id('node-a')], ['node-a', 'node-b'], 'node-a'), [options[0]])
 })

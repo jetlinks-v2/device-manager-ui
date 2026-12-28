@@ -115,9 +115,9 @@
                 </a-tooltip>
               </div>
             </header>
-            <div class="property-value" :aria-busy="propertySnapshotState(liveProperty(item)) === 'loading'">
-              <SkeletonText v-if="propertySnapshotState(liveProperty(item)) === 'loading'" :width="72" :height="24" />
-              <template v-else-if="propertySnapshotState(liveProperty(item)) === 'ready'">
+            <div class="property-value" :aria-busy="snapshotState(liveProperty(item)) === 'loading'">
+              <SkeletonText v-if="snapshotState(liveProperty(item)) === 'loading'" :width="72" :height="24" />
+              <template v-else-if="snapshotState(liveProperty(item)) === 'ready'">
                 <IotDevicePropertyValuePreview
                   :value="propertyPreviewValue(liveProperty(item))"
                   :value-type="liveProperty(item).valueType"
@@ -135,8 +135,8 @@
               :time-range="propertyTimeRange"
             />
             <footer>
-              <SkeletonText v-if="propertySnapshotState(liveProperty(item)) === 'loading'" :width="108" />
-              <span v-else-if="propertySnapshotState(liveProperty(item)) === 'error'">{{ $t('comm.api.requestFailed') }}</span>
+              <SkeletonText v-if="snapshotState(liveProperty(item)) === 'loading'" :width="108" />
+              <span v-else-if="snapshotState(liveProperty(item)) === 'error'">{{ $t('comm.api.requestFailed') }}</span>
               <span v-else>{{ propertyReportTime(liveProperty(item)) }}</span>
             </footer>
           </article>
@@ -163,10 +163,13 @@ import IotDevicePropertySparkline from './IotDevicePropertySparkline.vue'
 import IotDevicePropertyValuePreview from './IotDevicePropertyValuePreview.vue'
 import IotDevicePropertyWriteModal from './IotDevicePropertyWriteModal.vue'
 import { useIotDeviceDataTableTab, IotDeviceDataTableTabProps, type IotDeviceDataTableTabEvents } from './useIotDeviceDataTableTab'
+import type { RealtimePropertyRow } from './iotDeviceDetail.types'
 const props = withDefaults(defineProps<IotDeviceDataTableTabProps>(), {
   canWrite: true,
+  initialPane: 'property',
 })
 const emit = defineEmits<IotDeviceDataTableTabEvents>()
+const snapshotState = (row: RealtimePropertyRow) => props.propertySnapshotState?.(row) ?? (row.hasValue || row.value !== '--' ? 'ready' : 'ready')
 const { activePane, propertyTimeRange, eventTimeRange, propertyFilter, propertyGroup, propertyGroupsRef, propertyGroupsExpanded, propertyGroupsOverflow, detailOpen, propertyGroupOptions, showPropertyGroupSwitch, paneOptions, propertyTimeRangeOptions, eventTimeRangeOptions, propertyFilterOptions, readOpen, writeOpen, reading, writing, openRead, openWrite, readSelectedProperty, writeSelectedProperty, selectedLiveProperty, selectedTone, propertyPaginationOptions, filteredPropertyCards, propertyTableParams, propertyPreviewValue, propertyCardUnit, propertyCardIndex, requestPropertyCards, getSparklineRows, cardTone, liveProperty, openDetail, canReadProperty, canWriteProperty, propertyReportTime } = useIotDeviceDataTableTab(props, emit)
 </script>
 

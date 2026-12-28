@@ -96,6 +96,7 @@
               :events="realtimeEvents"
               :can-write="deviceUpdatePermission"
               :property-snapshot-state="propertySnapshotState"
+              :initial-pane="dataInnerTab === 'property' ? 'property' : 'event'"
               @property-value="mergeRealtimePropertyValue"
               @visible-keys-change="setPropertyPageRealtimeKeys"
             />
@@ -234,7 +235,7 @@ const {
   $t, projectId, device, loadError, detailStatus, retryLoad, deviceUpdatePermission, detailContent, detailContentRef, onDetailContentChanged,
   backToDeviceList, primaryActiveTab, setPrimaryTab, tabOptions, subTabOptions, activeTab, setActiveTab,
   deviceCommands, commandExecution, commandBusy, productTemplate, realtimeProperties, overviewRealtimeProperties,
-  realtimeEvents, mergeRealtimePropertyValue, onExecuteDeviceCommand, setPropertyPageRealtimeKeys, propertySnapshotState, activeExtension,
+  realtimeEvents, mergeRealtimePropertyValue, onExecuteDeviceCommand, setPropertyPageRealtimeKeys, propertySnapshotState, dataInnerTab, activeExtension,
   workbench, todoHandlerOpen, handlingTodo, todoBusyId, onCompleteTodo, onSnoozeTodo, ruleInfoOpen,
   activeRuleTodo, activeRuleRows, ruleInfoTitle, ruleInfoSub, tagEditorOpen, thingModelTags, savingTags, saveTags,
 } = session
