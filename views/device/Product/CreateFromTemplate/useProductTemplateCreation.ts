@@ -5,7 +5,7 @@ import { getTemplateDetail } from '../../../../api/template'
 import { queryProductId, addProduct } from '../../../../api/product'
 import { device } from '../../../../assets'
 import { onlyMessage } from '@jetlinks-web-core/utils/comm'
-import { isInput } from '../../../../utils/utils'
+import { inputReg } from '../../../../utils/utils'
 import type { TemplateItem } from './templateCreation'
 import { useProductTemplateCatalog } from './useProductTemplateCatalog'
 import { templateProductPayload, type TemplateProductDraft } from './templateCreation'
@@ -25,15 +25,18 @@ export function useProductTemplateCreation(emit: { (event: 'success'): void; (ev
     { label: $t('Save.index.912481-13'), value: 'childrenDevice', iconUrl: device.deviceType2, tooltip: $t('Save.index.912481-14') },
     { label: $t('Save.index.912481-15'), value: 'gateway', iconUrl: device.deviceType3, tooltip: $t('Save.index.912481-16') },
   ])
-  async function validateInput(_rule: Rule, value: string) {
+  async function validateUniqueId(_rule: Rule, value: string) {
     if (!value) return
-    if (!isInput(value)) throw new Error($t('Save.index.912481-17'))
     const response = await queryProductId(value)
     if (response.success && response.result) throw new Error($t('Save.index.912481-18'))
   }
   const rules = computed<Record<string, Rule[]>>(() => ({
-    id: [{ validator: validateInput, trigger: 'blur' }, { max: 64, message: $t('Save.index.912481-20'), trigger: 'change' }],
-    name: [{ required: true, message: $t('Save.index.912481-5'), trigger: 'blur' }, { max: 64, message: $t('Save.index.912481-20'), trigger: 'change' }],
+    id: [
+      { max: 64, message: $t('Save.index.912481-20'), trigger: ['change', 'blur'] },
+      { pattern: inputReg, message: $t('Save.index.912481-17'), trigger: ['change', 'blur'] },
+      { validator: validateUniqueId, trigger: 'blur' },
+    ],
+    name: [{ required: true, message: $t('Save.index.912481-5'), trigger: 'blur' }, { max: 64, message: $t('Save.index.912481-20'), trigger: ['change', 'blur'] }],
     describe: [{ max: 200, message: $t('Save.index.912481-21'), trigger: 'blur' }],
   }))
   function changeDeviceType(value: string[]) { productForm.deviceType = value[0] || '' }

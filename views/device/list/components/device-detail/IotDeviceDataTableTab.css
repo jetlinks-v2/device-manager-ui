@@ -363,12 +363,6 @@
   padding: var(--space-4);
 }
 
-.detail-list-footer {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: var(--space-4);
-}
-
 @media (max-width: 80rem) {
   .property-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -462,8 +456,7 @@
 }
 
 @media (max-width: 48rem) {
-  .property-detail-modal .detail-ranges :deep(.ant-picker),
-  .property-detail-modal .detail-list-footer :deep(.ant-pagination) {
+  .property-detail-modal .detail-ranges :deep(.ant-picker) {
     min-width: 0;
     max-width: 100%;
   }

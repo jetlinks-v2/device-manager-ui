@@ -28,10 +28,10 @@ export function useProductSaveDraft(mode: () => number) {
     type: [{ validator: async () => {
       if (form.type === 'template' && (!form.masterProductId || !form.edgeMasterId)) throw new Error($t('device.ProductSave.101005-7'))
     }, trigger: 'change' }],
-    name: [{ required: true, message: $t('Save.index.912481-5'), trigger: 'blur' }, { max: 64, message: $t('Save.index.912481-20'), trigger: 'change' }],
+    name: [{ required: true, message: $t('Save.index.912481-5'), trigger: 'blur' }, { max: 64, message: $t('Save.index.912481-20'), trigger: ['change', 'blur'] }],
     deviceType: [{ required: true, message: $t('Save.index.912481-19') }],
-    manufacturer: [{ max: 64, message: $t('Save.index.912481-20'), trigger: 'change' }],
-    model: [{ max: 64, message: $t('Save.index.912481-20'), trigger: 'change' }],
+    manufacturer: [{ max: 64, message: $t('Save.index.912481-20'), trigger: ['change', 'blur'] }],
+    model: [{ max: 64, message: $t('Save.index.912481-20'), trigger: ['change', 'blur'] }],
     describe: [{ max: 200, message: $t('Save.index.912481-21'), trigger: 'blur' }],
   }))
   let version = 0

@@ -2,7 +2,7 @@ import type { SetupContext } from 'vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { DevicePropertyValue } from '../../services/iotDeviceDetailReal.service'
-import type { RealtimeEventRow, RealtimePropertyRow } from './iotDeviceDetail.types'
+import type { PropertySnapshotState, RealtimeEventRow, RealtimePropertyRow } from './iotDeviceDetail.types'
 import {
   getImageFileSource,
   getPropertyDisplayUnit,
@@ -18,10 +18,13 @@ export type IotDeviceDataTableTabProps = {
   properties: RealtimePropertyRow[]
   events: RealtimeEventRow[]
   canWrite?: boolean
+  propertySnapshotState?: (row: RealtimePropertyRow) => PropertySnapshotState
+  initialPane?: 'property' | 'event'
 }
 export type IotDeviceDataTableTabEvents = {
   'property-value': [value: DevicePropertyValue]
   'visible-keys-change': [keys: string[]]
+  'property-snapshot-retry': [identifier: string]
 }
 
 /** 管理设备DataTableTab的响应式展示状态与交互。 */
@@ -29,7 +32,10 @@ export function useIotDeviceDataTableTab(
   props: Readonly<IotDeviceDataTableTabProps>,
   emit: SetupContext<IotDeviceDataTableTabEvents>['emit'],
 ) {
-  const activePane = ref<'property' | 'event'>('property')
+  const activePane = ref<'property' | 'event'>(props.initialPane === 'event' ? 'event' : 'property')
+  watch(() => props.initialPane, pane => {
+    if (pane === 'event' || pane === 'property') activePane.value = pane
+  }, { immediate: true })
   const propertyTimeRange = ref<'1h' | '24h' | '7d'>('1h')
   const eventTimeRange = ref<'all' | '1h' | '24h' | '7d'>('all')
   const propertyFilter = ref<'all' | 'keyMetric'>('all')

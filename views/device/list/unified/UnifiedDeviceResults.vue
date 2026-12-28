@@ -267,6 +267,9 @@ const [DefineEmpty, Empty] = createReusableTemplate()
 }
 .device-results__viewport { flex:1; min-width:0; min-height:0; overflow:hidden; }
 .device-results :deep(.ant-table-body), .device-results__card-scroll { overscroll-behavior:contain; }
+// 空态占位以表体实际可视宽度为上限，避免滚动条宽度估算造成假溢出。
+.device-results :deep(.ant-table-empty .ant-table-body) { container-type:inline-size; }
+.device-results :deep(.ant-table-placeholder .ant-table-expanded-row-fixed) { max-inline-size:100cqi; }
 .device-results :deep(.ant-table-wrapper .ant-table-thead > tr > :is(th, td)) {
   padding: 0 12px;
   background: var(--shell-table-head-bg, transparent);

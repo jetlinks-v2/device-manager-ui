@@ -8,7 +8,7 @@ import { useI18n } from 'vue-i18n'
 import { collectOverviewPropertyKeys } from '@device-manager-ui/utils/deviceThingModel'
 import type { IotDevice } from '../types'
 import type { DeviceTemplate } from '../services/device-library/types'
-import type { RealtimePropertyRow } from '../components/device-detail/iotDeviceDetail.types'
+import type { PropertySnapshotState, RealtimePropertyRow } from '../components/device-detail/iotDeviceDetail.types'
 import {
   formatApiTime, iotDeviceDetailRealApi, subscribeDeviceProperties, subscribeDeviceStatus, type DevicePropertyValue,
 } from '../services/iotDeviceDetailReal.service'
@@ -23,7 +23,6 @@ interface RealtimeOptions {
   device: Ref<IotDevice | null>
   productTemplate: Ref<DeviceTemplate | null>
   activeTab: Ref<string>
-  dataInnerTab: Ref<string>
   initializing: Ref<boolean>
   hasCustomContent: () => boolean
   currentLoad: () => DetailLoad
@@ -104,10 +103,16 @@ export function useIotDeviceDetailRealtime(options: RealtimeOptions) {
   const knownKeys = computed(() => collectDeviceRealtimePropertyKeys(device.value, productTemplate.value))
   const overviewKeys = computed(() => collectOverviewPropertyKeys(device.value?.thingModelMetadata))
   const activeKeys = computed(() => options.activeTab.value === 'overview' ? overviewKeys.value
-    : options.activeTab.value === 'data' && options.dataInnerTab.value === 'property' ? propertyPageKeys.value : [])
+    : options.activeTab.value === 'data' ? propertyPageKeys.value : [])
   const signature = computed(() => JSON.stringify([props.embedded?.panel, activeKeys.value]))
   let requestedSelection: string | undefined, appliedSelection: string | undefined
   const keyRevisions = new Map<string, number>()
+  // 物模型会先于快照渲染，未完成查询的键不能被当成未上报。
+  const snapshotStates = ref(new Map<string, 'ready' | 'error'>())
+  function propertySnapshotState(row: RealtimePropertyRow): PropertySnapshotState {
+    if (row.hasValue || row.value !== '--' || (device.value && !device.value.productKey)) return 'ready'
+    return snapshotStates.value.get(row.identifier) ?? 'loading'
+  }
   const retiringRows = shallowRef<RealtimePropertyRow[]>([])
   const realtimeProperties = computed(() => device.value ? buildRealtimePropertyRows(device.value, productTemplate.value, values.value, {
     noReport: t('IotDeviceDetail.detail.noReport'), defaultGroup: t('IotDeviceDetail.detail.defaultGroup'),
@@ -190,6 +195,7 @@ export function useIotDeviceDetailRealtime(options: RealtimeOptions) {
     const valid = () => canSubscribe() && isCurrentLoad(context) && version === snapshotVersion
       && device.value?.id === current.id && signature.value === capturedSelection
     if (!hasCustomContent() && properties.length && current.productKey) {
+      for (const key of properties) snapshotStates.value.delete(key)
       const before = new Map(keyRevisions)
       let response
       try {
@@ -199,19 +205,28 @@ export function useIotDeviceDetailRealtime(options: RealtimeOptions) {
         }])
       } catch { response = undefined }
       if (!valid()) return
-      if (!Array.isArray(response?.result)) {
+      if (response?.success === false || !Array.isArray(response?.result)) {
+        for (const key of properties) snapshotStates.value.set(key, 'error')
         requestedSelection = appliedSelection = undefined
         return startRealtimeSubscriptions(context)
       }
       values.value = mergeSnapshot(response.result, values.value, before, keyRevisions)
+      for (const key of properties) snapshotStates.value.set(key, 'ready')
     }
     appliedSelection = capturedSelection
     startRealtimeSubscriptions(context)
   }
 
+  function retryPropertySnapshot(identifier: string) {
+    if (!activeKeys.value.includes(identifier) || snapshotStates.value.get(identifier) !== 'error') return
+    snapshotStates.value.delete(identifier)
+    void refreshRealtime(currentLoad())
+  }
+
   function resetRealtimeValues(retiring = false, incoming?: IotDevice) {
     retiringRows.value = retiring ? placeholderRows(realtimeProperties.value.map(row => row.identifier)) : []
     keyRevisions.clear()
+    snapshotStates.value.clear()
     values.value = {}
     // 换产品时同名行仍可见，表格可能不会重新派发可见键，只保留新定义实际存在的键。
     const keys = new Set(collectDeviceRealtimePropertyKeys(incoming ?? null, null))
@@ -240,7 +255,7 @@ export function useIotDeviceDetailRealtime(options: RealtimeOptions) {
     pauseRealtime()
   })
   return {
-    view: { realtimeProperties, overviewRealtimeProperties, realtimeEvents, mergeRealtimePropertyValue,
+    view: { realtimeProperties, overviewRealtimeProperties, realtimeEvents, mergeRealtimePropertyValue, propertySnapshotState, retryPropertySnapshot,
       setPropertyPageRealtimeKeys(keys: string[]) { propertyPageKeys.value = keys } },
     values, realtimeActive, syncPendingSelection, resetRealtimeValues, refreshRealtime, clearRealtimeSubscriptions, pauseRealtime, resumeRealtime,
   }

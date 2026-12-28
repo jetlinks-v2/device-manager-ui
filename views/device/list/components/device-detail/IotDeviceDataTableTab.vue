@@ -115,14 +115,18 @@
                 </a-tooltip>
               </div>
             </header>
-            <div class="property-value">
-              <IotDevicePropertyValuePreview
-                :value="propertyPreviewValue(liveProperty(item))"
-                :value-type="liveProperty(item).valueType"
-                :data-type="liveProperty(item).dataType"
-                :name="liveProperty(item).name"
-              />
-              <span v-if="propertyCardUnit(liveProperty(item))">{{ propertyCardUnit(liveProperty(item)) }}</span>
+            <div class="property-value" :aria-busy="snapshotState(liveProperty(item)) === 'loading'">
+              <SkeletonText v-if="snapshotState(liveProperty(item)) === 'loading'" :width="72" :height="24" />
+              <template v-else-if="snapshotState(liveProperty(item)) === 'ready'">
+                <IotDevicePropertyValuePreview
+                  :value="propertyPreviewValue(liveProperty(item))"
+                  :value-type="liveProperty(item).valueType"
+                  :data-type="liveProperty(item).dataType"
+                  :name="liveProperty(item).name"
+                />
+                <span v-if="propertyCardUnit(liveProperty(item))">{{ propertyCardUnit(liveProperty(item)) }}</span>
+              </template>
+              <strong v-else>—</strong>
             </div>
             <IotDevicePropertySparkline
               :property="liveProperty(item)"
@@ -131,7 +135,9 @@
               :time-range="propertyTimeRange"
             />
             <footer>
-              <span>{{ propertyReportTime(liveProperty(item)) }}</span>
+              <SkeletonText v-if="snapshotState(liveProperty(item)) === 'loading'" :width="108" />
+              <span v-else-if="snapshotState(liveProperty(item)) === 'error'">{{ $t('comm.api.requestFailed') }} <a-button type="link" size="small" @click="emit('property-snapshot-retry', liveProperty(item).identifier)">{{ $t('LatestValue.help.retry') }}</a-button></span>
+              <span v-else>{{ propertyReportTime(liveProperty(item)) }}</span>
             </footer>
           </article>
         </template>
@@ -149,6 +155,7 @@
 </template>
 
 <script setup lang="ts">
+import SkeletonText from '@jetlinks-web-core/components/SkeletonText'
 import IotDevicePropertyDetailModal from './IotDevicePropertyDetailModal.vue'
 import IotDeviceEventHistoryPane from './IotDeviceEventHistoryPane.vue'
 import IotDevicePropertyReadModal from './IotDevicePropertyReadModal.vue'
@@ -156,10 +163,13 @@ import IotDevicePropertySparkline from './IotDevicePropertySparkline.vue'
 import IotDevicePropertyValuePreview from './IotDevicePropertyValuePreview.vue'
 import IotDevicePropertyWriteModal from './IotDevicePropertyWriteModal.vue'
 import { useIotDeviceDataTableTab, IotDeviceDataTableTabProps, type IotDeviceDataTableTabEvents } from './useIotDeviceDataTableTab'
+import type { RealtimePropertyRow } from './iotDeviceDetail.types'
 const props = withDefaults(defineProps<IotDeviceDataTableTabProps>(), {
   canWrite: true,
+  initialPane: 'property',
 })
 const emit = defineEmits<IotDeviceDataTableTabEvents>()
+const snapshotState = (row: RealtimePropertyRow) => props.propertySnapshotState?.(row) ?? (row.hasValue || row.value !== '--' ? 'ready' : 'ready')
 const { activePane, propertyTimeRange, eventTimeRange, propertyFilter, propertyGroup, propertyGroupsRef, propertyGroupsExpanded, propertyGroupsOverflow, detailOpen, propertyGroupOptions, showPropertyGroupSwitch, paneOptions, propertyTimeRangeOptions, eventTimeRangeOptions, propertyFilterOptions, readOpen, writeOpen, reading, writing, openRead, openWrite, readSelectedProperty, writeSelectedProperty, selectedLiveProperty, selectedTone, propertyPaginationOptions, filteredPropertyCards, propertyTableParams, propertyPreviewValue, propertyCardUnit, propertyCardIndex, requestPropertyCards, getSparklineRows, cardTone, liveProperty, openDetail, canReadProperty, canWriteProperty, propertyReportTime } = useIotDeviceDataTableTab(props, emit)
 </script>
 

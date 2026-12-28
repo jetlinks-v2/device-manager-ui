@@ -58,8 +58,8 @@ export function useRegionWorkspace() {
     selectCode.value = code || ''
 
     if (node.properties?.partition === 'geoJson') {
-      mapRef.value?.showGeoJson(node.geoJson)
       regionState.type = MAP_TOOL.geoJson
+      mapRef.value?.showGeoJson(node.geoJson)
     } else if(node.properties?.partition === 'manual') {
       layerSetData(node.geoJson, false)
       } else {
