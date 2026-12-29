@@ -16,7 +16,7 @@ interface DeviceRow {
 const deviceColumns = [
   { name: 'name', role: 'label', key: 'IotDeviceList.table.device' },
   { name: 'id', role: 'identifier', key: 'IotDeviceDetail.detail.deviceId' },
-  { name: 'stateText', role: 'state', key: 'IotDeviceList.table.status' },
+  { name: 'stateText', role: 'state', key: 'IotGeneralAgent.columns.storedState' },
   { name: 'productName', role: 'label', key: 'IotDeviceList.table.productName' },
   { name: 'deviceTypeText', role: 'label', key: 'IotDeviceList.table.deviceType' },
 ] as const

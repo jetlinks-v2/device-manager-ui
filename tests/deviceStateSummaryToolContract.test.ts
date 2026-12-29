@@ -63,8 +63,9 @@ test('search columns translate their declared labels using the execution locale'
   const records = deviceRecordSet(() => [])
   const columns = records.fields ?? []
   assert.deepEqual(columns.map(field => field.name), ['name', 'id', 'stateText', 'productName', 'deviceTypeText'])
+  assert.equal(columns[2].label, 'IotGeneralAgent.columns.storedState')
   const translate = t.mock.method(i18n.global, 't')
-  for (const [locale, messages] of Object.entries({ zh, en, ja })) {
+  for (const [locale, messages] of Object.entries({ zh, 'zh-TW': tw, en, ja })) {
     for (const field of columns) {
       const key = field.label
       assert.ok(key && Object.hasOwn(messages, key), `${locale}: ${field.name}`)

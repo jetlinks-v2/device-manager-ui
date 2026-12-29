@@ -8684,6 +8684,7 @@
   "IotGeneralAgent.metrics.onlineDevices": "Online devices",
   "IotGeneralAgent.metrics.offlineDevices": "Offline devices",
   "IotGeneralAgent.metrics.disabledDevices": "Inactive devices",
+  "IotGeneralAgent.columns.storedState": "Stored status (change time not included)",
   "IotGeneralAgent.metrics.noDataDevices": "Devices with no data",
   "IotDeviceDetailAgent.metrics.activeDuration": "Active duration",
   "IotDeviceDetailAgent.metrics.upstreamMessages": "Upstream messages",

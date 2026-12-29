@@ -7800,6 +7800,7 @@
   "IotGeneralAgent.metrics.onlineDevices": "オンラインデバイス",
   "IotGeneralAgent.metrics.offlineDevices": "オフラインデバイス",
   "IotGeneralAgent.metrics.disabledDevices": "未アクティベートのデバイス",
+  "IotGeneralAgent.columns.storedState": "保存済みの状態（変更時刻を含まない）",
   "IotGeneralAgent.metrics.noDataDevices": "データなしのデバイス",
   "IotDeviceDetailAgent.metrics.activeDuration": "アクティブ時間",
   "IotDeviceDetailAgent.metrics.upstreamMessages": "アップストリームメッセージ",

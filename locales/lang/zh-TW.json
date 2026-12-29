@@ -24,6 +24,7 @@
   "UnifiedDeviceList.iotScope": "物聯設備",
   "IotGeneralAgent.metrics.onlineDevices": "在線設備數",
   "IotGeneralAgent.metrics.disabledDevices": "未啟用設備數",
+  "IotGeneralAgent.columns.storedState": "已儲存狀態（不含變更時間）",
   "IotGeneralAgent.metrics.onlineRate": "在線率",
   "IotDeviceGroups.unit.device": "台",
   "Domain.homeAgent.tool.common.access": "依屬性宣告的存取方式篩選。report 為上報，read 為可讀，write 為可寫。省略時包含所有存取方式。",

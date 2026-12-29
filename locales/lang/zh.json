@@ -8685,6 +8685,7 @@
   "IotGeneralAgent.metrics.onlineDevices": "在线设备",
   "IotGeneralAgent.metrics.offlineDevices": "离线设备",
   "IotGeneralAgent.metrics.disabledDevices": "未激活设备",
+  "IotGeneralAgent.columns.storedState": "已存状态（不含变更时间）",
   "IotGeneralAgent.metrics.noDataDevices": "无数据设备",
   "IotDeviceDetailAgent.metrics.activeDuration": "活跃时长",
   "IotDeviceDetailAgent.metrics.upstreamMessages": "上行消息",
