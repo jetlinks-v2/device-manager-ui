@@ -553,17 +553,18 @@ test('regions with absent configuration retain the original built-in default whi
   mounted.unmount()
 })
 
-test('region entry belongs to resources and keeps the original component and area action permissions', () => {
+test('region entry belongs to system and keeps the original component and area action permissions', () => {
   const menus = JSON.parse(readFileSync(resolve(root, 'baseMenu.json'), 'utf8'))
-  const resource = menus.find(menu => menu.code === 'resources')
-  const region = resource.children.find(menu => menu.code === 'system/Region')
+  assert.equal(menus.some(menu => menu.code === 'resources'), false)
+  const system = menus.find(menu => menu.code === 'system')
+  const region = system.children.find(menu => menu.code === 'system/Region')
   assert.equal(region.id, 'area-management')
   assert.equal(region.accessSupport.value, 'support')
   assert.equal(region.supportDataAccess, true)
   assert.equal(region.assetType, 'area')
   assert.deepEqual(region.assetTypes, ['area', 'device'])
   assert.equal(region.owner, 'iot')
-  assert.equal(region.url, '/resources/regions')
+  assert.equal(region.url, '/system/region')
   assert.equal(region.options.componentCode, 'system/Region')
   const authenticationRoot = resolve(root, '../authentication-manager-ui')
   const authenticationMenus = JSON.parse(readFileSync(resolve(authenticationRoot, 'baseMenu.json'), 'utf8'))

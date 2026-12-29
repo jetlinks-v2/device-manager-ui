@@ -1,140 +1,5 @@
 [
   {
-    "code": "resources",
-    "name": "资源中心",
-    "owner": "iot",
-    "i18nMessages": {
-      "name": {
-        "zh_CN": "资源中心",
-        "en_US": "Resources",
-        "en": "Resources",
-        "ja": "リソースセンター",
-        "ja_JP": "リソースセンター"
-      }
-    },
-    "id": "jetlinks-resource",
-    "url": "/resources",
-    "icon": "icon-ziyuanzhongxin",
-    "sortIndex": 9,
-    "permissions": [],
-    "buttons": [],
-    "children": [
-      {
-        "code": "system/Region",
-        "name": "地区管理",
-        "owner": "iot",
-        "id": "area-management",
-        "accessSupport": {
-          "text": "支持",
-          "value": "support"
-        },
-        "supportDataAccess": true,
-        "assetType": "area",
-        "assetTypes": [
-          "area",
-          "device"
-        ],
-        "url": "/resources/regions",
-        "icon": "GlobalOutlined",
-        "sortIndex": 1,
-        "i18nMessages": {
-          "name": {
-            "zh_CN": "地区管理",
-            "en_US": "Regions",
-            "en": "Regions",
-            "ja": "地域管理",
-            "ja_JP": "地域管理"
-          }
-        },
-        "meta": {
-          "componentCode": "system/Region"
-        },
-        "options": {
-          "componentCode": "system/Region",
-          "meta": {
-            "componentCode": "system/Region"
-          }
-        },
-        "permissions": [
-          {
-            "permission": "area",
-            "actions": [
-              "query"
-            ]
-          },
-          {
-            "permission": "geo-manager",
-            "actions": [
-              "find-geo"
-            ]
-          }
-        ],
-        "showPage": [
-          "area"
-        ],
-        "buttons": [
-          {
-            "id": "add",
-            "name": "新增",
-            "i18nMessages": {
-              "zh_CN": "新增",
-              "en_US": "Add",
-              "en": "Add",
-              "ja": "追加",
-              "ja_JP": "追加"
-            },
-            "permissions": [
-              {
-                "permission": "area",
-                "actions": [
-                  "save"
-                ]
-              }
-            ]
-          },
-          {
-            "id": "update",
-            "name": "编辑",
-            "i18nMessages": {
-              "zh_CN": "编辑",
-              "en_US": "Edit",
-              "en": "Edit",
-              "ja": "編集",
-              "ja_JP": "編集"
-            },
-            "permissions": [
-              {
-                "permission": "area",
-                "actions": [
-                  "save"
-                ]
-              }
-            ]
-          },
-          {
-            "id": "delete",
-            "name": "删除",
-            "i18nMessages": {
-              "zh_CN": "删除",
-              "en_US": "Delete",
-              "en": "Delete",
-              "ja": "削除",
-              "ja_JP": "削除"
-            },
-            "permissions": [
-              {
-                "permission": "area",
-                "actions": [
-                  "delete"
-                ]
-              }
-            ]
-          }
-        ]
-      }
-    ]
-  },
-  {
     "code": "resources-devices",
     "name": "设备管理",
     "owner": "iot",
@@ -2970,6 +2835,119 @@
           },
           "supportDataAccess": false
         }]
+      },
+      {
+        "code": "system/Region",
+        "name": "地区管理",
+        "owner": "iot",
+        "id": "area-management",
+        "accessSupport": {
+          "text": "支持",
+          "value": "support"
+        },
+        "supportDataAccess": true,
+        "assetType": "area",
+        "assetTypes": [
+          "area",
+          "device"
+        ],
+        "url": "/system/region",
+        "icon": "GlobalOutlined",
+        "sortIndex": 35,
+        "i18nMessages": {
+          "name": {
+            "zh_CN": "地区管理",
+            "en_US": "Regions",
+            "en": "Regions",
+            "ja": "地域管理",
+            "ja_JP": "地域管理"
+          }
+        },
+        "meta": {
+          "componentCode": "system/Region"
+        },
+        "options": {
+          "componentCode": "system/Region",
+          "meta": {
+            "componentCode": "system/Region"
+          }
+        },
+        "permissions": [
+          {
+            "permission": "area",
+            "actions": [
+              "query"
+            ]
+          },
+          {
+            "permission": "geo-manager",
+            "actions": [
+              "find-geo"
+            ]
+          }
+        ],
+        "showPage": [
+          "area"
+        ],
+        "buttons": [
+          {
+            "id": "add",
+            "name": "新增",
+            "i18nMessages": {
+              "zh_CN": "新增",
+              "en_US": "Add",
+              "en": "Add",
+              "ja": "追加",
+              "ja_JP": "追加"
+            },
+            "permissions": [
+              {
+                "permission": "area",
+                "actions": [
+                  "save"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "update",
+            "name": "编辑",
+            "i18nMessages": {
+              "zh_CN": "编辑",
+              "en_US": "Edit",
+              "en": "Edit",
+              "ja": "編集",
+              "ja_JP": "編集"
+            },
+            "permissions": [
+              {
+                "permission": "area",
+                "actions": [
+                  "save"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "delete",
+            "name": "删除",
+            "i18nMessages": {
+              "zh_CN": "删除",
+              "en_US": "Delete",
+              "en": "Delete",
+              "ja": "削除",
+              "ja_JP": "削除"
+            },
+            "permissions": [
+              {
+                "permission": "area",
+                "actions": [
+                  "delete"
+                ]
+              }
+            ]
+          }
+        ]
       }
     ],
     "options": {

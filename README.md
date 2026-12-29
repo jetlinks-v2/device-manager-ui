@@ -71,7 +71,7 @@
 
 天气读取由来源的 `dataAccess.prepare` 声明驱动：资源浏览实际展示所选地区天气时才准备共享快照，再读取只读属性。地区目录和模型发现不获取天气，指标仍使用带截点的快照查询。地区的天气概况同页显示当前天气摘要与小时预报趋势，仅获取已启用且实际展示的产品；两类读取并行、状态独立，单侧失败不清除另一侧或已有结果。辐射/AQ显式开启后才通过SlantedTabs切换，只有一个阅读分区时不显示重复页签。离开天气或切到其他产品不继续请求；刷新失败保留上次数据及原时间。默认没有后台采集。WeatherView 与 EnvironmentView 为纯展示组件，辐射用 W/m² 预报曲线，空气质量按明确 AQI 标准及来源浓度单位显示，缺失时刻不造观测时间。
 
-“资源中心 → 地区管理”由本模块的 `views/resources/Region` 承载，API 封装位于 `api/geo`，菜单候选在 `baseMenu.json`。`index.ts` 保留 `system/Region` 页面注册和 ContentPanel 的贴边分区配置，原 `area-management` 菜单ID、`/resources/regions` 地址及 `system/Region` 按钮权限保持稳定；地区查询一并声明 `area.query` 和 `geo-manager.find-geo`，供地区边界、地图能力与设备点位查询使用。已导入旧菜单的项目需同步地区菜单并核对角色的有效权限。设备资产范围和详情访问仍按设备侧授权执行。
+“系统设置 → 地区管理”由本模块的 `views/resources/Region` 承载，API 封装位于 `api/geo`，菜单候选在 `baseMenu.json`。`index.ts` 保留 `system/Region` 页面注册和 ContentPanel 的贴边分区配置，原 `area-management` 菜单ID及 `system/Region` 按钮权限保持稳定，菜单路径为 `/system/region`；地区查询一并声明 `area.query` 和 `geo-manager.find-geo`，供地区边界、地图能力与设备点位查询使用。已导入旧菜单的项目需同步地区菜单并核对角色的有效权限。设备资产范围和详情访问仍按设备侧授权执行。
 
 地区目录、范围和天气复用 ResponsiveSplitter、SplitterPane、AutoTree 与 SlantedTabs。名称/说明沿 I18nTextField 和整表保存/取消契约，切换页签保留地图与天气阅读状态。三语资源、状态与回归测试随地区功能归本模块，不依赖认证前端的私有实现。地图读取状态在 `MapTool/useRegionMapView.ts`，编辑状态保留在 `MapTool/useRegionMap.ts`，组件负责呈现。
 
