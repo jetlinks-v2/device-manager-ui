@@ -4,6 +4,7 @@ import path from 'node:path'
 import test from 'node:test'
 
 import { request } from '@jetlinks-web/core'
+import i18n from '@jetlinks-web-core/locales'
 import router from '@jetlinks-web-core/router'
 import { toAiClientToolSessionDefinition } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi'
 import { createAiClientToolRuntime } from '@jetlinks-web-core/layout/components/AiChat/clientTools'
@@ -466,6 +467,7 @@ test('stored observations require a selection and never trigger live reads or hi
     assert.deepEqual(queries, ['flag', 'energy', 'energy'])
     const partial = await snapshot({ propertyIds: ['flag', 'command', 'guess', 'denied', 'undated'] })
     assert.equal(partial.complete, false)
+    assert.equal(partial.evidence.claims, undefined)
     assert.equal(partial.summary.successCount, 1)
     assert.equal(partial.__clientToolOutputs.output0.data[3].error.status, 403)
     assert.ok(partial.__clientToolOutputs.output0.data.slice(1).every((row: any) => !('formattedValue' in row)))
@@ -488,10 +490,17 @@ test('stored observations require a selection and never trigger live reads or hi
   }
 })
 
-test('home snapshot labels only the selected device and excludes mismatched observations', async () => {
+test('home snapshot labels only the selected device and excludes mismatched observations', async t => {
   const originalGet = request.get
   const originalPost = request.post
   const properties = ['level', 'flow', 'power'].map(id => ({ id, name: id.toUpperCase(), expands: { type: ['report'] } }))
+  const runtime = createAiClientToolRuntime(tools, { includeHelpTool: false, getContext: () => createContext() })
+  const messages = JSON.parse(readFileSync('locales/lang/zh.json', 'utf8'))
+  t.mock.method(i18n.global, 't', (key: string, args: any) =>
+    String(messages[key] ?? key).replace(/\{(\d+)\}/g, (_, index) => args[index]))
+  const read = (id: string, propertyIds: string[]) => runtime.handleClientToolCall({
+    id, toolName: DEVICE_DOMAIN_TOOL_IDS.propertySnapshot, arguments: { deviceId: 'a', propertyIds },
+  }) as Promise<any>
   try {
     request.get = (async () => ({ success: true, result: { id: 'a', name: 'Pump A', metadata: { properties } } })) as typeof request.get
     request.post = (async (url: string) => {
@@ -507,7 +516,30 @@ test('home snapshot labels only the selected device and excludes mismatched obse
       [row.success, row.propertyName, row.timestamp, row.value]), [
       [true, 'LEVEL', 42, 0], [false, undefined, undefined, undefined], [false, undefined, undefined, undefined],
     ])
+    const [claim] = result.evidence.claims
+    assert.deepEqual(claim, {
+      id: 'summary', role: 'summary', visibility: 'user', binding: result.outputBindings[0].name,
+      label: 'Pump A', value: claim.value,
+    })
+    assert.match(claim.value, /Pump A.*3 项属性.*1 项.*\.042 .*LEVEL.*无法据此确定/)
+    assert.doesNotMatch(claim.value, /FLOW|POWER|level/)
+    assert.equal((await read('complete', ['level'])).evidence.claims, undefined)
+    const missed = await read('mismatch', ['flow', 'power'])
+    assert.equal(missed.evidence.requestSatisfied, false)
+    assert.equal(missed.evidence.claims.length, 1)
+    assert.match(missed.evidence.claims[0].value, /Pump A.*未能核实/)
+    assert.doesNotMatch(missed.evidence.claims[0].value, /[0-9]|FLOW|POWER/)
+    request.post = (async (url: string) => url.includes('/power/')
+      ? { status: 403, success: false }
+      : { success: true, result: { total: 1, data: [{ timestamp: 123, value: 98765 }] } }) as typeof request.post
+    const tied = await read('tied', ['level', 'flow', 'power'])
+    assert.equal(tied.evidence.requestSatisfied, false)
+    assert.equal(tied.evidence.claims.length, 1)
+    assert.equal(tied.evidence.claims[0].binding, tied.evidence.outputBindings[0].name)
+    assert.match(tied.evidence.claims[0].value, /Pump A.*3 项属性.*2 项.*\.123 .*无法据此确定/)
+    assert.doesNotMatch(tied.evidence.claims[0].value, /LEVEL|FLOW|POWER|98765|403/)
   } finally {
+    runtime.dispose()
     request.get = originalGet
     request.post = originalPost
   }

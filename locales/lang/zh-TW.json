@@ -37,6 +37,8 @@
   "DeviceDetail.agentTools.propertySnapshot.fields.formattedValue": "屬性值",
   "DeviceDetail.agentTools.propertySnapshot.fields.value": "數值",
   "DeviceDetail.agentTools.propertySnapshot.fields.timestamp": "取樣時間",
+  "DeviceDetail.agentTools.propertySnapshot.partial": "{0} 本次查詢了 {1} 項屬性，核實了其中 {2} 項的樣本。樣本中最近的取樣時間為 {3}{4}。無法據此確定裝置最後一次回報的時間。",
+  "DeviceDetail.agentTools.propertySnapshot.unverified": "已選取 {0}。本次未能核實所查屬性的樣本，無法確定裝置最後一次回報的時間。",
   "Domain.homeAgent.tool.aggregate.description": "彙整一台設備的一或多個屬性，支援整段統計和分時趨勢。",
   "Domain.homeAgent.tool.aggregate.help": "分時統計最多 5000 個資料點（時段數 × 指標數）。位置軌跡依時間排序。",
   "Domain.homeAgent.tool.aggregate.interval": "interval=whole 會在整個區間內對純量屬性彙整一次，不依時間分組。分組間隔用正整數加 m/h/d/w/M（分鐘、小時、天、週、月），例如 5m。省略或留空時自動分組。",

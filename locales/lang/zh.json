@@ -5369,6 +5369,8 @@
   "DeviceDetail.agentTools.propertySnapshot.fields.formattedValue": "属性值",
   "DeviceDetail.agentTools.propertySnapshot.fields.value": "数值",
   "DeviceDetail.agentTools.propertySnapshot.fields.timestamp": "采样时间",
+  "DeviceDetail.agentTools.propertySnapshot.partial": "{0} 本次查询了 {1} 项属性，核实了其中 {2} 项的样本。样本中最近的采样时间为 {3}{4}。无法据此确定设备最后一次上报的时间。",
+  "DeviceDetail.agentTools.propertySnapshot.unverified": "已选中 {0}。本次未能核实所查属性的样本，无法确定设备最后一次上报的时间。",
   "DeviceDetail.agentTools.propertySnapshot.description": "查询一台已确定设备各属性最近存储的值和采样时间。需明确设备标识，不下发指令，不支持跨设备筛选。",
   "DeviceDetail.agentTools.propertySnapshot.propertyIds": "物模型中已确认的属性 ID 列表，单项也用列表。",
   "DeviceDetail.agentTools.propertySnapshot.limit": "整机概览，按物模型顺序取前 N 个属性。",

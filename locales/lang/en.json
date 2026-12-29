@@ -5368,6 +5368,8 @@
   "DeviceDetail.agentTools.propertySnapshot.fields.formattedValue": "Value",
   "DeviceDetail.agentTools.propertySnapshot.fields.value": "Numeric value",
   "DeviceDetail.agentTools.propertySnapshot.fields.timestamp": "Observation time",
+  "DeviceDetail.agentTools.propertySnapshot.partial": "For {0}, samples were verified for {2} of {1} requested properties. The latest verified sample was taken at {3}{4}. This does not establish when the device last reported.",
+  "DeviceDetail.agentTools.propertySnapshot.unverified": "Selected {0}. No samples could be verified for the requested properties. The last device report time is unknown.",
   "DeviceDetail.agentTools.propertySnapshot.description": "Get the last stored property values and sample times for one identified device. Requires a specific device ID. No live commands or cross-device filtering.",
   "DeviceDetail.agentTools.propertySnapshot.propertyIds": "List of property IDs defined by the device model, even for one field.",
   "DeviceDetail.agentTools.propertySnapshot.limit": "Device overview in model order, limited to the first N properties.",

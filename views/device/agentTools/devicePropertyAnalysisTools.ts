@@ -1,3 +1,4 @@
+import dayjs from 'dayjs'
 import {
   clientToolOutput,
   clientToolResult,
@@ -355,6 +356,28 @@ const readingFields: readonly AiClientToolOutputField[] = [
   observationValue,
 ]
 
+// The reader has checked the subject and each observation. A partial snapshot covers only those fields.
+const partialSnapshotClaims = (value: JsonRecord, locale?: string): ClientToolSuccessOptions['claims'] => {
+  const { deviceName, data } = value
+  if (typeof deviceName !== 'string' || !deviceName || !Array.isArray(data) || !data.length) return
+  const samples = data.filter(row => row.success && row.source === 'history'
+    && Number.isSafeInteger(row.timestamp) && dayjs(row.timestamp).isValid())
+  const latest = Math.max(...samples.map(row => row.timestamp))
+  const recent = samples.filter(row => row.timestamp === latest)
+  const field = recent.length === 1 ? recent[0] : undefined
+  const name = typeof field?.propertyName === 'string' ? field.propertyName.trim() : ''
+  const property = name && name !== field.propertyId && name.length <= 120 ? ` · ${name}` : ''
+  const summary = samples.length
+    ? i18n.global.t('DeviceDetail.agentTools.propertySnapshot.partial', [
+        deviceName, data.length, samples.length, dayjs(latest).format('YYYY-MM-DD HH:mm:ss.SSS Z'), property,
+      ], { locale })
+    : i18n.global.t('DeviceDetail.agentTools.propertySnapshot.unverified', [deviceName], { locale })
+  return [{
+    id: 'summary', role: 'summary', visibility: 'user', binding: DEVICE_PROPERTY_ANALYSIS_OUTPUTS.latest.name,
+    label: deviceName, value: summary,
+  }]
+}
+
 export const createDeviceLatestPropertiesTool = <TContext, TResult extends JsonRecord>(
   dependencies: DevicePropertyToolDependencies<TContext, TResult>,
   mode: 'legacy' | 'snapshot' = 'legacy',
@@ -381,9 +404,11 @@ export const createDeviceLatestPropertiesTool = <TContext, TResult extends JsonR
     select: result => result,
   }),
   owner,
-  execute: async (args, context, call) => toClientToolResult(
-    await dependencies.execute(args, context, call),
-  ),
+  execute: async (args, context, call) => {
+    const result = await dependencies.execute(args, context, call)
+    return toClientToolResult(result, mode === 'snapshot' && result.status === 'partial'
+      ? partialSnapshotClaims(result.value, call.executionContext?.locale) : undefined)
+  },
 })
 
 const countLabels = (locale?: string) => ({

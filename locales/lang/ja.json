@@ -4528,6 +4528,8 @@
   "DeviceDetail.agentTools.propertySnapshot.fields.formattedValue": "値",
   "DeviceDetail.agentTools.propertySnapshot.fields.value": "数値",
   "DeviceDetail.agentTools.propertySnapshot.fields.timestamp": "計測時刻",
+  "DeviceDetail.agentTools.propertySnapshot.partial": "{0} で照会した {1} 項目のうち、{2} 項目のサンプルを確認しました。確認した中で最新の計測時刻は {3}{4} です。これだけではデバイスの最終送信時刻は特定できません。",
+  "DeviceDetail.agentTools.propertySnapshot.unverified": "{0} を選択しました。照会した項目のサンプルを確認できないため、デバイスの最終送信時刻は特定できません。",
   "DeviceDetail.agentTools.propertySnapshot.description": "特定のデバイス1台について、各属性の最終保存値と計測時刻を取得します。デバイス ID が必要です。コマンド送信や複数台の絞り込みは行いません。",
   "DeviceDetail.agentTools.propertySnapshot.propertyIds": "物モデルで確認したプロパティ ID のリスト。1 件でもリストで指定します。",
   "DeviceDetail.agentTools.propertySnapshot.limit": "デバイスの概要として物モデル順に先頭 N 件を取得します。",
