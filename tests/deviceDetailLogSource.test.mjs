@@ -75,6 +75,7 @@ test('home compares the two latest stored events, including reconnection, withou
   assert.equal(model.mock.callCount(), 1)
   assert.equal(query.mock.callCount(), 2)
   assert.deepEqual(result.summary, {
+    description: result.evidence.claims[0].value,
     deviceId: 'asset-1', deviceName: '一号泵', storedState: 'online', onlineCount: 3, offlineCount: 3,
     onlineAt, offlineAt, lastStoredEvent: 'online', sinceOfflineMs: 86400000,
   })
@@ -111,6 +112,7 @@ test('empty stored logs do not establish an outage and incomplete, denied or mis
   offline = { total: 1, data: [row] }
   const atEnd = await readConnection()
   assert.equal(atEnd.summary.sinceOfflineMs, 0)
+  assert.equal(atEnd.summary.description, atEnd.evidence.claims[0].value)
   assert.match(atEnd.evidence.claims[0].value, /最近已存事件为离线.*00:00:00\.000/)
   for (offline of [
     { data: [] }, { total: 1, data: [] }, { success: false, status: 403, result: { total: 0, data: [] } },

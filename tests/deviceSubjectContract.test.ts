@@ -775,7 +775,10 @@ test('history sample and records share an authorized sorted page but preserve th
       paging: true, pageIndex: 0, pageSize, sorts: [{ name: 'timestamp', order: 'desc' }],
       terms: [{ column: 'timestamp', termType: 'btw', value: [startTime, endTime] }],
     })))
-    assert.deepEqual(sample.summary, { deviceId: 'asset-1', propertyId: 'reading', total: 7, returned: 2 })
+    assert.deepEqual(sample.summary, {
+      deviceId: 'asset-1', propertyId: 'reading', total: 7, returned: 2,
+      coverage: i18n.global.t('Domain.homeAgent.tool.history.coverage'),
+    })
     assert.deepEqual(records.summary, sample.summary)
     assert.deepEqual(sample.__clientToolOutputs.output0.samples, records.__clientToolOutputs.output0)
     assert.deepEqual(records.__clientToolOutputs.output0.map((row: any) => row.value), [0, false])

@@ -24,6 +24,7 @@ import {
   productCount,
 } from '../../../api/dashboard';
 import { aggregateDevices_api } from '../../../api/device';
+import { toFiniteDeviceTrendMeasurement } from '../../../api/deviceTrend';
 import { getIotDeviceScopeTerms } from '../../../deviceListProvider';
 import { findDeviceAgentMenu, isDeviceAgentMenuRoute } from '../../../agentCapabilities/deviceMenus';
 import { createDeviceMessageTrendFields } from '../../../agentCapabilities/deviceTrendFields';
@@ -194,7 +195,7 @@ const summarizeSeries = (series: Array<{ time?: string; value: number }>) => {
   const total = series.reduce((sum, item) => sum + item.value, 0);
   const peak = series.reduce((max, item) => (
     item.value > max.value ? item : max
-  ), { time: '', value: 0 });
+  ), series[0] ?? { time: '', value: 0 });
   const latest = series[series.length - 1] || { time: '', value: 0 };
   const average = series.length ? Number((total / series.length).toFixed(2)) : 0;
 
@@ -305,10 +306,15 @@ const queryOnlineTrend = async (args: Record<string, any> = {}, locale?: string)
   }
   const resp = await dashboard(dashboardQueries);
   const items = ensureSuccess<any[]>(resp);
-  const series = buildSeries(items, 'onlineTrend');
+  const buckets = items.filter(item => item?.group === 'onlineTrend');
+  const series = buildSeries(buckets.filter(item => toFiniteDeviceTrendMeasurement(item.data?.value) !== undefined));
   const summary = summarizeSeries(series);
+  // A bucket is one observation, not a duration or a device history.
+  const distribution = new Map<number, number>();
+  for (const { value } of series) distribution.set(value, (distribution.get(value) ?? 0) + 1);
+  const majority = [...distribution].find(([, count]) => count > series.length / 2);
   const yesterdayOnline = shouldCompareYesterday
-    ? toNumber(items.find((item) => item?.group === 'yesterday')?.data?.value)
+    ? toFiniteDeviceTrendMeasurement(items.find((item) => item?.group === 'yesterday')?.data?.value)
     : undefined;
 
   return {
@@ -326,9 +332,11 @@ const queryOnlineTrend = async (args: Record<string, any> = {}, locale?: string)
     ...(yesterdayOnline === undefined ? {} : { yesterdayOnline }),
     deviceScope: 'all',
     groupBy: ['time'],
-    currentOnline: summary.latest.value,
-    peakOnline: summary.peak,
-    averageOnline: summary.average,
+    bucketCount: buckets.length,
+    distribution: Object.fromEntries(distribution),
+    currentOnline: series.length ? summary.latest.value : undefined,
+    peakOnline: series.length ? summary.peak : undefined,
+    averageOnline: series.length ? summary.average : undefined,
     series,
     summary: series.length ? i18n.global.t('DashBoard.homeAgent.tool.onlineTrend.summary', [
       dashboardRangeLabel(range),
@@ -336,6 +344,9 @@ const queryOnlineTrend = async (args: Record<string, any> = {}, locale?: string)
       summary.peak.time || '-',
       summary.peak.value,
       summary.average,
+      majority
+        ? i18n.global.t('DashBoard.homeAgent.tool.onlineTrend.majority', [series.length, majority[1], majority[0]], { locale })
+        : i18n.global.t('DashBoard.homeAgent.tool.onlineTrend.noMajority', [series.length], { locale }),
     ], { locale }) : i18n.global.t('DashBoard.homeAgent.tool.onlineTrend.empty', [dashboardRangeLabel(range)], { locale }),
   };
 };
@@ -415,6 +426,7 @@ const getDashboardOverview = async (_args: Record<string, any>, locale?: string)
       range: onlineTrend.range,
       peak: onlineTrend.peakOnline,
       average: onlineTrend.averageOnline,
+      distribution: onlineTrend.distribution,
     },
     message: {
       groupBy: messageAggregation.groupBy,
@@ -437,7 +449,7 @@ const getDashboardOverview = async (_args: Record<string, any>, locale?: string)
       messageAggregation.series.length
         ? i18n.global.t('DashBoard.homeAgent.tool.overview.messageCount', [messageAggregation.total], { locale })
         : messageAggregation.summary,
-    ], { locale }),
+    ], { locale }) + ' ' + onlineTrend.summary,
   };
 };
 
@@ -506,7 +518,7 @@ const defineDashboardTool = <TResult extends Record<string, unknown>>(
         }] : undefined,
         ...(timeScope && Array.isArray(series) ? {
           cardinality: {
-            kind: 'aggregate-series', bucketCount: series.length,
+            kind: 'aggregate-series', bucketCount: typeof value.bucketCount === 'number' ? value.bucketCount : series.length,
             populatedBucketCount: series.length, measurementCount: series.length,
           },
           requestedRange: {

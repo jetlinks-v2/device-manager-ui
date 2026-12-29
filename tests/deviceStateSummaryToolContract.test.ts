@@ -178,6 +178,7 @@ test('dashboard summaries bind the visible population and time buckets to their 
   t.mock.method(i18n.global, 't', (key: string, args: any, options?: { locale?: string }) =>
     String(dictionaries[options?.locale ?? 'en']?.[key] ?? key).replace(/\{(\d+)\}/g, (_, index) => args[index]))
   let empty = false
+  let online: unknown[] = [8]
   const ranges = new Map<string, { from: number, to: number, time: string }>()
   const originalPost = request.post
   request.post = (async (url: string, body: any[]) => {
@@ -187,9 +188,10 @@ test('dashboard summaries bind the visible population and time buckets to their 
     const [{ group, params }] = body
     assert.equal(params.deviceId, undefined)
     ranges.set(group, params)
-    return { status: 200, result: empty ? [] : body.map(entry => ({
-      group: entry.group, data: { timeString: '2026-05-01 11:00:00', value: entry.group === 'yesterday' ? 17 : 8 },
-    })) }
+    return { status: 200, result: empty ? [] : body.flatMap(entry =>
+      (entry.group === 'onlineTrend' ? online : [entry.group === 'yesterday' ? 17 : 8]).map((value, i) => ({
+        group: entry.group, data: { timeString: `2026-05-01 11:0${i}:00`, value },
+      }))) }
   }) as typeof request.post
   try {
     for (const [id, binding, key] of [
@@ -239,6 +241,22 @@ test('dashboard summaries bind the visible population and time buckets to their 
       const missing = await read()
       assert.match(missing.evidence.claims[0].value, /未返回分时段/)
       if (overview) assert.match(missing.evidence.claims[0].value, /在线 3 台/)
+      if (key !== 'messageAggregation') {
+        empty = false
+        online = [4, null, 0, '4', false]
+        const mixed = await read()
+        assert.deepEqual((overview ? mixed.summary.online : mixed.summary).distribution, { 0: 1, 4: 2 })
+        assert.match(mixed.evidence.claims[0].value, /3 个有效分组中，2 个分组有 4 台在线/)
+        if (!overview) {
+          assert.equal(mixed.evidence.cardinality.bucketCount, 5)
+          assert.equal(mixed.evidence.cardinality.populatedBucketCount, 3)
+        }
+        online = [0, 4]
+        assert.match((await read()).summary.description, /没有一种在线台数占比过半/)
+        online = [null, 0]
+        assert.match((await read()).summary.description, /1 个有效分组中，1 个分组有 0 台在线/)
+        online = [8]
+      }
     }
   } finally {
     request.post = originalPost

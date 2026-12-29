@@ -1,5 +1,5 @@
 import type { AiClientToolCall } from '@jetlinks-web-core/layout/components/AiChat/clientTools'
-import { createDomainAgentRecordSetCardinality } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools'
+import { createDomainAgentRecordSetCardinality, resolveDomainAgentMessage } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools'
 import { parseIotDevicePropertyQueryPage } from '../../../agentCapabilities/deviceAnalysis/devicePropertyAggregate.support'
 import { getPropertyData } from '../../../api/instance'
 import { isNumericPropertyType } from './deviceMetadata'
@@ -126,7 +126,8 @@ export const propertyHistoryPage = (
   const facts = { deviceId, propertyId, ...(total === undefined ? {} : { total }) }
   const summary = { ...facts, returned }
   const scope = {
-    summary, facts, requestedRange,
+    summary: { ...summary, coverage: resolveDomainAgentMessage('Domain.homeAgent.tool.history.coverage') },
+    facts, requestedRange,
     status: total === undefined ? 'partial' : total === 0 ? 'empty' : 'ok',
     cardinality: total === undefined ? undefined : createDomainAgentRecordSetCardinality({ returnedCount: returned, totalCount: total }),
   }

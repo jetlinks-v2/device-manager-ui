@@ -641,20 +641,20 @@ export const createDeviceDomainTools = (
       const stamp = (at?: number) => at === undefined ? t('DeviceConnectionAgent.noStoredEvent') : time.format(at);
       const label = deviceName ?? (deviceId.length <= 64 && call?.executionContext?.userMessage?.match(/[a-zA-Z0-9_-]+/g)?.includes(deviceId)
         ? deviceId : undefined);
+      const description = label && [
+        t('DeviceConnectionAgent.eventFacts', [
+          label, stamp(range.start), stamp(range.end), zoneId, online.total, stamp(online.at), offline.total, stamp(offline.at),
+        ]),
+        lastStoredEvent
+          ? t('DeviceConnectionAgent.lastEvent', [t(`IotDeviceDetail.trace.messageType.${lastStoredEvent}`)])
+          : online.at !== undefined && t('DeviceConnectionAgent.simultaneous'),
+        sinceOfflineMs !== undefined && t('DeviceConnectionAgent.sinceOffline', [elapsedClock(sinceOfflineMs)]),
+        storedState && t('DeviceConnectionAgent.stateFact', [t(`DeviceDataCapability.state.${storedState}`)]),
+      ].filter(Boolean).join(' ');
       return clientToolResult.success(summary, {
-        summary, requestedRange: { ...range, zoneId }, supportsAbsenceClaim: false,
-        claims: label ? [{
-          id: 'summary', role: 'summary', visibility: 'user', binding: connectionSummaryOutput.name, label,
-          value: [
-            t('DeviceConnectionAgent.eventFacts', [
-              label, stamp(range.start), stamp(range.end), zoneId, online.total, stamp(online.at), offline.total, stamp(offline.at),
-            ]),
-            lastStoredEvent
-              ? t('DeviceConnectionAgent.lastEvent', [t(`IotDeviceDetail.trace.messageType.${lastStoredEvent}`)])
-              : online.at !== undefined && t('DeviceConnectionAgent.simultaneous'),
-            sinceOfflineMs !== undefined && t('DeviceConnectionAgent.sinceOffline', [elapsedClock(sinceOfflineMs)]),
-            storedState && t('DeviceConnectionAgent.stateFact', [t(`DeviceDataCapability.state.${storedState}`)]),
-          ].filter(Boolean).join(' '),
+        summary: { ...summary, description }, requestedRange: { ...range, zoneId }, supportsAbsenceClaim: false,
+        claims: label && description ? [{
+          id: 'summary', role: 'summary', visibility: 'user', binding: connectionSummaryOutput.name, label, value: description,
         }] : undefined,
         warnings: [t('DeviceConnectionAgent.eventCoverage')],
       });
