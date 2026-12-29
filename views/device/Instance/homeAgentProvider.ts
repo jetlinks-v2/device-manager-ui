@@ -182,8 +182,8 @@ const setLikeFilterValue = (filter: Record<string, any>, key: string, value: unk
 const setIdOrNameLikeFilter = (filter: Record<string, any>, value: unknown) => {
   const text = likeValue(value);
   if (text) {
-    filter['id$like$ignoreCase'] = text;
-    filter['$or$name$like$ignoreCase'] = text;
+    // Apply state, product and organization filters to both keyword matches.
+    filter.$nest = { 'id$like$ignoreCase': text, '$or$name$like$ignoreCase': text };
   }
 };
 
@@ -238,7 +238,6 @@ const buildSearchFilter = (args: Record<string, any>, relationFilter: Record<str
     filter['productId$product-info'] = productInfo;
   }
 
-  // Keep extra AND filters after the id/name OR pair; the backend parser preserves map order.
   Object.assign(filter, relationFilter);
 
   return filter;
