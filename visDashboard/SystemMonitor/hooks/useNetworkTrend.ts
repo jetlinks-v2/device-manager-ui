@@ -4,6 +4,7 @@ import { useSystemMonitorRuntime } from './useSystemMonitorRuntime'
 import { useMonitorHistory } from './useMonitorHistory'
 import { loadNetworkHistory } from '../services/history'
 import { nodeColor, nodeSeriesVisual } from '../utils/monitorData'
+import { useMonitorChartTheme } from './useMonitorChartTheme'
 import { formatNetworkCount, formatNetworkPercent, formatNetworkSize, latestNetworkValue,
   normalizeSystemNetworkHistory, renderNetworkMetricTooltip, type NetworkSeriesByKind,
   type NetworkSeriesKind, type NetworkTrendMetric, type NetworkTooltipItem } from '../utils/networkData'
@@ -90,22 +91,29 @@ export function useNetworkTrend(isEdit: Ref<boolean>): TrendView {
     .map((kind, index) => ({ nodeId, kind, secondary: index > 0 }))))
   const legendItems = computed(() => metricKinds.value.map(kind => ({ kind, label: kindLabels.value[kind] })))
 
+  const theme = useMonitorChartTheme()
   const chartOptions = computed(() => {
     const traffic = activeMetric.value === 'traffic'
     const connections = activeMetric.value === 'tcpConnections'
+    const axisLabel = { ...theme.value.axisLabel, hideOverlap: true }
     return {
       animationDuration: 240,
-      grid: { left: 70, right: 24, bottom: 26, top: 24 },
+      textStyle: theme.value.textStyle,
+      grid: { containLabel: true, left: 12, right: 18, top: 18, bottom: 10 },
       xAxis: traffic
-        ? { type: 'category', boundaryGap: false, axisLabel: { hideOverlap: true }, data: ('times' in history.data.value ? history.data.value.times : []) }
-        : { type: 'time', boundaryGap: false, axisLabel: { hideOverlap: true } },
+        ? { type: 'category', boundaryGap: false, axisLine: theme.value.axisLine, axisTick: { show: false }, axisLabel, data: ('times' in history.data.value ? history.data.value.times : []) }
+        : { type: 'time', boundaryGap: false, axisLine: theme.value.axisLine, axisTick: { show: false }, axisLabel },
       yAxis: {
         type: 'value', min: 0, minInterval: connections ? 1 : undefined,
-        axisLabel: { formatter: (value: unknown) => formatter.value(value) },
+        axisLine: { show: false },
+        axisTick: { show: false },
+        splitLine: theme.value.splitLine,
+        axisLabel: { ...theme.value.axisLabel, formatter: (value: unknown) => formatter.value(value) },
       },
       // 时间筛选后展示完整范围，保留图内缩放，不常驻底部缩放条。
       dataZoom: [{ type: 'inside', start: 0, end: 100 }],
       tooltip: {
+        ...theme.value.tooltip,
         trigger: 'axis',
         formatter: (items: NetworkTooltipItem[]) => renderNetworkMetricTooltip(
           items, metricKinds.value, kindLabels.value, formatter.value,

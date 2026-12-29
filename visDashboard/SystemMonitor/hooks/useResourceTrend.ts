@@ -6,6 +6,7 @@ import { useMonitorHistory } from './useMonitorHistory'
 import { useSystemMonitorRuntime } from './useSystemMonitorRuntime'
 import { formatMemorySize, nodeColor, nodeSeriesVisual, sortMonitorTooltipItems, type MonitorMetric, type MonitorNodeSeries } from '../utils/monitorData'
 import type { TrendView } from '../types'
+import { useMonitorChartTheme } from './useMonitorChartTheme'
 
 /** CPU and memory share rendering and request state while retaining independent selections. */
 export function useResourceTrend(scope: 'cpu' | 'memory', isEdit: Ref<boolean>): TrendView {
@@ -34,24 +35,32 @@ export function useResourceTrend(scope: 'cpu' | 'memory', isEdit: Ref<boolean>):
     })
   })
   const visibleSeries = computed(() => series.value.filter(item => selectedNodes.value.includes(item.nodeId)))
+  const theme = useMonitorChartTheme()
   const chartOptions = computed(() => ({
     animationDuration: 240,
+    textStyle: theme.value.textStyle,
     color: visibleSeries.value.map(item => nodeColor(item.nodeId)),
-    grid: { left: 52, right: 24, top: 26, bottom: 26 },
+    grid: { containLabel: true, left: 12, right: 18, top: 18, bottom: 10 },
     xAxis: {
       type: 'time',
       boundaryGap: false,
-      axisLabel: { hideOverlap: true },
+      axisLine: theme.value.axisLine,
+      axisTick: { show: false },
+      axisLabel: { ...theme.value.axisLabel, hideOverlap: true },
     },
     yAxis: {
       type: 'value',
       min: 0,
       max: 100,
-      axisLabel: { formatter: '{value}%' },
+      axisLine: { show: false },
+      axisTick: { show: false },
+      splitLine: theme.value.splitLine,
+      axisLabel: { ...theme.value.axisLabel, formatter: '{value}%' },
     },
     // 时间筛选后展示完整范围，保留图内缩放，不常驻底部缩放条。
     dataZoom: [{ type: 'inside', start: 0, end: 100 }],
     tooltip: {
+      ...theme.value.tooltip,
       trigger: 'axis',
       formatter: (items: Array<{ seriesName: string; marker: string; data: MonitorPointTuple }>) => {
         if (!items.length) return ''

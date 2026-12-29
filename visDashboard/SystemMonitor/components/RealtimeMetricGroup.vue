@@ -32,11 +32,11 @@ defineProps({
 })
 </script>
 
-<style lang="less" scoped>
+<style scoped lang="less">
 .realtime-metric-group { display: flex; flex-direction: column; gap: 0.0625rem; min-width: 0; line-height: 1.25; }
 .realtime-metric-group__item { display: grid; grid-template-columns: 5.5rem 1fr; align-items: baseline; gap: 0.375rem; min-width: 0; }
-.realtime-metric-group__item span { overflow: hidden; color: rgba(0, 0, 0, 0.45); font-size: 0.75rem; white-space: nowrap; text-overflow: ellipsis; }
-.realtime-metric-group__item strong { font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.realtime-metric-group__item span { overflow: hidden; color: var(--shell-ink-muted); font-size: var(--fs-12); white-space: nowrap; text-overflow: ellipsis; }
+.realtime-metric-group__item strong { color: var(--shell-ink-1); font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .realtime-metric-group--inline { flex-direction: row; gap: 0.5rem; }
 .realtime-metric-group--inline .realtime-metric-group__item { display: flex; flex: 1; justify-content: space-between; gap: 0.25rem; }
 .realtime-metric-group--fit { justify-content: space-between; }

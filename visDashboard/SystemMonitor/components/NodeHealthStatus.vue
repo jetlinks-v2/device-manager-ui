@@ -34,9 +34,9 @@ const evidenceText = (item: NodeHealthEvidence) => t(
 )
 </script>
 
-<style lang="less" scoped>
-.node-health { display: inline-flex; align-items: center; gap: 0.25rem; max-width: 100%; margin-left: 1rem; padding: 0 0.375rem; border-radius: 0.625rem; font-size: 0.6875rem; line-height: 1.25rem; white-space: nowrap; }
-.node-health--warning { color: #ad6800; background: #fff7e6; }
-.node-health--critical { color: #cf1322; background: #fff1f0; }
+<style scoped lang="less">
+.node-health { display: inline-flex; align-items: center; gap: 0.25rem; max-width: 100%; margin-left: 1rem; padding: 0 0.375rem; border-radius: var(--r-pill); font-size: 0.6875rem; line-height: 1.25rem; white-space: nowrap; }
+.node-health--warning { color: var(--shell-status-warning-ink); background: var(--shell-status-warning-bg); }
+.node-health--critical { color: var(--shell-status-error-ink); background: var(--shell-status-error-bg); }
 .node-health__tooltip-title { margin-bottom: 0.25rem; font-weight: 600; }
 </style>
