@@ -513,7 +513,9 @@ test('home snapshot labels only the selected device and excludes mismatched obse
     }) as typeof request.post
     const result = await callTool(DEVICE_DOMAIN_TOOL_IDS.propertySnapshot, { deviceId: 'a', limit: 3 }) as any
     assert.equal(result.complete, false)
-    assert.deepEqual(result.summary, { deviceId: 'a', deviceName: 'Pump A', count: 3, successCount: 1 })
+    assert.deepEqual(result.summary, {
+      deviceId: 'a', deviceName: 'Pump A', count: 3, successCount: 1, description: result.evidence.claims[0].value,
+    })
     assert.equal(result.outputBindings[0].label, 'Pump A')
     assert.deepEqual(result.__clientToolOutputs.output0.data.map((row: any) =>
       [row.success, row.propertyName, row.timestamp, row.value]), [
@@ -833,8 +835,8 @@ test('home history binds a verified count to the authorized device and unique pr
     assert.equal(modelCalls, 0)
     for (total of [0, 7]) {
       const result = await read()
-      const [summary, count] = result.outputBindings
-      assert.equal(summary.name, 'property-history-summary')
+      assert.equal(result.outputBindings.length, 1)
+      const [count] = result.outputBindings
       assert.equal(count.name, 'property-history-count')
       assert.equal(count.label, 'Pump A · Water level')
       assert.equal(count.recordCount, 1)
@@ -842,7 +844,8 @@ test('home history binds a verified count to the authorized device and unique pr
       assert.equal(count.requestedRange.start, args.startTime)
       assert.equal(result.evidence.totalCount, total)
       assert.equal(result.evidence.returnedCount, 0)
-      assert.deepEqual(result.__clientToolOutputs.output0.samples, [])
+      assert.equal(result.__clientToolOutputs.output0, undefined)
+      assert.deepEqual(result.summary.samples, [])
       assert.deepEqual(result.__clientToolOutputs.output1, [{ total }])
       const [field] = count.fields
       assert.deepEqual([field.name, field.measure, field.aggregation, field.unit], ['total', 'property_records', 'count', 'count'])
@@ -852,6 +855,22 @@ test('home history binds a verified count to the authorized device and unique pr
       }])
     }
     assert.equal(modelCalls, 2)
+    request.post = (async () => ({ success: true, result: { total: 7,
+      data: [{ deviceId: args.deviceId, property: args.propertyId, timestamp: args.startTime, value: 0, unit: 'm' }],
+    } })) as typeof request.post
+    const tool = tools.find(tool => tool.id === DEVICE_DOMAIN_TOOL_IDS.propertyHistorySummary)!
+    const named = await tool.execute({ ...args, sampleLimit: 1 }, createContext(), {
+      id: 'history', toolName: tool.id, environment: { timeZone: 'Asia/Tokyo' },
+    }) as any
+    assert.deepEqual(named.outputBindings.map((item: any) => item.name), ['property-history-count'])
+    assert.equal(named.evidence.claims[0].value, 7)
+    assert.equal(named.evidence.returnedCount, 1)
+    assert.equal(named.evidence.exhaustive, false)
+    assert.equal(named.summary.label, 'Pump A · Water level')
+    const [sample] = named.summary.samples
+    assert.equal(sample.timestamp, args.startTime)
+    assert.match(sample.timestampText, /2023-11-15.*07:13:20\.000 GMT\+09:00/)
+    assert.equal(sample.formattedValue, '0 m')
     properties.push({ id: 'other', name: 'Water level' })
     const ambiguous = await read()
     assert.equal(ambiguous.outputBindings.length, 1)

@@ -370,8 +370,14 @@ const sampleScope = (
   }]
 }
 
+// Keep the original epoch for calculations and give the model the same local instant as the reader.
+const sampleTime = (at: number, timeZone?: string) => new Intl.DateTimeFormat('en-CA', {
+  timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hourCycle: 'h23',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3, timeZoneName: 'longOffset',
+}).format(at)
+
 // The reader has checked the subject and each observation. A partial snapshot covers only those fields.
-const partialSnapshotClaims = (value: JsonRecord, locale?: string): ClientToolSuccessOptions['claims'] => {
+const partialSnapshotClaims = (value: JsonRecord, locale?: string, timeZone?: string): ClientToolSuccessOptions['claims'] => {
   const { deviceName, data } = value
   if (typeof deviceName !== 'string' || !deviceName || !Array.isArray(data) || !data.length) return
   const samples = data.filter(row => row.success && row.source === 'history'
@@ -385,7 +391,7 @@ const partialSnapshotClaims = (value: JsonRecord, locale?: string): ClientToolSu
     ? ` · ${name}${reading ? ` ${reading}` : ''}` : ''
   const summary = samples.length
     ? i18n.global.t('DeviceDetail.agentTools.propertySnapshot.partial', [
-        deviceName, data.length, samples.length, dayjs(latest).format('YYYY-MM-DD HH:mm:ss.SSS Z'), property,
+        deviceName, data.length, samples.length, sampleTime(latest, timeZone), property,
       ], { locale })
     : i18n.global.t('DeviceDetail.agentTools.propertySnapshot.unverified', [deviceName], { locale })
   return [{
@@ -425,9 +431,11 @@ export const createDeviceLatestPropertiesTool = <TContext, TResult extends JsonR
     if (mode !== 'snapshot') return toClientToolResult(result)
     const { deviceName, data } = result.value
     const locale = call.executionContext?.locale
-    return toClientToolResult(result, result.complete
-      ? sampleScope(DEVICE_PROPERTY_ANALYSIS_OUTPUTS.latest.name, deviceName, data, locale)
-      : partialSnapshotClaims(result.value, locale))
+    if (result.complete) return toClientToolResult(result,
+      sampleScope(DEVICE_PROPERTY_ANALYSIS_OUTPUTS.latest.name, deviceName, data, locale))
+    const claims = partialSnapshotClaims(result.value, locale, call.environment?.timeZone)
+    return toClientToolResult(claims?.length
+      ? { ...result, summary: { ...result.summary, description: claims[0].value } } : result, claims)
   },
 })
 
@@ -464,9 +472,10 @@ export const createDevicePropertyHistorySummaryTool = <TContext, TResult extends
   output: [
     clientToolOutput.detail<NamedHistory>({
       ...DEVICE_PROPERTY_ANALYSIS_OUTPUTS.historySummary,
-      select: result => result.sample,
+      optional: !!dependencies.resolveCountLabel,
+      select: result => result.label ? undefined : result.sample,
     }),
-    // The scalar is independent of how many sample rows were requested or returned.
+    // A named count is the only deliverable. Its bounded sample stays in the same read's model summary.
     ...(dependencies.resolveCountLabel ? [clientToolOutput.detail<NamedHistory>({
       ...DEVICE_PROPERTY_ANALYSIS_OUTPUTS.historyCount,
       optional: true,
@@ -494,7 +503,12 @@ export const createDevicePropertyHistorySummaryTool = <TContext, TResult extends
     const label = await dependencies.resolveCountLabel(deviceId, propertyId).catch(() => undefined)
     const title = label && `${label} · ${countLabels(call.executionContext?.locale).label}`
     if (!title || title.length > 120) return toClientToolResult(original)
-    return toClientToolResult({ ...result, value: { sample, label } }, [
+    const samples = Array.isArray(sample.samples) ? sample.samples.map(row =>
+      Number.isSafeInteger(row?.timestamp) && dayjs(row.timestamp).isValid()
+        ? { ...row, timestampText: sampleTime(row.timestamp, call.environment?.timeZone) } : row) : undefined
+    return toClientToolResult({
+      ...result, value: { sample, label }, summary: { ...result.summary, label, samples },
+    }, [
       createDomainAgentClaim('recordCount', title, total, 'integer', {
         binding: DEVICE_PROPERTY_ANALYSIS_OUTPUTS.historyCount.name, unit: 'count',
       }),
