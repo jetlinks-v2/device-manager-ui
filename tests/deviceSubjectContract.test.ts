@@ -456,6 +456,7 @@ test('stored observations require a selection and never trigger live reads or hi
       ['formattedValue', 'string', 'label', undefined],
       ['timestamp', 'timestamp', 'temporal_dimension', 'epoch-millis'],
     ])
+    assert.equal(binding.fields[3].label, 'DeviceDetail.agentTools.propertySnapshot.fields.timestamp')
     assert.deepEqual(binding.fields, selected.evidence.outputBindings[0].fields)
     assert.deepEqual(selected.__clientToolOutputs.output0.data.map((row: any) =>
       [row.propertyName, row.formattedValue]), [[undefined, 'false'], ['Energy', '0 kWh']])
@@ -497,6 +498,7 @@ test('home snapshot labels only the selected device and excludes mismatched obse
   const properties = ['level', 'flow', 'power'].map(id => ({ id, name: id.toUpperCase(), expands: { type: ['report'] } }))
   const runtime = createAiClientToolRuntime(tools, { includeHelpTool: false, getContext: () => createContext() })
   const messages = JSON.parse(readFileSync('locales/lang/zh.json', 'utf8'))
+  assert.equal(messages['DeviceDetail.agentTools.propertySnapshot.fields.timestamp'], '属性采样时间')
   t.mock.method(i18n.global, 't', (key: string, args: any) =>
     String(messages[key] ?? key).replace(/\{(\d+)\}/g, (_, index) => args[index]))
   const read = (id: string, propertyIds: string[]) => runtime.handleClientToolCall({
@@ -1045,6 +1047,7 @@ test('history rows bind localized sample times and non-computable values from th
     const result = await callTool(DEVICE_DOMAIN_TOOL_IDS.propertyHistory, { deviceId: 'one', propertyId: 'reading' }) as any
     const [binding] = result.outputBindings
     assert.equal(binding.recordPath, '$')
+    assert.equal(binding.fields[0].label, 'DeviceDetail.agentTools.propertySnapshot.fields.timestamp')
     assert.deepEqual(binding.fields, result.evidence.outputBindings[0].fields)
     assert.deepEqual(binding.fields.map(({ name, type, role, encoding, label }: any) => [name, type, role, encoding, !!label]), [
       ['timestamp', 'timestamp', 'temporal_dimension', 'epoch-millis', true],
