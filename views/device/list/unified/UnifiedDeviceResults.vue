@@ -314,8 +314,9 @@ const [DefineEmpty, Empty] = createReusableTemplate()
   padding:0;
   border-radius:50%;
 }
-.device-results :deep(.table-actions .ant-btn-text:not(:disabled)) { color:var(--shell-ink-2, #4e5969); background:transparent; }
-.device-results :deep(.table-actions .ant-btn:not(:disabled):hover) { background:var(--shell-control-bg, #f2f3f5); }
+.device-results :deep(.table-actions .ant-btn-text:not(:disabled)) { color:var(--shell-ink-2, #4a5568); background:transparent; }
+.device-results :deep(.table-actions .ant-btn-text:not(:disabled):hover) { background:var(--shell-control-bg, #eff3f7); }
+.device-results :deep(.table-actions .ant-btn-link:not(.ant-btn-dangerous):not(:disabled):is(:hover, :focus-visible)) { background:var(--shell-accent-sky-bg, #edf8fe); color:var(--shell-accent-sky-ink-hover, #035f94); }
 .device-results__cards { display:flex; flex-direction:column; height:100%; min-height:0; container:device-cards / inline-size; }
 .device-results__select-loaded { flex:none; display:flex; align-items:center; font-variant-numeric:tabular-nums; }
 .device-results__select-loaded > .ant-checkbox-wrapper { align-items:center; min-height:44px; }
@@ -409,7 +410,7 @@ const [DefineEmpty, Empty] = createReusableTemplate()
 .device-results small.device-results__duration { margin-top:0; }
 .device-results__activity-retry { display:flex; align-items:center; gap:4px; min-width:0; max-width:100%; height:20px; padding:0; overflow:hidden; font-size:12px; color:var(--jet-theme-text-secondary); }
 .device-results__activity-retry > .anticon { flex:none; }
-.device-results :deep(:is(.ant-btn, .ant-typography-copy):focus-visible) { outline:2px solid var(--shell-input-focus-border, #1677ff); outline-offset:2px; }
+.device-results :deep(:is(.ant-btn, .ant-typography-copy):focus-visible) { outline:2px solid var(--shell-input-focus-border, #0284c7); outline-offset:2px; }
 @media (prefers-reduced-motion:reduce) {
   .device-results .device-results__name.ant-btn.ant-btn-link, .device-results__state-summary :deep(.device-results__state-trigger.ant-btn) { transition:none; }
 }
