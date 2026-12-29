@@ -21,6 +21,7 @@ import {
   searchMetadataPage,
   metadataCounts,
   metadataFields,
+  metadataItemId,
   metadataMarkdownTables,
   normalizeMetadataSection,
   normalizeMetadataTypes,
@@ -243,6 +244,22 @@ const fetchDeviceSubject = async (deviceId: string): Promise<DeviceDomainSubject
     metadata: resolveDeviceMetadata(device),
     raw: device,
   };
+};
+
+const displayName = (name: unknown, id: string) => {
+  const text = typeof name === 'string' ? name.trim() : '';
+  return text && text !== id && text.length <= 120 ? text : undefined;
+};
+
+const historyCountLabel = async (deviceId: string, propertyId: string) => {
+  const subject = await fetchDeviceSubject(deviceId);
+  const device = displayName(subject.name, deviceId);
+  if (!device) return;
+  const properties = metadataFields(subject.metadata.properties);
+  const matches = properties.filter(field => metadataItemId(field) === propertyId);
+  const property = matches.length === 1 && displayName(matches[0].name, propertyId);
+  if (!property || properties.some(field => field !== matches[0] && normalizeText(field.name) === property)) return;
+  return [device, property].join(' · ');
 };
 
 const fetchProductSubject = async (productId: string): Promise<DeviceDomainSubject> => {
@@ -534,8 +551,8 @@ export const createDeviceDomainTools = (
       ensureDevicePermission(context);
       const deviceId = firstTextArg(args, 'deviceId');
       if (!deviceId) throw createDeviceSubjectRequiredError('deviceId', i18n.global.t('Domain.homeAgent.tool.common.deviceIdMissing'));
-      const { metadata } = await fetchDeviceSubject(deviceId);
-      return { deviceId, properties: asArray(metadata.properties) };
+      const { metadata, name } = await fetchDeviceSubject(deviceId);
+      return { deviceId, deviceName: displayName(name, deviceId), properties: asArray(metadata.properties) };
     },
     legacyIds: parseListArg,
     clampNumber,
@@ -543,6 +560,7 @@ export const createDeviceDomainTools = (
     compactInlineValue,
   }),
   createDevicePropertyHistorySummaryTool<HomeAgentCapabilityContext, Record<string, unknown>>({
+    resolveCountLabel: historyCountLabel,
     copy: {
       displayName: i18n.global.t('Domain.homeAgent.tool.historySummary.displayName'),
       progressText: i18n.global.t('Domain.homeAgent.tool.historySummary.progressText'),

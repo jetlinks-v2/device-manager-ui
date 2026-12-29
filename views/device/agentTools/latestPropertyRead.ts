@@ -44,6 +44,10 @@ const readLatestProperty = async (deviceId: string, propertyId: string, policy: 
     const row = records[0]
     // DeviceProperty.timestamp is the measurement time. createTime only dates the stored row.
     const value = asRecord(row)
+    if (policy === 'snapshot' && ((value.deviceId != null && value.deviceId !== '' && value.deviceId !== deviceId)
+      || (value.property != null && value.property !== '' && value.property !== propertyId))) {
+      throw new Error('Invalid device property query response')
+    }
     const success = policy === 'snapshot'
       ? value.timestamp != null && value.value != null
       : row != null
@@ -61,6 +65,7 @@ const readLatestProperties = async (
   mode: 'snapshot' | 'legacy',
   formatError: (error: any) => Row,
   compact: (value: unknown, maxLength: number) => unknown,
+  deviceName?: string,
 ) => {
   const metadata = new Map(properties.map(field => [metadataItemId(field), field]))
   const reads = await Promise.all(propertyIds.map(id => {
@@ -79,7 +84,7 @@ const readLatestProperties = async (
     return readLatestProperty(deviceId, id, reportOnly ? 'reported' : 'live', formatError)
   }))
   const successCount = reads.filter(item => item.success).length
-  const summary = { deviceId, count: reads.length, successCount }
+  const summary = { deviceId, ...(deviceName ? { deviceName } : {}), count: reads.length, successCount }
   // A successful empty history for a guessed identifier cannot prove absence.
   const empty = !successCount && (mode === 'legacy' || reads.length > 0) && reads.every(item => item.empty && metadata.has(item.propertyId))
   const complete = empty || (reads.length > 0 && successCount === reads.length)
@@ -114,12 +119,13 @@ const snapshotIds = (args: Row, fields: Row[]) => {
   throw inputError('PROPERTY_SELECTION_REQUIRED', 'propertySelectionRequired')
 }
 
+type PropertySubject = { deviceId: string; deviceName?: string; properties: Row[] }
+
 export const createPropertyReadTools = <TContext>(options: {
   t: (key: string) => string
   legacyCopy: DevicePropertyAnalysisCopy & { propertyIds: string; limit: string }
   subjectInputs?: ClientToolInput[]
-  resolve: (args: Row, context: TContext) => { deviceId: string; properties: Row[] }
-    | Promise<{ deviceId: string; properties: Row[] }>
+  resolve: (args: Row, context: TContext) => PropertySubject | Promise<PropertySubject>
   legacyIds: (value: unknown) => string[]
   clampNumber: (value: unknown, min: number, max: number, defaultValue: number) => number
   normalizeToolError: (error: any) => Row
@@ -157,13 +163,14 @@ export const createPropertyReadTools = <TContext>(options: {
         { required: ['limit'], forbidden: ['propertyIds'] },
       ] : undefined,
       execute: async (args, context) => {
-        const { deviceId, properties: rawProperties } = await options.resolve(args, context)
+        const { deviceId, deviceName, properties: rawProperties } = await options.resolve(args, context)
         const properties = metadataFields(rawProperties)
         const ids = snapshot ? snapshotIds(args, properties) : options.legacyIds(args.propertyIds)
         const selected = !snapshot && !ids.length
           ? properties.map(metadataItemId).filter(Boolean).slice(0, options.clampNumber(args.limit, 1, PROPERTY_LIMIT, 15))
           : ids
-        return readLatestProperties(deviceId, selected, properties, mode, options.normalizeToolError, options.compactInlineValue)
+        return readLatestProperties(deviceId, selected, properties, mode, options.normalizeToolError,
+          options.compactInlineValue, snapshot ? deviceName : undefined)
       },
     }, mode)
   }

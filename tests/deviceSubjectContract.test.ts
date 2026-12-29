@@ -488,6 +488,31 @@ test('stored observations require a selection and never trigger live reads or hi
   }
 })
 
+test('home snapshot labels only the selected device and excludes mismatched observations', async () => {
+  const originalGet = request.get
+  const originalPost = request.post
+  const properties = ['level', 'flow', 'power'].map(id => ({ id, name: id.toUpperCase(), expands: { type: ['report'] } }))
+  try {
+    request.get = (async () => ({ success: true, result: { id: 'a', name: 'Pump A', metadata: { properties } } })) as typeof request.get
+    request.post = (async (url: string) => {
+      const id = url.split('/').at(-2)
+      const row = { deviceId: id === 'flow' ? 'b' : 'a', property: id === 'power' ? 'other' : id, timestamp: 42, value: 0 }
+      return { success: true, result: { total: 1, data: [row] } }
+    }) as typeof request.post
+    const result = await callTool(DEVICE_DOMAIN_TOOL_IDS.propertySnapshot, { deviceId: 'a', limit: 3 }) as any
+    assert.equal(result.complete, false)
+    assert.deepEqual(result.summary, { deviceId: 'a', deviceName: 'Pump A', count: 3, successCount: 1 })
+    assert.equal(result.outputBindings[0].label, 'Pump A')
+    assert.deepEqual(result.__clientToolOutputs.output0.data.map((row: any) =>
+      [row.success, row.propertyName, row.timestamp, row.value]), [
+      [true, 'LEVEL', 42, 0], [false, undefined, undefined, undefined], [false, undefined, undefined, undefined],
+    ])
+  } finally {
+    request.get = originalGet
+    request.post = originalPost
+  }
+})
+
 test('one authorized metadata match selects only that property and keeps its sample time', async () => {
   const originalGet = request.get
   const originalPost = request.post
@@ -741,6 +766,59 @@ test('history sample and records share an authorized sorted page but preserve th
       assert.deepEqual(result.evidence.requestedRange, sample.evidence.requestedRange)
     }
   } finally {
+    request.post = originalPost
+  }
+})
+
+test('home history binds a verified count to the authorized device and unique property, including zero', async () => {
+  const originalGet = request.get
+  const originalPost = request.post
+  const args = { deviceId: 'asset-1', propertyId: 'reading', startTime: 1700000000000, endTime: 1700000005000, sampleLimit: 0 }
+  const read = () => callTool(DEVICE_DOMAIN_TOOL_IDS.propertyHistorySummary, args) as Promise<any>
+  const properties = [{ id: 'reading', name: 'Water level' }]
+  let total: number | undefined
+  let modelCalls = 0
+  try {
+    request.post = (async () => ({ success: true, result: { data: [], total } })) as typeof request.post
+    request.get = (async (url: string) => {
+      modelCalls++
+      assert.equal(url, '/device-instance/asset-1/stored-model')
+      return { success: true, result: { id: 'asset-1', name: 'Pump A', metadata: { properties } } }
+    }) as typeof request.get
+    assert.equal((await read()).evidence.claims, undefined)
+    assert.equal(modelCalls, 0)
+    for (total of [0, 7]) {
+      const result = await read()
+      const [summary, count] = result.outputBindings
+      assert.equal(summary.name, 'property-history-summary')
+      assert.equal(count.name, 'property-history-count')
+      assert.equal(count.label, 'Pump A · Water level')
+      assert.equal(count.recordCount, 1)
+      assert.deepEqual(count.requestedRange, result.evidence.requestedRange)
+      assert.equal(count.requestedRange.start, args.startTime)
+      assert.equal(result.evidence.totalCount, total)
+      assert.equal(result.evidence.returnedCount, 0)
+      assert.deepEqual(result.__clientToolOutputs.output0.samples, [])
+      assert.deepEqual(result.__clientToolOutputs.output1, [{ total }])
+      const [field] = count.fields
+      assert.deepEqual([field.name, field.measure, field.aggregation, field.unit], ['total', 'property_records', 'count', 'count'])
+      assert.deepEqual(result.evidence.claims, [{
+        id: 'recordCount', label: [count.label, field.label].join(' · '), value: total, format: 'integer',
+        visibility: 'user', binding: count.name, unit: field.unit,
+      }])
+    }
+    assert.equal(modelCalls, 2)
+    properties.push({ id: 'other', name: 'Water level' })
+    const ambiguous = await read()
+    assert.equal(ambiguous.outputBindings.length, 1)
+    assert.equal(ambiguous.evidence.claims, undefined)
+    request.get = (async () => ({ success: false, status: 403 })) as typeof request.get
+    const unavailable = await read()
+    assert.equal(unavailable.summary.total, 7)
+    assert.equal(unavailable.outputBindings.length, 1)
+    assert.equal(unavailable.evidence.claims, undefined)
+  } finally {
+    request.get = originalGet
     request.post = originalPost
   }
 })

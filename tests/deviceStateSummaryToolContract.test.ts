@@ -169,6 +169,29 @@ const deviceContext = (): HomeAgentCapabilityContext => {
   }
 }
 
+test('message totals and online trends describe time buckets across the visible population', async () => {
+  const context = deviceContext()
+  const tools = deviceDashboardHomeAgentProvider.getClientTools?.(context)
+  const originalPost = request.post
+  request.post = (async (url: string, body: any[]) => {
+    assert.equal(url, '/dashboard/_multi')
+    const [{ group, params }] = body
+    assert.equal(params.deviceId, undefined)
+    return { status: 200, result: [{ group, data: { timeString: '2026-05-01 11:00:00', value: 8 } }] }
+  }) as typeof request.post
+  try {
+    for (const id of ['device_dashboard_analyze_message_aggregation', 'device_dashboard_get_online_trend']) {
+      const tool = Array.isArray(tools) && tools.find(item => item.id === id)
+      if (!tool || !('execute' in tool)) throw new Error(id)
+      const result = await tool.execute({ timeRange: '24h' }, context, { id, toolName: id })
+      assert.equal(result.summary.deviceScope, 'all')
+      assert.deepEqual(result.summary.groupBy, ['time'])
+    }
+  } finally {
+    request.post = originalPost
+  }
+})
+
 test('dashboard binds the same device scope to all state measures and the source label', async (t: TestContext) => {
   const context = deviceContext()
   const tools = deviceDashboardHomeAgentProvider.getClientTools?.(context)

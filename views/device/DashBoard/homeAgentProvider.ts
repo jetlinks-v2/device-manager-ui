@@ -322,6 +322,8 @@ const queryOnlineTrend = async (args: Record<string, any> = {}) => {
       limit: query.limit,
     },
     ...(yesterdayOnline === undefined ? {} : { yesterdayOnline }),
+    deviceScope: 'all',
+    groupBy: ['time'],
     currentOnline: summary.latest.value,
     peakOnline: summary.peak,
     averageOnline: summary.average,
@@ -372,6 +374,8 @@ const analyzeMessageAggregation = async (args: Record<string, any> = {}) => {
       format: query.format,
       limit: query.limit,
     },
+    deviceScope: 'all',
+    groupBy: ['time'],
     total: summary.total,
     peak: summary.peak,
     latest: summary.latest,
@@ -400,15 +404,20 @@ const getDashboardOverview = async () => {
 
   return {
     ok: true,
-    product: productStats,
-    device: deviceStats,
+    // These are independent distributions. The dashboard has no per-product device breakdown.
+    product: { ...productStats, groupBy: ['product.state'] },
+    device: { ...deviceStats, groupBy: ['device.state'] },
     online: {
+      groupBy: onlineTrend.groupBy,
+      deviceScope: onlineTrend.deviceScope,
       current: onlineTrend.currentOnline,
       yesterday: onlineTrend.yesterdayOnline,
       peak: onlineTrend.peakOnline,
       average: onlineTrend.averageOnline,
     },
     message: {
+      groupBy: messageAggregation.groupBy,
+      deviceScope: messageAggregation.deviceScope,
       todayTotal: messageAggregation.total,
       monthTotal: monthMessageTotal,
       peak: messageAggregation.peak,
