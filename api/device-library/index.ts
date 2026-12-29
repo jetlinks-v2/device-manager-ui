@@ -943,11 +943,13 @@ type DeviceLibraryCreateOptions = DeviceLibraryInstallOptions & {
   recovery?: DeviceLibraryInstallRecovery
   onBaseInstalled?: (installation: DeviceLibraryInstallRecovery) => void
   onUnconfirmed?: () => void
+  signal?: AbortSignal
 }
 
 type InstallStreamObservers = DeviceLibraryInstallOptions & {
   onResource?: (resource: { type: string; dataId: string }) => void
   onInterrupted?: (error: unknown) => unknown
+  signal?: AbortSignal
 }
 
 const waitDeviceLibraryInstall = (
@@ -958,7 +960,22 @@ const waitDeviceLibraryInstall = (
     let productId = ''
     let deviceId = ''
     let settled = false
-    source.subscribe({
+    let subscription: { unsubscribe: () => void } | undefined
+    const removeAbortListener = () => options.signal?.removeEventListener('abort', onAbort)
+    const rejectAndUnsubscribe = (error: unknown) => {
+      if (settled) return
+      settled = true
+      removeAbortListener()
+      subscription?.unsubscribe()
+      reject(error)
+    }
+    const onAbort = () => rejectAndUnsubscribe(new Error(t('IotDeviceApi.error.installConnectionLost')))
+    if (options.signal?.aborted) {
+      onAbort()
+      return
+    }
+    options.signal?.addEventListener('abort', onAbort, { once: true })
+    subscription = source.subscribe({
       next(payload: any) {
         if (settled) return
         // 仅在收到后端进度事件时更新，不根据本地步骤推断安装状态。
@@ -966,8 +983,7 @@ const waitDeviceLibraryInstall = (
         if (progress) options.onProgress?.(progress)
         const failed = payload?.success === false || payload?.type === 'error'
         if (failed) {
-          settled = true
-          reject(new Error(payload?.message || payload?.msg || t('IotDeviceApi.error.joinLibraryFailed')))
+          rejectAndUnsubscribe(new Error(payload?.message || payload?.msg || t('IotDeviceApi.error.joinLibraryFailed')))
           return
         }
         const nextProductId = extractInstalledProductId(payload)
@@ -980,16 +996,18 @@ const waitDeviceLibraryInstall = (
         }
       },
       error(error: unknown) {
-        if (settled) return
-        settled = true
-        reject(options.onInterrupted ? options.onInterrupted(error) : error)
+        rejectAndUnsubscribe(options.onInterrupted ? options.onInterrupted(error) : error)
       },
       complete() {
         if (settled) return
         settled = true
+        removeAbortListener()
         resolve({ productId, deviceId })
       },
     })
+    // Some test and observable implementations emit synchronously from subscribe.
+    // In that case the subscription handle is available only after subscribe returns.
+    if (settled) subscription?.unsubscribe()
   })
 
 
@@ -1262,7 +1280,7 @@ const installDeviceLibrary = async (
   if (!version) throw new Error(t('IotDeviceApi.error.installVersionMissing'))
   const targetVersion = String(version)
   const operation: DeviceLibraryInstallMode = installedProductId ? '_upgrade' : '_install'
-  const projectInstall = !isPrivateDeployment() || Boolean(context.projectId)
+  const projectInstall = !isPrivateDeployment() && Boolean(context.projectId)
   const source: RuntimeInstallSource = marketplaceNdJson.post(
     `/marketplace/capabilities/${encodeURIComponent(capabilityId)}/${encodeURIComponent(targetVersion)}/${operation}`,
     {
@@ -1296,6 +1314,7 @@ const installDeviceLibrary = async (
       options.onUnconfirmed?.()
       return new Error(t('IotDeviceApi.error.installResultUnknown'))
     },
+    signal: options.signal,
   })
   if (recovery && result.productId !== recovery.productId) {
     throw new Error(t('IotDeviceApi.error.installRecoveryScopeChanged'))

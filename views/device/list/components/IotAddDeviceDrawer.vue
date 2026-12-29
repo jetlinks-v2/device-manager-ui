@@ -13,7 +13,7 @@
     @cancel="onActiveClose"
   >
     <template #title>
-      <IotAddDeviceModalTitle :edit-mode="isEditMode" :title-text="isEditMode ? $t('IotDeviceDetail.header.deviceInfo') : ''" :current-step="currentStep" :creating="isCreating" :creation-source="creationSource" />
+      <IotAddDeviceModalTitle :edit-mode="isEditMode" :title-text="isEditMode ? $t('IotDeviceDetail.header.deviceInfo') : ''" :current-step="currentStep" :creating="showInstallProgress" :creation-source="creationSource" />
     </template>
     <section class="add-device">
       <a-alert v-if="!isEditMode && currentStep === 0 && creationSource === 'product' && categoryFailed" type="warning" show-icon :message="$t('IotDeviceList.add.productLoadFailed')">

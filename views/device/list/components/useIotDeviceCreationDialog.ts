@@ -24,6 +24,7 @@ export type IotAddDeviceDrawerEvents = {
   (event: 'update:open', value: boolean): void
   (event: 'created', payload: IotAddDeviceCreatedPayload): void
   (event: 'saved', deviceId: string): void
+  (event: 'refresh'): void
 }
 
 /**
@@ -203,10 +204,14 @@ export function useIotDeviceCreationDialog(props: Readonly<IotAddDeviceDrawerPro
     if (isEditMode.value) editFormRef.value = value as FormExpose | null
     else formRef.value = value as FormExpose | null
   }
-  function onActiveClose() {
+  async function onActiveClose() {
     if (activePrimaryBusy.value) return
     if (isEditMode.value) onEditUpdateOpen(false)
-    else onClose()
+    else {
+      const shouldRefresh = Boolean(installRecovery.value || installUnconfirmed.value)
+      await onClose()
+      if (shouldRefresh) emit('refresh')
+    }
   }
   function backToSource() {
     if (activePrimaryBusy.value) return

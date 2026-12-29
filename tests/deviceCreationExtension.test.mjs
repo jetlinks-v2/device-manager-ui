@@ -76,6 +76,14 @@ test('device creation and editing keep group bindings multi-select while preserv
   assert.match(addDrawerHookSource, /groupIds:\s*\[\.\.\.form\.groupId\]/)
 })
 
+test('closing an unconfirmed or recoverable install refreshes the list and keeps bindings', () => {
+  assert.match(drawerSource, /\(event: 'refresh'\): void/)
+  assert.match(drawerSource, /const shouldRefresh = Boolean\(installRecovery\.value \|\| installUnconfirmed\.value\)/)
+  assert.match(drawerSource, /await onClose\(\)[\s\S]*if \(shouldRefresh\) emit\('refresh'\)/)
+  assert.match(addDrawerHookSource, /const recovery = installRecovery\.value[\s\S]*saveIotDeviceAreaGroupBindings\(/)
+  assert.match(addDrawerHookSource, /deviceId: recovery\.deviceId[\s\S]*groupIds: \[\.\.\.form\.groupId\]/)
+})
+
 test('device icons reuse product-style upload and searches preserve raw editor terms', () => {
   assert.match(basicFieldsSource, /<pro-upload\s+v-model="props\.form\.imageUrl"/)
   assert.match(basicFieldsSource, /props\.showName !== false[\s\S]*props\.showArea !== false[\s\S]*props\.showGroup !== false/)

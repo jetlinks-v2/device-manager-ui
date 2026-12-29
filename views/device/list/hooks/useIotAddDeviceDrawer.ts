@@ -148,6 +148,7 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   let productRequestSequence = 0
   let libraryRequestSequence = 0
   let submitSequence = 0
+  let installAbortController: AbortController | undefined
 
   const form = reactive({
     id: '', name: '', areaId: '', area: '', groupId: [] as string[], description: '', imageUrl: '', i18nMessages: {} as Record<string, Record<string, string>>,
@@ -473,6 +474,8 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   }
 
   function resetForm() {
+    installAbortController?.abort()
+    installAbortController = undefined
     creationMode.value = 'local'
     openSequence += 1; productRequestSequence += 1; libraryRequestSequence += 1; submitSequence += 1
     initialTemplateLoading.value = categoryLoading.value = libraryTagLoading.value = false
@@ -497,7 +500,24 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
     form.libraryImageUrl = ''
   }
 
-  function onClose() {
+  async function onClose() {
+    installAbortController?.abort()
+    installAbortController = undefined
+    const recovery = installRecovery.value
+    const template = selectedTemplate.value
+    if (recovery?.deviceId && template) {
+      try {
+        await saveIotDeviceAreaGroupBindings({
+          deviceId: recovery.deviceId,
+          deviceName: form.name,
+          productName: template.name,
+          areaId: form.areaId,
+          groupIds: [...form.groupId],
+        })
+      } catch {
+        onlyMessage($t('UnifiedDeviceList.createdBindingFailed', { deviceId: recovery.deviceId }), 'warning', { key: `device-binding-${recovery.deviceId}` })
+      }
+    }
     handlers.updateOpen(false)
   }
 
@@ -562,6 +582,8 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
       if (creationSource.value === 'library' && selectedTemplate.value) {
         // 设备库始终沿用 install/update 闭环，由后端自动创建或更新产品并创建设备。
         submitAction.value = 'install'
+        const streamController = new AbortController()
+        installAbortController = streamController
         const result = await installDeviceLibraryAndCreateDevice_api({
           projectId: props.projectId,
           template: selectedTemplate.value,
@@ -572,6 +594,7 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
           onProgress: (progress) => appendInstallProgress(progress, requestSequence),
           onBaseInstalled: (installation) => { if (isCurrent()) installRecovery.value = installation },
           onUnconfirmed: () => { if (isCurrent()) installUnconfirmed.value = true },
+          signal: streamController.signal,
         })
         if (!isCurrent()) return
         product = result.product
@@ -600,6 +623,8 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
       }
       if (!isCurrent()) return
       // 本地设备已保存，绑定失败也刷新列表，避免用户重复创建。
+      installRecovery.value = undefined
+      installUnconfirmed.value = false
       handlers.created({
         deviceId: device.id,
         deviceName: device.name,
@@ -618,6 +643,9 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
         }
       }
     } finally {
+      if (installAbortController?.signal === undefined || requestSequence === submitSequence) {
+        installAbortController = undefined
+      }
       if (requestSequence === submitSequence) {
         busy.value = false
         submitAction.value = ''
@@ -628,6 +656,8 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   // 快捷入口会让抽屉首次挂载时就处于打开状态，必须立即初始化，不能只响应后续按钮触发的 false -> true。
   watch([() => props.open, () => props.initialTemplateId, () => props.projectId, () => props.initialProductId], ([open, templateId], _, onCleanup) => {
     onCleanup(() => {
+      installAbortController?.abort()
+      installAbortController = undefined
       openSequence++; productRequestSequence++; libraryRequestSequence++; submitSequence++
       busy.value = false
     })

@@ -26,11 +26,12 @@ function exportedFunctionBody(name) {
 test('installation progress labels installed resources without treating them as overall success', async () => {
   const product = { type: 'device-template', capabilityId: 'cap-1', dataId: 'product-1' }
   let observer
+  let unsubscribeCount = 0
   const { restoreDeviceLibraryAlarms_api } = runtimeModules({
     '@jetlinks-web/core': {
       createNdJson: () => ({ post: () => ({ subscribe: (value) => {
         observer = value
-        return { unsubscribe() {} }
+        return { unsubscribe() { unsubscribeCount += 1 } }
       } }) }),
       request: { post: async (url) => url.endsWith('/installed') ? [product] : [{ id: 'product-1' }] },
     },
@@ -85,16 +86,18 @@ test('installation progress labels installed resources without treating them as 
   observer.complete()
   await rejection
   assert.equal(progress.at(-1).message, '指标安装失败')
+  assert.equal(unsubscribeCount, 1)
 })
 
-function mockDeviceLibraryInstall(privateDeployment = false) {
+function mockDeviceLibraryInstall(privateDeployment = false, runtimeProjectId = 'project-1') {
   const requests = []
   const deviceLookups = []
   const dependencies = {
     '@jetlinks-web/core': {
       createNdJson: () => ({ post: (url, body) => ({ subscribe: (observer) => {
-        requests.push({ url, body, observer })
-        return { unsubscribe() {} }
+        const request = { url, body, observer, unsubscribed: false }
+        requests.push(request)
+        return { unsubscribe() { request.unsubscribed = true } }
       } }) }),
       request: {
         get: async () => [{ version: '1.0.0' }],
@@ -102,9 +105,11 @@ function mockDeviceLibraryInstall(privateDeployment = false) {
       },
     },
     '@jetlinks-web/constants': { TOKEN_KEY: 'token' },
-    '@jetlinks-web-core/utils/project-runtime': { getProjectIdFromLocation: () => '' },
+    '@jetlinks-web-core/utils/project-runtime': { getProjectIdFromLocation: () => runtimeProjectId },
     '@jetlinks-web-core/utils/request-context': { getRequestBaseApi: () => '', getRequestHeaders: () => ({ token: 'test' }) },
-    '@jetlinks-web-core/utils/project-storage': { getProjectStorage: () => undefined },
+    '@jetlinks-web-core/utils/project-storage': { getProjectStorage: () => runtimeProjectId
+      ? { apiUrl: 'https://runtime.example', token: 'storage-token', id: runtimeProjectId }
+      : undefined },
     '@jetlinks-web-core/utils/consts': { langKey: 'lang' },
     '@jetlinks-web-core/utils/deployment': { isPrivateDeployment: () => privateDeployment },
     '@jetlinks-web-core/locales': { default: { global: { t: (key) => key } } },
@@ -146,7 +151,8 @@ for (const failure of ['metric error', 'connection lost']) {
     if (failure === 'metric error') firstRequest.observer.next({ type: 'error', message: 'metric failed' })
     else firstRequest.observer.error(new Error('network timeout'))
     await firstFailure
-    assert.deepEqual(recovery, { projectId: '', capabilityId: 'cap-1', version: '1.0.0', productId: 'product-1', deviceId: 'device-1' })
+    assert.deepEqual(recovery, { projectId: 'project-1', capabilityId: 'cap-1', version: '1.0.0', productId: 'product-1', deviceId: 'device-1' })
+    assert.equal(firstRequest.unsubscribed, true)
     assert.deepEqual(deviceLookups, [])
 
     const second = install(createInput, { recovery })
@@ -154,7 +160,7 @@ for (const failure of ['metric error', 'connection lost']) {
     const secondRequest = requests[1]
     assert.equal(secondRequest.url, '/marketplace/capabilities/cap-1/1.0.0/_upgrade')
     assert.deepEqual(secondRequest.body, {
-      configuration: { projectId: '', updateProduct: false, requiredProductId: 'product-1' },
+      configuration: { projectId: 'project-1', updateProduct: false, requiredProductId: 'product-1' },
       upgrade: { targetDataIds: ['product-1'] },
     })
     secondRequest.observer.next(installationResource('device-template', 'product-1'))
@@ -166,7 +172,7 @@ for (const failure of ['metric error', 'connection lost']) {
   })
 }
 
-test('private deployment keeps the generic install endpoint and does not treat raw progress as committed', async () => {
+test('private deployment without a project context does not treat raw progress as committed', async () => {
   const { install, requests } = mockDeviceLibraryInstall(true)
   let committed = false
   const result = install(createInput, { onBaseInstalled: () => { committed = true } })
@@ -178,6 +184,17 @@ test('private deployment keeps the generic install endpoint and does not treat r
   observer.complete()
   assert.equal(committed, false)
   assert.deepEqual(await result, { product: { id: 'product-1' }, device: { id: 'device-1' } })
+  assert.match(source, /const projectInstall = !isPrivateDeployment\(\) && Boolean\(context\.projectId\)/)
+})
+
+test('aborting a device-library session unsubscribes the NDJSON stream', async () => {
+  const { install, requests } = mockDeviceLibraryInstall()
+  const controller = new AbortController()
+  const pending = install(createInput, { signal: controller.signal })
+  await waitForRequest()
+  controller.abort()
+  await assert.rejects(pending, /installConnectionLost/)
+  assert.equal(requests[0].unsubscribed, true)
 })
 
 test('device creation does not assume commitment from a device ID in an action log', async () => {
