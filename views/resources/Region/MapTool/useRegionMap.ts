@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { randomNumber, onlyMessage } from '@jetlinks-web/utils'
+import { randomNumber, onlyMessage } from '@jetlinks-web-core/utils'
 import { useHistory, useRegion } from '../hooks'
 import { MAP_TOOL } from '../util'
 import { regionRectangleBounds } from './regionGeoJson'

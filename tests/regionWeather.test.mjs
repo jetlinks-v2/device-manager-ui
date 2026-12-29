@@ -84,8 +84,8 @@ test('deleting the selected region ancestor restores a surviving selection', asy
       delRegion: async () => ({ success: true }),
     },
     '../hooks': { useArea: () => ({ areaTree: vue.ref([]) }), useRegion: () => ({}) },
-    '@jetlinks-web/utils': { onlyMessage: () => {} },
-    '@jetlinks-web/hooks': { usePermission: () => ({ hasPerm: vue.ref(true) }) },
+    '@jetlinks-web-core/utils': { onlyMessage: () => {} },
+    '@jetlinks-web-core/hooks': { usePermission: () => ({ hasPerm: vue.ref(true) }) },
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
     'ant-design-vue': { Modal: { confirm: options => confirmations.push(options) } },
   })
@@ -125,8 +125,8 @@ function regionDirectoryFixture(api, events = [], regionState = {}) {
   const { useRegionTree } = load(resolve(root, 'views/resources/Region/LeftTree/useRegionTree.ts'), {
     vue, '@device-manager-ui/api/geo/region': { streamRegionList: async (_query, batch) => batch([]), ...api },
     '../hooks': { useArea: () => ({ areaTree: vue.ref([]) }), useRegion: () => regionState },
-    '@jetlinks-web/utils': { onlyMessage: () => {} },
-    '@jetlinks-web/hooks': { usePermission: () => ({ hasPerm: vue.ref(true) }) },
+    '@jetlinks-web-core/utils': { onlyMessage: () => {} },
+    '@jetlinks-web-core/hooks': { usePermission: () => ({ hasPerm: vue.ref(true) }) },
     '@jetlinks-web-core/components': { i18nText: (name, messages, locale) => messages?.[locale] || name },
     'vue-i18n': { useI18n: () => ({ t: key => key, locale: vue.ref('en') }) },
     'ant-design-vue': { Modal: {} },
@@ -691,7 +691,7 @@ test('map save and cancel keep the same region editing session after extraction'
       useHistory: () => ({ revoke: () => {}, addRecord: () => {}, reset: () => {}, hasHistory: vue.ref(false) }),
     },
     '../util': { MAP_TOOL: { polygon: 'polygon', rectangle: 'rectangle', circle: 'circle', district: 'district', geoJson: 'geoJson' } },
-    '@jetlinks-web/utils': { randomNumber: () => 1, onlyMessage: message => warnings.push(message) },
+    '@jetlinks-web-core/utils': { randomNumber: () => 1, onlyMessage: message => warnings.push(message) },
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
   })
   const mounted = mount(useRegionMap)
@@ -769,7 +769,7 @@ test('built-in selection updates the save model before field validation and then
 function loadRegionSave() {
   return load(resolve(root, 'views/resources/Region/Save/useRegionSave.ts'), {
     '../util': load(resolve(root, 'views/resources/Region/util.ts')),
-    vue, '@device-manager-ui/api/geo/region': {}, '@jetlinks-web/utils': {},
+    vue, '@device-manager-ui/api/geo/region': {}, '@jetlinks-web-core/utils': {},
     '@jetlinks-web-core/components': { i18nText: value => value },
     '../hooks': { useRegion: () => ({}) },
     '../weather/useWeatherLocations': { useWeatherLocations: () => ({ available: vue.ref(false) }) },
@@ -834,7 +834,7 @@ test('save and import distinguish permission errors, business validation and tra
     vue,
     '../util': load(resolve(root, 'views/resources/Region/util.ts')),
     '@device-manager-ui/api/geo/region': { updateRegion: save, importBuiltinRegion: save },
-    '@jetlinks-web/utils': { onlyMessage: assert.fail },
+    '@jetlinks-web-core/utils': { onlyMessage: assert.fail },
     '@jetlinks-web-core/components': { i18nText: value => value },
     '../hooks': { useRegion: () => ({}) },
     '../weather/useWeatherLocations': { useWeatherLocations: () => ({ available: vue.ref(false) }) },
@@ -874,7 +874,7 @@ test('ordinary edits never import children, changing sources isolates values and
       updateRegion: async row => { saved.push(row); return { status: 200 } },
       importBuiltinRegion: async (row, recursive) => { imported.push({ row, recursive }); return { status: 200 } },
     },
-    '@jetlinks-web/utils': { onlyMessage: () => {} },
+    '@jetlinks-web-core/utils': { onlyMessage: () => {} },
     '@jetlinks-web-core/components': { i18nText: value => value },
     '../hooks': { useRegion: () => ({ stateInit: () => {} }) },
     '../weather/useWeatherLocations': { useWeatherLocations: () => ({ available: vue.ref(false) }) },
@@ -1113,7 +1113,7 @@ test('region translation drafts keep other languages and cancel without mutating
     '../util': load(resolve(root, 'views/resources/Region/util.ts')),
     vue,
     '@device-manager-ui/api/geo/region': { updateRegion: async data => { saved.push(data); return { status: 200 } } },
-    '@jetlinks-web/utils': { onlyMessage: () => {} },
+    '@jetlinks-web-core/utils': { onlyMessage: () => {} },
     '@jetlinks-web-core/components': { i18nText: value => value },
     '../hooks': { useRegion: () => ({ mapReadOnly: () => {}, stateInit: () => {} }) },
     '../weather/useWeatherLocations': { useWeatherLocations: () => ({ available: vue.ref(false) }) },

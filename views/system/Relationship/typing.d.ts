@@ -1,3 +1,15 @@
+export interface RelationDraft {
+    id?: string
+    relation?: string
+    objectType?: string
+    targetType?: string
+    name?: string
+    reverseName?: string
+    description?: string
+    objectTypeName?: string
+    targetTypeName?: string
+}
+
 export type dictItemType = {
     id: string,
     name: string,

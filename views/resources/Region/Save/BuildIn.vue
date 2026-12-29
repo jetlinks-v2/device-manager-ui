@@ -84,7 +84,7 @@ const renderMenu: NonNullable<TreeSelectProps['dropdownRender']> = options => {
 onScopeDispose(close)
 </script>
 
-<style scoped>
+<style scoped lang="less">
 .catalog-message {
   margin-top: var(--space-2);
 }

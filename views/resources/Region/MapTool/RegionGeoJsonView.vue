@@ -1,9 +1,12 @@
 <template>
   <div class="region-geojson-view">
     <a-skeleton v-if="loading" active />
-    <a-empty v-else-if="!data" :description="t(failed ? 'Region.map.loadFailed' : 'Region.map.noGeometry')">
-      <template v-if="failed" #default><a-button @click="load">{{ t('Region.weather.retry') }}</a-button></template>
-    </a-empty>
+    <a-result v-else-if="failed && !data" class="region-geojson-placeholder" status="warning" :title="t('Region.map.loadFailed')">
+      <template #extra>
+        <a-button @click="load">{{ t('Region.weather.retry') }}</a-button>
+      </template>
+    </a-result>
+    <a-empty v-else-if="!data" class="region-geojson-placeholder" :description="t('Region.map.noGeometry')" />
     <template v-else>
       <div class="region-geojson-chart" role="img" :aria-label="t('Region.map.boundary', { name })"><Echarts :option="option" :library="library" /></div>
       <div class="region-geojson-caption">
@@ -78,9 +81,38 @@ const option = computed<EChartsOption>(() => ({
   }],
 }))
 </script>
-<style scoped>
-.region-geojson-view { width: 100%; height: 100%; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: stretch; padding: 16px; }
-.region-geojson-view > .ant-empty { margin: auto; }
-.region-geojson-chart { flex: 1; width: 100%; min-width: 0; min-height: 240px; overflow: hidden; }
-.region-geojson-caption { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--jet-theme-text-color-secondary); padding-top: 8px; }
+<style scoped lang="less">
+.region-geojson-view {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 16px;
+}
+
+.region-geojson-placeholder {
+  margin: auto;
+}
+
+.region-geojson-chart {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 240px;
+  overflow: hidden;
+}
+
+.region-geojson-caption {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: var(--fs-12);
+  color: var(--text-color-secondary);
+  padding-top: 8px;
+}
 </style>

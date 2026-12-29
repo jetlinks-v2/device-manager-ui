@@ -2,7 +2,9 @@
   <a-modal
     open centered
     :mask-closable="false"
-    :width="600"
+    width="min(720px, calc(100vw - 48px))"
+    destroy-on-close
+    :ok-button-props="{ disabled: !ready || !canSave }"
     :title="t(mode === 'edit' ? 'Save.index.968210-0' : 'Save.index.968210-1')"
     :ok-text="t('Region.edit.save')"
     :confirm-loading="loading"
@@ -12,7 +14,13 @@
     @ok="handleSave"
     @cancel="handleCancel"
   >
-    <a-form ref="formRef" scroll-to-first-error class="region-form" layout="vertical" :model="modelRef" :disabled="loading">
+    <a-skeleton v-if="detailLoading" active />
+    <a-alert v-else-if="detailFailed" type="error" show-icon :message="t('Region.layout.detailUnavailable')">
+      <template #action>
+        <a-button size="small" @click="emit('retry')">{{ t('Region.weather.retry') }}</a-button>
+      </template>
+    </a-alert>
+    <a-form v-else-if="ready" ref="formRef" scroll-to-first-error class="region-form" layout="vertical" :model="modelRef" :disabled="loading || !canSave">
       <a-form-item name="parentId" :label="t('Save.index.968210-2')" class="half">
         <a-tree-select
           show-search allow-clear label-in-value
@@ -132,8 +140,12 @@ const props = defineProps<{
   treeData: DirectoryNode[]
   builtin: ReturnType<typeof useArea>
   mode: 'add' | 'edit'
+  detailLoading: boolean
+  detailFailed: boolean
+  canSave: boolean
 }>()
-const emit = defineEmits<{ (event: 'close' | 'save'): void }>()
+const emit = defineEmits<{ (event: 'close' | 'save' | 'retry'): void }>()
+const ready = computed(() => !props.detailLoading && !props.detailFailed && (props.mode === 'add' || !!props.data.id))
 const { t } = useI18n()
 const system = useSystemStore()
 const canDraw = computed(() => !!system.systemInfo.amap?.apiKey)
@@ -142,7 +154,7 @@ const { areaList, parentOpen, parentRestricted, parentValue, changeParent, loadi
   showEditMap, handleSave, weatherLocations, weatherSummary, weatherOpen, canImport } = useRegionSave(props, emit)
 </script>
 
-<style scoped>
+<style scoped lang="less">
 .region-form {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -124,7 +124,7 @@ const option = computed<EChartsOption>(() => ({
     symbol: (_value: unknown, params: unknown) => (params as { data: MapPointCluster }).data.points.length > 1 ? 'circle' : 'pin',
     symbolSize: (_value: unknown, params: unknown) => mapClusterSize((params as { data: MapPointCluster }).data.points.length),
     label: { show: true, formatter: params => (params.data as unknown as MapPointCluster).points.length > 1
-      ? String((params.data as unknown as MapPointCluster).points.length) : '', color: token.value.colorTextLightSolid, fontSize: 11 },
+      ? String((params.data as unknown as MapPointCluster).points.length) : '', color: token.value.colorTextLightSolid, fontSize: 12 },
     itemStyle: { color: token.value.colorPrimary, borderColor: token.value.colorBgContainer, borderWidth: 1.5 },
     emphasis: { scale: 1.25 }, z: 10,
   }],
@@ -190,24 +190,150 @@ onBeforeUnmount(() => {
   if (!props.view.hasMapKey) registerMap(mapName, { type: 'FeatureCollection', features: [] })
 })
 </script>
-<style scoped>
-.region-map-canvas { position: relative; width: 100%; height: 100%; min-height: 0; }
-.region-map-selection { position: absolute; right: 12px; top: 12px; width: min(300px, calc(100% - 24px)); max-height: calc(100% - 24px); display: flex; flex-direction: column; z-index: 20; padding: 10px 12px; border: 1px solid v-bind('token.colorBorderSecondary'); border-radius: 8px; background: v-bind('token.colorBgContainer'); box-shadow: v-bind('token.boxShadowSecondary'); }
-.region-map-selection__header { display: flex; align-items: center; gap: 8px; }
-.region-map-selection__header strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.region-map-results { min-height: 0; overflow: auto; }
-.region-map-selection__footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding-top: 8px; color: v-bind('token.colorTextSecondary'); }
-.region-map-selection > :not(.region-map-results) { flex-shrink: 0; }
-.region-map-zoom { position: absolute; left: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 4px; z-index: 10; }
-.region-map-object { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 4px; }
-.region-map-object__name { overflow-wrap: anywhere; font-weight: 500; }
-.region-map-object__actions { display: flex; align-items: center; justify-content: space-between; }
-.region-map-object small { color: v-bind('token.colorTextSecondary'); font-variant-numeric: tabular-nums; }
-.region-map-object-row.is-located { background: v-bind('token.colorPrimaryBg'); }
-.region-map-legend { position: absolute; top: 12px; left: 12px; display: flex; flex-wrap: wrap; gap: 12px; padding: 4px 8px; border-radius: 4px; background: v-bind('token.colorBgContainer'); color: v-bind('token.colorTextSecondary'); font-size: 12px; pointer-events: none; }
-.region-map-legend > span { display: inline-flex; align-items: center; gap: 5px; }
-.region-map-legend__cluster { width: 12px; height: 12px; border-radius: 50%; background: v-bind('token.colorPrimary'); }
-.region-map-legend .anticon { color: v-bind('token.colorPrimary'); }
-:global(.region-map-point) { display: block; width: 18px; height: 18px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: v-bind('token.colorPrimary'); border: 2px solid v-bind('token.colorBgContainer'); }
-:global(.region-map-cluster) { display: flex; align-items: center; justify-content: center; border-radius: 50%; background: v-bind('token.colorPrimary'); color: v-bind('token.colorTextLightSolid'); border: 2px solid v-bind('token.colorBgContainer'); font-size: 11px; }
+<style scoped lang="less">
+.region-map-canvas {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.region-map-selection {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  width: min(300px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  display: flex;
+  flex-direction: column;
+  z-index: 20;
+  padding: 10px 12px;
+  border: 1px solid v-bind('token.colorBorderSecondary');
+  border-radius: 8px;
+  background: v-bind('token.colorBgContainer');
+  box-shadow: v-bind('token.boxShadowSecondary');
+}
+
+.region-map-selection__header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.region-map-selection__header strong {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.region-map-results {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.region-map-selection__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 8px;
+  color: v-bind('token.colorTextSecondary');
+}
+
+.region-map-selection > :not(.region-map-results) {
+  flex-shrink: 0;
+}
+
+.region-map-zoom {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 10;
+}
+
+.region-map-object {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.region-map-object__name {
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+
+.region-map-object__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.region-map-object small {
+  color: v-bind('token.colorTextSecondary');
+  font-variant-numeric: tabular-nums;
+}
+
+.region-map-object-row.is-located {
+  background: v-bind('token.colorPrimaryBg');
+}
+
+.region-map-legend {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: v-bind('token.colorBgContainer');
+  color: v-bind('token.colorTextSecondary');
+  font-size: var(--fs-12);
+  pointer-events: none;
+}
+
+.region-map-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.region-map-legend__cluster {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: v-bind('token.colorPrimary');
+}
+
+.region-map-legend .anticon {
+  color: v-bind('token.colorPrimary');
+}
+
+:global(.region-map-point) {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: v-bind('token.colorPrimary');
+  border: 2px solid v-bind('token.colorBgContainer');
+}
+
+:global(.region-map-cluster) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: v-bind('token.colorPrimary');
+  color: v-bind('token.colorTextLightSolid');
+  border: 2px solid v-bind('token.colorBgContainer');
+  font-size: var(--fs-12);
+}
 </style>

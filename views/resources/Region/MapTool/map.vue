@@ -35,8 +35,10 @@
         v-if="showDistrict"
         :adcode="adbode"
         :styles="{
-          'stroke-width': 2,
-          'fill': 'rgba(0,176,255, 0.2)'
+          strokeWeight: 2,
+          strokeColor: token.colorPrimary,
+          fillColor: token.colorPrimary,
+          fillOpacity: 0.2,
         }"
       />
       <GeoJson
@@ -101,30 +103,30 @@ import RegionMapPane from './RegionMapPane.vue'
 import { useRegion } from '../hooks'
 import type { MapArea } from '@device-manager-ui/api/geo/map'
 import { computed } from 'vue'
+import { theme } from 'ant-design-vue'
 import { useSystemStore } from '@jetlinks-web-core/store/system'
 import RegionGeoJsonView from './RegionGeoJsonView.vue'
 defineProps<{ selectCode?: string; geoJson?: unknown; areaName?: string; builtin: boolean; area?: MapArea }>()
 const emit = defineEmits<{ navigate: [id: string] }>()
 const regionState = useRegion()
 const system = useSystemStore()
+const { token } = theme.useToken()
 const hasMapKey = computed(() => !!system.systemInfo.amap?.apiKey)
 defineOptions({ name: 'RegionMap' })
 const { mapRef, showPolygon, pathData, isEdit, layerId, dragend, updateRectangle, polygonInit, showCircle, showRectangle, showDistrict, adbode, showGeoJson, showTool, toolType, toolDraw, showToolDom, toolSave, toolClose, changeToolType, hasHistory, onRevoke, onDelete, mapActions } = useRegionMap()
 defineExpose(mapActions)
 </script>
 
-<style lang="less" scoped>
+<style scoped lang="less">
 .region-map {
   position: relative;
-  //height: 50rem;
   height: 100%;
 
-  .map-tool{
+  .map-tool {
     position: absolute;
     top: 20%;
     right: 1.25rem;
     z-index: 3;
-
 
     .map-tool-content {
       display: flex;
@@ -134,14 +136,15 @@ defineExpose(mapActions)
       .tool-item-group {
         display: flex;
         flex-direction: column;
-        border: 1px solid #e3e3e3;
-        background-color: #fff;
+        border: 1px solid var(--line);
+        background-color: var(--bg);
         border-radius: 0.25rem;
-        box-shadow: 0 0 1rem rgba(#000, .15);
+        box-shadow: var(--shadow-2);
 
         .tool-item {
           padding: 0.25rem 0.375rem;
-          color: #333;
+          cursor: pointer;
+          color: var(--text-color);
           font-size: var(--fs-16);
 
           &:first-child {
@@ -155,21 +158,21 @@ defineExpose(mapActions)
           }
 
           &:not(:first-child) {
-            border-top: 1px solid #e3e3e3;
+            border-top: 1px solid var(--line);
           }
 
           &.active {
-            background-color: var(--jet-theme-primary, var(--ant-color-primary, #1677FF));
-            color: #fff;
+            background-color: var(--primary-color);
+            color: var(--bg);
           }
 
           &.disabled {
-            cursor: not-allowed !important;
-            background-color: #efefef;
+            cursor: not-allowed;
+            background-color: var(--shell-btn-disabled-bg);
+            color: var(--text-color-disabled);
 
             > span {
-              cursor: not-allowed !important;
-              color: #666;
+              pointer-events: none;
             }
           }
         }

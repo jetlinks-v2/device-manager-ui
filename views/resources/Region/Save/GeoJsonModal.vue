@@ -1,7 +1,8 @@
 <template>
   <a-modal
     open
-    :width="650"
+    width="min(720px, calc(100vw - 48px))"
+    destroy-on-close
     :title="$t('Save.GeoJsonModal.692990-0')"
     :maskClosable="false"
     @ok="handleSave"
@@ -12,7 +13,7 @@
     </div>
     <monaco-editor
       language="json"
-      style="height: 25rem"
+      class="geo-json-editor"
       v-model:modelValue="myValue"
     />
   </a-modal>
@@ -20,7 +21,7 @@
 
 <script setup lang="ts">
 
-import {onlyMessage} from "@jetlinks-web/utils";
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -47,6 +48,8 @@ const handleCancel = () => {
 
 </script>
 
-<style scoped>
-
+<style scoped lang="less">
+.geo-json-editor {
+  height: min(25rem, calc(100dvh - 14rem));
+}
 </style>

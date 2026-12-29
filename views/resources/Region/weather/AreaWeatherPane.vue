@@ -86,11 +86,50 @@ const environmentExpired = computed(() => (solar.value || air.value)?.expiresAt 
 const inheritedFrom = computed(() => report.value?.sourceAreaId && report.value.sourceAreaId !== report.value.requestedAreaId
   ? report.value.sourceAreaName ?? undefined : undefined)
 </script>
-<style scoped>
-.area-weather-pane { height: 100%; min-height: 0; overflow: auto; padding: 1rem; display: flex; flex-direction: column; gap: 1rem; }
-.weather-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-height: 24px; }
-.weather-location { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; color: var(--jet-theme-text-color-secondary); font-size: 13px; line-height: 20px; }
-.weather-location-name { overflow-wrap: anywhere; }
-.weather-location-coordinates { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.weather-context-hint { margin: 0; color: var(--jet-theme-text-color-secondary); font-size: var(--fs-meta, 12px); }
+<style scoped lang="less">
+.area-weather-pane {
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.weather-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-height: 24px;
+}
+
+.weather-location {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  color: var(--text-color-secondary);
+  font-size: var(--fs-13);
+  line-height: 20px;
+}
+
+.weather-location-name {
+  overflow-wrap: anywhere;
+}
+
+.weather-location-coordinates {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.weather-context-hint {
+  margin: 0;
+  color: var(--text-color-secondary);
+  font-size: var(--fs-12);
+}
 </style>

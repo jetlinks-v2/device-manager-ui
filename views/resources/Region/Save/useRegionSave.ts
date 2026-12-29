@@ -1,8 +1,8 @@
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onScopeDispose, reactive, ref, watch } from 'vue'
 import { cloneDeep, omit } from 'lodash-es'
 import type { FormInstance } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import { i18nText } from '@jetlinks-web-core/components'
 import { importBuiltinRegion, updateRegion, type BuiltinRegion, type RegionDirectoryRow } from '@device-manager-ui/api/geo/region'
 import { useRegion, type RegionForm, type useArea } from '../hooks'
@@ -21,6 +21,9 @@ interface ParentOption {
 }
 
 interface EditorProps {
+  detailLoading: boolean
+  detailFailed: boolean
+  canSave: boolean
   data: Partial<RegionForm> & { state?: RegionDirectoryRow['state'] }
   treeData: DirectoryNode[]
   builtin: Pick<ReturnType<typeof useArea>, 'hasChildren'>
@@ -29,12 +32,12 @@ interface EditorProps {
 
 /** 每次开窗独立持有草稿，地图往返恢复草稿。导入范围仅在这次提交生效。 */
 export function useRegionSave(props: EditorProps, emit: (event: 'close' | 'save') => void) {
+  let disposed = false
+  onScopeDispose(() => { disposed = true })
   const { t, locale } = useI18n()
   const regionState = useRegion()
   const weatherLocations = regionState.weatherLocations ?? useWeatherLocations()
-  const original = props.data
-  const draft = regionState.saveCache || original
-  const changingSource = ref(props.mode === 'add' || !!regionState.saveCache || !draft.code)
+  const changingSource = ref(false)
   const weatherOpen = ref(false)
   const parentOpen = ref(false)
   const loading = ref(false)
@@ -42,25 +45,42 @@ export function useRegionSave(props: EditorProps, emit: (event: 'close' | 'save'
   const geoJsonVisible = ref(false)
   const formRef = ref<FormInstance>()
   const scope = ref<'none' | 'direct' | 'all'>('none')
-  const initialFullName = original.properties?.customFullName === false ? '' : original.fullName ?? ''
   const modelRef = reactive<RegionForm>({
-    ...cloneDeep(omit(draft, ['children', 'state', 'properties'])),
-    fullName: regionState.saveCache ? draft.fullName : initialFullName,
-    sortIndex: draft.sortIndex ?? 1,
-    properties: {
-      type: 'builtin',
-      partition: 'none',
-      ...cloneDeep(omit(draft.properties || {}, ['sync', 'syncAll'])),
-    },
+    sortIndex: 1,
+    properties: { type: 'builtin', partition: 'none' },
   })
   const isBuiltin = computed(() => modelRef.properties.type === 'builtin')
-  let builtin: NonNullable<typeof regionState.builtinDraft> = regionState.builtinDraft || (isBuiltin.value
-    ? { code: modelRef.code, name: modelRef.name, level: modelRef.properties.catalogLevel }
-    : {})
-  let customCode = isBuiltin.value ? undefined : modelRef.code
-  const builtinName = ref(builtin.name)
-  const selectedId = ref(builtin.id)
-  const canCheckChildren = computed(() => isBuiltin.value && !!modelRef.code && original.state?.value !== 'disabled')
+  let builtin: NonNullable<typeof regionState.builtinDraft> = {}
+  let customCode: string | undefined
+  const builtinName = ref<string>()
+  const selectedId = ref<string>()
+  let initialFullName = ''
+
+  // 详情就绪后再初始化草稿，避免用树节点摘要覆盖完整配置。
+  watch(() => props.detailLoading || props.detailFailed ? undefined : props.data, original => {
+    if (!original) return
+    const draft = regionState.saveCache || original
+    changingSource.value = props.mode === 'add' || !!regionState.saveCache || !draft.code
+    initialFullName = original.properties?.customFullName === false ? '' : original.fullName ?? ''
+    Object.assign(modelRef, cloneDeep(omit(draft, ['children', 'state', 'properties'])), {
+      fullName: regionState.saveCache ? draft.fullName : initialFullName,
+      sortIndex: draft.sortIndex ?? 1,
+      properties: {
+        type: 'builtin',
+        partition: 'none',
+        ...cloneDeep(omit(draft.properties || {}, ['sync', 'syncAll'])),
+      },
+    })
+    builtin = regionState.builtinDraft || (isBuiltin.value
+      ? { code: modelRef.code, name: modelRef.name, level: modelRef.properties.catalogLevel }
+      : {})
+    customCode = isBuiltin.value ? undefined : modelRef.code
+    builtinName.value = builtin.name
+    selectedId.value = builtin.id
+    regionState.saveCache = undefined
+    regionState.builtinDraft = undefined
+  }, { immediate: true })
+  const canCheckChildren = computed(() => isBuiltin.value && !!modelRef.code && props.data.state?.value !== 'disabled')
   const hasChildren = ref(true)
   const canImport = computed(() => canCheckChildren.value && hasChildren.value)
 
@@ -79,8 +99,6 @@ export function useRegionSave(props: EditorProps, emit: (event: 'close' | 'save'
       if (!signal.aborted) hasChildren.value = true
     }
   }, { immediate: true })
-  regionState.saveCache = undefined
-  regionState.builtinDraft = undefined
 
   // 只在选择上级时生成候选，收起时只取当前上级的名称。
   const parent = computed(() => {
@@ -113,6 +131,7 @@ export function useRegionSave(props: EditorProps, emit: (event: 'close' | 'save'
   function changeParent(value?: { value: string }) {
     if (parentRestricted.value) return
     modelRef.parentId = value?.value
+    const original = props.data
     const siblings = value ? parent.value?.children : props.treeData
     modelRef.sortIndex = modelRef.parentId === original.parentId && original.sortIndex != null
       ? original.sortIndex
@@ -176,6 +195,7 @@ export function useRegionSave(props: EditorProps, emit: (event: 'close' | 'save'
   }
 
   function payload() {
+    const original = props.data
     const data = omit(modelRef, ['features'])
     data.parentId = modelRef.parentId || ''
     // 未编辑时不回传旧值。空字符串明确要求恢复自动生成。
@@ -202,7 +222,7 @@ export function useRegionSave(props: EditorProps, emit: (event: 'close' | 'save'
   }
 
   async function handleSave() {
-    if (loading.value || !formRef.value) return
+    if (loading.value || !formRef.value || props.detailLoading || props.detailFailed) return
     loading.value = true
     saveError.value = undefined
     try {
@@ -212,10 +232,16 @@ export function useRegionSave(props: EditorProps, emit: (event: 'close' | 'save'
         if (modelRef.properties.weatherQuery) weatherOpen.value = true
         return
       }
+      if (disposed) return
+      if (props.canSave === false) {
+        saveError.value = t('Region.edit.permissionDenied')
+        return
+      }
       const data = payload()
       const response = canImport.value && scope.value !== 'none'
         ? await importBuiltinRegion(data, scope.value === 'all')
         : await updateRegion(data, { hiddenError: true })
+      if (disposed) return
       if (response.status !== 200 || response.success === false) throw response
       regionState.showGeoJson = true
       regionState.stateInit()

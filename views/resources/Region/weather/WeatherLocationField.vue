@@ -54,8 +54,20 @@ const options = computed(() => props.locations.map(location => ({
   description: `${location.longitude}, ${location.latitude} · ${location.coverage}`,
 })))
 </script>
-<style scoped>
-.weather-location-hint { color: var(--jet-theme-text-color-secondary); margin: 0.375rem 0 0; }
-.weather-location-mode { margin-bottom: 0.5rem; }
-.weather-coordinate-fields { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+<style scoped lang="less">
+.weather-location-hint {
+  color: var(--text-color-secondary);
+  margin: 0.375rem 0 0;
+}
+
+.weather-location-mode {
+  margin-bottom: 0.5rem;
+}
+
+.weather-coordinate-fields {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
 </style>

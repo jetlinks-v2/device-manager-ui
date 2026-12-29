@@ -145,6 +145,7 @@ const getComponents = () => ({})
  * 不需要把开关写进 `baseMenu.json` 再重新初始化菜单。
  */
 const getContentPanelOverrides = () => ({
+  'system/Relationship': { padding: 0 },
   'system/Region': { padding: 0 },
   'device/Firmware': { padding: 0 },
   'iot-user/device/Firmware': { padding: 0 },

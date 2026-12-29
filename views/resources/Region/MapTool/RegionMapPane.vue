@@ -9,9 +9,12 @@
       <a-tooltip :title="t('Region.map.refresh')"><a-button type="text" :loading="loading" :aria-label="t('Region.map.refresh')" @click="load"><ReloadOutlined /></a-button></a-tooltip>
     </div>
     <a-skeleton v-if="loading && !scene" class="region-map-placeholder" active />
-    <a-empty v-else-if="!canRenderMap" class="region-map-placeholder" :description="t(failed ? 'Region.map.loadFailed' : 'Region.map.noGeometry')">
-      <a-button v-if="failed" @click="load">{{ t('Region.weather.retry') }}</a-button>
-    </a-empty>
+    <a-result v-else-if="failed && !canRenderMap" class="region-map-placeholder" status="warning" :title="t('Region.map.loadFailed')">
+      <template #extra>
+        <a-button @click="load">{{ t('Region.weather.retry') }}</a-button>
+      </template>
+    </a-result>
+    <a-empty v-else-if="!canRenderMap" class="region-map-placeholder" :description="t('Region.map.noGeometry')" />
     <template v-else>
       <div class="region-map-body" role="region" :aria-label="t('Region.map.boundary', { name: area.name })">
         <RegionMapCanvas :key="area.id + ':' + revision + ':' + hasMapKey" :view="view!" @viewport="updateViewport" @open="openDetail" />
@@ -62,14 +65,77 @@ const view = computed(() => scene.value ? { scene: scene.value, points: objectsV
   hasMapKey: hasMapKey.value, canOpenDetails: !!detailRoute.value } : undefined)
 const openDetail = (point: GeoMapPoint) => { if (detailRoute.value && point.objectType === 'device') void menu.jumpPage(detailRoute.value, { params: { id: point.objectId } }) }
 </script>
-<style scoped>
-.region-map-pane { display: flex; flex-direction: column; height: 100%; min-width: 0; min-height: 0; }
-.region-map-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 8px 12px; }
-.region-map-layer.is-active { color: v-bind('token.colorPrimary'); background: v-bind('token.colorPrimaryBg'); }
-.region-map-toolbar__space { flex: 1; }
-.region-map-placeholder { padding: 24px; margin: auto; }
-.region-map-body { position: relative; flex: 1; min-height: 180px; }
-.region-map-progress { display: flex; align-items: center; gap: 8px; position: absolute; top: 12px; left: 12px; border-radius: 6px; background: v-bind('token.colorBgContainer'); padding: 6px 10px; color: v-bind('token.colorTextSecondary'); font-size: 12px; pointer-events: none; }
-.region-map-caption { display: flex; align-items: center; align-content: center; justify-content: center; flex-wrap: wrap; gap: 4px 12px; box-sizing: border-box; height: 56px; flex-shrink: 0; overflow-y: auto; padding: 8px 12px; color: v-bind('token.colorTextSecondary'); font-size: 12px; line-height: 18px; }
-.region-map-warning { color: v-bind('token.colorWarningText'); }
+<style scoped lang="less">
+.region-map-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.region-map-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px 12px;
+}
+
+.region-map-layer.is-active {
+  color: v-bind('token.colorPrimary');
+  background: v-bind('token.colorPrimaryBg');
+}
+
+.region-map-toolbar__space {
+  flex: 1;
+}
+
+.region-map-placeholder {
+  padding: 24px;
+  margin: auto;
+}
+
+.region-map-body {
+  position: relative;
+  flex: 1;
+  min-height: 180px;
+}
+
+.region-map-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  border-radius: 6px;
+  background: v-bind('token.colorBgContainer');
+  padding: 6px 10px;
+  color: v-bind('token.colorTextSecondary');
+  font-size: var(--fs-12);
+  pointer-events: none;
+}
+
+.region-map-caption {
+  display: flex;
+  align-items: center;
+  align-content: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  box-sizing: border-box;
+  height: 56px;
+  flex-shrink: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 12px;
+  color: v-bind('token.colorTextSecondary');
+  font-size: var(--fs-12);
+  line-height: 18px;
+}
+
+.region-map-warning {
+  color: v-bind('token.colorWarningText');
+}
 </style>

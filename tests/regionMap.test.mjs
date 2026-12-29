@@ -27,7 +27,7 @@ function rectangleEditor() {
   const { useHistory } = load('views/resources/Region/hooks.ts', { vue, '@device-manager-ui/api/geo/region': {} }, { computed: vue.computed })
   const editor = load(`${regionMapToolPath}useRegionMap.ts`, {
     vue, 'vue-i18n': { useI18n: () => ({ t: value => value }) },
-    '@jetlinks-web/utils': { randomNumber: () => 1, onlyMessage: value => warnings.push(value) },
+    '@jetlinks-web-core/utils': { randomNumber: () => 1, onlyMessage: value => warnings.push(value) },
     '../hooks': { useRegion: () => state, useHistory }, '../util': { MAP_TOOL: mapTool }, './regionGeoJson': regionGeoJson,
   }).useRegionMap()
   return { editor, saved, state, warnings }
@@ -226,6 +226,7 @@ async function renderPane({ hasMapKey, failed = false, children = { features: []
   app.component('ATooltip', (_, { slots }) => slots.default())
   app.component('AButton', (_, { slots }) => vue.h('button', slots.default()))
   app.component('AEmpty', ({ description }, { slots }) => vue.h('div', { 'data-empty': description }, slots.default?.()))
+  app.component('AResult', ({ title, status }, { slots }) => vue.h('div', { 'data-result': title, 'data-status': status }, [slots.extra?.(), slots.default?.()]))
   app.component('ASkeleton', () => vue.h('div', 'skeleton'))
   app.component('ASpin', () => null)
   return renderToString(app)
@@ -253,7 +254,7 @@ test('a map key still requires a loaded scene and preserves the retry action on 
   assert.match(pending, /skeleton/)
   assert.doesNotMatch(pending, /data-canvas|data-empty/)
   const failed = await renderPane({ hasMapKey: true, failed: true })
-  assert.match(failed, /data-empty="Region\.map\.loadFailed"/)
+  assert.match(failed, /data-result="Region\.map\.loadFailed"/)
   assert.match(failed, /<button>Region\.weather\.retry<\/button>/)
   assert.doesNotMatch(failed, /data-canvas/)
 })
