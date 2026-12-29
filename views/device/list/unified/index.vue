@@ -125,7 +125,7 @@
    </div>
     <slot name="guide" :request="guideRequest" :configuration-request="configurationRequest" :project-id="guideProjectId" :refresh="refresh" />
     <component v-if="createEntry" :is="createEntry.component" :open="true" @update:open="createEntry = undefined" @saved="refresh" />
-    <IotAddDeviceDrawer v-if="!editing || editing.category === 'device'" v-model:open="editOpen" :allowed="drawerAllowed" :project-id="projectId" :device="editing" :initial-product-id="initialProductId" :initial-template-id="initialTemplateId" :product-filter="createDrawerOptions" @saved="refresh" @created="handleDeviceCreated" />
+    <IotAddDeviceDrawer v-if="!editing || editing.category === 'device'" v-model:open="editOpen" :allowed="drawerAllowed" :project-id="projectId" :device="editing" :initial-product-id="initialProductId" :initial-template-id="initialTemplateId" :product-filter="createDrawerOptions" @saved="refresh" @refresh="refresh" @created="handleDeviceCreated" />
     <component v-else-if="editing && providerOf(editing)?.editComponent" :is="providerOf(editing)?.editComponent" v-model:open="editOpen" :allowed="drawerAllowed" :gateway="editing" :device="editing" :project-id="projectId" @saved="refresh" />
     <DeviceImport v-if="deviceImportOpen" :initial-product-id="deviceImportProductId" :auto-advance-initial-product="productOnboardingDeviceImport" @cancel="deviceImportOpen = false" @save="handleDeviceImportSaved" />
     <DeviceExport v-if="deviceExportOpen" :data="bulkQuery" :allowed="canDeviceBatchAction('export')" :disabled="bulkDisabled" @close="deviceExportOpen = false" />

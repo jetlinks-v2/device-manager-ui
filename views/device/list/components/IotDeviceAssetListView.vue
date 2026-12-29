@@ -88,6 +88,7 @@
     :device="editingDevice"
     @created="handleDeviceCreated"
     @saved="onDeviceSaved"
+    @refresh="refreshTable"
   />
 
   <IotDeviceAssignGroupModal
@@ -134,7 +135,7 @@ import BatchDropdown from '@jetlinks-web-core/components/BatchDropdown/index.vue
 import { useIotDeviceAssetListView } from './useIotDeviceAssetListView'
 
 
-const { $t, projectId, devices, assignGroupOpen, assignGroupSaving, assignGroupError, assignAreaOpen, assignAreaSaving, assignAreaError, filterTerms, filterFields, commonFilterFields, submittedTerms, areaOptions, groupOptions, spaceAreaSupported, scopeType, scopeId, handleFilterTermsUpdate, handleFilterSearch, loadError, tableParams, tableRequest, totalDeviceCount, areaDeviceCounts, groupDeviceCounts, unboundAreaDeviceCount, unassignedGroupDeviceCount, boundAreaDeviceCount, assignedGroupDeviceCount, canAddGroup, canUpdateGroup, canDeleteGroup, groupDialogError, groupDialogMode, groupDialogOpen, groupEditing, groupSaving, groupMoving, moveGroup, openCreateChildGroup, openCreateGroup, openEditGroup, saveGroup, deviceFormOpen, editingDevice, actionBusyId, openCreateDrawer, onDeviceSaved, openEditDrawer, isDeviceDisabled, toggleDeviceEnabled, deleteDevice, rowSelection, selectedRowKeys, batchActions, connectionStatusOf, productNameText, areaText, areaFullText, groupText, groupFullText, hasFilterValue, goToDetail, handleDeviceCreated, handleScopeChange, confirmDeleteGroup, assignSelectedDevicesToArea, assignSelectedDevicesToGroup, DefineEmptyCreate, EmptyCreateButton } = useIotDeviceAssetListView()
+const { $t, projectId, devices, assignGroupOpen, assignGroupSaving, assignGroupError, assignAreaOpen, assignAreaSaving, assignAreaError, filterTerms, filterFields, commonFilterFields, submittedTerms, areaOptions, groupOptions, spaceAreaSupported, scopeType, scopeId, handleFilterTermsUpdate, handleFilterSearch, loadError, tableParams, tableRequest, refreshTable, totalDeviceCount, areaDeviceCounts, groupDeviceCounts, unboundAreaDeviceCount, unassignedGroupDeviceCount, boundAreaDeviceCount, assignedGroupDeviceCount, canAddGroup, canUpdateGroup, canDeleteGroup, groupDialogError, groupDialogMode, groupDialogOpen, groupEditing, groupSaving, groupMoving, moveGroup, openCreateChildGroup, openCreateGroup, openEditGroup, saveGroup, deviceFormOpen, editingDevice, actionBusyId, openCreateDrawer, onDeviceSaved, openEditDrawer, isDeviceDisabled, toggleDeviceEnabled, deleteDevice, rowSelection, selectedRowKeys, batchActions, connectionStatusOf, productNameText, areaText, areaFullText, groupText, groupFullText, hasFilterValue, goToDetail, handleDeviceCreated, handleScopeChange, confirmDeleteGroup, assignSelectedDevicesToArea, assignSelectedDevicesToGroup, DefineEmptyCreate, EmptyCreateButton } = useIotDeviceAssetListView()
 </script>
 
 <style scoped src="../styles/device-list-view.less" lang="less"></style>

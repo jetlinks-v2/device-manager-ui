@@ -37,7 +37,7 @@ test('guided product preselection enters basic device information while manual s
   assert.doesNotMatch(templateSelectionHandler, /enterConfigurationStep\(\)/)
   assert.match(drawerSource, /currentStep\.value === 0\) return initialTemplateLoading\.value \|\| !selectedSource\.value/)
   assert.match(drawerSource, /if \(currentStep\.value === 0\) \{[\s\S]*enterConfigurationStep\(\)/)
-  assert.match(drawerSource, /:show-close="isEditMode \|\| isCreating \|\| currentStep === 0"/)
+  assert.match(drawerSource, /:show-close="isEditMode \|\| showInstallProgress \|\| currentStep === 0"/)
 })
 
 test('embedded media creation keeps common fields and the dialog footer in the device module', () => {
@@ -74,6 +74,14 @@ test('device creation and editing keep group bindings multi-select while preserv
   assert.match(addDrawerHookSource, /groupId:\s*\[\]\s*as string\[\]/)
   assert.match(addDrawerHookSource, /groupId:\s*form\.groupId\[0\][\s\S]*scenario:[\s\S]*form\.groupId\[0\]/)
   assert.match(addDrawerHookSource, /groupIds:\s*\[\.\.\.form\.groupId\]/)
+})
+
+test('closing an unconfirmed or recoverable install refreshes the list and keeps bindings', () => {
+  assert.match(drawerSource, /\(event: 'refresh'\): void/)
+  assert.match(drawerSource, /const shouldRefresh = Boolean\(installRecovery\.value \|\| installUnconfirmed\.value\)/)
+  assert.match(drawerSource, /await onClose\(\)[\s\S]*if \(shouldRefresh\) emit\('refresh'\)/)
+  assert.match(addDrawerHookSource, /const recovery = installRecovery\.value[\s\S]*saveIotDeviceAreaGroupBindings\(/)
+  assert.match(addDrawerHookSource, /deviceId: recovery\.deviceId[\s\S]*groupIds: \[\.\.\.form\.groupId\]/)
 })
 
 test('device icons reuse product-style upload and searches preserve raw editor terms', () => {

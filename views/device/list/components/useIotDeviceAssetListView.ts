@@ -296,6 +296,7 @@ export function useIotDeviceAssetListView() {
     loadError,
     tableParams,
     tableRequest,
+    refreshTable,
     totalDeviceCount,
     areaDeviceCounts,
     groupDeviceCounts,

@@ -199,6 +199,7 @@
       device-type="childrenDevice"
       :parent-id="props.device.id"
       @created="onChildDeviceCreated"
+      @refresh="refresh"
     />
   </section>
 </template>
