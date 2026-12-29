@@ -4,9 +4,9 @@
       <span v-if="!view.loading && !view.error" class="realtime-resource__count">{{ t('components.RealtimeResource.nodeCount', [view.rows.length]) }}</span>
       <div class="realtime-resource__actions">
         <span v-if="view.updatedAt" class="realtime-resource__updated">{{ t('components.RealtimeResource.updatedAt', [view.updatedAt]) }}</span>
-        <a-tag v-if="!isEdit && !view.loading && !view.error" color="processing">{{ t('components.RealtimeResource.liveInterval') }}</a-tag>
+        <a-tag v-if="!isEdit && !view.loading && !view.error" class="realtime-resource__live-tag" :bordered="false">{{ t('components.RealtimeResource.liveInterval') }}</a-tag>
         <a-tooltip :title="t('components.MonitorRefresh.button')">
-          <a-button type="text" :loading="view.loading" :disabled="isEdit" :aria-label="t('components.MonitorRefresh.button')" @click="view.refresh">
+          <a-button class="realtime-resource__refresh" type="text" :loading="view.loading" :disabled="isEdit" :aria-label="t('components.MonitorRefresh.button')" @click="view.refresh">
             <template #icon><AIcon type="ReloadOutlined" /></template>
           </a-button>
         </a-tooltip>

@@ -16,16 +16,40 @@ import { infrastructureLayoutStorageKey } from './infrastructureDashboardLayout'
 defineOptions({ name: 'DashBoardPage' })
 const { catalog, loading, errors, reload, dashboard } = useInfrastructureDashboard()
 </script>
-<style scoped>
-.infrastructure-dashboard { width: 100%; min-width: 0; padding-bottom: var(--space-4, 16px); }
-.infrastructure-dashboard__state { min-height: 30rem; display: grid; place-items: center; }
-.infrastructure-dashboard :deep(.dashboard-card-layout),
-.infrastructure-dashboard :deep(.dashboard-card-content) {
+<style scoped lang="less">
+.infrastructure-dashboard {
+  width: 100%;
+  min-width: 0;
+  padding-bottom: var(--space-4);
+}
+
+.infrastructure-dashboard__state {
+  min-height: 30rem;
+  display: grid;
+  place-items: center;
+}
+
+/* 与告警中心一致，由外层页面承担纵向滚动。 */
+.infrastructure-dashboard :deep(.dashboard-card-layout) {
   height: auto;
-  /* 网格负 margin 贴齐卡片边缘；横向裁切避免撑宽整页，纵向仍由页面滚动。 */
+  overflow: visible;
+}
+
+/* 保证页面的自然高度规则优先于画布内部嵌套选择器，不受样式加载顺序影响。 */
+main.infrastructure-dashboard :deep(.dashboard-card-layout > .dashboard-card-content) {
+  height: auto;
+  overflow: visible;
+  scrollbar-gutter: auto;
+}
+
+/* 外扩 2px 裁切边界，避免奇数宽度下右列卡片被切掉右边框。 */
+.infrastructure-dashboard :deep(.dashboard-grid) {
+  box-sizing: border-box;
+  width: auto;
+  min-height: 0;
+  margin-inline: -2px;
+  padding-inline: 2px;
   overflow-x: clip;
   overflow-y: visible;
 }
-.infrastructure-dashboard :deep(.dashboard-card-content) { scrollbar-gutter: auto; }
-.infrastructure-dashboard :deep(.dashboard-grid) { min-height: 0; }
 </style>

@@ -22,12 +22,43 @@ import TrendToolbar from './TrendToolbar.vue'
 import NodeFocusSelector from './NodeFocusSelector.vue'
 defineProps({ view: { type: Object as PropType<TrendView>, required: true } })
 </script>
-<style scoped>
-.trend-custom-range { flex: 0 0 100%; min-width: 0; overflow-wrap: anywhere; color: var(--ink-3, #86909c); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
-.monitor-trend-chart { flex: 1; min-height: 100px; min-width: 0; }
-.trend-legend { display: flex; gap: 12px; color: var(--ink-3); font-size: 12px; }
-.trend-legend span { display: inline-flex; align-items: center; gap: 6px; }
-.trend-legend i { width: 20px; border-top: 2px solid currentColor; }
-.trend-legend .secondary { border-top-style: dashed; }
+<style scoped lang="less">
+.trend-custom-range {
+  flex: 0 0 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--shell-ink-muted);
+  font-size: var(--fs-12);
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.monitor-trend-chart {
+  flex: 1;
+  min-width: 0;
+  min-height: 100px;
+}
+
+.trend-legend {
+  display: flex;
+  gap: 12px;
+  color: var(--shell-ink-muted);
+  font-size: var(--fs-12);
+}
+
+.trend-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.trend-legend i {
+  width: 20px;
+  border-top: 2px solid currentColor;
+}
+
+.trend-legend .secondary {
+  border-top-style: dashed;
+}
 </style>
 <style lang="less" src="./monitorTooltip.less"></style>

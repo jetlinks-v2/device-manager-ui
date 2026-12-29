@@ -41,17 +41,18 @@ export interface NodeSeriesVisual {
   z: number
 }
 
-const NODE_COLORS = [
-  '#1677ff',
-  '#13c2c2',
-  '#52c41a',
-  '#722ed1',
-  '#fa8c16',
-  '#2f54eb',
-  '#fa541c',
-  '#08979c',
-  '#7cb305',
-  '#d48806',
+/** 低眩光纯色分类色板，与光学天青同族，不含紫色。 */
+export const NODE_COLORS = [
+  '#0284c7',
+  '#38bdf8',
+  '#5ec29f',
+  '#ee9f4a',
+  '#0891b2',
+  '#64748b',
+  '#3b82f6',
+  '#d97706',
+  '#14b8a6',
+  '#e07a5f',
 ]
 
 const numberValue = (value: unknown): number | undefined => {

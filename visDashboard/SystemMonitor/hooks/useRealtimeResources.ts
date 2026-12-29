@@ -10,7 +10,7 @@ import {
 
 type MetricKey = 'cpuJvm' | 'memoryJvm' | 'cpuSystem' | 'memorySystem' | 'disk' | 'tcpConnectionsEstablished'
 interface ResourceColumn { key: MetricKey; label: string; kind: 'percent' | 'usage' | 'count' }
-export interface RealtimeDetailItem { label: string; value: string; tooltip?: string }
+export interface RealtimeDetailItem { label: string; value: string; tooltip?: string; unavailable?: boolean }
 export interface RealtimeDetailGroup { title: string; items: RealtimeDetailItem[] }
 
 /** 实时表仅维护本地排序与展开，共享采样及趋势选择不受表格操作影响。 */
@@ -75,26 +75,31 @@ export function useRealtimeResources(isEdit: Ref<boolean>) {
       ...pressures.map(value => percentText(value)),
     ])
   }
-  const detailGroups = (node: RealtimeNode): RealtimeDetailGroup[] => [
-    { title: t('components.RealtimeResource.runtimeDetails'), items: [
-      { label: t('components.RealtimeResource.logicalCores'), value: valid(node.cpuLogicalProcessors)
-        ? t('components.RealtimeResource.coreCount', [numberText(node.cpuLogicalProcessors)]) : noData() },
-      { label: t('components.RealtimeResource.systemLoad'), value: [node.cpuLoadAverage1m, node.cpuLoadAverage5m, node.cpuLoadAverage15m]
-        .some(valid) ? [node.cpuLoadAverage1m, node.cpuLoadAverage5m, node.cpuLoadAverage15m].map(value => numberText(value, 2)).join(' / ') : noData() },
-      { label: t('components.RealtimeResource.loadPressure'), value: percentText(node.cpuLoadPressure), tooltip: loadTooltip(node) },
-      { label: t('components.RealtimeResource.nonHeapUsed'), value: memoryText(node.memoryJvmNonHeapUsed) },
-    ] },
-    { title: t('components.RealtimeResource.diskDetails'), items: [
-      { label: t('components.RealtimeResource.diskReadRate'), value: rateText(node.diskReadBytesPerSecond) },
-      { label: t('components.RealtimeResource.diskWriteRate'), value: rateText(node.diskWriteBytesPerSecond) },
-    ] },
-    { title: t('components.RealtimeResource.networkDetails'), items: [
-      { label: t('components.RealtimeResource.downloadRate'), value: rateText(node.networkReceiveBytesPerSecond) },
-      { label: t('components.RealtimeResource.uploadRate'), value: rateText(node.networkSendBytesPerSecond) },
-      { label: t('components.RealtimeResource.packetLossRate'), value: percentText(node.receivePacketLossRate, 2) },
-      { label: t('components.RealtimeResource.tcpRetransmissionRate'), value: percentText(node.tcpRetransmissionRate, 2) },
-    ] },
-  ]
+  const detailItem = (label: string, available: boolean, value: string, tooltip?: string): RealtimeDetailItem => ({
+    label, value: available ? value : noData(), unavailable: !available, ...(tooltip ? { tooltip } : {}),
+  })
+  const detailGroups = (node: RealtimeNode): RealtimeDetailGroup[] => {
+    const loads = [node.cpuLoadAverage1m, node.cpuLoadAverage5m, node.cpuLoadAverage15m]
+    return [
+      { title: t('components.RealtimeResource.runtimeDetails'), items: [
+        detailItem(t('components.RealtimeResource.logicalCores'), valid(node.cpuLogicalProcessors),
+          t('components.RealtimeResource.coreCount', [numberText(node.cpuLogicalProcessors)])),
+        detailItem(t('components.RealtimeResource.systemLoad'), loads.some(valid), loads.map(value => numberText(value, 2)).join(' / ')),
+        detailItem(t('components.RealtimeResource.loadPressure'), valid(node.cpuLoadPressure), percentText(node.cpuLoadPressure), loadTooltip(node)),
+        detailItem(t('components.RealtimeResource.nonHeapUsed'), valid(node.memoryJvmNonHeapUsed), memoryText(node.memoryJvmNonHeapUsed)),
+      ] },
+      { title: t('components.RealtimeResource.diskDetails'), items: [
+        detailItem(t('components.RealtimeResource.diskReadRate'), valid(node.diskReadBytesPerSecond), rateText(node.diskReadBytesPerSecond)),
+        detailItem(t('components.RealtimeResource.diskWriteRate'), valid(node.diskWriteBytesPerSecond), rateText(node.diskWriteBytesPerSecond)),
+      ] },
+      { title: t('components.RealtimeResource.networkDetails'), items: [
+        detailItem(t('components.RealtimeResource.downloadRate'), valid(node.networkReceiveBytesPerSecond), rateText(node.networkReceiveBytesPerSecond)),
+        detailItem(t('components.RealtimeResource.uploadRate'), valid(node.networkSendBytesPerSecond), rateText(node.networkSendBytesPerSecond)),
+        detailItem(t('components.RealtimeResource.packetLossRate'), valid(node.receivePacketLossRate), percentText(node.receivePacketLossRate, 2)),
+        detailItem(t('components.RealtimeResource.tcpRetransmissionRate'), valid(node.tcpRetransmissionRate), percentText(node.tcpRetransmissionRate, 2)),
+      ] },
+    ]
+  }
 
   function changeSort(key: RealtimeSortKey) {
     const firstOrder = key === 'nodeId' ? 'asc' : 'desc'
