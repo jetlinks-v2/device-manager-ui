@@ -169,23 +169,54 @@ const deviceContext = (): HomeAgentCapabilityContext => {
   }
 }
 
-test('message totals and online trends describe time buckets across the visible population', async () => {
+test('dashboard summaries bind the visible population and time buckets to their own output', async t => {
   const context = deviceContext()
+  context.findMenu = code => code === 'device/DashBoard' ? { ...context.menus[0], code } : undefined
   const tools = deviceDashboardHomeAgentProvider.getClientTools?.(context)
+  t.mock.method(i18n.global, 't', (key: string, args: any, options?: { locale?: string }) =>
+    String(dictionaries[options?.locale ?? 'en']?.[key] ?? key).replace(/\{(\d+)\}/g, (_, index) => args[index]))
+  let empty = false
   const originalPost = request.post
   request.post = (async (url: string, body: any[]) => {
+    if (url === '/device-product/_count') return { status: 200, result: 0 }
+    if (url === '/device/instance/_aggregation') return { status: 200, result: [{ state: 'online', total: 3 }] }
     assert.equal(url, '/dashboard/_multi')
     const [{ group, params }] = body
     assert.equal(params.deviceId, undefined)
-    return { status: 200, result: [{ group, data: { timeString: '2026-05-01 11:00:00', value: 8 } }] }
+    return { status: 200, result: empty ? [] : [{ group, data: { timeString: '2026-05-01 11:00:00', value: 8 } }] }
   }) as typeof request.post
   try {
-    for (const id of ['device_dashboard_analyze_message_aggregation', 'device_dashboard_get_online_trend']) {
+    for (const [id, binding, key] of [
+      ['device_dashboard_analyze_message_aggregation', 'device-message-trend', 'messageAggregation'],
+      ['device_dashboard_get_online_trend', 'device-online-trend', 'onlineTrend'],
+      ['device_dashboard_get_overview', 'dashboard-statistics', 'overview'],
+    ]) {
       const tool = Array.isArray(tools) && tools.find(item => item.id === id)
       if (!tool || !('execute' in tool)) throw new Error(id)
-      const result = await tool.execute({ timeRange: '24h' }, context, { id, toolName: id })
-      assert.equal(result.summary.deviceScope, 'all')
-      assert.deepEqual(result.summary.groupBy, ['time'])
+      const overview = key === 'overview'
+      const args = overview ? {} : {
+        timeRange: 'custom', startTime: new Date(2026, 4, 1, 11).getTime(), endTime: new Date(2026, 4, 1, 12).getTime(),
+      }
+      const read = () => tool.execute(args, context, { id, toolName: id, executionContext: { locale: 'zh' } })
+      empty = false
+      const result = await read()
+      const stats = overview ? result.summary.message : result.summary
+      assert.equal(stats.deviceScope, 'all')
+      assert.deepEqual(stats.groupBy, ['time'])
+      assert.equal(result.outputBindings[0].name, binding)
+      assert.deepEqual(result.evidence.claims, [{
+        id: 'summary', role: 'summary', visibility: 'user', binding,
+        label: dictionaries.zh[`DashBoard.homeAgent.tool.${key}.displayName`], value: result.summary.description,
+      }])
+      assert.match(result.summary.description, /全部可见设备.*时段.*8/)
+      if (!overview) {
+        assert.match(result.summary.description, /2026-05-01 11:00:00 – 2026-05-01 12:00:00/)
+        assert.equal(result.evidence.cardinality.bucketCount, 1)
+      }
+      empty = true
+      const missing = await read()
+      assert.match(missing.evidence.claims[0].value, /未返回分时段/)
+      if (overview) assert.match(missing.evidence.claims[0].value, /在线 3 台/)
     }
   } finally {
     request.post = originalPost
@@ -241,6 +272,7 @@ test('dashboard binds the same device scope to all state measures and the source
     assert.equal(calls, 1)
     assert.deepEqual(result.__clientToolOutputs.output0, { ok: true, deviceScope: 'all', device })
     assert.deepEqual(result.summary.device, device)
+    assert.equal(result.evidence.claims, undefined)
     assert.equal(result.outputBindings[0].recordPath, '$.device')
     assert.equal(result.outputBindings[0].label, `${scope}.scope`)
     assert.deepEqual(result.outputBindings[0].fields, output?.fields)

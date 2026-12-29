@@ -260,7 +260,11 @@ const getMonthMessageTotal = async () => {
   return toNumber(ensureSuccess<any[]>(resp).find((item) => item?.group === 'monthTotal')?.data?.value);
 };
 
-const queryOnlineTrend = async (args: Record<string, any> = {}) => {
+const dashboardRangeLabel = (range: { from: number; to: number }) => (
+  [range.from, range.to].map(time => dayjs(time).format('YYYY-MM-DD HH:mm:ss')).join(' – ')
+);
+
+const queryOnlineTrend = async (args: Record<string, any> = {}, locale?: string) => {
   const range = resolveDashboardTimeRange(args);
   const query = resolveDashboardAggregationQuery(range);
   const shouldCompareYesterday = range.label === 'today';
@@ -328,19 +332,19 @@ const queryOnlineTrend = async (args: Record<string, any> = {}) => {
     peakOnline: summary.peak,
     averageOnline: summary.average,
     series,
-    summary: i18n.global.t('DashBoard.homeAgent.tool.onlineTrend.summary', [
-      range.label,
+    summary: series.length ? i18n.global.t('DashBoard.homeAgent.tool.onlineTrend.summary', [
+      dashboardRangeLabel(range),
       summary.latest.value,
       summary.peak.time || '-',
       summary.peak.value,
       summary.average,
-    ]),
+    ], { locale }) : i18n.global.t('DashBoard.homeAgent.tool.onlineTrend.empty', [dashboardRangeLabel(range)], { locale }),
   };
 };
 
 const resolveMessageRange = (args: Record<string, any>) => resolveDashboardTimeRange(args);
 
-const analyzeMessageAggregation = async (args: Record<string, any> = {}) => {
+const analyzeMessageAggregation = async (args: Record<string, any> = {}, locale?: string) => {
   const range = resolveMessageRange(args);
   const query = resolveDashboardAggregationQuery(range);
   const resp = await dashboard([
@@ -381,24 +385,24 @@ const analyzeMessageAggregation = async (args: Record<string, any> = {}) => {
     latest: summary.latest,
     average: summary.average,
     series,
-    summary: i18n.global.t('DashBoard.homeAgent.tool.messageAggregation.summary', [
-      range.label,
+    summary: series.length ? i18n.global.t('DashBoard.homeAgent.tool.messageAggregation.summary', [
+      dashboardRangeLabel(range),
       summary.total,
       summary.peak.time || '-',
       summary.peak.value,
       summary.latest.time || '-',
       summary.latest.value,
       summary.average,
-    ]),
+    ], { locale }) : i18n.global.t('DashBoard.homeAgent.tool.messageAggregation.empty', [dashboardRangeLabel(range)], { locale }),
   };
 };
 
-const getDashboardOverview = async () => {
+const getDashboardOverview = async (_args: Record<string, any>, locale?: string) => {
   const [productStats, deviceStats, onlineTrend, messageAggregation, monthMessageTotal] = await Promise.all([
     getProductStats(),
     getDeviceStats(),
-    queryOnlineTrend(),
-    analyzeMessageAggregation({ shortcut: 'today' }),
+    queryOnlineTrend({}, locale),
+    analyzeMessageAggregation({ shortcut: 'today' }, locale),
     getMonthMessageTotal(),
   ]);
 
@@ -432,8 +436,10 @@ const getDashboardOverview = async () => {
       deviceStats.online,
       deviceStats.offline,
       deviceStats.onlineRate,
-      messageAggregation.total,
-    ]),
+      messageAggregation.series.length
+        ? i18n.global.t('DashBoard.homeAgent.tool.overview.messageCount', [messageAggregation.total], { locale })
+        : messageAggregation.summary,
+    ], { locale }),
   };
 };
 
@@ -465,10 +471,12 @@ const deviceStatsFieldLabel = (name: string, locale?: string) => (
 const defineDashboardTool = <TResult extends Record<string, unknown>>(
   id: string,
   localeKey: string,
-  query: (args: Record<string, any>) => Promise<TResult>,
+  query: (args: Record<string, any>, locale?: string) => Promise<TResult>,
   options?: { output: ClientToolOutput<TResult>; inputs?: ClientToolInput[]; measure?: 'uplink_messages' | 'online_devices' },
 ) => {
   const timeScope = options?.measure ? dashboardTimeScope() : undefined;
+  const output = options?.output ?? clientToolOutput.detail<TResult>(dashboardStatistics);
+  const displayName = `DashBoard.homeAgent.tool.${localeKey}.displayName`;
   return defineClientTool<Record<string, any>, HomeAgentCapabilityContext, TResult>({
     id,
     description: {
@@ -477,7 +485,7 @@ const defineDashboardTool = <TResult extends Record<string, unknown>>(
       capabilities: [dashboardReadCapability(localeKey)],
     },
     presentation: {
-      displayName: i18n.global.t(`DashBoard.homeAgent.tool.${localeKey}.displayName`),
+      displayName: i18n.global.t(displayName),
       progressText: i18n.global.t(`DashBoard.homeAgent.tool.${localeKey}.progressText`),
     },
     inputs: timeScope?.inputs ?? options?.inputs ?? [],
@@ -487,16 +495,21 @@ const defineDashboardTool = <TResult extends Record<string, unknown>>(
       analytical: dashboardTrendCapability(options.measure, options.output.name),
     } : {}),
     effect: { kind: 'READ' },
-    output: options?.output ?? clientToolOutput.detail(dashboardStatistics),
+    output,
     owner: { module: 'device-manager-ui', group: 'device-dashboard' },
-    execute: async (args, context) => {
+    execute: async (args, context, call) => {
       if (!isDashboardToolAvailable(context, id)) {
         throw new Error(i18n.global.t('Instance.homeAgent.tool.search.noPermission'));
       }
-      const value = await query(args);
+      const locale = call.executionContext?.locale;
+      const value = await query(args, locale);
       const { series, summary, ...statistics } = value;
       return clientToolResult.success(value, {
         summary: { ...statistics, ...(typeof summary === 'string' ? { description: summary } : {}) },
+        claims: typeof summary === 'string' && summary.trim() ? [{
+          id: 'summary', role: 'summary', visibility: 'user', binding: output.name,
+          label: i18n.global.t(displayName, {}, { locale }), value: summary,
+        }] : undefined,
         ...(timeScope && Array.isArray(series) ? {
           cardinality: {
             kind: 'aggregate-series', bucketCount: series.length,
