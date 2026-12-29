@@ -245,6 +245,7 @@ test('dashboard summaries bind the visible population and time buckets to their 
         empty = false
         online = [4, null, 0, '4', false]
         const mixed = await read()
+        assert.match(mixed.summary.description, /最近有数据的分组为 4 台/)
         assert.deepEqual((overview ? mixed.summary.online : mixed.summary).distribution, { 0: 1, 4: 2 })
         assert.match(mixed.evidence.claims[0].value, /3 个有效分组中，2 个分组有 4 台在线/)
         if (!overview) {
@@ -255,6 +256,10 @@ test('dashboard summaries bind the visible population and time buckets to their 
         assert.match((await read()).summary.description, /没有一种在线台数占比过半/)
         online = [null, 0]
         assert.match((await read()).summary.description, /1 个有效分组中，1 个分组有 0 台在线/)
+        online = [null, false]
+        const unmeasured = await read()
+        assert.match(unmeasured.summary.description, /未返回分时段在线统计的有效值/)
+        assert.equal(overview ? unmeasured.summary.online.peak : unmeasured.summary.currentOnline, undefined)
         online = [8]
       }
     }
