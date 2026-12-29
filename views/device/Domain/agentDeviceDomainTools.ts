@@ -260,6 +260,17 @@ const displayName = (name: unknown, id: string) => {
   return text && text !== id && text.length <= 120 ? text : undefined;
 };
 
+const connectionSummaryOutput = clientToolOutput.detail<Record<string, unknown>>({
+  name: 'connection-summary', shape: 'connection.summary',
+  resolveLabel: result => typeof result.deviceName === 'string' ? result.deviceName : undefined,
+});
+
+// Use elapsed hours, including whole days. Calendar boundaries and daylight saving do not change the interval.
+const elapsedClock = (ms: number) => {
+  const parts = [Math.floor(ms / 3600000), Math.floor(ms / 60000) % 60, Math.floor(ms / 1000) % 60];
+  return parts.map(n => String(n).padStart(2, '0')).join(':') + '.' + String(ms % 1000).padStart(3, '0');
+};
+
 const historySourceLabel = async (deviceId: string, propertyId: string) => {
   const subject = await fetchDeviceSubject(deviceId);
   const device = displayName(subject.name, deviceId);
@@ -591,7 +602,7 @@ export const createDeviceDomainTools = (
     temporal: logTime.temporal,
     effect: { kind: 'READ' },
     owner: { module: 'device-manager-ui', group: 'device-domain' },
-    output: clientToolOutput.detail({ name: 'connection-summary', shape: 'connection.summary' }),
+    output: connectionSummaryOutput,
     execute: async (args, context, call) => {
       ensureDevicePermission(context);
       const deviceId = typeof args.deviceId === 'string' ? args.deviceId.trim() : '';
@@ -610,14 +621,42 @@ export const createDeviceDomainTools = (
         }
         return { total, at };
       };
-      const [online, offline] = await Promise.all([latest('online'), latest('offline')]);
+      const [device, online, offline] = await Promise.all([getRawDevice(deviceId), latest('online'), latest('offline')]);
+      const deviceName = displayName(device.name, device.id);
+      const state = enumValue(device.state);
+      const storedState = ['online', 'offline', 'notActive'].includes(state) ? state : undefined;
+      const lastStoredEvent = online.at === offline.at ? undefined : (online.at ?? -1) > (offline.at ?? -1) ? 'online' : 'offline';
+      const sinceOfflineMs = offline.at === undefined ? undefined : range.end - offline.at;
       const summary = {
-        deviceId, onlineCount: online.total, offlineCount: offline.total, onlineAt: online.at, offlineAt: offline.at,
-        lastStoredEvent: online.at === offline.at ? undefined : (online.at ?? -1) > (offline.at ?? -1) ? 'online' : 'offline',
+        deviceId: device.id, deviceName, storedState, onlineCount: online.total, offlineCount: offline.total,
+        onlineAt: online.at, offlineAt: offline.at, lastStoredEvent, sinceOfflineMs,
       };
+      const locale = call?.executionContext?.locale;
+      const time = new Intl.DateTimeFormat(locale, {
+        timeZone: call?.environment?.timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+        hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3,
+      });
+      const zoneId = time.resolvedOptions().timeZone;
+      const t = (key: string, values: (string | number)[] = []) => i18n.global.t(key, values, { locale });
+      const stamp = (at?: number) => at === undefined ? t('DeviceConnectionAgent.noStoredEvent') : time.format(at);
+      const label = deviceName ?? (deviceId.length <= 64 && call?.executionContext?.userMessage?.match(/[a-zA-Z0-9_-]+/g)?.includes(deviceId)
+        ? deviceId : undefined);
       return clientToolResult.success(summary, {
-        summary, requestedRange: { ...range }, supportsAbsenceClaim: false,
-        warnings: [i18n.global.t('DeviceConnectionAgent.eventCoverage')],
+        summary, requestedRange: { ...range, zoneId }, supportsAbsenceClaim: false,
+        claims: label ? [{
+          id: 'summary', role: 'summary', visibility: 'user', binding: connectionSummaryOutput.name, label,
+          value: [
+            t('DeviceConnectionAgent.eventFacts', [
+              label, stamp(range.start), stamp(range.end), zoneId, online.total, stamp(online.at), offline.total, stamp(offline.at),
+            ]),
+            lastStoredEvent
+              ? t('DeviceConnectionAgent.lastEvent', [t(`IotDeviceDetail.trace.messageType.${lastStoredEvent}`)])
+              : online.at !== undefined && t('DeviceConnectionAgent.simultaneous'),
+            sinceOfflineMs !== undefined && t('DeviceConnectionAgent.sinceOffline', [elapsedClock(sinceOfflineMs)]),
+            storedState && t('DeviceConnectionAgent.stateFact', [t(`DeviceDataCapability.state.${storedState}`)]),
+          ].filter(Boolean).join(' '),
+        }] : undefined,
+        warnings: [t('DeviceConnectionAgent.eventCoverage')],
       });
     },
   }),
