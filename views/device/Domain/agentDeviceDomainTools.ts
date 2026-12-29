@@ -1,5 +1,5 @@
 /**
- * 首页 Domain 在工具执行时按设备或产品菜单授权，先确定主体再读详情。设备缺少独立模型时
+ * 首页 Domain 在工具执行时按设备或产品菜单授权，先确定主体再读已存物模型。设备缺少独立模型时
  * 沿用派生或产品模型，产品只用自身声明。分隔符输入和产品文案留在此处，聚合与引用复用纯解析。
  */
 import {
@@ -12,9 +12,7 @@ import i18n from '@jetlinks-web-core/locales';
 import type { AiClientToolCall, AiClientToolDefinition } from '@jetlinks-web-core/layout/components/AiChat/clientTools';
 import type { ClientToolInput, ClientToolInputAlternative } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi';
 import type { HomeAgentCapabilityContext } from '@jetlinks-web-core/layout/components/AiChat/homeAgentCapabilities';
-import {
-  detail as getDeviceDetail,
-} from '../../../api/instance';
+import { getRawDevice } from '../../../agentCapabilities/deviceAnalysis/deviceAnalysis.shared';
 import { detail as getProductDetail } from '../../../api/product';
 import { propertyHistoryPage, propertyHistoryQuery } from '../agentTools/propertyHistoryRead';
 import { createPropertyReadTools } from '../agentTools/latestPropertyRead';
@@ -234,10 +232,10 @@ const resolveDeviceMetadata = (record: Record<string, any>) => {
 };
 
 const fetchDeviceSubject = async (deviceId: string): Promise<DeviceDomainSubject> => {
-  const device = ensureSuccessResult(await getDeviceDetail(deviceId));
+  const device = await getRawDevice(deviceId);
   return {
     type: 'device',
-    id: normalizeText(device.id) || deviceId,
+    id: device.id,
     name: device.name,
     productId: device.productId,
     productName: device.productName,

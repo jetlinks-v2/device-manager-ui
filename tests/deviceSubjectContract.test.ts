@@ -4,6 +4,7 @@ import path from 'node:path'
 import test from 'node:test'
 
 import { request } from '@jetlinks-web/core'
+import router from '@jetlinks-web-core/router'
 import { toAiClientToolSessionDefinition } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi'
 import { createAiClientToolRuntime } from '@jetlinks-web-core/layout/components/AiChat/clientTools'
 import type { HomeAgentCapabilityContext } from '@jetlinks-web-core/layout/components/AiChat/homeAgentContracts'
@@ -177,13 +178,13 @@ test('model tools trim accepted identifiers without changing successful model re
   const metadata = { properties: [{ id: 'temperature', valueType: { type: 'double' } }] }
   request.get = (async (url: string) => {
     paths.push(url)
-    return { success: true, result: { metadata } }
+    return { success: true, result: { id: url.startsWith('/device-product/') ? 'product-1' : 'device-1', metadata } }
   }) as typeof request.get
   try {
     for (const [args, expectedPath, expectedType] of [
-      [{ deviceId: ' device-1 ' }, '/device-instance/device-1/detail', 'device'],
+      [{ deviceId: ' device-1 ' }, '/device-instance/device-1/stored-model', 'device'],
       [{ productId: ' product-1 ' }, '/device-product/product-1', 'product'],
-      [{ deviceId: ' device-1 ', productId: ' product-1 ' }, '/device-instance/device-1/detail', 'device'],
+      [{ deviceId: ' device-1 ', productId: ' product-1 ' }, '/device-instance/device-1/stored-model', 'device'],
       [{ subjectType: 'product', deviceId: ' device-1 ', productId: ' product-1 ' }, '/device-product/product-1', 'product'],
     ] as const) {
       const result = await callTool(DEVICE_DOMAIN_TOOL_IDS.modelGet, { ...args, format: 'json' }) as any
@@ -307,7 +308,7 @@ test('latest property coverage follows observed values, not the number of attemp
     { deviceId: 'device-1', propertyIds }) as Promise<any>
   try {
     request.get = (async (url: string) => {
-      if (url.endsWith('/detail')) return { success: true, result: { id: 'device-1', metadata: { properties: [{ id: 'unseen' }] } } }
+      if (url.endsWith('/stored-model')) return { success: true, result: { id: 'device-1', metadata: { properties: [{ id: 'unseen' }] } } }
       if (url.endsWith('/zero')) return { success: true, result: 0 }
       if (url.endsWith('/flag')) return { success: true, result: false }
       throw new Error('no live reading')
@@ -361,7 +362,7 @@ test('latest reads honor declared access modes for the selected fields only', as
     { deviceId: 'device-1', propertyIds }) as Promise<any>
   try {
     request.get = (async (url: string) => {
-      if (url.endsWith('/detail')) return { success: true, result: { id: 'device-1', metadata: { properties } } }
+      if (url.endsWith('/stored-model')) return { success: true, result: { id: 'device-1', metadata: { properties } } }
       const field = url.split('/').pop()!
       active.push(field)
       if (field === 'counter') throw new Error('read failed')
@@ -480,7 +481,7 @@ test('stored observations require a selection and never trigger live reads or hi
     assert.equal(empty.__clientToolOutputs.output0.data[0].formattedValue, undefined)
     assert.equal((await snapshot({ propertyIds: ['unknownTotal'] })).status, 'partial')
     assert.deepEqual(queries, ['flag', 'energy', 'energy', 'flag', 'denied', 'undated', 'missing', 'unknownTotal'])
-    assert.ok(calls.every(url => url.endsWith('/detail')))
+    assert.ok(calls.every(url => url.endsWith('/stored-model')))
   } finally {
     request.get = originalGet
     request.post = originalPost
@@ -499,7 +500,7 @@ test('one authorized metadata match selects only that property and keeps its sam
   const timestamp = 1_700_000_000_000
   try {
     request.get = (async (url: string) => {
-      assert.equal(url, '/device-instance/d1/detail')
+      assert.equal(url, '/device-instance/d1/stored-model')
       return { success: true, result: { id: 'd1', metadata: { properties } } }
     }) as typeof request.get
     request.post = (async (url: string, query: any) => {
@@ -588,9 +589,9 @@ test('latest reads stop before property access when the menu or device detail is
       { message: 'Domain.homeAgent.tool.common.noDevicePermission' })
     assert.deepEqual(calls, [])
     await assert.rejects(() => callTool(DEVICE_DOMAIN_TOOL_IDS.latestProperties, args), { message: 'denied' })
-    assert.deepEqual(calls, ['/device-instance/device-1/detail'])
+    assert.deepEqual(calls, ['/device-instance/device-1/stored-model'])
     await assert.rejects(() => callTool(DEVICE_DOMAIN_TOOL_IDS.propertySnapshot, args), { message: 'denied' })
-    assert.deepEqual(calls, Array(2).fill('/device-instance/device-1/detail'))
+    assert.deepEqual(calls, Array(2).fill('/device-instance/device-1/stored-model'))
   } finally {
     request.get = originalGet
   }
@@ -922,7 +923,7 @@ test('stored readings preserve formatted values and live fallback is limited to 
   const history: string[] = []
   try {
     request.get = (async (url: string) => {
-      if (url.endsWith('/detail')) return { success: true, result: { id: 'one', metadata: { properties } } }
+      if (url.endsWith('/stored-model')) return { success: true, result: { id: 'one', metadata: { properties } } }
       if (url.endsWith('/denied')) return { success: false, status: 403 }
       if (url.endsWith('/timeout')) throw new Error('timeout')
       return { success: true, result: { value: false, timestamp: 2 } }
@@ -992,6 +993,63 @@ test('observations keep the source unit and its label together across snapshots 
   }
 })
 
+test('home device search reads one authorized directory page and keeps ordinary device routes', async () => {
+  const original = request.post
+  const { hasRoute, resolve } = router
+  const context = createContext(['device/Instance'])
+  const tools = deviceInstanceHomeAgentProvider.getClientTools?.(context)
+  const tool = Array.isArray(tools) && tools.find(entry => entry.id === 'device_instance_search')
+  if (!tool || !('execute' in tool)) throw new Error('Device search unavailable')
+  const search = (args: Record<string, unknown>, active = context) =>
+    tool.execute(args, active, { id: 'search', toolName: tool.id })
+  const queries: unknown[] = []
+  const device = { id: 'sensor', name: 'Sensor', productId: 'p', productName: 'Meter',
+    deviceType: { value: 'device', text: 'Device' }, createTime: 100 }
+  const offline = { ...device, state: { value: 'offline', text: 'Offline' }, accessProvider: 'mqtt-server-gateway', accessId: 'a' }
+  const inactive = { ...device, state: { value: 'notActive', text: 'Not activated' } }
+  try {
+    Object.assign(router, {
+      hasRoute: (name: string) => name === 'device/Instance/Detail',
+      resolve: (location: { params: { id: string } }) => ({ ...location, fullPath: '/devices/' + location.params.id }),
+    })
+    request.post = (async (url: string, body: { filter: Record<string, unknown> }) => {
+      assert.equal(url, '/device/instance/_directory')
+      queries.push(body)
+      if (body.filter.state === 'offline') return { success: true, result: { total: 3, data: [offline] } }
+      if (body.filter.state === 'notActive') return { success: true, result: { total: 1, data: [inactive] } }
+      return { success: true, result: { total: 0, data: [] } }
+    }) as typeof request.post
+    const page = await search({ state: 'offline', productName: 'Meter', accessProvider: offline.accessProvider, pageIndex: 1, limit: 1 })
+    assert.deepEqual(queries, [{ paging: true, pageIndex: 1, pageSize: 1, filter: {
+      state: 'offline', 'productName$like$ignoreCase': '%Meter%',
+      'productId$product-info': [{ column: 'accessProvider', termType: 'eq', value: offline.accessProvider }],
+    } }])
+    assert.equal(page.summary.total, 3)
+    assert.equal(page.summary.nextPage, 2)
+    const row = page.__clientToolOutputs.output1[0]
+    assert.deepEqual(row.state, offline.state)
+    assert.deepEqual(row.deviceType, device.deviceType)
+    assert.equal(row.accessProvider, offline.accessProvider)
+    assert.deepEqual(row.detailRoute, { routeName: 'device/Instance/Detail', params: { id: device.id }, query: {} })
+    const single = await search({ state: 'notActive' })
+    assert.deepEqual(single.summary.items[0].state, inactive.state)
+    assert.equal(single.summary.items[0].stateText, inactive.state.text)
+    // An ordinary device need not have an access provider. Its registered route still applies.
+    assert.deepEqual(single.__clientToolOutputs.output1[0].detailRoute, row.detailRoute)
+    assert.equal(single.summary.items[0].handoff, undefined)
+    const empty = await search({ state: 'online' })
+    assert.equal(empty.status, 'empty')
+    assert.equal(empty.summary.total, 0)
+    assert.equal((await search({}, createContext([]))).failureDisposition, 'permission/user')
+    assert.equal(queries.length, 3)
+    request.post = (async () => ({ success: false, status: 403, message: 'denied' })) as typeof request.post
+    await assert.rejects(search({}), /denied/)
+  } finally {
+    request.post = original
+    Object.assign(router, { hasRoute, resolve })
+  }
+})
+
 test('organization selection waits for a visible option and uses only its authorized scope', async () => {
   const original = request.post
   const context = createContext(['device/Instance', 'system/Department'])
@@ -1031,7 +1089,7 @@ test('organization selection waits for a visible option and uses only its author
         assert.deepEqual(query.filter, { 'id$in': ['west', 'east'] })
         return { success: true, result: visible }
       }
-      assert.equal(url, '/device-instance/detail/_query')
+      assert.equal(url, '/device/instance/_directory')
       filters.push(query.filter)
       return { success: true, result: { total: 0, data: [] } }
     }) as typeof request.post
@@ -1107,7 +1165,7 @@ test('device search returns candidates without a handoff and does not merge same
   try {
     request.post = (async (url: string, query: any) => {
       if (url === '/organization/_query/no-paging') return { success: true, result: organizations }
-      assert.equal(url, '/device-instance/detail/_query')
+      assert.equal(url, '/device/instance/_directory')
       filters.push(query.filter)
       return { success: true, result: { total: 1, data: [{ id: 'd1', name: 'Node', productId: 'p1', productName: 'Meter' }] } }
     }) as typeof request.post

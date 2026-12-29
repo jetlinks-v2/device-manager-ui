@@ -10,6 +10,8 @@ import { createDeviceAnalysisTools } from '../agentCapabilities/deviceAnalysis/t
 import { toAiClientToolSessionDefinition } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi'
 import zh from '../locales/lang/zh.json'
 import en from '../locales/lang/en.json'
+import tw from '../locales/lang/zh-TW.json'
+import ja from '../locales/lang/ja.json'
 
 test('state and connection APIs use independent authorized device routes', async () => {
   const original = request.get
@@ -24,13 +26,55 @@ test('state and connection APIs use independent authorized device routes', async
   }
 })
 
-test('detail context reads current state and current host facts without fetching sessions or metadata', async () => {
-  const originalState = iotDeviceDetailRealApi.getDeviceState
+test('agent reads only the authorized stored state of the selected ID, never the live check', async () => {
+  const originalPost = request.post
+  const originalGet = request.get
+  const requests = []
+  try {
+    request.get = async () => { throw new Error('Unexpected live device request') }
+    request.post = async (path, body) => {
+      requests.push([path, body])
+      return { result: [{ id: 'device/id', state: { value: 'notActive', text: 'Not activated' } }] }
+    }
+    const start = Date.now()
+    const result = await deviceConnectionService.stateGet({ deviceId: ' device/id ' })
+    assert.deepEqual(requests, [['/device-instance/_query/no-paging?paging=false', {
+      paging: false, includes: ['id', 'state'], terms: [{ column: 'id', termType: 'in', value: ['device/id'] }],
+    }]])
+    assert.equal(result.success, true)
+    assert.equal(result.data.status.value, 'notActive')
+    assert.equal(result.data.status.text, 'Not activated')
+    assert.ok(result.data.status.checkedAt >= start && result.data.status.checkedAt <= Date.now())
+    const row = { id: 'device/id', state: 'online' }
+    for (const response of [
+      { result: [] }, { result: [{ ...row, id: 'other' }] }, { result: [row, row] },
+      { result: [row, {}] }, { result: [{ ...row, state: { text: 'Online' } }] },
+      { result: [{ ...row, state: 'unknown' }] }, { result: { total: 2, data: [row] } },
+      { success: false, status: 403, result: [row] },
+    ]) {
+      request.post = async () => response
+      const failed = await deviceConnectionService.stateGet({ deviceId: 'device/id' })
+      assert.equal(failed.success, false)
+      assert.equal(failed.data.status, undefined)
+      assert.equal(failed.status, response.status === 403 ? 'forbidden' : 'unavailable')
+    }
+  } finally {
+    request.post = originalPost
+    request.get = originalGet
+  }
+})
+
+test('detail context reads stored state and current host facts without fetching sessions or metadata', async () => {
+  const originalPost = request.post
   const originalSessions = iotDeviceDetailRealApi.getDeviceSessions
   const originalDetail = iotDeviceDetailRealApi.getDeviceDetail
   const calls = []
   let state = 'offline'
-  iotDeviceDetailRealApi.getDeviceState = async id => { calls.push(id); return { result: { value: state, text: state } } }
+  request.post = async (_path, body) => {
+    const [id] = body.terms[0].value
+    calls.push(id)
+    return { result: [{ id, state }] }
+  }
   iotDeviceDetailRealApi.getDeviceSessions = async () => { throw new Error('Session query is not part of state/context') }
   iotDeviceDetailRealApi.getDeviceDetail = async () => { throw new Error('Metadata query is not part of state/context') }
   let current = mapApiDevice({ id: 'one', name: 'Original', orgName: 'Org', state: { value: 'online' }, onlineTime: 1000 }, 'project')
@@ -73,7 +117,7 @@ test('detail context reads current state and current host facts without fetching
     assert.deepEqual(calls, ['one', 'one', 'one', 'one'])
   } finally {
     service.dispose()
-    iotDeviceDetailRealApi.getDeviceState = originalState
+    request.post = originalPost
     iotDeviceDetailRealApi.getDeviceSessions = originalSessions
     iotDeviceDetailRealApi.getDeviceDetail = originalDetail
   }
@@ -155,14 +199,15 @@ test('session output is bounded while counts and latest communication cover the 
 })
 
 test('permission, state and malformed session failures remain errors instead of stale state or empty sessions', async () => {
-  const originalState = iotDeviceDetailRealApi.getDeviceState
+  const originalPost = request.post
   const originalSessions = iotDeviceDetailRealApi.getDeviceSessions
   const device = mapApiDevice({ id: 'one', state: { value: 'online' } }, 'project')
   const service = createDeviceDetailAgentService(device)
   try {
-    iotDeviceDetailRealApi.getDeviceState = async () => { throw { status: 403, message: 'Forbidden' } }
+    request.post = async () => { throw { status: 403, message: 'Forbidden' } }
     const denied = await service.contextGet()
     assert.equal(denied.success, false)
+    assert.equal(denied.status, 'forbidden')
     assert.equal(denied.data.status, undefined)
     iotDeviceDetailRealApi.getDeviceSessions = async () => { throw { status: 403, message: 'Forbidden' } }
     const failed = await queryDeviceConnectionSessions('one')
@@ -171,13 +216,13 @@ test('permission, state and malformed session failures remain errors instead of 
     assert.notEqual(failed.status, 'empty')
     iotDeviceDetailRealApi.getDeviceSessions = async () => ({ result: {} })
     assert.equal((await queryDeviceConnectionSessions('one')).success, false)
-    iotDeviceDetailRealApi.getDeviceState = async () => ({ result: {} })
+    request.post = async () => ({ result: {} })
     assert.equal((await deviceConnectionService.stateGet({ deviceId: 'one' })).success, false)
     await assert.rejects(() => deviceConnectionService.stateGet({}), /deviceIdRequired/)
     await assert.rejects(() => deviceConnectionService.connectionSessions({}), /deviceIdRequired/)
   } finally {
     service.dispose()
-    iotDeviceDetailRealApi.getDeviceState = originalState
+    request.post = originalPost
     iotDeviceDetailRealApi.getDeviceSessions = originalSessions
   }
 })
@@ -199,4 +244,27 @@ test('both agent entries expose separate state/session semantics and complete bi
     assert.ok(zh[key], key)
     assert.ok(en[key], key)
   }
+  for (const messages of [zh, tw, en, ja]) {
+    assert.match(messages['IotGeneralAgent.tools.device_state_get.description'], /checkedAt/)
+    assert.match(messages['IotDeviceDetailAgent.tools.device_context_get.description'], /checkedAt/)
+  }
+})
+
+test('access summary uses authorized access data without a live detail lookup or fallback on denial', async t => {
+  const device = mapApiDevice({ id: 'one', name: 'Original', accessName: 'Cached' }, 'project')
+  const service = createDeviceDetailAgentService(device)
+  const detail = t.mock.method(iotDeviceDetailRealApi, 'getDeviceDetail', async () => { throw new Error('live detail') })
+  const access = t.mock.method(iotDeviceDetailRealApi, 'getDeviceAccessDetail', async id => ({
+    status: 200, success: true, result: { name: 'Gateway ' + id },
+  }))
+  const config = t.mock.method(iotDeviceDetailRealApi, 'queryDeviceConfig', async () => ({ result: [] }))
+  t.mock.method(iotDeviceDetailRealApi, 'existsDevicePrincipalSupport', async () => ({ result: false }))
+  const result = await service.accessSummary()
+  assert.equal(result.data.access.name, 'Gateway one')
+  access.mock.mockImplementation(async () => ({ status: 403, success: false, result: { name: 'Denied' } }))
+  const denied = await service.accessSummary()
+  assert.equal(denied.success, false)
+  assert.doesNotMatch(JSON.stringify(denied), /Cached|Gateway one|Denied/)
+  assert.equal(config.mock.callCount(), 1)
+  assert.equal(detail.mock.callCount(), 0)
 })

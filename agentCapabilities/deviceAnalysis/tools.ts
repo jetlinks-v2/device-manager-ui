@@ -69,8 +69,8 @@ const DEVICE_TOOL_USAGE: Record<string, Omit<ClientToolDescription, 'text'>> = {
   },
   device_state_get: {
     capabilities: ['subject.state.read'],
-    intents: ['确认单台设备当前是否在线', 'check a device current online state'],
-    notFor: ['具体连接或通信时间', 'connection details or communication times'],
+    intents: ['查询单台设备已存状态', 'read a device’s stored state'],
+    notFor: ['实时连通性、具体连接或通信时间', 'live connectivity, connection details or communication times'],
   },
   device_connection_sessions_get: {
     capabilities: ['subject.connection.sessions.read'],

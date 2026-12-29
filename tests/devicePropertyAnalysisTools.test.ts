@@ -84,10 +84,10 @@ const serializedTool = (tools: readonly any[], id: string) => {
 }
 
 test('multiple aggregate measures reach one query and keep distinct result fields', async () => {
-  const originalDetail = iotDeviceDetailRealApi.getDeviceDetail
+  const originalDetail = iotDeviceDetailRealApi.getStoredDeviceModel
   const originalAggregation = iotDeviceDetailRealApi.queryPropertyAggregation
   const queries: Record<string, any>[] = []
-  iotDeviceDetailRealApi.getDeviceDetail = async () => ({ result: {
+  iotDeviceDetailRealApi.getStoredDeviceModel = async () => ({ result: {
     id: 'device-1',
     metadata: { properties: [{ id: 'cpu', name: 'CPU', valueType: { type: 'double' } }] },
   } }) as any
@@ -120,16 +120,16 @@ test('multiple aggregate measures reach one query and keep distinct result field
     assert.ok(result.evidence?.cardinality?.kind === 'aggregate-series')
     assert.equal(result.evidence.cardinality.measurementCount, 2)
   } finally {
-    iotDeviceDetailRealApi.getDeviceDetail = originalDetail
+    iotDeviceDetailRealApi.getStoredDeviceModel = originalDetail
     iotDeviceDetailRealApi.queryPropertyAggregation = originalAggregation
   }
 })
 
 test('malformed aggregate interval fails before metadata or aggregate HTTP requests', async () => {
-  const originalDetail = iotDeviceDetailRealApi.getDeviceDetail
+  const originalDetail = iotDeviceDetailRealApi.getStoredDeviceModel
   const originalAggregation = iotDeviceDetailRealApi.queryPropertyAggregation
   let requests = 0
-  iotDeviceDetailRealApi.getDeviceDetail = async () => { requests += 1; throw new Error('unexpected detail query') }
+  iotDeviceDetailRealApi.getStoredDeviceModel = async () => { requests += 1; throw new Error('unexpected detail query') }
   iotDeviceDetailRealApi.queryPropertyAggregation = async () => { requests += 1; throw new Error('unexpected aggregation') }
   try {
     await assert.rejects(devicePropertyService.propertyAggregate({
@@ -139,7 +139,7 @@ test('malformed aggregate interval fails before metadata or aggregate HTTP reque
     }), { name: 'DomainAgentInputError', code: 'AGGREGATE_INTERVAL_INVALID', recoveryAction: 'repair' })
     assert.equal(requests, 0)
   } finally {
-    iotDeviceDetailRealApi.getDeviceDetail = originalDetail
+    iotDeviceDetailRealApi.getStoredDeviceModel = originalDetail
     iotDeviceDetailRealApi.queryPropertyAggregation = originalAggregation
   }
 })

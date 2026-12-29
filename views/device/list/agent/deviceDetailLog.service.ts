@@ -10,6 +10,7 @@ import { createAiClientToolRecordStream } from '@jetlinks-web-core/layout/compon
 import { createLogPageReader, deviceLogRecord, logFields, logPageOutput, logPreview, logSourceOutput, readLogPage, readLogPreviewPage } from '../../agentTools/deviceLogRecords'
 import { logSorts, normalizeOnlineOfflineTypes, resolveLogOrder, resolveQueryLogTypes } from '../../agentTools/deviceLogFilters'
 import type { IotDevice } from '../types'
+import { getRawDevice } from '../../../../agentCapabilities/deviceAnalysis/deviceAnalysis.shared'
 import {
   iotDeviceDetailRealApi,
   parseMetadata,
@@ -23,7 +24,6 @@ import {
   runDetailTool,
   safePayload,
   safeText,
-  unwrapResult,
   withDeviceDetailModelSample,
   type DeviceDetailAgentArgs,
 } from './deviceDetailAgent.shared'
@@ -125,7 +125,7 @@ export const createDeviceDetailLogService = (device: IotDevice) => {
     if (!eventId) throw inputError('DEVICE_EVENT_REQUIRED', 'eventIdRequired')
     let metadata = device.thingModelMetadata
     if (!metadata) {
-      const raw = asRecord(unwrapResult(await iotDeviceDetailRealApi.getDeviceDetail(device.id)))
+      const raw = await getRawDevice(device.id)
       metadata = parseMetadata(raw.metadata || raw.deriveMetadata || raw.productMetadata)
     }
     const event = (metadata.events || []).map(asRecord)

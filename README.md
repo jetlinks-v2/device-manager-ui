@@ -15,7 +15,9 @@
 
 ## 设备列表查询
 
-设备列表与首页助手的设备搜索共用 `api/instance.ts` 的 `deviceListQueryContext`。两者使用原有详情分页接口和资产范围，只取列表需要的设备和产品信息。标签、绑定、关系、固件与父级信息由需要它们的详情调用按原权限读取。
+设备列表沿用详情分页接口和 `api/instance.ts` 的 `deviceListQueryContext`。首页助手的 `device_instance_search` 使用 `POST /device/instance/_directory` 在原资产读权限内按条件分页，读取目录状态和匹配总数，不触发设备状态刷新。设备详情导航与交接沿用已授权的菜单和接入类型。
+
+普通状态查询读取授权设备已存的状态，检查时间表示查询时刻，不能据此判断实时连接。设备物模型使用 `GET /device-instance/{id}/stored-model`，按产品和设备持久化定义核实属性。部署时需先具备该接口。请求失败不回退到会刷新注册信息的详情接口。原业务页面的主动校准保持不变。
 
 两个设备搜索入口在 `agentCapabilities/deviceSearchResult.ts` 共用记录列声明，保留原始枚举和对象引用，状态及设备类型另提供显示值。导航、交接和时间口径说明供对应功能使用，不作为表格列。
 

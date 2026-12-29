@@ -11,7 +11,7 @@ import { DomainAgentInputError } from '@jetlinks-web-core/layout/components/AiCh
 import { clientToolOutput, defineClientTool } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi';
 import { adaptDeviceSearchPage, deviceRecordSet, resolveSearchPage, withDeviceDisplayValues } from '../../../agentCapabilities/deviceSearchResult';
 import { saveAiAgentHandoff } from '@jetlinks-web-core/layout/components/AiChat/agentHandoff';
-import { deviceListQueryContext, getOrgList, queryDetails } from '../../../api/instance';
+import { getOrgList, queryDeviceDirectory } from '../../../api/instance';
 import { findDeviceAgentMenu, isDeviceAgentMenuRoute } from '../../../agentCapabilities/deviceMenus';
 import { resolveDeviceAgentDetailNavigation } from '../../../agentCapabilities/deviceAgentNavigation';
 import { toDevice } from '../../../api/device';
@@ -508,13 +508,12 @@ const searchDevices = async (args: Record<string, any>, context: HomeAgentCapabi
 
   const pageSize = clampPageSize(args.limit ?? args.pageSize);
   const pageIndex = toPageIndex(args.pageIndex);
-  const response = await queryDetails({
+  const response = await queryDeviceDirectory({
     paging: true,
     pageIndex,
     pageSize,
-    context: deviceListQueryContext,
     filter: buildSearchFilter(args, organizationFilter.filter),
-  });
+  }, call?.signal);
 
   if (response?.success === false) {
     throw new Error(response?.message || 'device instance search failed');

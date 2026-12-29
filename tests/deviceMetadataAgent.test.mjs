@@ -138,7 +138,7 @@ test('默认全区导出保留旧字段、嵌套类型和 JSON 原序，文件�
     tags: [{ id: 0, key: 'old', dataType: 'string' }],
   }
   const { call } = instance(t, ref({ id: 'A', metadata: legacy }))
-  transport(t, { get: async () => ({ result: { metadata: legacy } }) })
+  transport(t, { get: async () => ({ result: { id: 'A', metadata: legacy } }) })
   const writes = []
   const files = { upload: async (path, text) => { writes.push(text); return { path } } }
   const md = await call(model, { limit: 1, writeToPath: 'all.md' }, files)
@@ -225,7 +225,7 @@ test('详情和 Domain 先排除无标识命中再限量，状态、摘要与投
     { id: 0, key: 'other' }, { id: null, key: 0 }, { name: 'onlyName' },
   ] }
   const { call } = instance(t, ref({ id: 'A', metadata: source }))
-  transport(t, { get: async () => ({ result: { metadata: source } }) })
+  transport(t, { get: async () => ({ result: { id: 'A', metadata: source } }) })
   for (const [keyword, limit, expected] of [['temp', 1, ['temp2']], ['0', 2, ['0', '0']], ['onlyName', 1, []]]) {
     const args = { keyword, limit }
     for (const result of [await call(search, args), await domain(search, { ...args, deviceId: 'A' })]) {
@@ -279,12 +279,12 @@ test('引用与两种工具使用相同类型和访问文字，保留 Domain 主
   const md = (await domain(model, { deviceId: 'A', section: 'events' })).__clientToolOutputs.output4
   assert.match(md, /warn \| code:int/)
   assert.doesNotMatch((await call(model, { section: 'events' })).__clientToolOutputs.output4, /warn|code:int/)
-  assert.deepEqual(paths, Array(3).fill('/device-instance/A/detail'))
+  assert.deepEqual(paths, Array(3).fill('/device-instance/A/stored-model'))
 })
 
 test('Domain 显式主体缺对应 ID 时读取和搜索均报参数错误，不请求另一主体', async t => {
   const paths = []
-  transport(t, { get: async url => { paths.push(url); return { result: { metadata } } } })
+  transport(t, { get: async url => { paths.push(url); return { result: { id: 'D', metadata } } } })
   for (const tool of [model, search]) {
     for (const absent of [undefined, ' \t']) {
       for (const args of [
@@ -824,14 +824,14 @@ test('布尔 LAST 保留 false 和空值，非空桶未通过动态指标校验�
 test('Domain 聚合先校验菜单与主体，随后读取设备模型和空统计，不复用传统详情身份', async t => {
   const paths = []
   transport(t, {
-    get: async url => { paths.push(url); return { result: { metadata } } },
+    get: async url => { paths.push(url); return { result: { id: 'D', metadata } } },
     post: async url => { paths.push(url); return { result: [] } },
   })
   await assert.rejects(() => domain(aggregate, {}, ['device/Product']), /noDevicePermission/)
   await assert.rejects(() => domain(aggregate, { deviceId: ' ' }), { code: 'device.device_id_required' })
   assert.deepEqual(paths, [])
   const result = await domain(aggregate, { ...range, deviceId: ' D ', propertyId: 'temp' })
-  assert.deepEqual(paths, ['/device-instance/D/detail', '/device-instance/D/agg/_query'])
+  assert.deepEqual(paths, ['/device-instance/D/stored-model', '/device-instance/D/agg/_query'])
   assert.equal(result.status, 'empty')
   assert.equal(result.summary.total, 0)
   assert.equal(result.complete, true)
@@ -914,7 +914,7 @@ test('两个复杂属性共享一万条原始记录上限，未知总数撞限�
 test('超过内联条数的聚合先校验指标再产出流，实际模型可完整接收预算内的 500 条记录', async t => {
   const { call } = instance(t)
   const rows = Array.from({ length: 500 }, (_, i) => ({ time: range.startTime + i * 60000, temp: i }))
-  transport(t, { get: async () => ({ result: { metadata } }), post: async () => ({ result: rows }) })
+  transport(t, { get: async () => ({ result: { id: 'D', metadata } }), post: async () => ({ result: rows }) })
   const args = { ...range, endTime: rows.at(-1).time, propertyId: 'temp', limit: 2 }
   const prepared = await domain(aggregate, { ...args, deviceId: 'D' })
   assert.equal(prepared.data.kind, 'ai-client-tool-record-stream/v1')
@@ -1051,7 +1051,7 @@ test('统一详情聚合复用页面模型，通用聚合按参数读模型，�
     assert.equal(result.__clientToolOutputs.output0[0].temp_max, 25)
     assert.deepEqual(result.outputBindings[0].fields.slice(1).map(f => f.name), ['temp_avg', 'temp_max'])
   }
-  assert.deepEqual(paths, ['/device-instance/page/agg/_query', '/device-instance/general/detail', '/device-instance/general/agg/_query'])
+  assert.deepEqual(paths, ['/device-instance/page/agg/_query', '/device-instance/general/stored-model', '/device-instance/general/agg/_query'])
 })
 
 test('统一详情与通用聚合拒绝失败回执，轨迹总数为空白时继续读下一页，不把首批作为完整结果', async t => {
@@ -1109,5 +1109,5 @@ test('通用模型与历史记录用显式设备加载元数据，宿主执行�
   assert.equal(history.data.kind, 'ai-client-tool-record-stream/v1')
   assert.equal(history.summary.deviceId, 'D')
   assert.equal(history.summary.propertyId, 'temp')
-  assert.deepEqual(paths, ['/device-instance/D/detail', '/device-instance/D/detail'])
+  assert.deepEqual(paths, ['/device-instance/D/stored-model', '/device-instance/D/stored-model'])
 })
