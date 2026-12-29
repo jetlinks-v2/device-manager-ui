@@ -75,7 +75,7 @@ test('home compares the two latest stored events, including reconnection, withou
   assert.equal(model.mock.callCount(), 1)
   assert.equal(query.mock.callCount(), 2)
   assert.deepEqual(result.summary, {
-    description: result.evidence.claims[0].value,
+    description: result.evidence.claims[0].value, queriedAt: result.summary.queriedAt,
     deviceId: 'asset-1', deviceName: '一号泵', storedState: 'online', onlineCount: 3, offlineCount: 3,
     onlineAt, offlineAt, lastStoredEvent: 'online', sinceOfflineMs: 86400000,
   })
@@ -88,6 +88,8 @@ test('home compares the two latest stored events, including reconnection, withou
   assert.equal(claim.visibility, 'user')
   assert.match(claim.value, /一号泵.*19:29:59\.361.*Asia\/Tokyo.*上线 3 次.*离线 3 次/)
   assert.match(claim.value, /最近已存事件为上线.*24:00:00\.000.*不代表持续离线.*已存连接状态为在线/)
+  assert.match(result.summary.queriedAt, /GMT\+09:00/)
+  assert.ok(claim.value.includes(result.summary.queriedAt))
   assert.doesNotMatch(claim.value, /asset-1/)
   assert.equal(JSON.stringify(result).includes('private payload'), false)
   onlineAt = offlineAt

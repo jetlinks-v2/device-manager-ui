@@ -10,7 +10,7 @@ import { selectDomainAgentScopeCandidate } from '@jetlinks-web-core/layout/compo
 import { DomainAgentInputError } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools';
 import { clientToolOutput, defineClientTool } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi';
 import { adaptDeviceSearchPage, deviceRecordSet, resolveSearchPage, withDeviceDisplayValues } from '../../../agentCapabilities/deviceSearchResult';
-import { createDeviceScopeInput, deviceScopeLabel, resolveDeviceScope } from '../../../agentCapabilities/deviceStateFields';
+import { createDeviceScopeInput, deviceQueryLabel, deviceScopeLabel, formatDeviceInstant, resolveDeviceScope } from '../../../agentCapabilities/deviceStateFields';
 import { getIotDeviceScopeTerms } from '../../../deviceListProvider';
 import { saveAiAgentHandoff } from '@jetlinks-web-core/layout/components/AiChat/agentHandoff';
 import { getOrgList, queryDeviceDirectory } from '../../../api/instance';
@@ -516,6 +516,7 @@ const searchDevices = async (args: Record<string, any>, context: HomeAgentCapabi
     // QueryParamEntity.filter replaces terms. Keep the scope ANDed with any explicit product filter.
     filter.$nestScope = Object.fromEntries(getIotDeviceScopeTerms().map(({ column, value }) => [column, value]));
   }
+  const queriedAt = formatDeviceInstant(Date.now(), call?.environment?.timeZone);
   const response = await queryDeviceDirectory({
     paging: true,
     pageIndex,
@@ -546,6 +547,7 @@ const searchDevices = async (args: Record<string, any>, context: HomeAgentCapabi
   return {
     ok: true,
     deviceScope,
+    queriedAt,
     stateFilter: filter.state,
     total,
     pageIndex,
@@ -723,7 +725,8 @@ const createDeviceInstanceTools = (context: HomeAgentCapabilityContext): AiClien
           const state = result.stateFilter;
           const status = ['online', 'offline', 'notActive'].includes(state)
             ? i18n.global.t(`DeviceDataCapability.state.${state}`, {}, { locale }) : undefined;
-          return [title, result.deviceScope && deviceScopeLabel(result.deviceScope, locale), status].filter(Boolean).join(' · ');
+          return [title, result.deviceScope && deviceScopeLabel(result.deviceScope, locale), status,
+            result.queriedAt && deviceQueryLabel(result.queriedAt, locale)].filter(Boolean).join(' · ');
         },
       },
     ],

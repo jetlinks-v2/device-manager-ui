@@ -2,6 +2,14 @@ import i18n from '@jetlinks-web-core/locales'
 import type { AiClientToolOutputField } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi'
 import { domainAgentEnumValueType, resolveDomainAgentEnum } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools'
 
+export const formatDeviceInstant = (at: number, timeZone?: string) => new Intl.DateTimeFormat('en-CA', {
+  timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hourCycle: 'h23',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3, timeZoneName: 'longOffset',
+}).format(at)
+
+export const deviceQueryLabel = (at: string, locale?: string) =>
+  i18n.global.t('IotGeneralAgent.queriedAt', [at], { locale })
+
 const deviceScopes = ['iot', 'all'] as const
 export type DeviceScope = typeof deviceScopes[number]
 

@@ -216,7 +216,7 @@ test('dashboard summaries bind the visible population and time buckets to their 
         id: 'summary', role: 'summary', visibility: 'user', binding,
         label: dictionaries.zh[`DashBoard.homeAgent.tool.${key}.displayName`], value: result.summary.description,
       }])
-      assert.match(result.summary.description, /全部可见设备.*时段.*8/)
+      assert.match(result.summary.description, /全部可见设备.*(?:时段|分组).*8/)
       if (!overview) {
         assert.match(result.summary.description, /2026-05-01 11:00:00 – 2026-05-01 12:00:00/)
         assert.equal(result.evidence.cardinality.bucketCount, 1)
@@ -230,6 +230,8 @@ test('dashboard summaries bind the visible population and time buckets to their 
         assert.match(description, /按当前保存的状态统计，在线 3 台/)
         assert.equal(device.online, 3)
         assert.equal('range' in device, false)
+        assert.ok(result.summary.queriedAt)
+        assert.ok(description.includes(result.summary.queriedAt))
         assert.equal('current' in online, false)
         assert.equal('yesterday' in online, false)
         for (const [group, range] of [['onlineTrend', online.range], ['messageAggregation', message.todayRange]]) {
@@ -245,7 +247,8 @@ test('dashboard summaries bind the visible population and time buckets to their 
         empty = false
         online = [4, null, 0, '4', false]
         const mixed = await read()
-        assert.match(mixed.summary.description, /最近有数据的分组为 4 台/)
+        assert.match(mixed.summary.description, /11:02:00 \(0\) · 2026-05-01 11:03:00 \(4\)/)
+        assert.doesNotMatch(mixed.summary.description, /11:01:00|11:04:00/)
         assert.deepEqual((overview ? mixed.summary.online : mixed.summary).distribution, { 0: 1, 4: 2 })
         assert.match(mixed.evidence.claims[0].value, /3 个有效分组中，2 个分组有 4 台在线/)
         if (!overview) {
@@ -315,11 +318,12 @@ test('dashboard binds the same device scope to all state measures and the source
   try {
     const result = await tool.execute({}, context, { id: 'dashboard-stats-call', toolName: tool.id })
     assert.equal(calls, 1)
-    assert.deepEqual(result.__clientToolOutputs.output0, { ok: true, deviceScope: 'all', device })
+    assert.deepEqual(result.__clientToolOutputs.output0, { ok: true, deviceScope: 'all', queriedAt: result.summary.queriedAt, device })
+    assert.match(result.summary.queriedAt, /GMT/)
     assert.deepEqual(result.summary.device, device)
     assert.equal(result.evidence.claims, undefined)
     assert.equal(result.outputBindings[0].recordPath, '$.device')
-    assert.equal(result.outputBindings[0].label, `${scope}.scope`)
+    assert.equal(result.outputBindings[0].label, `${scope}.scope · IotGeneralAgent.queriedAt ${result.summary.queriedAt}`)
     assert.deepEqual(result.outputBindings[0].fields, output?.fields)
     const visible = [
       { accessProvider: 'mqtt-server-gateway', state: 'online' },
@@ -331,7 +335,7 @@ test('dashboard binds the same device scope to all state measures and the source
     rows = Array.from(Map.groupBy(visible, item => item.state), ([state, items]) => ({ state, total: items.length }))
     const all = await tool.execute({ deviceScope: 'all' }, context, { id: 'all-devices', toolName: tool.id })
     assert.deepEqual(all.summary.device, { total: 5, online: 2, offline: 2, disabled: 1, onlineRate: 40 })
-    assert.equal(all.outputBindings[0].label, `${scope}.scope`)
+    assert.equal(all.outputBindings[0].label, `${scope}.scope · IotGeneralAgent.queriedAt ${all.summary.queriedAt}`)
     expectedScope = 'iot'
     rows = rows.map(row => ({
       ...row,
@@ -341,7 +345,7 @@ test('dashboard binds the same device scope to all state measures and the source
     assert.equal(calls, 3)
     assert.equal(iot.summary.deviceScope, 'iot')
     assert.deepEqual(iot.summary.device, { total: 3, online: 1, offline: 1, disabled: 1, onlineRate: 33.33 })
-    assert.equal(iot.outputBindings[0].label, 'UnifiedDeviceList.iotScope')
+    assert.equal(iot.outputBindings[0].label, `UnifiedDeviceList.iotScope · IotGeneralAgent.queriedAt ${iot.summary.queriedAt}`)
     assert.deepEqual(iot.outputBindings[0].fields, fields)
     await assert.rejects(async () => tool.execute({ deviceScope: 'unknown' }, context, { id: 'bad-scope', toolName: tool.id }))
     assert.equal(calls, 3)

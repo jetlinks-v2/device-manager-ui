@@ -29,7 +29,7 @@ import { getIotDeviceScopeTerms } from '../../../deviceListProvider';
 import { findDeviceAgentMenu, isDeviceAgentMenuRoute } from '../../../agentCapabilities/deviceMenus';
 import { createDeviceMessageTrendFields } from '../../../agentCapabilities/deviceTrendFields';
 import {
-  createDeviceScopeInput, createDeviceStateFields, deviceScopeLabel, deviceStateUnitLabels,
+  createDeviceScopeInput, createDeviceStateFields, deviceQueryLabel, deviceScopeLabel, deviceStateUnitLabels, formatDeviceInstant,
   resolveDeviceScope, type DeviceScope,
 } from '../../../agentCapabilities/deviceStateFields';
 
@@ -340,7 +340,7 @@ const queryOnlineTrend = async (args: Record<string, any> = {}, locale?: string)
     series,
     summary: series.length ? i18n.global.t('DashBoard.homeAgent.tool.onlineTrend.summary', [
       dashboardRangeLabel(range),
-      summary.latest.value,
+      series.slice(-2).map(({ time, value }) => `${time} (${value})`).join(' · '),
       summary.peak.time || '-',
       summary.peak.value,
       summary.average,
@@ -406,7 +406,8 @@ const analyzeMessageAggregation = async (args: Record<string, any> = {}, locale?
   };
 };
 
-const getDashboardOverview = async (_args: Record<string, any>, locale?: string) => {
+const getDashboardOverview = async (_args: Record<string, any>, locale?: string, timeZone?: string) => {
+  const queriedAt = formatDeviceInstant(Date.now(), timeZone);
   const [productStats, deviceStats, onlineTrend, messageAggregation, monthMessageTotal] = await Promise.all([
     getProductStats(),
     getDeviceStats(),
@@ -417,6 +418,7 @@ const getDashboardOverview = async (_args: Record<string, any>, locale?: string)
 
   return {
     ok: true,
+    queriedAt,
     // These are independent distributions. The dashboard has no per-product device breakdown.
     product: { ...productStats, groupBy: ['product.state'] },
     device: { ...deviceStats, groupBy: ['device.state'] },
@@ -438,7 +440,7 @@ const getDashboardOverview = async (_args: Record<string, any>, locale?: string)
       latest: messageAggregation.latest,
       average: messageAggregation.average,
     },
-    summary: i18n.global.t('DashBoard.homeAgent.tool.overview.summary', [
+    summary: deviceQueryLabel(queriedAt, locale) + ' · ' + i18n.global.t('DashBoard.homeAgent.tool.overview.summary', [
       productStats.total,
       productStats.normal,
       productStats.disabled,
@@ -455,10 +457,10 @@ const getDashboardOverview = async (_args: Record<string, any>, locale?: string)
 
 const dashboardStatistics = { name: 'dashboard-statistics', shape: 'device.dashboard.statistics' };
 
-const queryDeviceStats = async ({ deviceScope }: Record<string, unknown>) => {
+const queryDeviceStats = async ({ deviceScope }: Record<string, unknown>, _locale?: string, timeZone?: string) => {
   // Older dashboard calls had no scope and covered all visible devices.
   const scope = resolveDeviceScope(deviceScope);
-  return { ok: true, deviceScope: scope, device: await getDeviceStats(scope) };
+  return { ok: true, deviceScope: scope, queriedAt: formatDeviceInstant(Date.now(), timeZone), device: await getDeviceStats(scope) };
 };
 
 const deviceStatsFieldKeys: Record<string, string> = {
@@ -477,7 +479,7 @@ const deviceStatsFieldLabel = (name: string, locale?: string) => (
 const defineDashboardTool = <TResult extends Record<string, unknown>>(
   id: string,
   localeKey: string,
-  query: (args: Record<string, any>, locale?: string) => Promise<TResult>,
+  query: (args: Record<string, any>, locale?: string, timeZone?: string) => Promise<TResult>,
   options?: { output: ClientToolOutput<TResult>; inputs?: ClientToolInput[]; measure?: 'uplink_messages' | 'online_devices' },
 ) => {
   const timeScope = options?.measure ? dashboardTimeScope() : undefined;
@@ -508,7 +510,7 @@ const defineDashboardTool = <TResult extends Record<string, unknown>>(
         throw new Error(i18n.global.t('Instance.homeAgent.tool.search.noPermission'));
       }
       const locale = call.executionContext?.locale;
-      const value = await query(args, locale);
+      const value = await query(args, locale, call.environment?.timeZone);
       const { series, summary, ...statistics } = value;
       return clientToolResult.success(value, {
         summary: { ...statistics, ...(typeof summary === 'string' ? { description: summary } : {}) },
@@ -584,7 +586,8 @@ const createDeviceDashboardTools = (): AiClientToolDefinition<HomeAgentCapabilit
       ...dashboardStatistics,
       recordPath: '$.device',
       label: i18n.global.t('DashBoard.homeAgent.capability.deviceStats.name'),
-      resolveLabel: (result, _value, _fields, locale) => deviceScopeLabel(result.deviceScope, locale),
+      resolveLabel: (result, _value, _fields, locale) =>
+        [deviceScopeLabel(result.deviceScope, locale), deviceQueryLabel(result.queriedAt, locale)].join(' · '),
       fields: createDeviceStateFields()
         .filter(field => Object.hasOwn(deviceStatsFieldKeys, field.name))
         .map(field => ({ ...field, label: deviceStatsFieldLabel(field.name) })),

@@ -1261,7 +1261,16 @@ test('observations keep the source unit and its label together across snapshots 
   }
 })
 
-test('home device search reads one authorized directory page and keeps ordinary device routes', async () => {
+const useDeviceLabels = (t: TestContext) => {
+  const messages = JSON.parse(readFileSync('locales/lang/zh.json', 'utf8'))
+  t.mock.method(i18n.global, 't', (key: string, args: any) =>
+    String(messages[key] ?? key).replace(/\{(\d+)\}/g, (_, index) => args[index]))
+}
+
+test('home device search reads one authorized directory page and keeps ordinary device routes', async (t: TestContext) => {
+  const now = Date.parse('2026-05-03T02:34:56Z')
+  t.mock.method(Date, 'now', () => now)
+  useDeviceLabels(t)
   const original = request.post
   const { hasRoute, resolve } = router
   const context = createContext(['device/Instance'])
@@ -1269,7 +1278,7 @@ test('home device search reads one authorized directory page and keeps ordinary 
   const tool = Array.isArray(tools) && tools.find(entry => entry.id === 'device_instance_search')
   if (!tool || !('execute' in tool)) throw new Error('Device search unavailable')
   const search = (args: Record<string, unknown>, active = context) =>
-    tool.execute(args, active, { id: 'search', toolName: tool.id })
+    tool.execute(args, active, { id: 'search', toolName: tool.id, environment: { timeZone: 'Asia/Tokyo', turnStartedAt: now - 60000 } })
   const input = toAiClientToolSessionDefinition(tool).inputs?.find((item: any) => item.id === 'deviceScope') as any
   assert.deepEqual(input.valueType.elements.map((item: any) => item.value), ['iot', 'all'])
   assert.notEqual(input.expands?.required, true)
@@ -1307,7 +1316,8 @@ test('home device search reads one authorized directory page and keeps ordinary 
     assert.deepEqual(single.summary.items[0].state, inactive.state)
     assert.equal(single.summary.items[0].stateText, inactive.state.text)
     assert.equal(single.outputBindings.find((binding: any) => binding.shape === 'tabular.records').label,
-      'UnifiedDeviceList.title · DashBoard.homeAgent.tool.deviceStats.scope · DeviceDataCapability.state.notActive')
+      '设备列表 · 全部可见设备 · 未激活 · 查询于 ' + single.summary.queriedAt)
+    assert.match(single.summary.queriedAt, /11:34:56\.000 GMT\+09:00/)
     // An ordinary device need not have an access provider. Its registered route still applies.
     assert.deepEqual(single.__clientToolOutputs.output1[0].detailRoute, row.detailRoute)
     assert.equal(single.summary.items[0].handoff, undefined)
@@ -1428,7 +1438,8 @@ test('device search advertises only available filters and refuses stale organiza
   }
 })
 
-test('device search returns candidates without a handoff and does not merge same-name organizations', async () => {
+test('device search returns candidates without a handoff and does not merge same-name organizations', async (t: TestContext) => {
+  useDeviceLabels(t)
   const original = request.post
   const context = createContext(['device/Instance', 'system/Department'])
   const entries = deviceInstanceHomeAgentProvider.getClientTools?.(context)
@@ -1455,7 +1466,7 @@ test('device search returns candidates without a handoff and does not merge same
     assert.equal(filters.length, 1)
     assert.equal(result.summary.deviceScope, 'iot')
     assert.equal(result.outputBindings.find((binding: any) => binding.shape === 'tabular.records').label,
-      'UnifiedDeviceList.title · UnifiedDeviceList.iotScope · DeviceDataCapability.state.offline')
+      '设备列表 · 物联设备 · 离线 · 查询于 ' + result.summary.queriedAt)
     const { $nestScope, ...unscoped } = filters[0]
     assert.deepEqual(Object.entries($nestScope).map(([column, value]) => ({ column, value })), getIotDeviceScopeTerms())
     assert.deepEqual(filters[0]['productId$product-info'], [{ column: 'accessId', termType: 'eq', value: 'gateway' }])

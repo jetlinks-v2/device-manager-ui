@@ -51,6 +51,7 @@ import {
 } from '../agentTools/timeRangeSupport';
 import { createDeviceSubjectRequiredError } from '../agentTools/deviceSubjectContract';
 import { findDeviceAgentMenu } from '../../../agentCapabilities/deviceMenus';
+import { formatDeviceInstant } from '../../../agentCapabilities/deviceStateFields';
 import { normalizePropertyAccessTypes } from '../../../agentCapabilities/deviceAnalysis/deviceModel.service';
 
 const DEVICE_INSTANCE_MENU_CODE = 'device/Instance';
@@ -621,6 +622,7 @@ export const createDeviceDomainTools = (
         }
         return { total, at };
       };
+      const queriedAt = formatDeviceInstant(Date.now(), call?.environment?.timeZone);
       const [device, online, offline] = await Promise.all([getRawDevice(deviceId), latest('online'), latest('offline')]);
       const deviceName = displayName(device.name, device.id);
       const state = enumValue(device.state);
@@ -628,7 +630,7 @@ export const createDeviceDomainTools = (
       const lastStoredEvent = online.at === offline.at ? undefined : (online.at ?? -1) > (offline.at ?? -1) ? 'online' : 'offline';
       const sinceOfflineMs = offline.at === undefined ? undefined : range.end - offline.at;
       const summary = {
-        deviceId: device.id, deviceName, storedState, onlineCount: online.total, offlineCount: offline.total,
+        deviceId: device.id, deviceName, queriedAt, storedState, onlineCount: online.total, offlineCount: offline.total,
         onlineAt: online.at, offlineAt: offline.at, lastStoredEvent, sinceOfflineMs,
       };
       const locale = call?.executionContext?.locale;
@@ -649,7 +651,7 @@ export const createDeviceDomainTools = (
           ? t('DeviceConnectionAgent.lastEvent', [t(`IotDeviceDetail.trace.messageType.${lastStoredEvent}`)])
           : online.at !== undefined && t('DeviceConnectionAgent.simultaneous'),
         sinceOfflineMs !== undefined && t('DeviceConnectionAgent.sinceOffline', [elapsedClock(sinceOfflineMs)]),
-        storedState && t('DeviceConnectionAgent.stateFact', [t(`DeviceDataCapability.state.${storedState}`)]),
+        storedState && t('DeviceConnectionAgent.stateFact', [t(`DeviceDataCapability.state.${storedState}`), queriedAt]),
       ].filter(Boolean).join(' ');
       return clientToolResult.success(summary, {
         summary: { ...summary, description }, requestedRange: { ...range, zoneId }, supportsAbsenceClaim: false,

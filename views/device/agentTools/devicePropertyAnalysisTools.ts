@@ -25,6 +25,7 @@ import {
 } from '../../../agentCapabilities/deviceAnalysis/devicePropertyAggregate.support'
 import { DEVICE_PROPERTY_AGGREGATE_TIME_FIELD } from './propertyAggregateSupport'
 import { pageCoverage } from '../../../agentCapabilities/devicePage'
+import { formatDeviceInstant } from '../../../agentCapabilities/deviceStateFields'
 import { metadataFields, metadataItemId, metadataMatch, normalizeMetadataSection, type MetadataSection as SchemaSection } from './deviceMetadata'
 import i18n from '@jetlinks-web-core/locales'
 
@@ -370,12 +371,6 @@ const sampleScope = (
   }]
 }
 
-// Keep the original epoch for calculations and give the model the same local instant as the reader.
-const sampleTime = (at: number, timeZone?: string) => new Intl.DateTimeFormat('en-CA', {
-  timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hourCycle: 'h23',
-  hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3, timeZoneName: 'longOffset',
-}).format(at)
-
 // The reader has checked the subject and each observation. A partial snapshot covers only those fields.
 const partialSnapshotClaims = (value: JsonRecord, locale?: string, timeZone?: string): ClientToolSuccessOptions['claims'] => {
   const { deviceName, data } = value
@@ -391,7 +386,7 @@ const partialSnapshotClaims = (value: JsonRecord, locale?: string, timeZone?: st
     ? ` · ${name}${reading ? ` ${reading}` : ''}` : ''
   const summary = samples.length
     ? i18n.global.t('DeviceDetail.agentTools.propertySnapshot.partial', [
-        deviceName, data.length, samples.length, sampleTime(latest, timeZone), property,
+        deviceName, data.length, samples.length, formatDeviceInstant(latest, timeZone), property,
       ], { locale })
     : i18n.global.t('DeviceDetail.agentTools.propertySnapshot.unverified', [deviceName], { locale })
   return [{
@@ -505,7 +500,7 @@ export const createDevicePropertyHistorySummaryTool = <TContext, TResult extends
     if (!title || title.length > 120) return toClientToolResult(original)
     const samples = Array.isArray(sample.samples) ? sample.samples.map(row =>
       Number.isSafeInteger(row?.timestamp) && dayjs(row.timestamp).isValid()
-        ? { ...row, timestampText: sampleTime(row.timestamp, call.environment?.timeZone) } : row) : undefined
+        ? { ...row, timestampText: formatDeviceInstant(row.timestamp, call.environment?.timeZone) } : row) : undefined
     return toClientToolResult({
       ...result, value: { sample, label }, summary: { ...result.summary, label, samples },
     }, [
