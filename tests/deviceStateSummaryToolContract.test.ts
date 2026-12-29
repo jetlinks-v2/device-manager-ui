@@ -169,7 +169,7 @@ const deviceContext = (): HomeAgentCapabilityContext => {
   }
 }
 
-test('dashboard binds the same device scope to all four state measures and the source label', async (t: TestContext) => {
+test('dashboard binds the same device scope to all state measures and the source label', async (t: TestContext) => {
   const context = deviceContext()
   const tools = deviceDashboardHomeAgentProvider.getClientTools?.(context)
   const tool = Array.isArray(tools) && tools.find(item => item.id === 'device_dashboard_get_device_stats')
@@ -178,7 +178,7 @@ test('dashboard binds the same device scope to all four state measures and the s
   const general = createDeviceAnalysisTools().find(item => item.id === 'device_get_state_summary')!.build()
   const fields: AiClientToolOutputField[] = output?.fields
   const commonFields: AiClientToolOutputField[] = general._meta?.clientToolContract.outputs[0].fields
-  const device = { total: 3, online: 1, offline: 2, onlineRate: 33.33 }
+  const device = { total: 3, online: 1, offline: 2, disabled: 0, onlineRate: 33.33 }
   assert.equal(output?.shape, 'device.dashboard.statistics')
   assert.equal(output?.recordPath, '$.device')
   assert.deepEqual(fields.map(field => field.name), Object.keys(device))
@@ -230,7 +230,7 @@ test('dashboard binds the same device scope to all four state measures and the s
     ]
     rows = Array.from(Map.groupBy(visible, item => item.state), ([state, items]) => ({ state, total: items.length }))
     const all = await tool.execute({ deviceScope: 'all' }, context, { id: 'all-devices', toolName: tool.id })
-    assert.deepEqual(all.summary.device, { total: 5, online: 2, offline: 2, onlineRate: 40 })
+    assert.deepEqual(all.summary.device, { total: 5, online: 2, offline: 2, disabled: 1, onlineRate: 40 })
     assert.equal(all.outputBindings[0].label, `${scope}.scope`)
     expectedScope = 'iot'
     rows = rows.map(row => ({
@@ -240,7 +240,7 @@ test('dashboard binds the same device scope to all four state measures and the s
     const iot = await tool.execute({ deviceScope: 'iot' }, context, { id: 'iot-devices', toolName: tool.id })
     assert.equal(calls, 3)
     assert.equal(iot.summary.deviceScope, 'iot')
-    assert.deepEqual(iot.summary.device, { total: 3, online: 1, offline: 1, onlineRate: 33.33 })
+    assert.deepEqual(iot.summary.device, { total: 3, online: 1, offline: 1, disabled: 1, onlineRate: 33.33 })
     assert.equal(iot.outputBindings[0].label, 'UnifiedDeviceList.iotScope')
     assert.deepEqual(iot.outputBindings[0].fields, fields)
     await assert.rejects(async () => tool.execute({ deviceScope: 'unknown' }, context, { id: 'bad-scope', toolName: tool.id }))
@@ -248,11 +248,11 @@ test('dashboard binds the same device scope to all four state measures and the s
     expectedScope = 'all'
     rows = [{ state: 'online', total: 2 }, { state: 'notActive', total: 1 }, { state: null, total: 2 }]
     const mixed = await tool.execute({}, context, { id: 'mixed', toolName: tool.id })
-    assert.deepEqual(mixed.summary.device, { total: 5, online: 2, offline: 0, onlineRate: 40 })
+    assert.deepEqual(mixed.summary.device, { total: 5, online: 2, offline: 0, disabled: 1, onlineRate: 40 })
     rows = []
     await checkStateUnits(t, fields, async locale => {
       const empty = await tool.execute({}, context, { id: 'empty', toolName: tool.id, executionContext: { locale } })
-      assert.deepEqual(empty.summary.device, { total: 0, online: 0, offline: 0, onlineRate: 0 })
+      assert.deepEqual(empty.summary.device, { total: 0, online: 0, offline: 0, disabled: 0, onlineRate: 0 })
       return empty.outputBindings[0].fields
     })
     assert.equal(calls, 4 + Object.keys(dictionaries).length)

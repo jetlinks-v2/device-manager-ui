@@ -235,6 +235,7 @@ const getDeviceStats = async (deviceScope: DeviceScope = 'all') => {
     total: totalValue,
     online: onlineValue,
     offline: offlineValue,
+    disabled: Number(rows.find(row => row.state === 'notActive')?.total ?? 0),
     onlineRate: totalValue > 0 ? Number(((onlineValue / totalValue) * 100).toFixed(2)) : 0,
   };
 };
@@ -443,6 +444,7 @@ const deviceStatsFieldKeys: Record<string, string> = {
   total: 'DashBoard.homeAgent.tool.deviceStats.total',
   online: 'IotGeneralAgent.metrics.onlineDevices',
   offline: 'DashBoard.homeAgent.tool.deviceStats.offline',
+  disabled: 'IotGeneralAgent.metrics.disabledDevices',
   onlineRate: 'IotGeneralAgent.metrics.onlineRate',
 };
 
