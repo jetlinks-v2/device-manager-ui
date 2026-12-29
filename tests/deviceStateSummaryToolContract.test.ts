@@ -177,6 +177,7 @@ test('dashboard summaries bind the visible population and time buckets to their 
   t.mock.method(i18n.global, 't', (key: string, args: any, options?: { locale?: string }) =>
     String(dictionaries[options?.locale ?? 'en']?.[key] ?? key).replace(/\{(\d+)\}/g, (_, index) => args[index]))
   let empty = false
+  const ranges = new Map<string, { from: number, to: number, time: string }>()
   const originalPost = request.post
   request.post = (async (url: string, body: any[]) => {
     if (url === '/device-product/_count') return { status: 200, result: 0 }
@@ -184,7 +185,10 @@ test('dashboard summaries bind the visible population and time buckets to their 
     assert.equal(url, '/dashboard/_multi')
     const [{ group, params }] = body
     assert.equal(params.deviceId, undefined)
-    return { status: 200, result: empty ? [] : [{ group, data: { timeString: '2026-05-01 11:00:00', value: 8 } }] }
+    ranges.set(group, params)
+    return { status: 200, result: empty ? [] : body.map(entry => ({
+      group: entry.group, data: { timeString: '2026-05-01 11:00:00', value: entry.group === 'yesterday' ? 17 : 8 },
+    })) }
   }) as typeof request.post
   try {
     for (const [id, binding, key] of [
@@ -213,6 +217,22 @@ test('dashboard summaries bind the visible population and time buckets to their 
       if (!overview) {
         assert.match(result.summary.description, /2026-05-01 11:00:00 – 2026-05-01 12:00:00/)
         assert.equal(result.evidence.cardinality.bucketCount, 1)
+        if (key === 'onlineTrend') {
+          const today = await tool.execute({ timeRange: 'today' }, context, { id, toolName: id })
+          assert.equal(today.summary.currentOnline, 8)
+          assert.equal(today.summary.yesterdayOnline, 17)
+        }
+      } else {
+        const { device, online, message, description } = result.summary
+        assert.match(description, /按当前保存的状态统计，在线 3 台/)
+        assert.equal(device.online, 3)
+        assert.equal('range' in device, false)
+        assert.equal('current' in online, false)
+        assert.equal('yesterday' in online, false)
+        for (const [group, range] of [['onlineTrend', online.range], ['messageAggregation', message.todayRange]]) {
+          const { from, to, time } = ranges.get(group)!
+          assert.deepEqual([range.from, range.to, range.time], [from, to, time])
+        }
       }
       empty = true
       const missing = await read()

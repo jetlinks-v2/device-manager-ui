@@ -414,14 +414,14 @@ const getDashboardOverview = async (_args: Record<string, any>, locale?: string)
     online: {
       groupBy: onlineTrend.groupBy,
       deviceScope: onlineTrend.deviceScope,
-      current: onlineTrend.currentOnline,
-      yesterday: onlineTrend.yesterdayOnline,
+      range: onlineTrend.range,
       peak: onlineTrend.peakOnline,
       average: onlineTrend.averageOnline,
     },
     message: {
       groupBy: messageAggregation.groupBy,
       deviceScope: messageAggregation.deviceScope,
+      todayRange: messageAggregation.range,
       todayTotal: messageAggregation.total,
       monthTotal: monthMessageTotal,
       peak: messageAggregation.peak,

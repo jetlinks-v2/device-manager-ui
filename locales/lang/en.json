@@ -1921,7 +1921,7 @@
   "DashBoard.homeAgent.tool.overview.progressText": "Viewing device overview",
   "DashBoard.homeAgent.tool.overview.description": "Get product status, the current status of all visible devices, the online trend and today’s message count. Only devices marked offline count as offline.",
   "DashBoard.homeAgent.tool.overview.help": "Read-only overview tool for Device Management / Dashboard. Use it when users ask for the overall operation summary.",
-  "DashBoard.homeAgent.tool.overview.summary": "Of {0} products, {1} are enabled and {2} are disabled. Of all {3} visible devices, {4} are online and {5} are marked offline. The online rate is {6}%. {7} These independent totals do not show individual device reports or connection events.",
+  "DashBoard.homeAgent.tool.overview.summary": "Of {0} products, {1} are enabled and {2} are disabled. The latest stored status of all {3} visible devices shows {4} online and {5} explicitly offline. The online rate is {6}%. {7} These independent totals do not show individual device reports or connection events.",
   "DashBoard.homeAgent.tool.overview.messageCount": "Today’s intervals contain {0} messages across all visible devices.",
   "DashBoard.homeAgent.tool.productStats.displayName": "Check product status",
   "DashBoard.homeAgent.tool.productStats.progressText": "Checking product status",

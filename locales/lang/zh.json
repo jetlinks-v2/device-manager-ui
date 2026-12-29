@@ -1921,7 +1921,7 @@
   "DashBoard.homeAgent.tool.overview.progressText": "正在查看设备概览",
   "DashBoard.homeAgent.tool.overview.description": "查询产品状态、全部可见设备的当前状态、在线趋势和今日消息量。离线数仅统计状态明确为离线的设备。",
   "DashBoard.homeAgent.tool.overview.help": "用于设备管理 / 仪表盘页面的只读概览工具。用户询问整体运行概况时调用。",
-  "DashBoard.homeAgent.tool.overview.summary": "产品共 {0} 个，启用 {1} 个，禁用 {2} 个。全部可见设备共 {3} 台，在线 {4} 台，显式离线 {5} 台，在线率 {6}%。{7}各项独立统计，不含单台设备的上报或上下线记录。",
+  "DashBoard.homeAgent.tool.overview.summary": "产品共 {0} 个，启用 {1} 个，禁用 {2} 个。全部可见设备共 {3} 台，按当前保存的状态统计，在线 {4} 台，显式离线 {5} 台，在线率 {6}%。{7}各项独立统计，不含单台设备的上报或上下线记录。",
   "DashBoard.homeAgent.tool.overview.messageCount": "今日全部可见设备按时段汇总的消息共 {0} 条。",
   "DashBoard.homeAgent.tool.productStats.displayName": "统计产品状态",
   "DashBoard.homeAgent.tool.productStats.progressText": "正在统计产品状态",
