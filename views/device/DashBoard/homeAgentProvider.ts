@@ -17,8 +17,6 @@ import {
 } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi';
 import {
   createDomainAgentTimeScopeContract,
-  domainAgentEnumValueType,
-  resolveDomainAgentEnum,
   resolveDomainAgentTimeRange,
 } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools';
 import {
@@ -29,7 +27,10 @@ import { aggregateDevices_api } from '../../../api/device';
 import { getIotDeviceScopeTerms } from '../../../deviceListProvider';
 import { findDeviceAgentMenu, isDeviceAgentMenuRoute } from '../../../agentCapabilities/deviceMenus';
 import { createDeviceMessageTrendFields } from '../../../agentCapabilities/deviceTrendFields';
-import { createDeviceStateFields, deviceStateUnitLabels } from '../../../agentCapabilities/deviceStateFields';
+import {
+  createDeviceScopeInput, createDeviceStateFields, deviceScopeLabel, deviceStateUnitLabels,
+  resolveDeviceScope, type DeviceScope,
+} from '../../../agentCapabilities/deviceStateFields';
 
 const DEVICE_DASHBOARD_OVERVIEW_TOOL = 'device_dashboard_get_overview';
 const DEVICE_DASHBOARD_PRODUCT_STATS_TOOL = 'device_dashboard_get_product_stats';
@@ -218,9 +219,6 @@ const getProductStats = async () => {
     disabled: toNumber(ensureSuccess<number>(disabled)),
   };
 };
-
-const deviceScopes = ['iot', 'all'] as const;
-type DeviceScope = typeof deviceScopes[number];
 
 const getDeviceStats = async (deviceScope: DeviceScope = 'all') => {
   const rows = await aggregateDevices_api({
@@ -445,13 +443,9 @@ const getDashboardOverview = async (_args: Record<string, any>, locale?: string)
 
 const dashboardStatistics = { name: 'dashboard-statistics', shape: 'device.dashboard.statistics' };
 
-const deviceStatsLabel = (scope: DeviceScope, locale?: string) => i18n.global.t(
-  scope === 'iot' ? 'UnifiedDeviceList.iotScope' : 'DashBoard.homeAgent.tool.deviceStats.scope', {}, { locale },
-);
-
-const queryDeviceStats = async ({ deviceScope = 'all' }: Record<string, unknown>) => {
+const queryDeviceStats = async ({ deviceScope }: Record<string, unknown>) => {
   // Older dashboard calls had no scope and covered all visible devices.
-  const scope = resolveDomainAgentEnum(deviceScope, deviceScopes, { name: 'deviceScope' });
+  const scope = resolveDeviceScope(deviceScope);
   return { ok: true, deviceScope: scope, device: await getDeviceStats(scope) };
 };
 
@@ -573,18 +567,12 @@ const createDeviceDashboardTools = (): AiClientToolDefinition<HomeAgentCapabilit
     ok: true, product: await getProductStats(),
   })),
   defineDashboardTool(DEVICE_DASHBOARD_DEVICE_STATS_TOOL, 'deviceStats', queryDeviceStats, {
-    inputs: [{
-      id: 'deviceScope',
-      name: 'deviceScope',
-      description: deviceScopes.map(scope => `${scope} = ${deviceStatsLabel(scope)}`).join(', '),
-      required: true,
-      valueType: domainAgentEnumValueType(deviceScopes),
-    }],
+    inputs: [createDeviceScopeInput(true)],
     output: clientToolOutput.detail<Awaited<ReturnType<typeof queryDeviceStats>>>({
       ...dashboardStatistics,
       recordPath: '$.device',
       label: i18n.global.t('DashBoard.homeAgent.capability.deviceStats.name'),
-      resolveLabel: (result, _value, _fields, locale) => deviceStatsLabel(result.deviceScope, locale),
+      resolveLabel: (result, _value, _fields, locale) => deviceScopeLabel(result.deviceScope, locale),
       fields: createDeviceStateFields()
         .filter(field => Object.hasOwn(deviceStatsFieldKeys, field.name))
         .map(field => ({ ...field, label: deviceStatsFieldLabel(field.name) })),

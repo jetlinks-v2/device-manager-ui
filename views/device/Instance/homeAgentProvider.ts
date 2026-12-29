@@ -10,6 +10,8 @@ import { selectDomainAgentScopeCandidate } from '@jetlinks-web-core/layout/compo
 import { DomainAgentInputError } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools';
 import { clientToolOutput, defineClientTool } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi';
 import { adaptDeviceSearchPage, deviceRecordSet, resolveSearchPage, withDeviceDisplayValues } from '../../../agentCapabilities/deviceSearchResult';
+import { createDeviceScopeInput, deviceScopeLabel, resolveDeviceScope } from '../../../agentCapabilities/deviceStateFields';
+import { getIotDeviceScopeTerms } from '../../../deviceListProvider';
 import { saveAiAgentHandoff } from '@jetlinks-web-core/layout/components/AiChat/agentHandoff';
 import { getOrgList, queryDeviceDirectory } from '../../../api/instance';
 import { findDeviceAgentMenu, isDeviceAgentMenuRoute } from '../../../agentCapabilities/deviceMenus';
@@ -481,6 +483,7 @@ const searchDevices = async (args: Record<string, any>, context: HomeAgentCapabi
     };
   }
 
+  const deviceScope = resolveDeviceScope(args.deviceScope);
   const organizationFilter = await resolveOrganizationFilter(args, context, call);
   if (organizationFilter.error) {
     return {
@@ -491,6 +494,7 @@ const searchDevices = async (args: Record<string, any>, context: HomeAgentCapabi
   if (organizationFilter.notFound || organizationFilter.needsSelection) {
     return {
       ok: true,
+      deviceScope,
       pageIndex: 0,
       pageSize: clampPageSize(args.limit ?? args.pageSize),
       items: [],
@@ -507,11 +511,16 @@ const searchDevices = async (args: Record<string, any>, context: HomeAgentCapabi
 
   const pageSize = clampPageSize(args.limit ?? args.pageSize);
   const pageIndex = toPageIndex(args.pageIndex);
+  const filter = buildSearchFilter(args, organizationFilter.filter);
+  if (deviceScope === 'iot') {
+    // QueryParamEntity.filter replaces terms. Keep the scope ANDed with any explicit product filter.
+    filter.$nestScope = Object.fromEntries(getIotDeviceScopeTerms().map(({ column, value }) => [column, value]));
+  }
   const response = await queryDeviceDirectory({
     paging: true,
     pageIndex,
     pageSize,
-    filter: buildSearchFilter(args, organizationFilter.filter),
+    filter,
   }, call?.signal);
 
   if (response?.success === false) {
@@ -524,6 +533,7 @@ const searchDevices = async (args: Record<string, any>, context: HomeAgentCapabi
   const explicitSourceContext = firstTextArg(args, 'handoffContext');
   const shouldPrepareHandoff = total === 1 && list.length === 1 && isPositiveHandoffIntent(args.handoffIntent);
   const handoffSearchContext = shouldPrepareHandoff ? pickSearchContext(args, {
+    deviceScope,
     sourceContext: explicitSourceContext || latestUserGoal,
     latestUserMessage: context.latestUserMessage ? {
       content: latestUserGoal,
@@ -535,6 +545,7 @@ const searchDevices = async (args: Record<string, any>, context: HomeAgentCapabi
   }) : undefined;
   return {
     ok: true,
+    deviceScope,
     total,
     pageIndex,
     pageSize,
@@ -572,6 +583,7 @@ const createDeviceInstanceTools = (context: HomeAgentCapabilityContext): AiClien
       capabilities: [DEVICE_INSTANCE_SEARCH_CAPABILITY],
     },
     inputs: [
+      createDeviceScopeInput(false),
       {
         id: 'keyword',
         name: 'keyword',
@@ -703,7 +715,13 @@ const createDeviceInstanceTools = (context: HomeAgentCapabilityContext): AiClien
     ],
     output: [
       clientToolOutput.lookup({ name: 'device-id', shape: 'device.ids', select: result => result.items?.map(item => item.id) || [] }),
-      deviceRecordSet<Awaited<ReturnType<typeof searchDevices>>>(result => result.items || []),
+      {
+        ...deviceRecordSet<Awaited<ReturnType<typeof searchDevices>>>(result => result.items || []),
+        resolveLabel: (result, _value, _fields, locale) => {
+          const title = i18n.global.t('UnifiedDeviceList.title', {}, { locale });
+          return result.deviceScope ? `${title} · ${deviceScopeLabel(result.deviceScope, locale)}` : title;
+        },
+      },
     ],
     effect: { kind: 'READ' },
     owner: { module: 'device-manager-ui', group: 'device-search' },

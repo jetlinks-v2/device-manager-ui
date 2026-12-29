@@ -1,5 +1,24 @@
 import i18n from '@jetlinks-web-core/locales'
 import type { AiClientToolOutputField } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi'
+import { domainAgentEnumValueType, resolveDomainAgentEnum } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools'
+
+const deviceScopes = ['iot', 'all'] as const
+export type DeviceScope = typeof deviceScopes[number]
+
+export const resolveDeviceScope = (value: unknown = 'all') =>
+  resolveDomainAgentEnum(value, deviceScopes, { name: 'deviceScope' })
+
+export const deviceScopeLabel = (scope: DeviceScope, locale?: string) => i18n.global.t(
+  scope === 'iot' ? 'UnifiedDeviceList.iotScope' : 'DashBoard.homeAgent.tool.deviceStats.scope', {}, { locale },
+)
+
+export const createDeviceScopeInput = (required: boolean) => ({
+  id: 'deviceScope',
+  name: 'deviceScope',
+  description: deviceScopes.map(scope => `${scope} = ${deviceScopeLabel(scope)}`).join(', '),
+  required,
+  valueType: domainAgentEnumValueType(deviceScopes),
+})
 
 const t = (key: string) => i18n.global.t(`IotGeneralAgent.${key}`)
 

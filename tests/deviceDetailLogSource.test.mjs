@@ -4,6 +4,7 @@ import { createDomainAgentToolResult, bindDomainAgentTimeRange } from '@jetlinks
 import { createDeviceDetailAgentTools } from '../views/device/list/agent/deviceDetailAgent.tools.ts'
 import { toAiClientToolSessionDefinition } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi'
 import { createDeviceDetailLogService } from '../views/device/list/agent/deviceDetailLog.service.ts'
+import { createDeviceDomainTools } from '../views/device/Domain/agentDeviceDomainTools.ts'
 import { pageCoverage } from '../views/device/list/agent/deviceDetailAgent.shared.ts'
 import { createDeviceDetailAlarmService } from '../views/device/list/agent/deviceDetailAlarm.service.ts'
 import { iotDeviceDetailRealApi } from '../views/device/list/services/iotDeviceDetailReal.service.ts'
@@ -21,6 +22,62 @@ test('connection aliases remain limited to the legacy contract and connection st
 
 const service = createDeviceDetailLogService({ id: 'asset-1' })
 const range = { timeRange: 'custom', startTime: 1797157799361, endTime: 1797244199361 }
+
+const connectionTool = 'device_online_offline_summary'
+const home = createDeviceDomainTools().find(tool => tool.id === connectionTool)
+const deviceContext = { currentRoute: {}, findMenu: code => code === 'device/Instance' ? { code } : undefined }
+const readConnection = () => home.execute({ ...range, deviceId: 'asset-1' }, deviceContext)
+
+test('only the home tool requires a single authorized device and it rechecks the menu before reading', async t => {
+  const query = t.mock.method(iotDeviceDetailRealApi, 'queryLog', async () => assert.fail('unexpected query'))
+  assert.equal(createDeviceDomainTools({ includeDeviceTools: false }).some(tool => tool.id === connectionTool), false)
+  const detail = createDeviceDetailAgentTools(service).find(tool => tool.id === connectionTool)
+  assert.equal(detail.inputs.some(input => input.id === 'deviceId'), false)
+  assert.equal(home.inputs.find(input => input.id === 'deviceId').required, true)
+  assert.equal(home.annotations.readOnlyHint, true)
+  for (const deviceId of [undefined, ['asset-1', 'asset-2']]) {
+    await assert.rejects(home.execute({ ...range, deviceId }, deviceContext), { code: 'device.device_id_required' })
+  }
+  await assert.rejects(home.execute({ ...range, deviceId: 'asset-1' }, { findMenu: () => undefined }))
+  assert.equal(query.mock.callCount(), 0)
+})
+
+test('home compares the two latest stored events, including reconnection, without exposing log content', async t => {
+  let onlineAt = range.endTime
+  const offlineAt = range.startTime
+  const query = t.mock.method(iotDeviceDetailRealApi, 'queryLog', async (deviceId, params) => {
+    assert.equal(deviceId, 'asset-1')
+    assert.equal(params.pageSize, 1)
+    assert.equal(params.pageIndex, 0)
+    assert.deepEqual(params.sorts, [{ name: 'timestamp', order: 'desc' }, { name: 'id', order: 'asc' }])
+    assert.deepEqual(params.terms[0].value, [range.startTime, range.endTime])
+    const type = params.terms[1].value
+    const timestamp = type === 'online' ? onlineAt : offlineAt
+    return { result: { total: 3, data: [{ deviceId, timestamp, type: { value: type }, content: 'private payload' }] } }
+  })
+  const result = await readConnection()
+  assert.equal(query.mock.callCount(), 2)
+  assert.deepEqual(result.summary, { deviceId: 'asset-1', onlineCount: 3, offlineCount: 3, onlineAt, offlineAt, lastStoredEvent: 'online' })
+  assert.equal(JSON.stringify(result).includes('private payload'), false)
+  onlineAt = offlineAt
+  assert.equal((await readConnection()).summary.lastStoredEvent, undefined)
+})
+
+test('empty stored logs do not establish an outage and incomplete, denied or misbound pages cannot prove zero', async t => {
+  let offline = { total: 0, data: [] }
+  t.mock.method(iotDeviceDetailRealApi, 'queryLog', async (_, params) =>
+    params.terms[1].value === 'offline' ? offline : { total: 0, data: [] })
+  const empty = await readConnection()
+  assert.equal(empty.summary.offlineCount, 0)
+  assert.equal(empty.summary.lastStoredEvent, undefined)
+  assert.equal(empty.evidence.supportsAbsenceClaim, false)
+  const row = { deviceId: 'asset-1', type: 'offline', timestamp: range.endTime }
+  for (offline of [
+    { data: [] }, { total: 1, data: [] }, { success: false, status: 403, result: { total: 0, data: [] } },
+    ...[{ deviceId: 'other' }, { timestamp: range.endTime + 1 }, { type: 'online' }].map(change => ({ total: 1, data: [{ ...row, ...change }] })),
+  ]) await assert.rejects(readConnection())
+})
+
 const getStream = async () => {
   const result = await service.logsQuery({ ...range, mode: 'all', order: 'asc', direction: 'up' })
   assert.equal(result.success, true)

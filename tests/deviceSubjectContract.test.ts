@@ -15,6 +15,7 @@ import {
   DEVICE_DOMAIN_TOOL_IDS,
 } from '../views/device/Domain/agentDeviceDomainTools.ts'
 import { deviceInstanceHomeAgentProvider } from '../views/device/Instance/homeAgentProvider'
+import { getIotDeviceScopeTerms } from '../deviceListProvider'
 import { createDeviceDetailClientToolRuntime } from '../views/device/Instance/Detail/clientTools'
 import {
   createDeviceSubjectRequiredError,
@@ -1156,6 +1157,9 @@ test('home device search reads one authorized directory page and keeps ordinary 
   if (!tool || !('execute' in tool)) throw new Error('Device search unavailable')
   const search = (args: Record<string, unknown>, active = context) =>
     tool.execute(args, active, { id: 'search', toolName: tool.id })
+  const input = toAiClientToolSessionDefinition(tool).inputs?.find((item: any) => item.id === 'deviceScope') as any
+  assert.deepEqual(input.valueType.elements.map((item: any) => item.value), ['iot', 'all'])
+  assert.notEqual(input.expands?.required, true)
   const queries: unknown[] = []
   const device = { id: 'sensor', name: 'Sensor', productId: 'p', productName: 'Meter',
     deviceType: { value: 'device', text: 'Device' }, createTime: 100 }
@@ -1179,6 +1183,7 @@ test('home device search reads one authorized directory page and keeps ordinary 
       'productId$product-info': [{ column: 'accessProvider', termType: 'eq', value: offline.accessProvider }],
     } }])
     assert.equal(page.summary.total, 3)
+    assert.equal(page.summary.deviceScope, 'all')
     assert.equal(page.summary.nextPage, 2)
     const row = page.__clientToolOutputs.output1[0]
     assert.deepEqual(row.state, offline.state)
@@ -1195,6 +1200,7 @@ test('home device search reads one authorized directory page and keeps ordinary 
     assert.equal(empty.status, 'empty')
     assert.equal(empty.summary.total, 0)
     assert.equal((await search({}, createContext([]))).failureDisposition, 'permission/user')
+    await assert.rejects(async () => search({ deviceScope: 'unknown' }))
     assert.equal(queries.length, 3)
     request.post = (async () => ({ success: false, status: 403, message: 'denied' })) as typeof request.post
     await assert.rejects(search({}), /denied/)
@@ -1323,13 +1329,21 @@ test('device search returns candidates without a handoff and does not merge same
       filters.push(query.filter)
       return { success: true, result: { total: 1, data: [{ id: 'd1', name: 'Node', productId: 'p1', productName: 'Meter' }] } }
     }) as typeof request.post
-    const pending = await search({ organizationName: 'Warehouse' })
+    const pending = await search({ organizationName: 'Warehouse', deviceScope: 'iot' })
+    assert.equal(pending.summary.deviceScope, 'iot')
     assert.equal(pending.requestSatisfied, false)
     assert.deepEqual(pending.summary.organizationCandidates.map((item: any) => item.id), ['org-1', 'org-2'])
     assert.equal(pending.summary.needsOrganizationSelection, true)
     assert.equal(filters.length, 0)
-    const result = await search({ organizationId: 'org-2', organizationName: 'Warehouse', keyword: 'Node', state: 'offline', productId: 'p1' })
+    const args = { organizationId: 'org-2', organizationName: 'Warehouse', keyword: 'Node', state: 'offline', productId: 'p1', accessId: 'gateway' }
+    const result = await search({ ...args, deviceScope: 'iot' })
     assert.equal(filters.length, 1)
+    assert.equal(result.summary.deviceScope, 'iot')
+    assert.equal(result.outputBindings.find((binding: any) => binding.shape === 'tabular.records').label,
+      'UnifiedDeviceList.title · UnifiedDeviceList.iotScope')
+    const { $nestScope, ...unscoped } = filters[0]
+    assert.deepEqual(Object.entries($nestScope).map(([column, value]) => ({ column, value })), getIotDeviceScopeTerms())
+    assert.deepEqual(filters[0]['productId$product-info'], [{ column: 'accessId', termType: 'eq', value: 'gateway' }])
     assert.deepEqual(filters[0].$nest, { 'id$like$ignoreCase': '%Node%', '$or$name$like$ignoreCase': '%Node%' })
     assert.equal(filters[0].state, 'offline')
     assert.equal(filters[0].productId, 'p1')
@@ -1342,12 +1356,17 @@ test('device search returns candidates without a handoff and does not merge same
       assert.equal(item.handoff, undefined)
     }
     assert.equal(result.summary.instruction, undefined)
+    const all = await search({ ...args, deviceScope: 'all' })
+    assert.equal(all.summary.deviceScope, 'all')
+    assert.deepEqual(filters[1], unscoped)
     assert.deepEqual(tool.expands?.['x-model-compatibility'], { legacyArguments: ['userGoal', 'handoffContext'] })
     for (const input of ['userGoal', 'handoffIntent', 'handoffContext']) {
       assert.ok(tool.inputs?.some((value: any) => value.id === input))
     }
     const legacy = await search({ deviceId: 'd1', userGoal: 'diagnose', handoffIntent: true, handoffContext: 'meter' })
-    assert.equal(filters[1]['id$like$ignoreCase'], '%d1%')
+    assert.equal(filters[2]['id$like$ignoreCase'], '%d1%')
+    assert.equal(filters[2].$nestScope, undefined)
+    assert.equal(legacy.summary.deviceScope, 'all')
     // The Node runtime has no detail route. Explicit handoff cannot fabricate one or navigate.
     assert.deepEqual(legacy.summary.items[0].handoff, { contextPrepared: false })
     assert.equal(legacy.summary.items[0].detailLink, undefined)

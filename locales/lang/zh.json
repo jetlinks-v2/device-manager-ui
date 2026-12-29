@@ -304,6 +304,8 @@
   "PropertyRules.invalidValueTruncated": "记录值已截断",
   "DeviceConnectionAgent.usage": "设备状态取自平台存储，读取时间不代表连接确认时间。只问在线状态时读取该记录，不附带查询会话或历史。询问连接数量、传输方式、建立时间或最近通信时才读取会话。会话为空、信息缺失或查询失败不能推导设备离线或没有上报。最近通信只能依据会话的通信时间，属性上报时间单独依据实际上报记录；上下线事件不能当作通信或上报时间。回答直接使用业务名称，不复述内部字段。",
   "DeviceConnectionAgent.stateUnavailable": "无法确认平台记录的设备状态，请稍后重试。",
+  "DeviceConnectionAgent.eventSummary": "读取指定设备在所选时段的已存上下线记录，分别返回上线、离线次数及各自最近事件时间。",
+  "DeviceConnectionAgent.eventCoverage": "只覆盖已存日志。缺少离线事件时无法确定何时掉线，同一时刻的事件无法判定先后。日志不能证明当前连通性。",
   "DeviceConnectionAgent.sessionsUnavailable": "设备会话信息无法确认，请稍后重试。",
   "DeviceConnectionAgent.sessionSemantics": "本结果只表示查询时的会话及连接信息，不替代设备状态。未查到会话不能证明设备离线；未提供通信时间不能证明没有通信。最近通信取已返回会话及连接中最新的通信时间，不等于属性上报时间；缺失时保持未知。连接时间均为毫秒时间戳。",
   "DeviceConnectionAgent.time.onlineAt": "最近上线事件的毫秒时间戳，不表示最近通信或上报。",

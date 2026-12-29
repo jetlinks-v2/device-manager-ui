@@ -4,16 +4,21 @@
  */
 import {
   createDomainAgentInputError,
+  createDomainAgentTimeScopeContract,
   domainAgentEnumValueType,
   domainAgentIntegerValueType,
   resolveDomainAgentEnum,
+  resolveDomainAgentTimeRange,
 } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools';
 import i18n from '@jetlinks-web-core/locales';
 import type { AiClientToolCall, AiClientToolDefinition } from '@jetlinks-web-core/layout/components/AiChat/clientTools';
-import type { ClientToolInput, ClientToolInputAlternative } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi';
+import { clientToolOutput, clientToolResult, defineClientTool, type ClientToolInput, type ClientToolInputAlternative } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi';
 import type { HomeAgentCapabilityContext } from '@jetlinks-web-core/layout/components/AiChat/homeAgentCapabilities';
 import { getRawDevice } from '../../../agentCapabilities/deviceAnalysis/deviceAnalysis.shared';
 import { detail as getProductDetail } from '../../../api/product';
+import { iotDeviceDetailRealApi } from '../../../api/deviceDetail';
+import { logPageQuery } from '../agentTools/deviceLogFilters';
+import { readLogPage } from '../agentTools/deviceLogRecords';
 import { propertyHistoryPage, propertyHistoryQuery } from '../agentTools/propertyHistoryRead';
 import { createPropertyReadTools } from '../agentTools/latestPropertyRead';
 import {
@@ -64,7 +69,10 @@ interface DeviceDomainSubject {
   raw: Record<string, any>;
 }
 
-export const DEVICE_DOMAIN_TOOL_IDS = DEVICE_PROPERTY_ANALYSIS_TOOL_IDS;
+export const DEVICE_DOMAIN_TOOL_IDS = {
+  ...DEVICE_PROPERTY_ANALYSIS_TOOL_IDS,
+  onlineOfflineSummary: 'device_online_offline_summary',
+} as const;
 
 const DEVICE_ONLY_TOOL_IDS = new Set<string>([
   DEVICE_DOMAIN_TOOL_IDS.latestProperties,
@@ -72,6 +80,7 @@ const DEVICE_ONLY_TOOL_IDS = new Set<string>([
   DEVICE_DOMAIN_TOOL_IDS.propertyHistorySummary,
   DEVICE_DOMAIN_TOOL_IDS.propertyHistory,
   DEVICE_DOMAIN_TOOL_IDS.propertyAggregate,
+  DEVICE_DOMAIN_TOOL_IDS.onlineOfflineSummary,
 ]);
 
 interface CreateDeviceDomainToolsOptions {
@@ -393,6 +402,11 @@ export const createDeviceDomainTools = (
   const includeDeviceTools = options.includeDeviceTools !== false;
   const includeProductTools = options.includeProductTools !== false;
   const hasDomainTools = includeDeviceTools || includeProductTools;
+  const logTime = createDomainAgentTimeScopeContract({
+    timeRange: i18n.global.t('Domain.homeAgent.tool.common.timeRange'),
+    startTime: i18n.global.t('Domain.homeAgent.tool.common.startTime'),
+    endTime: i18n.global.t('Domain.homeAgent.tool.common.endTime'),
+  });
 
   return [
   createDeviceModelGetTool<HomeAgentCapabilityContext>({
@@ -558,6 +572,54 @@ export const createDeviceDomainTools = (
     clampNumber,
     normalizeToolError,
     compactInlineValue,
+  }),
+  defineClientTool<Record<string, unknown>, HomeAgentCapabilityContext, Record<string, unknown>>({
+    id: DEVICE_DOMAIN_TOOL_IDS.onlineOfflineSummary,
+    description: {
+      text: i18n.global.t('DeviceConnectionAgent.eventSummary'),
+      capabilities: ['subject.connection.summary'],
+    },
+    presentation: {
+      displayName: i18n.global.t('IotDeviceDetailAgent.tools.device_online_offline_summary.name'),
+      progressText: i18n.global.t('IotDeviceDetailAgent.tools.device_online_offline_summary.progress'),
+    },
+    inputs: [
+      { id: 'deviceId', valueType: 'string', required: true, description: i18n.global.t('Domain.homeAgent.tool.common.deviceIdRequired') },
+      ...logTime.inputs,
+    ],
+    inputAlternatives: logTime.inputAlternatives,
+    temporal: logTime.temporal,
+    effect: { kind: 'READ' },
+    owner: { module: 'device-manager-ui', group: 'device-domain' },
+    output: clientToolOutput.detail({ name: 'connection-summary', shape: 'connection.summary' }),
+    execute: async (args, context, call) => {
+      ensureDevicePermission(context);
+      const deviceId = typeof args.deviceId === 'string' ? args.deviceId.trim() : '';
+      if (!deviceId) throw createDeviceSubjectRequiredError('deviceId', i18n.global.t('Domain.homeAgent.tool.common.deviceIdMissing'));
+      const range = resolveDomainAgentTimeRange(args, { now: call?.environment?.turnStartedAt });
+      const latest = async (type: 'online' | 'offline') => {
+        const response = await iotDeviceDetailRealApi.queryLog(deviceId, logPageQuery({}, range, 0, 1, [type]));
+        ensureSuccessResult(response);
+        const { total, data } = readLogPage(response);
+        if (!total) return { total };
+        const row = data[0];
+        const at = Number(row?.timestamp);
+        if (data.length !== 1 || !row || (row.deviceId != null && row.deviceId !== deviceId)
+          || (row.type?.value ?? row.type) !== type || !Number.isSafeInteger(at) || at < range.start || at > range.end) {
+          throw new Error(i18n.global.t('IotDeviceDetailAgent.errors.incompleteLogRecords'));
+        }
+        return { total, at };
+      };
+      const [online, offline] = await Promise.all([latest('online'), latest('offline')]);
+      const summary = {
+        deviceId, onlineCount: online.total, offlineCount: offline.total, onlineAt: online.at, offlineAt: offline.at,
+        lastStoredEvent: online.at === offline.at ? undefined : (online.at ?? -1) > (offline.at ?? -1) ? 'online' : 'offline',
+      };
+      return clientToolResult.success(summary, {
+        summary, requestedRange: { ...range }, supportsAbsenceClaim: false,
+        warnings: [i18n.global.t('DeviceConnectionAgent.eventCoverage')],
+      });
+    },
   }),
   createDevicePropertyHistorySummaryTool<HomeAgentCapabilityContext, Record<string, unknown>>({
     resolveCountLabel: historySourceLabel,

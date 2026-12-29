@@ -8,7 +8,7 @@ import {
 } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools'
 import { createAiClientToolRecordStream } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi'
 import { createLogPageReader, deviceLogRecord, logFields, logPageOutput, logPreview, logSourceOutput, readLogPage, readLogPreviewPage } from '../../agentTools/deviceLogRecords'
-import { logSorts, normalizeOnlineOfflineTypes, resolveLogOrder, resolveQueryLogTypes } from '../../agentTools/deviceLogFilters'
+import { buildLogTerms, logPageQuery, logSorts, normalizeOnlineOfflineTypes, resolveLogOrder, resolveQueryLogTypes } from '../../agentTools/deviceLogFilters'
 import type { IotDevice } from '../types'
 import { getRawDevice } from '../../../../agentCapabilities/deviceAnalysis/deviceAnalysis.shared'
 import {
@@ -27,22 +27,6 @@ import {
   withDeviceDetailModelSample,
   type DeviceDetailAgentArgs,
 } from './deviceDetailAgent.shared'
-
-const buildLogTerms = (
-  args: DeviceDetailAgentArgs,
-  range: { start: number; end: number },
-  types: string[],
-) => {
-  const terms: Array<Record<string, unknown>> = [
-    { column: 'timestamp', termType: 'btw', value: [range.start, range.end] },
-  ]
-  if (types.length) {
-    terms.push({ column: 'type', termType: types.length > 1 ? 'in' : 'eq', value: types.length > 1 ? types : types[0] })
-  }
-  const keyword = normalizeText(args.keyword)
-  if (keyword) terms.push({ column: 'content', termType: 'like', value: keyword })
-  return terms
-}
 
 const mapLog = (value: unknown) => {
   const row = logPreview(deviceLogRecord(asRecord(value)), 1200)
@@ -105,19 +89,8 @@ export const createDeviceDetailLogService = (device: IotDevice) => {
   const subject = { type: 'device', id: device.id }
   const coverage = resolveDomainAgentMessage('IotDeviceDetailAgent.warnings.storedLogs')
   const logScope = { subject, warnings: [coverage] }
-  const fetchLogPage = (
-    args: DeviceDetailAgentArgs,
-    range: ReturnType<typeof resolveDomainAgentTimeRange>,
-    pageIndex: number,
-    pageSize: number,
-    typeOverride: string[],
-  ) => iotDeviceDetailRealApi.queryLog(device.id, {
-    paging: true,
-    pageIndex,
-    pageSize,
-    sorts: logSorts(args),
-    terms: buildLogTerms(args, range, typeOverride),
-  })
+  const fetchLogPage = (...params: Parameters<typeof logPageQuery>) =>
+    iotDeviceDetailRealApi.queryLog(device.id, logPageQuery(...params))
   const queryLogPage = async (...params: Parameters<typeof fetchLogPage>) => readLogPage(await fetchLogPage(...params))
 
   const eventQuery = (args: DeviceDetailAgentArgs) => runDetailTool<Array<Record<string, unknown>>>([], async () => {

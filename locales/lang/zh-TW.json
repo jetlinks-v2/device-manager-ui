@@ -1,6 +1,10 @@
 {
   "DeviceConnectionAgent.usage": "設備狀態取自平台儲存的紀錄，讀取時間不代表連線確認時間。只問在線狀態時讀取該紀錄，不另查會話或歷史。詢問連線數量、傳輸方式、建立時間或最近通訊時才讀取會話。會話為空、資料缺失或查詢失敗不能推論設備離線或沒有上報。最近通訊依據會話的通訊時間，屬性上報時間依據實際上報紀錄。上下線事件不能當作通訊或上報時間。回答使用業務名稱，不複述內部欄位。",
   "DeviceConnectionAgent.stateUnavailable": "無法確認平台記錄的設備狀態，請稍後重試。",
+  "DeviceConnectionAgent.eventSummary": "查詢指定設備在所選時段已儲存的上下線紀錄，分別傳回上線、離線次數與各自最近的事件時間。",
+  "DeviceConnectionAgent.eventCoverage": "僅涵蓋已儲存的日誌。缺少離線事件時無法判斷何時斷線，同一時刻的事件無法判斷先後。日誌不能證明目前的連線狀態。",
+  "IotDeviceDetailAgent.tools.device_online_offline_summary.name": "分析上下線變化",
+  "IotDeviceDetailAgent.tools.device_online_offline_summary.progress": "正在分析上下線日誌",
   "IotGeneralAgent.tools.device_state_get.name": "讀取平台記錄的設備狀態",
   "IotGeneralAgent.tools.device_state_get.progress": "正在讀取平台記錄的設備狀態",
   "IotGeneralAgent.tools.device_state_get.description": "讀取指定設備在平台記錄的在線、離線或未啟用狀態。checkedAt 是平台讀取時間，不能據此確認即時連線。只問狀態時不查詢會話或歷史，讀取失敗時不沿用舊頁面狀態。",
