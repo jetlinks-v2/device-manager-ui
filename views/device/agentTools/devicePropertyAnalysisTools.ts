@@ -358,6 +358,18 @@ const readingFields: readonly AiClientToolOutputField[] = [
   observationValue,
 ]
 
+// Readers establish the subject before providing a label. Only the selected samples own this note.
+const sampleScope = (
+  binding: string, label: unknown, rows: unknown, locale?: string,
+): ClientToolSuccessOptions['claims'] => {
+  if (typeof label !== 'string' || !label || label.length > 120 || !Array.isArray(rows)
+    || !rows.length || !rows.every(row => Number.isSafeInteger(row?.timestamp) && dayjs(row.timestamp).isValid())) return
+  return [{
+    id: 'summary', role: 'summary', visibility: 'user', binding, label,
+    value: i18n.global.t('Domain.homeAgent.tool.history.coverage', {}, { locale }),
+  }]
+}
+
 // The reader has checked the subject and each observation. A partial snapshot covers only those fields.
 const partialSnapshotClaims = (value: JsonRecord, locale?: string): ClientToolSuccessOptions['claims'] => {
   const { deviceName, data } = value
@@ -410,8 +422,12 @@ export const createDeviceLatestPropertiesTool = <TContext, TResult extends JsonR
   owner,
   execute: async (args, context, call) => {
     const result = await dependencies.execute(args, context, call)
-    return toClientToolResult(result, mode === 'snapshot' && result.status === 'partial'
-      ? partialSnapshotClaims(result.value, call.executionContext?.locale) : undefined)
+    if (mode !== 'snapshot') return toClientToolResult(result)
+    const { deviceName, data } = result.value
+    const locale = call.executionContext?.locale
+    return toClientToolResult(result, result.complete
+      ? sampleScope(DEVICE_PROPERTY_ANALYSIS_OUTPUTS.latest.name, deviceName, data, locale)
+      : partialSnapshotClaims(result.value, locale))
   },
 })
 
@@ -520,15 +536,9 @@ export const createDevicePropertyHistoryTool = <TContext>(
   execute: async (args, context, call) => {
     const result = await dependencies.execute(args, context, call)
     const { label, records } = result.value
-    // For nonempty pages the history reader resolves a label only after checking every row's device and property.
-    if (!result.complete || !label || label.length > 120 || !Array.isArray(records)
-      || !records.length || !records.every(row => Number.isSafeInteger(row?.timestamp) && dayjs(row.timestamp).isValid())) {
-      return toClientToolResult(result)
-    }
-    return toClientToolResult(result, [{
-      id: 'summary', role: 'summary', visibility: 'user', binding: DEVICE_PROPERTY_ANALYSIS_OUTPUTS.history.name,
-      label, value: i18n.global.t('Domain.homeAgent.tool.history.coverage', {}, { locale: call.executionContext?.locale }),
-    }])
+    return toClientToolResult(result, result.complete
+      ? sampleScope(DEVICE_PROPERTY_ANALYSIS_OUTPUTS.history.name, label, records, call.executionContext?.locale)
+      : undefined)
   },
 })
 

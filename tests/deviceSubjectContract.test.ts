@@ -526,7 +526,13 @@ test('home snapshot labels only the selected device and excludes mismatched obse
     })
     assert.match(claim.value, /Pump A.*3 项属性.*1 项.*\.042 .*LEVEL 0 m.*无法据此确定/)
     assert.doesNotMatch(claim.value, /FLOW|POWER|level/)
-    assert.equal((await read('complete', ['level'])).evidence.claims, undefined)
+    const complete = await read('complete', ['level'])
+    assert.deepEqual(complete.evidence.claims, [{
+      id: 'summary', role: 'summary', visibility: 'user', binding: complete.outputBindings[0].name,
+      label: 'Pump A', value: i18n.global.t('Domain.homeAgent.tool.history.coverage'),
+    }])
+    assert.equal(complete.evidence.cardinality, undefined)
+    assert.equal(complete.__clientToolOutputs.output0.data[0].formattedValue, '0 m')
     const missed = await read('mismatch', ['flow', 'power'])
     assert.equal(missed.evidence.requestSatisfied, false)
     assert.equal(missed.evidence.claims.length, 1)
