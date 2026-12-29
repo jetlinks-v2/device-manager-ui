@@ -10642,5 +10642,7 @@
   "Firmware.device.loadFailed": "Failed to load device information",
   "Firmware.device.loadingCount": "Counting devices...",
   "Firmware.device.selectDevices": "Select devices",
-  "Firmware.common.noPermission": "No permission"
+  "Firmware.common.noPermission": "No permission",
+  "UnifiedDeviceList.allDevices": "All devices",
+  "UnifiedDeviceList.videoDevices": "Video devices"
 }

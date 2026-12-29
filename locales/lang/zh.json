@@ -10642,5 +10642,7 @@
   "Firmware.device.loadFailed": "设备信息加载失败",
   "Firmware.device.loadingCount": "正在统计设备数量...",
   "Firmware.device.selectDevices": "选择设备",
-  "Firmware.common.noPermission": "暂无操作权限"
+  "Firmware.common.noPermission": "暂无操作权限",
+  "UnifiedDeviceList.allDevices": "全部设备",
+  "UnifiedDeviceList.videoDevices": "视频设备"
 }

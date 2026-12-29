@@ -10625,5 +10625,7 @@
   "Firmware.device.loadFailed": "デバイス情報を読み込めません",
   "Firmware.device.loadingCount": "デバイス数を集計中...",
   "Firmware.device.selectDevices": "デバイスを選択",
-  "Firmware.common.noPermission": "操作権限がありません"
+  "Firmware.common.noPermission": "操作権限がありません",
+  "UnifiedDeviceList.allDevices": "すべてのデバイス",
+  "UnifiedDeviceList.videoDevices": "ビデオデバイス"
 }

@@ -1,16 +1,19 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { resolve } from 'node:path'
 import { defineComponent, h, onUnmounted, reactive, ref } from 'vue'
-import { createComponentLoader, createComponentRenderer, flush, walk } from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
+const { createComponentLoader, createComponentRenderer, flush, walk } = await import(process.env.JETLINKS_WEB_CORE_ROOT
+  ? pathToFileURL(resolve(process.env.JETLINKS_WEB_CORE_ROOT, 'tests/helpers/componentRuntime.mjs')).href
+  : '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs')
 
 const file = name => fileURLToPath(new URL('../views/device/list/unified/' + name, import.meta.url))
 const gatewayTerms = [{ column: 'productId$product-info', value: 'accessProvider in (agent-device-gateway,agent-media-device-gateway)' }]
 const deviceTerms = [{ column: 'productId$product-info', value: 'accessProvider nin (agent-device-gateway,agent-media-device-gateway)' }]
 
 // 执行真实入口、能力检查与列表查询，仅用小型渲染器替换表格、网络及宿主依赖。
-function mount(t, { type, probe = async () => true, installed = true, privateMode = false } = {}) {
+function mount(t, { type, probe = async () => true, installed = true, privateMode = false, videoInstalled = true } = {}) {
   const route = reactive(type === 'gateway'
     ? { name: 'edge', path: '/resources/devices/edge-nodes', query: {} }
     : { name: 'devices', path: '/resources/devices/list', query: type ? { type } : {} })
@@ -40,8 +43,12 @@ function mount(t, { type, probe = async () => true, installed = true, privateMod
     '@jetlinks-web-core/utils/module-registry': { moduleRegistry: {
       getResourceItem: (module, kind, id) => installed && module === 'edge-master-ui' && kind === 'deviceListProviders' && id === 'gateway' ? gateway : undefined,
       getAllModuleIds: () => installed ? ['media', 'edge-master-ui'] : ['media'],
-      getResource: id => id === 'media' ? { video } : { gateway },
+      getResource: id => id === 'media' ? (videoInstalled ? { video } : {}) : { gateway },
     } },
+    '@jetlinks-web-core/components/SlantedTabs': defineComponent({
+      props: ['activeKey', 'options'], emits: ['change'],
+      setup: (props, { emit }) => () => h('type-tabs', { ...props, change: value => emit('change', value) }),
+    }),
     '../../../../api/device': {
       queryDeviceRows_api: async (_, terms) => { requests.push(['rows', terms]); return [] },
       aggregateDevices_api: async (_, terms) => { requests.push(['status', terms]); return [] },
@@ -74,7 +81,7 @@ function mount(t, { type, probe = async () => true, installed = true, privateMod
   const devicePage = load(file('Page.vue')).default
   const edgePage = stubs['./EdgeNodeListPage.vue'].default
   const app = renderer.createApp({ render: () => h(route.name === 'edge' ? edgePage : devicePage) })
-  for (const tag of ['a-spin', 'router-view', 'a-button']) app.component(tag, (_, { slots }) => h(tag, slots.default?.()))
+  for (const tag of ['a-spin', 'router-view', 'a-button', 'PageChrome']) app.component(tag, (_, { slots }) => h(tag, slots.default?.()))
   app.mount(root)
   t.after(() => app.unmount())
   return { route, requests, sessions, guides, allowed, view, find: tag => walk(root, node => node.type === tag)[0] }
@@ -167,10 +174,42 @@ test('离开边缘节点后迟到的服务探测无法重开引导或覆盖设�
   assert.equal(f.guides.length, 0)
 })
 
-test('两个入口均无分类页签和空的页头容器', () => {
-  for (const name of ['Page.vue', 'ListEntry.vue', 'EdgeNodeListPage.vue', 'index.vue']) {
+test('仅资源设备入口持有分类页签，独立节点和列表组件不重复页头', () => {
+  assert.match(readFileSync(file('ListEntry.vue'), 'utf8'), /SlantedTabs/)
+  for (const name of ['Page.vue', 'EdgeNodeListPage.vue', 'index.vue']) {
     assert.doesNotMatch(readFileSync(file(name), 'utf8'), /SlantedTabs|slanted-tabs|PageChrome/)
   }
+})
+
+test('分类页签双向切换并重建列表，保留上下文且清理筛选和批量选择', async t => {
+  const f = mount(t)
+  await flush()
+  const first = f.sessions.at(-1)
+  first.list.selectedIds.value = ['old']
+  f.route.query = { projectId: 'project', areaId: 'area', q: 'old', status: 'online' }
+  await flush()
+  assert.deepEqual(f.find('type-tabs').props.options.map(item => item.key), ['device', 'video'])
+  f.find('type-tabs').props.change('video')
+  await flush()
+  assert.deepEqual(f.route.query, { projectId: 'project', areaId: 'area', type: 'video' })
+  assert.equal(first.closed, true)
+  assert.equal(f.sessions.at(-1).list.activeType.value, 'video')
+  assert.deepEqual(f.sessions.at(-1).list.selectedIds.value, [])
+  f.find('type-tabs').props.change('device')
+  await flush()
+  assert.deepEqual(f.route.query, { projectId: 'project', areaId: 'area' })
+  assert.equal(f.sessions.at(-1).list.activeType.value, 'device')
+  f.allowed.value = false
+  await flush()
+  assert.equal(f.find('type-tabs'), undefined)
+})
+
+test('无视频模块及独立边缘节点页均不显示视频切换', async t => {
+  const absent = mount(t, { videoInstalled: false })
+  const edge = mount(t, { type: 'gateway' })
+  await flush()
+  assert.equal(absent.find('type-tabs'), undefined)
+  assert.equal(edge.find('type-tabs'), undefined)
 })
 
 test('旧收藏只重定向到授权的节点路由，保留筛选和接入动作', async t => {
