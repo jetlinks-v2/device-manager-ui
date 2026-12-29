@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 
 import { request } from '@jetlinks-web/core'
 import i18n from '@jetlinks-web-core/locales'
@@ -508,7 +508,7 @@ test('home snapshot labels only the selected device and excludes mismatched obse
     request.get = (async () => ({ success: true, result: { id: 'a', name: 'Pump A', metadata: { properties } } })) as typeof request.get
     request.post = (async (url: string) => {
       const id = url.split('/').at(-2)
-      const row = { deviceId: id === 'flow' ? 'b' : 'a', property: id === 'power' ? 'other' : id, timestamp: 42, value: 0 }
+      const row = { deviceId: id === 'flow' ? 'b' : 'a', property: id === 'power' ? 'other' : id, timestamp: 42, value: 0, unit: 'm' }
       return { success: true, result: { total: 1, data: [row] } }
     }) as typeof request.post
     const result = await callTool(DEVICE_DOMAIN_TOOL_IDS.propertySnapshot, { deviceId: 'a', limit: 3 }) as any
@@ -524,7 +524,7 @@ test('home snapshot labels only the selected device and excludes mismatched obse
       id: 'summary', role: 'summary', visibility: 'user', binding: result.outputBindings[0].name,
       label: 'Pump A', value: claim.value,
     })
-    assert.match(claim.value, /Pump A.*3 项属性.*1 项.*\.042 .*LEVEL.*无法据此确定/)
+    assert.match(claim.value, /Pump A.*3 项属性.*1 项.*\.042 .*LEVEL 0 m.*无法据此确定/)
     assert.doesNotMatch(claim.value, /FLOW|POWER|level/)
     assert.equal((await read('complete', ['level'])).evidence.claims, undefined)
     const missed = await read('mismatch', ['flow', 'power'])
@@ -861,6 +861,26 @@ test('home history binds a verified count to the authorized device and unique pr
   }
 })
 
+test('whole-property results retain the authorized device, actual method and count unit', async (t: TestContext) => {
+  const messages = JSON.parse(readFileSync('locales/lang/zh.json', 'utf8'))
+  t.mock.method(i18n.global, 't', (key: string, args: any) =>
+    String(messages[key] ?? key).replace('{property}', args?.property))
+  const property = { id: 'temp', name: 'Temperature', valueType: { type: 'double', unit: 'C' } }
+  const device = { id: 'pump-1', name: 'Pump A', metadata: { properties: [property] } }
+  t.mock.method(request, 'get', async () => ({ success: true, result: device }))
+  t.mock.method(request, 'post', async () => ({ success: true, result: [{ temp: 0 }] }))
+  const read = (agg: string) => callTool(DEVICE_DOMAIN_TOOL_IDS.propertyAggregate, {
+    deviceId: device.id, propertyId: property.id, agg, interval: 'whole',
+    startTime: 1700000000000, endTime: 1700003600000,
+  }) as Promise<any>
+  const count = await read('COUNT')
+  assert.equal(count.outputBindings[0].label, 'Pump A · 计数 (条)')
+  assert.equal(count.__clientToolOutputs.output1.data[0].formattedValue, '0')
+  assert.equal((await read('MAX')).outputBindings[0].label, 'Pump A · 最大值')
+  device.name = device.id
+  assert.doesNotMatch((await read('COUNT')).outputBindings[0].label ?? '', /pump-1/)
+})
+
 test('home history names each verified series, including a proven empty one, without relying on caller IDs', async () => {
   const originalGet = request.get
   const originalPost = request.post
@@ -914,6 +934,53 @@ test('home history names each verified series, including a proven empty one, wit
     assert.equal(denied.outputBindings[0].label, undefined)
     assert.equal(denied.evidence.claims, undefined)
     assert.deepEqual(denied.__clientToolOutputs, records.__clientToolOutputs)
+  } finally {
+    request.get = originalGet
+    request.post = originalPost
+  }
+})
+
+test('home history satisfies a verified first page without claiming the entire series', async () => {
+  const originalGet = request.get
+  const originalPost = request.post
+  const deviceId = 'pump-1'
+  const propertyId = 'speed'
+  const endTime = 1700000000000
+  const row = { deviceId, property: propertyId, timestamp: endTime, value: 12, unit: 'rpm' }
+  const read = (limit: number) => callTool(DEVICE_DOMAIN_TOOL_IDS.propertyHistory, {
+    deviceId, propertyId, startTime: endTime - 60000, endTime, limit,
+  }) as Promise<any>
+  let page: { data: unknown[]; total?: number } = { data: [row], total: 4 }
+  try {
+    request.post = (async () => ({ success: true, result: page })) as typeof request.post
+    request.get = (async () => ({ success: true, result: {
+      id: deviceId, name: 'Pump A', metadata: { properties: [{ id: propertyId, name: 'Speed' }] },
+    } })) as typeof request.get
+    const first = await read(1)
+    const [binding] = first.outputBindings
+    assert.equal(binding.label, 'Pump A · Speed')
+    assert.equal(first.evidence.claims[0].binding, binding.name)
+    assert.equal(binding.requestedRange.end, endTime)
+    assert.equal(binding.requestSatisfied, true)
+    assert.equal(binding.exhaustive, false)
+    assert.equal(binding.displayTruncated, true)
+    assert.deepEqual([binding.recordCount, binding.totalCount, first.evidence.facts.hasMore], [1, 4, true])
+    const [sample] = first.__clientToolOutputs.output0
+    assert.deepEqual([sample.timestamp, sample.formattedValue], [endTime, '12 rpm'])
+
+    for (const [limit, data, total] of [
+      [2, [row], 4],
+      [1, [row, { ...row, timestamp: endTime - 1 }], 4],
+      [1, [row], undefined],
+      [1, [{ ...row, property: undefined }], 4],
+    ] as const) {
+      page = { data: [...data], total }
+      const partial = await read(limit)
+      assert.equal(partial.requestSatisfied, false)
+      assert.equal(partial.outputBindings[0].totalCount, undefined)
+    }
+    page = { data: [row, { ...row, deviceId: 'other' }], total: 4 }
+    await assert.rejects(() => read(1), /Invalid device property query response/)
   } finally {
     request.get = originalGet
     request.post = originalPost
@@ -1214,6 +1281,8 @@ test('home device search reads one authorized directory page and keeps ordinary 
     const single = await search({ state: 'notActive' })
     assert.deepEqual(single.summary.items[0].state, inactive.state)
     assert.equal(single.summary.items[0].stateText, inactive.state.text)
+    assert.equal(single.outputBindings.find((binding: any) => binding.shape === 'tabular.records').label,
+      'UnifiedDeviceList.title · DashBoard.homeAgent.tool.deviceStats.scope · DeviceDataCapability.state.notActive')
     // An ordinary device need not have an access provider. Its registered route still applies.
     assert.deepEqual(single.__clientToolOutputs.output1[0].detailRoute, row.detailRoute)
     assert.equal(single.summary.items[0].handoff, undefined)
@@ -1361,7 +1430,7 @@ test('device search returns candidates without a handoff and does not merge same
     assert.equal(filters.length, 1)
     assert.equal(result.summary.deviceScope, 'iot')
     assert.equal(result.outputBindings.find((binding: any) => binding.shape === 'tabular.records').label,
-      'UnifiedDeviceList.title · UnifiedDeviceList.iotScope')
+      'UnifiedDeviceList.title · UnifiedDeviceList.iotScope · DeviceDataCapability.state.offline')
     const { $nestScope, ...unscoped } = filters[0]
     assert.deepEqual(Object.entries($nestScope).map(([column, value]) => ({ column, value })), getIotDeviceScopeTerms())
     assert.deepEqual(filters[0]['productId$product-info'], [{ column: 'accessId', termType: 'eq', value: 'gateway' }])

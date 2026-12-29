@@ -111,6 +111,7 @@ export interface DevicePropertyHistoryResult extends JsonRecord {
 }
 
 export interface DevicePropertyAggregateResult extends JsonRecord {
+  deviceName?: string
   records?: unknown
   whole?: JsonRecord
   fields: readonly AiClientToolOutputField[]
@@ -367,7 +368,9 @@ const partialSnapshotClaims = (value: JsonRecord, locale?: string): ClientToolSu
   const recent = samples.filter(row => row.timestamp === latest)
   const field = recent.length === 1 ? recent[0] : undefined
   const name = typeof field?.propertyName === 'string' ? field.propertyName.trim() : ''
-  const property = name && name !== field.propertyId && name.length <= 120 ? ` · ${name}` : ''
+  const reading = typeof field?.formattedValue === 'string' && field.formattedValue.length <= 120 ? field.formattedValue : ''
+  const property = name && name !== field.propertyId && name.length <= 120
+    ? ` · ${name}${reading ? ` ${reading}` : ''}` : ''
   const summary = samples.length
     ? i18n.global.t('DeviceDetail.agentTools.propertySnapshot.partial', [
         deviceName, data.length, samples.length, dayjs(latest).format('YYYY-MM-DD HH:mm:ss.SSS Z'), property,
@@ -518,7 +521,7 @@ export const createDevicePropertyHistoryTool = <TContext>(
     const result = await dependencies.execute(args, context, call)
     const { label, records } = result.value
     // For nonempty pages the history reader resolves a label only after checking every row's device and property.
-    if (!result.complete || result.truncated || !label || label.length > 120 || !Array.isArray(records)
+    if (!result.complete || !label || label.length > 120 || !Array.isArray(records)
       || !records.length || !records.every(row => Number.isSafeInteger(row?.timestamp) && dayjs(row.timestamp).isValid())) {
       return toClientToolResult(result)
     }
@@ -570,6 +573,13 @@ export const createDevicePropertyAggregateDefinition = <TContext>(
     clientToolOutput.detail<DevicePropertyAggregateResult>({
       ...DEVICE_PROPERTY_ANALYSIS_OUTPUTS.historySummary,
       label: dependencies.copy.displayName,
+      resolveLabel: ({ deviceName, fields }, _value, _fields, locale) => {
+        const method = fields[0]?.aggregation
+        if (!deviceName || !method || !fields.every(field => field.aggregation === method)) return deviceName
+        const label = i18n.global.t(`IotGeneralAgent.propertyAggregate.outputLabel.${method}`, { property: deviceName }, { locale })
+        const title = method === 'count' ? `${label} (${countLabels(locale).unitLabel})` : label
+        return title.length <= 120 ? title : deviceName
+      },
       select: result => result.whole,
       recordPath: '$.data',
       optional: true,

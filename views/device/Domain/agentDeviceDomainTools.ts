@@ -809,8 +809,8 @@ export const createDeviceDomainTools = (
       ensureDevicePermission(context);
       const deviceId = firstTextArg(args, 'deviceId');
       if (!deviceId) return { deviceId: '', metadata: {} };
-      const subject = await fetchDeviceSubject(deviceId);
-      return { deviceId, metadata: subject.metadata };
+      const { name, metadata } = await fetchDeviceSubject(deviceId);
+      return { deviceId, deviceName: displayName(name, deviceId), metadata };
     },
     resolveTimeRange: (args) => resolveDeviceToolTimeRange(args, {
       invalidInputMessage: i18n.global.t('DeviceDetail.agentTools.common.errors.timeRangeInvalid'),

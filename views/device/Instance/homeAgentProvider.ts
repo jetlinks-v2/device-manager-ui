@@ -546,6 +546,7 @@ const searchDevices = async (args: Record<string, any>, context: HomeAgentCapabi
   return {
     ok: true,
     deviceScope,
+    stateFilter: filter.state,
     total,
     pageIndex,
     pageSize,
@@ -719,7 +720,10 @@ const createDeviceInstanceTools = (context: HomeAgentCapabilityContext): AiClien
         ...deviceRecordSet<Awaited<ReturnType<typeof searchDevices>>>(result => result.items || []),
         resolveLabel: (result, _value, _fields, locale) => {
           const title = i18n.global.t('UnifiedDeviceList.title', {}, { locale });
-          return result.deviceScope ? `${title} · ${deviceScopeLabel(result.deviceScope, locale)}` : title;
+          const state = result.stateFilter;
+          const status = ['online', 'offline', 'notActive'].includes(state)
+            ? i18n.global.t(`DeviceDataCapability.state.${state}`, {}, { locale }) : undefined;
+          return [title, result.deviceScope && deviceScopeLabel(result.deviceScope, locale), status].filter(Boolean).join(' · ');
         },
       },
     ],

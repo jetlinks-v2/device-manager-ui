@@ -72,6 +72,7 @@ type MaybePromise<T> = T | Promise<T>
 
 export interface DevicePropertyAggregateSubject {
   deviceId: string
+  deviceName?: string
   metadata: JsonRecord
 }
 
@@ -244,7 +245,9 @@ export const createDevicePropertyAggregateTool = <TContext>(
           }]
         }) ?? []
         const complete = readings !== undefined && (readings.length === 0 || data.length === indicators.length)
-        return devicePropertyAnalysisResult({ whole: data.length ? { data } : undefined, fields: indicators }, {
+        return devicePropertyAnalysisResult({
+          deviceName: subject.deviceName, whole: data.length ? { data } : undefined, fields: indicators,
+        }, {
           status: complete ? data.length ? 'ok' : 'empty' : 'partial',
           complete,
           requestedRange,

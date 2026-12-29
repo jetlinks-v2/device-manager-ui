@@ -1,5 +1,6 @@
 import type { AiClientToolCall } from '@jetlinks-web-core/layout/components/AiChat/clientTools'
 import { createDomainAgentRecordSetCardinality, resolveDomainAgentMessage } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools'
+import { pageCoverage } from '../../../agentCapabilities/devicePage'
 import { parseIotDevicePropertyQueryPage } from '../../../agentCapabilities/deviceAnalysis/devicePropertyAggregate.support'
 import { getPropertyData } from '../../../api/instance'
 import { isNumericPropertyType } from './deviceMetadata'
@@ -145,6 +146,10 @@ export const propertyHistoryPage = (
       const label = resolveLabel && (sameSource || total === 0)
         ? await resolveLabel(deviceId, propertyId).catch(() => undefined)
         : undefined
+      // Check the original page so a local slice cannot make an oversized response look complete.
+      const pageScope = truncated && label && rowLimit
+        ? pageCoverage({ data: page.records, total }, 0, rowLimit)
+        : undefined
       // Only echo a complete device ID already supplied by the user. A query argument alone is not display evidence.
       const named = sameSource && deviceId.length <= 64 && userMessage?.match(/[a-zA-Z0-9_-]+/g)?.includes(deviceId)
       return devicePropertyAnalysisResult({
@@ -153,7 +158,11 @@ export const propertyHistoryPage = (
         valueUnits: sameSource ? historyValueUnits(page.records) : undefined,
         ...(named ? { displayDeviceId: deviceId } : {}),
       }, {
-        ...scope, complete: total === returned, truncated, limitReason: truncated ? 'records' : undefined,
+        ...scope,
+        ...(pageScope?.requestSatisfied && 'facts' in pageScope
+          ? { complete: true, facts: { ...facts, ...pageScope.facts } }
+          : { complete: total === returned }),
+        truncated, limitReason: truncated ? 'records' : undefined,
       })
     },
   }
