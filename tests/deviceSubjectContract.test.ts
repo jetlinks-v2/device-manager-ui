@@ -882,22 +882,37 @@ test('home history names each verified series, including a proven empty one, wit
     assert.equal(records.outputBindings[0].label, 'Pump A · Speed')
     assert.equal(records.evidence.outputBindings[0].label, 'Pump A · Speed')
     assert.equal(records.__clientToolOutputs.output0[0].value, 0)
+    assert.deepEqual(records.evidence.claims, [{
+      id: 'summary', role: 'summary', visibility: 'user', binding: 'property-history-records',
+      label: 'Pump A · Speed', value: i18n.global.t('Domain.homeAgent.tool.history.coverage'),
+    }])
+    assert.equal(records.evidence.claims[0].value, records.summary.coverage)
     page = { data: [], total: 0 }
     const empty = await read('power')
     assert.equal(empty.outputBindings[0].label, 'Pump A · Power')
     assert.equal(empty.evidence.totalCount, 0)
     assert.deepEqual(empty.__clientToolOutputs.output0, [])
+    assert.equal(empty.evidence.claims, undefined)
 
     for (page of [{ data: [] }, { data: [], total: 2 }, { data: [row, { ...row, property: undefined }], total: 2 }]) {
-      assert.equal((await read()).outputBindings[0]?.label, undefined)
+      const unknown = await read()
+      assert.equal(unknown.outputBindings[0]?.label, undefined)
+      assert.equal(unknown.evidence.claims, undefined)
     }
     assert.equal(modelCalls, 2)
+    for (page of [{ data: [row] }, { data: [row], total: 2 },
+      { data: [row, { ...row, timestamp: undefined, createTime: row.timestamp }], total: 2 }]) {
+      const incomplete = await read()
+      assert.equal(incomplete.outputBindings[0].label, 'Pump A · Speed')
+      assert.equal(incomplete.evidence.claims, undefined)
+    }
     page = { data: [row], total: 1 }
     properties.push({ id: 'other', name: 'Speed' })
     assert.equal((await read()).outputBindings[0].label, undefined)
     request.get = (async () => ({ success: false, status: 403 })) as typeof request.get
     const denied = await read()
     assert.equal(denied.outputBindings[0].label, undefined)
+    assert.equal(denied.evidence.claims, undefined)
     assert.deepEqual(denied.__clientToolOutputs, records.__clientToolOutputs)
   } finally {
     request.get = originalGet

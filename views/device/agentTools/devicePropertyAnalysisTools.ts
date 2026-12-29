@@ -514,9 +514,19 @@ export const createDevicePropertyHistoryTool = <TContext>(
     ...historyFields(),
   }),
   owner,
-  execute: async (args, context, call) => toClientToolResult(
-    await dependencies.execute(args, context, call),
-  ),
+  execute: async (args, context, call) => {
+    const result = await dependencies.execute(args, context, call)
+    const { label, records } = result.value
+    // For nonempty pages the history reader resolves a label only after checking every row's device and property.
+    if (!result.complete || result.truncated || !label || label.length > 120 || !Array.isArray(records)
+      || !records.length || !records.every(row => Number.isSafeInteger(row?.timestamp) && dayjs(row.timestamp).isValid())) {
+      return toClientToolResult(result)
+    }
+    return toClientToolResult(result, [{
+      id: 'summary', role: 'summary', visibility: 'user', binding: DEVICE_PROPERTY_ANALYSIS_OUTPUTS.history.name,
+      label, value: i18n.global.t('Domain.homeAgent.tool.history.coverage', {}, { locale: call.executionContext?.locale }),
+    }])
+  },
 })
 
 export const createDevicePropertyAggregateDefinition = <TContext>(
