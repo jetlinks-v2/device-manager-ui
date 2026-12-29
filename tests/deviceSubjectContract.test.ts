@@ -855,6 +855,50 @@ test('home history binds a verified count to the authorized device and unique pr
   }
 })
 
+test('home history names each verified series, including a proven empty one, without relying on caller IDs', async () => {
+  const originalGet = request.get
+  const originalPost = request.post
+  const deviceId = 'pump-1'
+  const read = (propertyId = 'speed') =>
+    callTool(DEVICE_DOMAIN_TOOL_IDS.propertyHistory, { deviceId, propertyId }) as Promise<any>
+  const properties = [{ id: 'speed', name: 'Speed' }, { id: 'power', name: 'Power' }]
+  const row = { deviceId, property: 'speed', value: 0, timestamp: 1700000000000 }
+  let page: { data: unknown[]; total?: number } = { data: [row], total: 1 }
+  let modelCalls = 0
+  try {
+    request.post = (async () => ({ success: true, result: page })) as typeof request.post
+    request.get = (async (url: string) => {
+      modelCalls++
+      assert.equal(url, '/device-instance/pump-1/stored-model')
+      return { success: true, result: { id: deviceId, name: 'Pump A', metadata: { properties } } }
+    }) as typeof request.get
+    const records = await read()
+    assert.equal(records.outputBindings[0].label, 'Pump A · Speed')
+    assert.equal(records.evidence.outputBindings[0].label, 'Pump A · Speed')
+    assert.equal(records.__clientToolOutputs.output0[0].value, 0)
+    page = { data: [], total: 0 }
+    const empty = await read('power')
+    assert.equal(empty.outputBindings[0].label, 'Pump A · Power')
+    assert.equal(empty.evidence.totalCount, 0)
+    assert.deepEqual(empty.__clientToolOutputs.output0, [])
+
+    for (page of [{ data: [] }, { data: [], total: 2 }, { data: [row, { ...row, property: undefined }], total: 2 }]) {
+      assert.equal((await read()).outputBindings[0]?.label, undefined)
+    }
+    assert.equal(modelCalls, 2)
+    page = { data: [row], total: 1 }
+    properties.push({ id: 'other', name: 'Speed' })
+    assert.equal((await read()).outputBindings[0].label, undefined)
+    request.get = (async () => ({ success: false, status: 403 })) as typeof request.get
+    const denied = await read()
+    assert.equal(denied.outputBindings[0].label, undefined)
+    assert.deepEqual(denied.__clientToolOutputs, records.__clientToolOutputs)
+  } finally {
+    request.get = originalGet
+    request.post = originalPost
+  }
+})
+
 test('count-only validates the original page before withholding its sample', async () => {
   const originalPost = request.post
   const args = { deviceId: 'asset-1', propertyId: 'reading', sampleLimit: 0 }

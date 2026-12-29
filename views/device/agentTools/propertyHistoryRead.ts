@@ -135,12 +135,20 @@ export const propertyHistoryPage = (
     summary: () => devicePropertyAnalysisResult({ ...summary, timeRange: requestedRange, samples: records }, {
       ...scope, complete: total !== undefined, truncated,
     }),
-    detail: (userMessage?: string) => {
+    detail: async (
+      userMessage?: string,
+      resolveLabel?: (deviceId: string, propertyId: string) => Promise<string | undefined>,
+    ) => {
       const sameSource = returned > 0 && page.records.every(row => row.deviceId === deviceId && row.property === propertyId)
+      // A verified empty result still identifies the queried series. An empty preview does not.
+      const label = resolveLabel && (sameSource || total === 0)
+        ? await resolveLabel(deviceId, propertyId).catch(() => undefined)
+        : undefined
       // Only echo a complete device ID already supplied by the user. A query argument alone is not display evidence.
       const named = sameSource && deviceId.length <= 64 && userMessage?.match(/[a-zA-Z0-9_-]+/g)?.includes(deviceId)
       return devicePropertyAnalysisResult({
         records,
+        label,
         valueUnits: sameSource ? historyValueUnits(page.records) : undefined,
         ...(named ? { displayDeviceId: deviceId } : {}),
       }, {

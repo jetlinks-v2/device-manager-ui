@@ -251,7 +251,7 @@ const displayName = (name: unknown, id: string) => {
   return text && text !== id && text.length <= 120 ? text : undefined;
 };
 
-const historyCountLabel = async (deviceId: string, propertyId: string) => {
+const historySourceLabel = async (deviceId: string, propertyId: string) => {
   const subject = await fetchDeviceSubject(deviceId);
   const device = displayName(subject.name, deviceId);
   if (!device) return;
@@ -560,7 +560,7 @@ export const createDeviceDomainTools = (
     compactInlineValue,
   }),
   createDevicePropertyHistorySummaryTool<HomeAgentCapabilityContext, Record<string, unknown>>({
-    resolveCountLabel: historyCountLabel,
+    resolveCountLabel: historySourceLabel,
     copy: {
       displayName: i18n.global.t('Domain.homeAgent.tool.historySummary.displayName'),
       progressText: i18n.global.t('Domain.homeAgent.tool.historySummary.progressText'),
@@ -657,7 +657,7 @@ export const createDeviceDomainTools = (
     ],
     execute: async (args, context, call) => {
       const page = await readPropertyHistory(args, context, clampNumber(args.limit, 1, 50, 20), call.environment);
-      return page.detail(call.executionContext?.userMessage);
+      return page.detail(call.executionContext?.userMessage, historySourceLabel);
     },
   }),
   createDevicePropertyAggregateTool<HomeAgentCapabilityContext>({
