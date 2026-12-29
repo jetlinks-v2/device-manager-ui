@@ -280,15 +280,18 @@ test('SaaS selection queries use enum values and the product access-provider rel
 })
 
 test('the reused tag editor replays more than three tags, emits its value and resets when cleared', async () => {
-  const source = await readFile(new URL('../views/device/Instance/components/TagSearch.vue', import.meta.url), 'utf8')
-  const { descriptor } = parse(source)
-  const file = ts.createSourceFile('TagSearch.js', descriptor.scriptSetup.content, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS)
-  const statements = file.statements.filter(node => (
-    ts.isVariableStatement(node) && node.declarationList.declarations.some(item => item.name.getText(file) === 'submitSearch')
+  const source = await readFile(new URL('../views/device/Instance/components/useDeviceTagSearch.ts', import.meta.url), 'utf8')
+  const view = await readFile(new URL('../views/device/Instance/components/TagSearch.vue', import.meta.url), 'utf8')
+  assert.match(view, /useDeviceTagSearch\(props, emit\)/)
+  const file = ts.createSourceFile('useDeviceTagSearch.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const hook = file.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'useDeviceTagSearch')
+  const statements = hook.body.statements.filter(node => (
+    ts.isFunctionDeclaration(node) && node.name?.text === 'submitSearch'
   ) || (
-    ts.isExpressionStatement(node) && ts.isCallExpression(node.expression) && node.expression.expression.getText(file) === 'watch'
+    ts.isExpressionStatement(node) && ts.isCallExpression(node.expression)
+    && node.expression.expression.getText(file) === 'watch' && node.getText(file).includes('props.value')
   ))
-  const { code } = await transform(statements.map(node => node.getText(file)).join('\n'), { loader: 'js' })
+  const { code } = await transform(statements.map(node => node.getText(file)).join('\n'), { loader: 'ts' })
   const props = reactive({ value: Array.from({ length: 4 }, (_, index) => ({ column: 'id$dev-tag', value: [{ key: 'zone', value: String(index) }], type: index ? 'or' : 'and' })) })
   const formData = reactive({ list: [] }), events = []
   const context = { props, formData, watch, listCache: ref([]), randomString: () => Math.random().toString(36), cloneDeep: value => JSON.parse(JSON.stringify(value)), formRef: ref({ validateFields: async () => ({}) }), visible: ref(true), emit: (...args) => events.push(args) }

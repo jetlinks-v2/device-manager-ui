@@ -3,14 +3,20 @@ import type { IotTelemetryPoint } from '../../types'
 export type RealtimeAccessMode = 'read' | 'readwrite' | 'write' | 'none'
 export type RealtimeEventLevel = 'info' | 'major' | 'critical'
 
+export type PropertySnapshotState = 'loading' | 'ready' | 'error'
+
 export interface RealtimePropertyRow {
   id: string
   name: string
   identifier: string
   value: string
+  rawValue?: unknown
+  hasValue?: boolean
   unit?: string
   dataType: string
   valueType?: Record<string, any>
+  /** Provider-fragment classification is optional; property semantics remain in expands.semanticTypes. */
+  sourceSemanticTypes?: string[]
   accessMode: RealtimeAccessMode
   writable: boolean
   updatedAt: string

@@ -6,9 +6,9 @@
       :disabled='disabled'
       :has-permission='hasPermission'
       :tooltip='tooltip'
-      type='text'
-      size='middle'
-      class='metadata-setting-action'
+      type="default"
+      size="small"
+      class="metadata-setting-action shell-compact-action"
       :aria-expanded="inline ? modalVisible : undefined"
       @click='modalVisible = !modalVisible'
     >
@@ -20,7 +20,7 @@
     :get-container="modalContainer" @ok="apply" @cancel="cancel">
 
       <a-spin :spinning="loading">
-      <a-alert v-if="error" type="error" show-icon><template #message>{{ $t(ready?'ThingModelEditor.settingsApplyFailed':'ThingModelEditor.settingsLoadFailed') }} <a-tooltip :title="error"><AIcon type="InfoCircleOutlined" class="metadata-setting-help" tabindex="0" :aria-label="error" /></a-tooltip></template><template #action><a-button type="text" @click="ready ? apply() : load()">{{ $t('ThingModelEditor.retry') }}</a-button></template></a-alert>
+      <a-alert v-if="error" type="error" show-icon><template #message>{{ $t(ready?'ThingModelEditor.settingsApplyFailed':'ThingModelEditor.settingsLoadFailed') }} <a-tooltip :title="error"><AIcon type="InfoCircleOutlined" class="metadata-setting-help" tabindex="0" :aria-label="error" /></a-tooltip></template><template #action><a-button type="default" size="small" class="shell-compact-action" @click="ready ? apply() : load()">{{ $t('ThingModelEditor.retry') }}</a-button></template></a-alert>
 
       <div class='metadata-settings-content' v-if='showContent'>
         <div v-if='visible' class="metadata-settings-sections">
@@ -80,12 +80,13 @@
                                         }"
                   >
                     <BooleanSelect v-if="inline && record.type?.type === 'boolean'" inline allow-unset style="width:100%" v-model:value="configValue[record.property]" :placeholder="$t('ThingModelEditor.chooseSetting',{name:record.name || record.property})" :true-label="record.type.trueText" :false-label="record.type.falseText" :true-value="record.type.trueValue" :false-value="record.type.falseValue" :disabled="_disabled(record.property)" :aria-label="record.name || record.property" />
-                    <Editable v-else-if="inline && ['enum','string','int','long','float','double'].includes(record.type?.type)" mode="form" style="width:100%" v-model:value="configValue[record.property]" :type="record.type?.type==='enum'?'select':['int','long','float','double'].includes(record.type?.type)?'number':'string'" :component-props="{id:`${settingId}-${record.property}`,'aria-label':record.name || record.property,options:getOptions(item,index).map(option=>({...option,value:record.property==='storageType'?String(option.value):option.value})),disabled:_disabled(record.property),...(['int','long'].includes(record.type?.type)?{precision:0}:{}),placeholder:$t(record.type?.type==='enum'?'ThingModelEditor.chooseSetting':'ThingModelEditor.enterSetting',{name:record.name || record.property})}">
+                    <Editable v-else-if="inline && ['enum','string','int','long','float','double'].includes(record.type?.type)" mode="form" style="width:100%" :value="settingModelValue(item, index)" @update:value="configValue[record.property] = $event" :type="record.type?.type==='enum'?'select':['int','long','float','double'].includes(record.type?.type)?'number':'string'" :component-props="{id:`${settingId}-${record.property}`,'aria-label':record.name || record.property,options:getOptions(item,index).map(option=>({...option,value:record.property==='storageType'?String(option.value):option.value})),disabled:_disabled(record.property),...(['int','long'].includes(record.type?.type)?{precision:0}:{}),placeholder:$t(record.type?.type==='enum'?'ThingModelEditor.chooseSetting':'ThingModelEditor.enterSetting',{name:record.name || record.property})}">
                       <template #option="{label,value:choice,description}"><span class="metadata-setting-option"><SelectOption :label="label" :description="description" /><span v-if="record.property==='storageType' && ['direct','ignore'].includes(choice)" @mousedown.prevent.stop><DocumentHelp code="device/Product" :help-key="`metadata.storage.${choice}`" /></span></span></template>
                     </Editable>
                     <a-select
                       v-else-if="record.property === 'storageType' && record.type?.type === 'enum'"
-                      v-model:value="configValue[record.property]"
+                      :value="settingModelValue(item, index)"
+                      @update:value="configValue[record.property] = $event"
                       :id="`${settingId}-${record.property}`"
                       :aria-label="record.name || record.property"
                       :bordered="!inline"
@@ -147,7 +148,7 @@
               :value='metrics'
               :readonly='readonly'
             >
-              <template v-if="readonly && canEditReferences" #actions><a-tooltip :title="$t('ThingModelEditor.deviceReferencesHelp')"><a-button type="text" size="small" :disabled="loading || !ready" @click="editReferences"><template #icon><AIcon type="EditOutlined" /></template>{{ $t('ThingModelEditor.editDeviceReferences') }}</a-button></a-tooltip></template>
+              <template v-if="readonly && canEditReferences" #actions><a-tooltip :title="$t('ThingModelEditor.deviceReferencesHelp')"><a-button type="default" size="small" class="shell-compact-action" :disabled="loading || !ready" @click="editReferences"><template #icon><AIcon type="EditOutlined" /></template>{{ $t('ThingModelEditor.editDeviceReferences') }}</a-button></a-tooltip></template>
             </Metrics>
           </section>
           <section class="metadata-setting-section"
@@ -172,7 +173,7 @@
       </a-spin>
 
     <Teleport :to="actionsTarget || 'body'" :disabled="!actionsTarget">
-      <div v-if="inline && !disabled && !readonly && showContent && (editingReferences || dirty || saving)" class="metadata-settings-footer"><a-button type="text" :disabled="saving" @click="cancel"><template #icon><AIcon type="UndoOutlined" /></template>{{ $t('deviceDetailOptimization.restore') }}</a-button><a-button type="text" class="metadata-apply-action" :loading="saving" :disabled="loading || !ready || !dirty" :aria-label="$t('ThingModelEditor.applySettings')" @click="apply"><template #icon><AIcon type="CheckOutlined" /></template>{{ $t('ThingModelEditor.applySettings') }}</a-button></div>
+      <div v-if="inline && !disabled && !readonly && showContent && (editingReferences || dirty || saving)" class="metadata-settings-footer"><a-button type="default" size="small" class="shell-compact-action" :disabled="saving" @click="cancel"><template #icon><AIcon type="UndoOutlined" /></template>{{ $t('deviceDetailOptimization.restore') }}</a-button><a-button type="primary" size="small" class="metadata-apply-action shell-compact-action" :loading="saving" :disabled="loading || !ready || !dirty" :aria-label="$t('ThingModelEditor.applySettings')" @click="apply"><template #icon><AIcon type="CheckOutlined" /></template>{{ $t('ThingModelEditor.applySettings') }}</a-button></div>
     </Teleport>
 
     <template v-if="readonly" #footer><a-button @click="cancel">{{ $t('IotDeviceDetail.common.close') }}</a-button></template>
@@ -187,7 +188,7 @@ import { useI18n } from 'vue-i18n'
 import CardItem from './components/CardItem.vue'
 import { usePropertyOtherSettings } from './usePropertyOtherSettings'
 import { Modal } from 'ant-design-vue'
-import { useId, type PropType } from 'vue'
+import { useId } from 'vue'
 import Editable from '@jetlinks-web-core/components/Editable/index.vue'
 import SelectOption from '@jetlinks-web-core/components/SelectOption/index.vue'
 import BooleanSelect from '../../../../../../../components/Metadata/components/BooleanSelect/index.vue'
@@ -197,55 +198,31 @@ const { t: $t } = useI18n()
 const settingId = `metadata-setting-${useId()}`
 const emit = defineEmits(['update:value', 'save'])
 
-const props = defineProps({
-  inline: { type: Boolean, default: false },
-  identifierEditing: { type: Boolean, default: false },
-  actionsTarget: Object as PropType<HTMLElement>,
-  value: {
-    type: Object,
-    default: () => ({})
-  },
-  type: {
-    type: String,
-    default: undefined
-  },
-  disabled: {
-    type: Boolean,
-    default: false
-  },
-  readonly: { type: Boolean, default: false },
-  definitionReadonly: { type: Boolean, default: false },
-  id: {
-    type: String,
-    default: undefined
-  },
-  name: {
-    type: String,
-    default: undefined
-  },
-  record: {
-    type: Object,
-    default: () => ({})
-  },
-  hasPermission: String,
-  tooltip: Object,
-  metadataType: {
-    type: String,
-    default: 'properties'
-  },
-  target: String,
-  isProduct: {
-    type: Boolean,
-    default: false
-  },
-  keyPropertyReadonly: {
-    type: Boolean,
-    default: false
-  }
+interface PropertySettingsProps {
+  inline?: boolean
+  identifierEditing?: boolean
+  actionsTarget?: HTMLElement
+  value?: Record<string, unknown>
+  type?: string
+  disabled?: boolean
+  readonly?: boolean
+  definitionReadonly?: boolean
+  id?: string
+  name?: string
+  record?: Record<string, unknown>
+  hasPermission?: string
+  tooltip?: Record<string, unknown>
+  metadataType?: string
+  target?: string
+  isProduct?: boolean
+  keyPropertyReadonly?: boolean
+}
+const props = withDefaults(defineProps<PropertySettingsProps>(), {
+  value: () => ({}), record: () => ({}), metadataType: 'properties',
 })
 
 const { readonly, canEditReferences, editingReferences, editReferences, modalContainer, modalVisible, apply, cancel, load, loading, saving, dirty, ready, error, showContent, visible, config, _disabled, popContainer,
-  conflictData, configValue, tableWrapperRef, getOptions, settingValue, showMetrics, metricsRef, booleanOptions, metrics, showKeyProperty } = usePropertyOtherSettings(props, emit)
+  conflictData, configValue, tableWrapperRef, getOptions, settingModelValue, settingValue, showMetrics, metricsRef, booleanOptions, metrics, showKeyProperty } = usePropertyOtherSettings(props, emit)
 </script>
 
 <style scoped lang='less'>
@@ -266,7 +243,6 @@ const { readonly, canEditReferences, editingReferences, editReferences, modalCon
 .metadata-setting-help {flex:none;font-size:14px;color:var(--ink-3,#8c8c8c);margin-inline-start:2px}
 .metadata-settings-footer {display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px;min-width:0}
 .metadata-settings-footer :deep(.ant-btn) {height:28px}
-.metadata-apply-action:not(:disabled) {color:var(--jet-theme-primary,#1677ff)}
 .extra-tip {
   padding: 8px;
   background-color: rgba(#000, 0.05);
@@ -276,9 +252,6 @@ const { readonly, canEditReferences, editingReferences, editReferences, modalCon
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  padding-inline: var(--space-1);
-  color: var(--jet-theme-primary);
-  font-size: var(--fs-14);
   :deep(.anticon + span) { margin-inline-start: 0; }
 }
 

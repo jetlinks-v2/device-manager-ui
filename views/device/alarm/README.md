@@ -2,8 +2,15 @@
 
 ## 范围告警
 
-设备告警的范围页签维护统一配置。按产品、设备、分组或空间混选直接成员，服务端按可见对象计算共同数值属性。规则默认各设备独立处置，也可选择统一目标，或使用唯一关联空间。初次保存为停用，启用后按上报事件执行。独立来源只适用于单个设备。修改条件不影响原有场景、预处理或指标规则。配置入口需单独授予范围告警管理权限，读写均服从后端对象授权。
+设备告警的范围页签按产品、设备、分组或空间混选成员，服务端按可见对象计算共同数值属性。多主体按设备独立告警。直接选择一台设备时，还可以使用外接探头、指定告警对象或将告警归属到设备唯一关联的空间。初次保存为停用，启停后刷新列表以取得最新修订。
 
+校验、试算和保存共用 `evaluation.input`、`trigger` 和 `recovery`，两个阈值表达式引用同一个输入。带附加条件、生效时段、处置动作或其他无法完整回填的规则只读。配置入口需单独授予范围告警管理权限，读写均服从后端对象授权。
+
+## Wave 2A 维护入口
+
+- 设备告警、指标告警和属性统计的 HTTP 契约分别在 `api/deviceAlarm.ts`、`api/metricAlarm.ts` 和 `api/propertyRuleStatistics.ts`。工作区查询、通知资源与设备库还原在 `alarm/service.ts`，属性覆盖、局部保存和恢复继承在 `PropertyRules/service.ts`。
+- `alarm/utils.ts`、`conditions.ts` 与 `PropertyRules/codec.ts` 只做转换。单位字典由 `propertyUnits.service.ts` 合并请求，`hooks/usePropertyUnits.ts` 发布只读快照。格式化与摘要显式接收字典。
+- 行内通知与弹窗共用 `DeviceAlarmNotificationConfig.vue`。渠道行和接收类型直接在此渲染，`DeviceAlarmRecipients.vue` 保留每个渠道独立的远程搜索和焦点。行内显示人数，表单姓名由 core 的 `SelectionSummary` 呈现。下文保留历次验证当时的路径。
 
 ## 操作失败提示
 

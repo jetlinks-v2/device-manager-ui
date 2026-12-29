@@ -7,12 +7,13 @@
       <div class='plaid'></div>
       <div
         class='bj'
-        :style='{ backgroundImage: `url(${props.image || home.content})`}'
+        :style='{ backgroundImage: `url(${getFileReadUrl(props.image) || home.content})`}'
       ></div>
     </div>
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import { useI18n } from 'vue-i18n'
 import { home } from '../../../assets'
 

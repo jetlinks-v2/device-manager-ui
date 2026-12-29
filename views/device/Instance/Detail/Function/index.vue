@@ -24,36 +24,10 @@
 </template>
 
 <script setup lang="ts">
-import { useInstanceStore } from '../../../../../store/instance';
-import Simple from './components/Simple.vue';
-import Advance from './components/Advance.vue';
-import { useMenuStore } from '@jetlinks-web-core/store';
-import { usePermission } from '@jetlinks-web/hooks'
-
-const menuStory = useMenuStore();
-const { hasPerm } = usePermission(
-  ref(`device/Product:update`),
-)
-
-const instanceStore = useInstanceStore();
-// const emits = defineEmits(['onJump']);
-
-const metadata = computed(() => JSON.parse(instanceStore.detail?.metadata || '{}'));
-
-const activeKey = ref('Simple');
-const tabs = {
-    Simple,
-    Advance,
-};
-
-const onJump = () => {
-    menuStory.jumpPage(
-        'device/Product/Detail',
-      {
-        params: {
-          id: instanceStore.current.productId,
-          tab: 'Metadata'
-        },
-      });
-};
+import type { Component } from 'vue'
+import Simple from './components/Simple.vue'
+import Advance from './components/Advance.vue'
+import { useFunctionPage } from './hooks/useFunctionPage'
+const { activeKey, hasPerm, metadata, onJump } = useFunctionPage()
+const tabs: Record<string, Component> = { Simple, Advance }
 </script>

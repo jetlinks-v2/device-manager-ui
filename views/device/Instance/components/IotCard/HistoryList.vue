@@ -51,7 +51,7 @@
                   <AIcon class="icon" type="EnvironmentOutlined"/>
                   <span style="color: #7f7f7f; margin-left: 8px">{{ $t('RealtimePositioning.index.390590-4') }}</span>
                 </div>
-                <j-ellipsis>{{ item.latitude ? `${item.longitude},${item.latitude}` : $t('comm.table.empty-2') }}</j-ellipsis>
+                <j-ellipsis>{{ item.latitude != null ? `${item.longitude},${item.latitude}` : $t('comm.table.empty-2') }}</j-ellipsis>
               </div>
               <div class="_items">
                 <div>
@@ -78,97 +78,13 @@
   </a-drawer>
 </template>
 
-<script setup>
-import {useI18n} from "vue-i18n";
-import {queryPositionRecord} from "@device-manager-ui/api/iot-card/realtimePositioning";
-import dayjs from 'dayjs'
-import {useMenuStore} from "@jetlinks-web-core/store";
+<script setup lang="ts">
 
-const props = defineProps({
-  data: {
-    type: Object,
-    default: () => ({})
-  }
-})
+import { useIotCardLocationHistory, IotCardLocationHistoryProps, type IotCardLocationHistoryEvents } from './useIotCardLocationHistory'
+const props = defineProps(IotCardLocationHistoryProps)
 const emits = defineEmits(['close'])
-const {t: $t} = useI18n();
-const params = ref({})
-const menuStore = useMenuStore()
+const { queryPositionRecord, dayjs, $t, params, columns, handleSearch, onClick, onDeviceClick } = useIotCardLocationHistory(props, emits)
 
-const columns = [
-  {
-    title: $t('RealtimePositioning.index.390590-6'),
-    dataIndex: 'locationTime',
-    key: 'locationTime',
-    search: {
-      type: 'date',
-    },
-  },
-]
-
-const handleSearch = (e) => {
-  params.value = e
-}
-
-const onClick = (id) => {
-  if (id) {
-    menuStore.jumpPage('iot-card/CardManagement/Detail', {
-      params: {id}
-    })
-  }
-}
-
-const onDeviceClick = (id) => {
-  if (id) {
-    menuStore.jumpPage('device/Instance/Detail', {
-      params: {id}
-    })
-  }
-}
 </script>
 
-<style lang="less" scoped>
-.items {
-  margin-bottom: 16px;
-
-  .item {
-    display: flex;
-    gap: 16px;
-    align-items: center;
-
-    &:not(:last-child) {
-      margin-bottom: 8px;
-    }
-  }
-}
-
-.drawer {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-
-  .table-content {
-    flex: 1;
-    min-height: 0;
-  }
-
-  ._items-box {
-    border: 1px solid #D9D9D9;
-    border-radius: 6px;
-    width: 100%;
-    padding: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  ._items {
-    display: flex;
-    gap: 16px;
-  }
-
-  .icon {
-    color: @primary-color;
-  }
-}
-</style>
+<style lang="less" scoped src="./IotCardLocationHistory.less"></style>

@@ -1,5 +1,6 @@
 <template>
     <div class="file">
+    <a-alert v-if="error" :message="error" type="error" show-icon />
         <a-form layout="vertical">
             <a-form-item>
                 <template #label>
@@ -69,131 +70,12 @@
     </div>
 </template>
 
-<script setup lang='ts'>
-import {inject,Ref} from 'vue'
-import { FileStaticPath } from '@jetlinks-web-core/api/comm';
-import { onlyMessage, downloadFileByUrl } from '@jetlinks-web/utils';
-import { deviceImport, pluginDeviceImport, templateDownload, pluginTemplateDownload } from '../../../../api/instance';
-import { EventSourcePolyfill } from 'event-source-polyfill';
-import { useI18n } from 'vue-i18n';
-import {getUploadHeaders} from "@jetlinks-web-core/utils";
-
+<script setup lang="ts">
+import { useDeviceFileImport } from './useDeviceFileImport'
 defineOptions({ name: 'DeviceImportFile' })
-
-const { t: $t } = useI18n();
-const props = defineProps({
-    product: {
-        type: String,
-        default: undefined,
-    },
-    accessProvider: {
-        type: String,
-        default: undefined,
-    }
-});
-
-const modelRef = reactive({
-    product: props.product,
-    upload: [],
-    file: {
-        fileType: 'xlsx',
-        autoDeploy: false,
-    },
-});
-
-const importLoading = ref<boolean>(false);
-const flag = inject("flag") as Ref<boolean>;
-const count = ref<number>(0);
-
-const errCount = ref<number>(0);
-const errMessage = ref<string>('');
-const disabled = ref(false);
-const isPluginImport = computed(() => props.accessProvider === 'plugin_gateway');
-
-const downFile = async (type: string) => {
-    const downloadTemplate = isPluginImport.value ? pluginTemplateDownload : templateDownload;
-    const res: any = await downloadTemplate(props.product!, type);
-    if (res) {
-        const blob = new Blob([res], { type: type });
-        const url = URL.createObjectURL(blob);
-        downloadFileByUrl(url, $t('Import.file.677857-14'), type);
-    }
-};
-
-const beforeUpload = (_file: any) => {
-    // const fileType = modelRef.file?.fileType === 'csv' ? 'csv' : 'xlsx';
-    const isCsv = _file.type === 'text/csv';
-    const isXlsx =
-        _file.type ===
-        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-    if (!isCsv && !isXlsx) {
-        onlyMessage($t('Import.file.677857-15'), 'warning');
-    }
-    // if (!isXlsx) {
-    //     onlyMessage('请上传.xlsx格式文件', 'warning');
-    // }
-    // return  (isCsv && fileType !== 'xlsx') || (isXlsx && fileType !== 'csv');
-    return  isCsv || isXlsx;
-};
-
-const handleDrop = () => {};
-
-const downError = () => {
-    window.open(errMessage.value);
-};
-
-const submitData = async (fileUrl: string) => {
-    if (!!fileUrl) {
-        count.value = 0;
-        errCount.value = 0;
-        const autoDeploy = !!modelRef?.file?.autoDeploy || false;
-        importLoading.value = true;
-        flag.value = true;
-        let dt = 0;
-        let et = 0;
-        const source = new EventSourcePolyfill(
-            isPluginImport.value
-            ? pluginDeviceImport(props.product!, fileUrl, autoDeploy)
-            : deviceImport(props.product!, fileUrl, autoDeploy),
-        );
-        source.onmessage = (e: any) => {
-            const res = JSON.parse(e.data);
-            if (res.success) {
-                const temp = res.result.total;
-                dt += temp;
-                count.value = dt;
-            } else {
-                if (res.detailFile) {
-                    errMessage.value = res.detailFile;
-                } else {
-                    et += 1;
-                    errCount.value = et;
-                }
-            }
-            disabled.value = false;
-        };
-        source.onerror = (e: { status: number }) => {
-            if (e.status === 403) errMessage.value = $t('Import.file.677857-16');
-            flag.value= false;
-            disabled.value = false;
-            source.close();
-        };
-        source.onopen = () => {};
-    } else {
-        onlyMessage($t('Import.file.677857-17'), 'error');
-    }
-};
-
-const uploadChange = async (info: Record<string, any>) => {
-    disabled.value = true;
-    if (info.file.status === 'done') {
-        const resp: any = info.file.response?.result || { accessUrl: '' };
-        await submitData(resp?.accessUrl || '');
-    }else{
-        disabled.value = false;
-    }
-};
-
+const props = defineProps<{ product?: string; accessProvider?: string }>()
+const { $t, modelRef, importLoading, flag, count, errCount, errMessage, error, disabled,
+  downFile, beforeUpload, uploadChange, FileStaticPath, getUploadHeaders, handleDrop, downError } = useDeviceFileImport(props)
 </script>
 
 <style scoped lang='less'>

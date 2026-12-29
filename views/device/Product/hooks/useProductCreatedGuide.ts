@@ -1,9 +1,10 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useMenuStore } from '@jetlinks-web-core/store'
+import { useAuthStore, useMenuStore } from '@jetlinks-web-core/store'
 import { encodeConditionFilterQuery } from '@jetlinks-web-core/components/ConditionFilter'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import { _deploy } from '@device-manager-ui/api/product'
+import { getProductDeviceListMenuCode } from '../../../../deviceListProvider'
 import { getDeviceListFilterFields } from '../../../../deviceListFilter'
 
 type CreatedProduct = { id?: string; name?: string }
@@ -11,6 +12,7 @@ type CreatedProduct = { id?: string; name?: string }
 export type ProductCreatedGuideState = {
   id: string
   name: string
+  accessProvider?: string
   accessConfigured: boolean
   metadataSaved: boolean
   enabled: boolean
@@ -75,6 +77,7 @@ export function clearProductCreatedGuide(productId?: string) {
 export function useProductCreatedGuide() {
   const { t: $t } = useI18n()
   const menu = useMenuStore()
+  const auth = useAuthStore()
   const open = ref(false)
   const state = ref<ProductCreatedGuideState>()
   const enabling = ref(false)
@@ -116,7 +119,7 @@ export function useProductCreatedGuide() {
 
   function buildDeviceListQuery(action: 'create' | 'import') {
     return {
-      type: 'device', action, onboarding: 'product-created', productId: state.value?.id,
+      action, onboarding: 'product-created', productId: state.value?.id,
       q: encodeConditionFilterQuery([{ column: 'productId', termType: 'eq', value: state.value?.id }], getDeviceListFilterFields()),
     }
   }
@@ -135,7 +138,7 @@ export function useProductCreatedGuide() {
 
   /** Enables the product inside the guide and unlocks the device handoff steps without a detail-page detour. */
   async function enableProduct() {
-    if (!state.value?.accessConfigured || enabling.value) return false
+    if (!auth.hasPermission('device/Product:action') || !state.value?.accessConfigured || enabling.value) return false
     enabling.value = true
     try {
       const response: any = await _deploy(state.value.id)
@@ -155,22 +158,19 @@ export function useProductCreatedGuide() {
     }
   }
 
-  // Selecting either device entry hands off the onboarding task; success is not required to end the prompt.
-  function addDevice() {
-    if (!hasProduct.value) return
-    const query = buildDeviceListQuery('create')
+  // 结束引导前按产品接入方式复核目标菜单和按钮，不能借用另一张列表的授权。
+  function handoff(action: 'create' | 'import') {
+    const code = getProductDeviceListMenuCode(state.value?.accessProvider)
+    const permission = action === 'create' ? 'add' : 'import'
+    if (!hasProduct.value || !menu.hasMenu(code) || !auth.hasPermission(`${code}:${permission}`)) return
+    const query = buildDeviceListQuery(action)
     clearProductCreatedGuide(state.value?.id)
     close()
-    menu.jumpPage('iot-user-device-list', { query })
+    menu.jumpPage(code, { query })
   }
 
-  function batchImport() {
-    if (!hasProduct.value) return
-    const query = buildDeviceListQuery('import')
-    clearProductCreatedGuide(state.value?.id)
-    close()
-    menu.jumpPage('iot-user-device-list', { query })
-  }
+  const addDevice = () => handoff('create')
+  const batchImport = () => handoff('import')
 
   return { open, state, enabling, show, resume, resumePending, close, skip, configureAccess, configureMetadata, enableProduct, addDevice, batchImport }
 }

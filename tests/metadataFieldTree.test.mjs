@@ -1,8 +1,9 @@
+import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as vue from 'vue'
 import {createComponentLoader,createComponentRenderer,walk,flush,passthrough} from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
-const path=value=>new URL(value,import.meta.url).pathname
+const path=value=>fileURLToPath(new URL(value,import.meta.url))
 const field=id=>({id,name:id,valueType:{type:'double',scale:0},expands:{custom:false}})
 
 test('tree discovery traverses array items and sibling ordering retains complete definitions',()=>{

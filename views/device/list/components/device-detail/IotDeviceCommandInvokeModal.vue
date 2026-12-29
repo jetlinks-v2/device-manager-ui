@@ -2,9 +2,13 @@
   <a-modal
     :open="open"
     :confirm-loading="busy"
+    :mask-closable="false"
+    :closable="!busy"
+    :cancel-button-props="{ disabled: busy }"
+    destroy-on-close
     :ok-text="$t('IotDeviceDetail.commandInvokeModal.okText')"
     :cancel-text="$t('IotDeviceDetail.common.cancel')"
-    @update:open="emit('update:open', $event)"
+    @update:open="handleOpenChange"
     @ok="submitInvoke"
   >
     <template #title>
@@ -68,16 +72,26 @@ const invokeForm = reactive<Record<string, any>>({})
 const { t: $t } = useI18n()
 const invokeTitle = computed(() => props.command ? $t('IotDeviceDetail.commandInvokeModal.titleWithName', { name: props.command.name }) : $t('IotDeviceDetail.commandInvokeModal.title'))
 
+function resetInvokeForm(command: IotDeviceCommandDefinition | null) {
+  Object.keys(invokeForm).forEach((key) => delete invokeForm[key])
+  invokeError.value = ''
+  command?.inputParams.forEach((param) => {
+    invokeForm[param.key] = defaultValue(param)
+  })
+}
+
 watch(
-  () => props.command,
-  (command) => {
-    Object.keys(invokeForm).forEach((key) => delete invokeForm[key])
-    invokeError.value = ''
-    command?.inputParams.forEach((param) => {
-      invokeForm[param.key] = defaultValue(param)
-    })
+  [() => props.open, () => props.command?.id],
+  ([open]) => {
+    if (open) resetInvokeForm(props.command)
   },
+  { immediate: true },
 )
+
+function handleOpenChange(value: boolean) {
+  if (!value && props.busy) return
+  emit('update:open', value)
+}
 
 function defaultValue(param: IotDeviceCommandParam) {
   if (param.defaultValue !== undefined) return param.defaultValue
@@ -132,10 +146,10 @@ function normalizePayload(command: IotDeviceCommandDefinition) {
 }
 
 function submitInvoke() {
-  if (!props.command) return
+  if (!props.command || props.busy) return
+  invokeError.value = ''
   try {
     emit('execute', props.command.id, normalizePayload(props.command))
-    emit('update:open', false)
   } catch (error) {
     invokeError.value = error instanceof Error ? error.message : $t('IotDeviceDetail.commandInvokeModal.invalidParams')
   }

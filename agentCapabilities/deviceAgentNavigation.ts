@@ -15,7 +15,7 @@ export const resolveDeviceAgentDetailNavigation = (context: HomeAgentCapabilityC
   if (!menu || provider?.detailComponent) return undefined
   const routeName = provider?.detailRoute || `${menu.routeName || menu.code}/Detail`
   const params = { [provider?.detailParam || 'id']: device.id }
-  const query = provider ? { type: provider.id } : {}
+  const query = provider && provider.id !== 'gateway' ? { type: provider.id } : {}
   const location = provider?.detailPath
     ? provider.detailPath({ ...device, category: provider.id })
     : { name: routeName, params, query }

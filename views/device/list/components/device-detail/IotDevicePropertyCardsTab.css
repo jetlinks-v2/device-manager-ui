@@ -297,16 +297,6 @@
 
 .history-row__action {
   justify-self: start;
-  width: 1.5rem !important;
-  height: 1.5rem !important;
-  padding: 0 !important;
-  color: var(--jet-theme-text-disabled) !important;
-}
-
-.history-row__action:hover,
-.history-row__action:focus {
-  color: var(--jet-theme-primary) !important;
-  background: color-mix(in srgb, var(--jet-theme-primary) 8%, transparent) !important;
 }
 
 .history-row__action :deep(svg) {
@@ -347,4 +337,19 @@
     grid-template-columns: 1fr;
   }
 
+}
+
+.history-drawer .history-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--jet-theme-bg-layout, #f7f8fa);
+  overflow-wrap: anywhere;
+}
+
+.history-drawer .history-detail :deep(.history-value) {
+  min-width: 0;
+  overscroll-behavior: contain;
 }

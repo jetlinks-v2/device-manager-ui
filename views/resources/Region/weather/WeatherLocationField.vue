@@ -1,7 +1,7 @@
 <template>
-  <a-form-item :label="$t('Region.weather.location')" :name="['properties', 'weatherQuery']" :rules="rules">
+  <a-form-item :name="['properties', 'weatherQuery']" :rules="rules">
     <a-form-item-rest>
-    <a-radio-group v-if="coordinateEnabled || query" :value="query ? 'coordinates' : 'location'" class="weather-location-mode"
+    <a-radio-group v-if="coordinateEnabled || query" :value="query ? 'coordinates' : 'location'" class="weather-location-mode" :aria-label="$t('Region.weather.location')"
       @change="setMode($event.target.value)">
       <a-radio-button value="location">{{ $t(nameLookupEnabled ? 'Region.weather.nameOrLocation' : 'Region.weather.namedLocation') }}</a-radio-button>
       <a-radio-button value="coordinates">{{ $t('Region.weather.coordinates') }}</a-radio-button>
@@ -36,7 +36,10 @@ import type { WeatherLocation, GeoLocationQuery } from '@device-manager-ui/api/g
 const props = defineProps<{ value?: string; query?: GeoLocationQuery; coordinateEnabled: boolean; nameLookupEnabled?: boolean; locations: WeatherLocation[]; loading: boolean; failed: boolean }>()
 const emit = defineEmits<{ 'update:value': [value: string | undefined]; 'update:query': [value: GeoLocationQuery | undefined]; retry: [] }>()
 const { t } = useI18n()
-const onChange = (value: string | undefined) => { emit('update:query', undefined); emit('update:value', value) }
+const onChange = (value: unknown) => {
+  emit('update:query', undefined)
+  emit('update:value', typeof value === 'string' ? value : undefined)
+}
 const setMode = (mode: string) => {
   if (mode === 'coordinates') emit('update:value', undefined)
   emit('update:query', mode === 'coordinates' ? { exact: false } : undefined)

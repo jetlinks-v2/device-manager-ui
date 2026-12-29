@@ -60,9 +60,20 @@ test('offline shows only known last communication, disabled or revoked access hi
   assert.equal(context.visible.value,true)
   status.value = 'disabled'
   assert.equal(context.visible.value,false)
-  status.value = 'online'; source.access.allowed = false
+  assert.equal(context.unavailable.value,true)
+  assert.equal(context.lastCommAt.value,undefined)
+  assert.equal(context.hint.value,messages.zh['IotDeviceDetail.connection.title.disabled'])
+  source.state.status = 'unsupported'
+  assert.equal(context.hint.value,'runtimeDiagnostics.deviceSessions.unsupported')
+  source.state.status = 'ready'
+  source.access.allowed = false
+  assert.equal(context.hint.value,'runtimeDiagnostics.deviceSessions.forbidden')
+  status.value = 'online'
   assert.equal(context.visible.value,false)
   assert.equal(context.activityText.value,'')
+  source.access.allowed = true
+  assert.equal(context.unavailable.value,false)
+  assert.equal(context.hint.value,messages.zh['IotDeviceDetail.connection.title'])
 })
 
 test('failed or paused samples retain their timestamp and never imply fresh communication', async t => {

@@ -28,7 +28,7 @@
       </div>
       <div class="content-right">
         <img
-          :src="config.img"
+          :src="getFileReadUrl(config.img)"
           alt=""
           draggable="false"
         />
@@ -75,6 +75,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address';
 import { cloneDeep } from 'lodash-es'
 
 import {moduleRegistry} from "@jetlinks-web-core/utils/module-registry";

@@ -41,6 +41,12 @@ test('设备结果的头部和底栏对齐视口，移动端全选行不绘制�
   assert.match(css.code, /--splitter-pane-header-padding:\s*0 0 12px 0;/)
   assert.match(css.code, /--splitter-pane-footer-padding:\s*12px 0 0 0;/)
   assert.doesNotMatch(css.code, /\.device-results__select-loaded[^{]*\{[^}]*border-bottom/)
+  assert.match(source, /:custom-header-row="[^"]*height: headerHeight \+ 'px'/)
+  assert.match(source, /class="device-results__select-loaded" :style="\{ height: headerHeight \+ 'px' \}"/)
+  // Tooltip 包装 PermissionButton 时，实际 button 不继承结果组件的 scoped 属性。
+  assert.match(css.code, /\.device-results__state-summary\[data-v-results\] \.device-results__state-trigger\.ant-btn\s*\{[^}]*max-width:\s*100%/)
+  assert.match(css.code, /\.device-results__state-tag > span\[data-v-results\][^{]*\{[^}]*text-overflow:\s*ellipsis/)
+  assert.match(css.code, /\.device-results__card-actions\[data-v-results\] \.table-actions \.ant-btn[^{]*\{[^}]*height:\s*44px/)
 })
 
 test('状态分段控件使用受控值、插槽和重复激活事件', () => {
@@ -188,6 +194,7 @@ test('设备名称默认使用正文色且悬停切换为主题色，状态列�
   assert.match(css.code, /\.device-results__name\.ant-btn\.ant-btn-link\[data-v-unified-results-name\]\s*\{[^}]*color:\s*var\(--jet-theme-text\);/)
   assert.match(css.code, /\.device-results__name\.ant-btn\.ant-btn-link\[data-v-unified-results-name\]:not\(:disabled\):is\(:hover,\s*:focus-visible\)\s*\{[^}]*color:\s*var\(--primary-color,\s*var\(--jet-theme-primary\)\);/)
   assert.doesNotMatch(results, /<a-badge\b/)
-  assert.equal((results.match(/<StatusTag\b[^>]*:bordered="false"/g) || []).length, 2)
+  assert.equal((results.match(/<StatusTag\b[^>]*:bordered="false"/g) || []).length, 1)
+  assert.match(results, /:has-permission="model.stateAction.allowed"/)
   assert.match(results, /row\.connectionStatus === 'disabled'\s*\?\s*'disabled'/)
 })

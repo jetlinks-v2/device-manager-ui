@@ -5,7 +5,7 @@
       <span class="property-rules-scope-hint">{{ $t(scope.deviceId ? 'PropertyRules.scope.device' : 'PropertyRules.scope.product') }}</span>
       <a-popover v-if="sceneMenu" :trigger="['hover', 'focus']" placement="bottomRight">
         <template #content><p class="property-rules-scene-help">{{ $t('PropertyRules.scene.hint') }}</p></template>
-        <a-button type="text" size="small" class="property-rules-scene" @click="openScene"><AIcon type="ApartmentOutlined" />{{ $t('PropertyRules.scene.title') }}<AIcon type="ExportOutlined" /></a-button>
+        <a-button type="default" size="small" class="property-rules-scene shell-compact-action" @click="openScene"><AIcon type="ApartmentOutlined" />{{ $t('PropertyRules.scene.title') }}<AIcon type="ExportOutlined" /></a-button>
       </a-popover>
     </div>
     <div class="property-rules-toolbar">
@@ -51,24 +51,24 @@
                 <span class="property-rule-actions property-rule-action-group">
                   <PropertyRuleStatistics v-if="statisticsTargets.has(item.id)" :target="statisticsTargets.get(item.id)!" :entry="statistics.entries[item.id] ?? {}" :open="statistics.openProperty.value === item.id" :dirty="!!rowEditor?.pendingSave" :inherited="!!scope.deviceId && item.source === 'product'" @toggle="statistics.toggle(item.id, $event)" @refresh="statistics.refresh" />
                   <PropertyRuleActions v-if="rowEditor" :editor="rowEditor" :property="item.property" :scope="scope" :preview-request="previewRequest" :statistics-open="!!statistics.openProperty.value" @preview="statistics.close" @discard="finishAdding(item.id)" />
-                  <a-button v-else-if="item.effects.length && item.rule.editable" type="text" size="small" class="property-rule-preview" :aria-label="`${item.name} · ${$t('PropertyRules.diagram.show')}`" :disabled="busy" @click="previewProperty(item.property)"><AIcon type="PartitionOutlined" />{{ $t('PropertyRules.diagram.show') }}</a-button>
-                  <a-button v-if="addedIds.includes(item.id) && !item.effects.length" type="text" :disabled="busy" @click="cancelAdding(item.id)">{{ $t('PropertyRules.cancelAdding') }}</a-button>
+                  <a-button v-else-if="item.effects.length && item.rule.editable" type="default" size="small" class="property-rule-preview shell-compact-action" :aria-label="`${item.name} · ${$t('PropertyRules.diagram.show')}`" :disabled="busy" @click="previewProperty(item.property)"><AIcon type="PartitionOutlined" />{{ $t('PropertyRules.diagram.show') }}</a-button>
+                  <a-button v-if="addedIds.includes(item.id) && !item.effects.length" type="default" size="small" class="shell-compact-action" :disabled="busy" @click="cancelAdding(item.id)">{{ $t('PropertyRules.cancelAdding') }}</a-button>
                 </span>
                 </div>
                 <div class="property-rule-content">
                   <PropertyRuleFields :focus-part="focusTarget?.id === item.id ? focusTarget?.part : undefined" v-if="rowEditor" :editor="rowEditor" :scope="scope" :property="item.property" :with-actions="false" :with-source="presentation !== 'detail'" :card="presentation === 'detail'" />
                   <div v-else class="property-rule-effects">
-                    <a-button v-if="!item.rule.editable" type="text" size="small" @click="selectProperty(item.property)"><AIcon type="LockOutlined" /> {{ $t('PropertyRules.legacy') }}</a-button>
+                    <a-button v-if="!item.rule.editable" type="default" size="small" class="shell-compact-action" @click="selectProperty(item.property)"><AIcon type="LockOutlined" /> {{ $t('PropertyRules.legacy') }}</a-button>
                     <PropertyRuleSummary v-else-if="item.effects.length" :rows="item.effects" interactive @edit="selectProperty(item.property,undefined,$event)" />
                     <RuleAddMenu v-if="canSave && item.rule.editable && availableRuleParts(item.property, item.rule.nodes, alarmAvailable).length" :parts="availableRuleParts(item.property, item.rule.nodes, alarmAvailable)" :disabled="loading || busy" @add="selectProperty(item.property, $event)" />
-                    <a-button v-else-if="item.rule.editable && !item.effects.length" type="text" size="small" @click="selectProperty(item.property)"><AIcon :type="canSave ? 'EditOutlined' : 'EyeOutlined'" />{{ $t(canSave ? 'PropertyRules.configure' : 'PropertyRules.view') }}</a-button>
+                    <a-button v-else-if="item.rule.editable && !item.effects.length" type="default" size="small" class="shell-compact-action" @click="selectProperty(item.property)"><AIcon :type="canSave ? 'EditOutlined' : 'EyeOutlined'" />{{ $t(canSave ? 'PropertyRules.configure' : 'PropertyRules.view') }}</a-button>
                   </div>
                 </div>
               </a-list-item>
               </template>
             </template>
           </a-list>
-          <a-button v-if="group.remaining" type="link" @click="showMore(group.id)">
+          <a-button v-if="group.remaining" type="default" size="small" class="shell-compact-action" @click="showMore(group.id)">
             <AIcon type="DownOutlined" /> {{ $t('PropertyRules.showMore', { count: group.remaining }) }}
           </a-button>
         </a-collapse-panel>
@@ -172,7 +172,7 @@ async function previewProperty(property: ThingModelProperty) {
 .property-rule-action-group { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1); }
 .property-rules-heading { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-3); }
 .property-rules-scope-hint { color: var(--jet-theme-text-secondary); font-size: var(--fs-12); }
-.property-rules-scene { display: inline-flex; align-items: center; gap: var(--space-1); margin-inline-start: auto; color: var(--jet-theme-text-secondary); font-size: var(--fs-12); }
+.property-rules-scene { display: inline-flex; align-items: center; gap: var(--space-1); margin-inline-start: auto; }
 .property-rules-scene :deep(.anticon + span), .property-rules-scene :deep(span + .anticon) { margin-inline-start: 0; }
 .property-rules-scene-help { max-width: 280px; margin: 0; font-size: var(--fs-12); line-height: 1.7; }
 .property-rules-help p { margin: var(--space-2) 0 0; }
@@ -198,7 +198,7 @@ async function previewProperty(property: ThingModelProperty) {
 .property-rule-content { min-width: 0; grid-column: 2; grid-row: 1; }
 .property-rule-row-active .property-rule-content, .property-rule-row-configured .property-rule-content { grid-row: 2; }
 .property-rule-actions { grid-column: 2; grid-row: 1; justify-self: end; min-width: 0; max-width: 100%; }
-.property-rule-preview { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--jet-theme-text-secondary); font-size: var(--fs-12); padding-inline: var(--space-1); }
+.property-rule-preview { display: inline-flex; align-items: center; gap: var(--space-1); }
 .property-rule-preview :deep(.anticon + span) { margin-inline-start: 0; }
 .property-rule-preview:focus-visible { outline: 1px solid var(--jet-theme-primary); }
 .property-rule-effects { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); color: var(--jet-theme-text-secondary); }

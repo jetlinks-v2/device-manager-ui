@@ -2,7 +2,7 @@
   <a-popover :open="open" trigger="click" placement="bottomRight" :destroy-tooltip-on-hide="true" @open-change="emit('toggle', $event)">
     <template #content>
       <section class="rule-statistics" role="dialog" :aria-label="$t('PropertyRules.statistics.title')" @keydown.esc.stop.prevent="dismiss">
-        <header><strong>{{ $t('PropertyRules.statistics.title') }}</strong><a-button type="text" size="small" :disabled="entry.loading || !target.permitted || target.source === 'disabled'" :aria-label="$t('PropertyRules.statistics.refresh')" @click="emit('refresh')"><AIcon type="ReloadOutlined" :spin="entry.loading" /></a-button></header>
+        <header><strong>{{ $t('PropertyRules.statistics.title') }}</strong><a-button type="default" size="small" class="shell-compact-action" :disabled="entry.loading || !target.permitted || target.source === 'disabled'" :aria-label="$t('PropertyRules.statistics.refresh')" @click="emit('refresh')"><template #icon><AIcon type="ReloadOutlined" :spin="entry.loading" /></template></a-button></header>
         <div class="statistics-scope"><span>{{ $t(`PropertyRules.statistics.scope.${target.source}`) }}</span><span v-if="snapshot">{{ $t('PropertyRules.statistics.singleNode') }}<a-tooltip :title="snapshot.nodeId"><AIcon type="InfoCircleOutlined" /></a-tooltip></span></div>
         <p v-if="inherited" class="statistics-hint">{{ $t(target.permitted ? 'PropertyRules.statistics.inherited' : 'PropertyRules.statistics.productPermission') }}</p>
         <p class="statistics-state" :class="statusClass"><AIcon :type="statusIcon" :spin="status === 'loading'" />{{ $t(`PropertyRules.statistics.state.${status}`) }}</p>
@@ -20,7 +20,7 @@
       </section>
     </template>
     <a-tooltip :title="tooltip" :open="open ? false : undefined">
-      <a-button ref="trigger" type="text" size="small" class="rule-statistics-trigger" :class="statusClass" :aria-label="tooltip" :aria-expanded="open" aria-haspopup="dialog" @keydown.esc.stop.prevent="dismiss"><AIcon :type="status === 'loading' ? 'LoadingOutlined' : 'DashboardOutlined'" :spin="status === 'loading'" /></a-button>
+      <a-button ref="trigger" type="default" size="small" class="rule-statistics-trigger shell-compact-action" :class="statusClass" :aria-label="tooltip" :aria-expanded="open" aria-haspopup="dialog" @keydown.esc.stop.prevent="dismiss"><template #icon><AIcon :type="status === 'loading' ? 'LoadingOutlined' : 'DashboardOutlined'" :spin="status === 'loading'" /></template></a-button>
     </a-tooltip>
   </a-popover>
 </template>

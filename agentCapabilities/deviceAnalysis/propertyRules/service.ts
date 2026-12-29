@@ -1,8 +1,8 @@
 import { notificationUserIds } from '../../../views/device/alarm/notificationRecipients'
-import { loadPropertyUnits } from '../../../views/device/alarm/hooks/usePropertyUnits'
+import { getPropertyUnitDictionary } from '../../../views/device/alarm/propertyUnits.service'
 import i18n from '@jetlinks-web-core/locales'
 import { createDomainAgentRecordSetCardinality, createDomainAgentToolResult, resolveDomainAgentInteger } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools'
-import { queryDefaultAlarmLevels, queryDeviceAlarmNotifyMethods, queryDeviceAlarmNotifyUsers } from '../../../views/device/alarm/api'
+import { queryDefaultAlarmLevels, queryDeviceAlarmNotifyMethods, queryDeviceAlarmNotifyUsers } from '../../../views/device/alarm/service'
 import type { ThingModelProperty } from '../../../views/device/alarm/types'
 import { propertyIdOf } from '../../../views/device/alarm/utils'
 import { loadRules } from '../../../views/device/components/PropertyRules/service'
@@ -15,7 +15,7 @@ export interface PropertyRuleSubject {
   properties: ThingModelProperty[]
 }
 
-/** Read saved effective rules in a bounded property page; all requests retain the caller's project and asset permissions. */
+/** 按当前主体的资产权限读取本页生效配置。单位和通知资源按页共享，只影响解释，不能据此回写规则。 */
 export async function queryDevicePropertyRules(subject: PropertyRuleSubject, args: Record<string, unknown>) {
   return runDeviceTool<PropertyRuleExplanation[]>([], async () => {
     if (!subject.productId) throw inputError('DEVICE_PRODUCT_REQUIRED', 'ruleProductRequired')
@@ -39,7 +39,7 @@ export async function queryDevicePropertyRules(subject: PropertyRuleSubject, arg
     const resources: RuleResources = {}
     // These are display-only lookups, once per page. Failure cannot change the configured conditions.
     const auxiliary = await Promise.allSettled([
-      page.some(property => property.valueType?.unit) ? loadPropertyUnits() : Promise.resolve(),
+      page.some(property => property.valueType?.unit) ? getPropertyUnitDictionary().then(units => { resources.units = units }) : Promise.resolve(),
       alarms.length ? queryDefaultAlarmLevels().then(levels => { resources.levels = levels }) : Promise.resolve(),
       notifications.length ? queryDeviceAlarmNotifyMethods().then(methods => { resources.methods = methods }) : Promise.resolve(),
       userIds.length ? queryDeviceAlarmNotifyUsers({ paging: false, userIds }).then(result => {

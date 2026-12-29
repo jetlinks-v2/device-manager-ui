@@ -6,7 +6,7 @@ import {
   type ConditionFilterField,
   type ConditionFilterTerm,
 } from '@jetlinks-web-core/components/ConditionFilter'
-import { normalizeDeviceTypeValue } from '@device-manager-ui/api/device'
+import { normalizeDeviceTypeValue } from '@device-manager-ui/utils/deviceType'
 import { buildIotDeviceDetailPath, buildIotDeviceListPath } from './useIotDeviceRouting'
 
 type Translate = (key: string) => string

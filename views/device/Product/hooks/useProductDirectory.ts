@@ -1,3 +1,4 @@
+import type { ProductListQuery } from '../services/productListRequest'
 import { onActivated, onDeactivated, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { queryDetailList, queryNoPagingPost } from '../../../../api/product'
 import type { ProductItem } from '../typings'
@@ -11,7 +12,7 @@ export type ProductDirectoryItem = Partial<ProductItem> & {
 export const productDirectoryPageSize = 24
 
 /** 详情批次已有设备数，基础字段仅按本批 ID 补查一次，不逐产品查询。 */
-export function useProductDirectory(params: () => Record<string, any>) {
+export function useProductDirectory(params: () => ProductListQuery) {
   const items = shallowRef<ProductDirectoryItem[]>([])
   const loading = ref(false),
     error = ref(false),
@@ -117,9 +118,10 @@ export function useProductDirectory(params: () => Record<string, any>) {
   })
   onActivated(() => {
     active = true
+    // 空闲页同样在停用时取消了 controller，恢复后继续分页必须使用有效 signal。
+    if (controller.signal.aborted) controller = new AbortController()
     if (!dirty) return
     dirty = false
-    controller = new AbortController()
     const pending = items.value.filter(p => p.informationLoading).map(p => p.id)
     if (pending.length) void enrich(pending, generation, controller.signal)
     if (resumePage || page === 0) void loadMore()

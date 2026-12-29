@@ -13,9 +13,8 @@
       :columns="columns"
       :data-source="rows"
       :loading="loading"
-      :pagination="pagination"
+      :pagination="false"
       :row-key="(record) => record.id"
-      @change="onTableChange"
     >
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'createTime'">
@@ -33,18 +32,39 @@
         </template>
       </template>
       <template #emptyText>
-        <CloudEmpty :description="$t('IotDeviceDetail.invalidData.empty')" />
+        <div class="invalid-table__empty">
+          <template v-if="loading" />
+          <a-alert v-else-if="loadError" type="error" show-icon :message="loadError">
+            <template #action>
+              <a-button size="small" @click="retry">{{ $t('UnifiedDeviceList.retry') }}</a-button>
+            </template>
+          </a-alert>
+          <CloudEmpty v-else :search="hasSearch" :description="$t('IotDeviceDetail.invalidData.empty')" />
+        </div>
       </template>
     </a-table>
+
+    <footer v-if="total > 0" class="invalid-tab__pagination">
+      <CorePagination
+        :current="pageCurrent"
+        :page-size="pageSize"
+        :total="total"
+        :total-known="totalKnown"
+        @change="onPageChange"
+      />
+    </footer>
   </section>
 </template>
 
 <script setup lang="ts">
 import type { PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { CorePagination } from '@jetlinks-web-core/components'
 import ConditionFilter from '@jetlinks-web-core/components/ConditionFilter'
 import { useIotDeviceInvalidData } from '../../hooks/useIotDeviceInvalidData'
 import type { IotDevice } from '../../types'
+
+defineOptions({ name: 'IotDeviceInvalidDataTab' })
 
 const props = defineProps({
   device: {
@@ -60,14 +80,20 @@ const {
   filterFields,
   filterTerms,
   handleSearch,
+  hasSearch,
+  loadError,
   loading,
-  onTableChange,
-  pagination,
+  onPageChange,
+  pageCurrent,
+  pageSize,
+  retry,
   rows,
+  total,
+  totalKnown,
 } = useIotDeviceInvalidData(() => props.device)
 </script>
 
-<style scoped>
+<style scoped lang="less">
 .invalid-tab {
   display: grid;
   gap: 0.875rem;
@@ -80,7 +106,6 @@ const {
 .invalid-table time,
 .invalid-table code {
   color: var(--jet-theme-text);
-
 }
 
 .invalid-table__ellipsis {
@@ -92,4 +117,12 @@ const {
   white-space: nowrap;
 }
 
+.invalid-table__empty {
+  padding: var(--space-3) 0;
+}
+
+.invalid-tab__pagination {
+  display: flex;
+  justify-content: flex-end;
+}
 </style>

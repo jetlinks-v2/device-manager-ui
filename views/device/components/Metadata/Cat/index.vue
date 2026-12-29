@@ -7,6 +7,7 @@
         </a-button>
       </a-space>
     </template>
+    <a-alert v-if="error" :message="error" type="error" show-icon />
     <a-spin :spinning="loading">
       <div class="cat-content">
         <p class="cat-tip">
@@ -26,138 +27,11 @@
   </a-drawer>
 </template>
 <script setup lang="ts">
-import { downloadJson } from '@jetlinks-web-core/utils'
-import { useInstanceStore } from '../../../../../store/instance';
-import { useProductStore } from '../../../../../store/product';
-import type { Key } from 'ant-design-vue/es/_util/type';
-import { convertMetadata, getCodecs, detail as productDetail } from '../../../../../api/product';
-import { onlyMessage } from '@jetlinks-web-core/utils/comm';
-import { omit , cloneDeep } from "lodash-es";
-import { useI18n } from 'vue-i18n';
-
+import { useMetadataText } from './useMetadataText'
 defineOptions({ name: 'Cat' })
-
-const { t: $t } = useI18n();
-
-interface Props {
-  visible: boolean;
-  type: 'product' | 'device';
-}
-interface Emits {
-  (e: 'update:visible', data: boolean): void;
-}
-const props = defineProps<Props>()
-const emits = defineEmits<Emits>()
-const route = useRoute()
-const loading = ref(false)
-
-const _visible = computed({
-  get: () => {
-    return props.visible;
-  },
-  set: (val: any) => {
-    emits('update:visible', val);
-  },
-})
-
-const close = () => {
-  emits('update:visible', false);
-}
-
-const instanceStore = useInstanceStore()
-const productStore = useProductStore()
-const metadata = computed(() => {
-  const metadataMap = {
-    product: productStore.detail?.metadata as string,
-    device: instanceStore.current?.metadata as string,
-  };
-  return metadataMap[props.type];
-})
-// const metadata = metadataMap[props.type];
-const value = ref(metadata.value)
-const monacoValue = ref()
-
-const handleExport = async () => {
-  try {
-    downloadJson(
-      JSON.parse(monacoValue.value),
-      $t('Cat.index.300353-5', [props.type === 'device' ? instanceStore.current?.name : productStore.current?.name]),'YYYY/MM/DD');
-  } catch (e) {
-    onlyMessage($t('Cat.index.300353-6'), 'error');
-  }
-}
-
-const handleConvertMetadata = (key: Key) => {
-  if (key === 'alink') {
-    value.value = '';
-    monacoValue.value = '';
-    if (metadata) {
-      convertMetadata('to', 'alink', JSON.parse(metadata.value)).then(res => {
-        if (res.status === 200) {
-          value.value = JSON.stringify(res.result)
-          monacoValue.value = JSON.stringify(res.result)
-        }
-      });
-    }
-  } else {
-    value.value = metadata.value;
-    hideVirtualRule(metadata.value)
-  }
-};
-
-const codecs = ref<{ id: string; name: string }[]>()
-
-const loadCodecs = async () => {
-  const res = await getCodecs()
-  if (res.status === 200) {
-    codecs.value = [{ id: 'jetlinks', name: $t('Cat.index.300353-7') }].concat(res.result)
-  }
-}
-
-const hideVirtualRule = (metadata: string) => {
-  const _metadata = JSON.parse(metadata || '{}')
-  if (_metadata.properties) {
-    _metadata.properties = _metadata.properties.map((item: any) => {
-      if (item.expands?.virtualRule) {
-        item.expands = cloneDeep(omit(item.expands, ['virtualRule']))
-      }
-      return item
-    })
-  }
-  monacoValue.value = JSON.stringify(_metadata)
-}
-
-onMounted(() => {
-  void loadCodecs()
-})
-
-watch(
-  () => [props.visible, props.type],
-  () => {
-    if (props.visible) {
-      loading.value = true
-      const id = props.type === 'device' ? instanceStore.current.id : route.params.id
-      if (props.type === 'device') {
-        // 详情入口和保存动作已同步实例，查看文本不重复查询。
-        loading.value = false
-        value.value = metadata.value
-        hideVirtualRule(metadata.value)
-      } else {
-        productDetail(id as string).then((resp) => {
-          loading.value = false
-          // productStore.setCurrent(resp.result)
-          value.value = resp.result.metadata
-          hideVirtualRule(resp.result.metadata)
-        });
-      }
-    }
-  },
-  { immediate: true }
-)
-
-watch(() => metadata.value, () => {
-  hideVirtualRule(metadata.value)
-}, { immediate: true})
+const props = defineProps<{ visible: boolean; type: 'product' | 'device' }>()
+const emit = defineEmits<{ 'update:visible': [value: boolean] }>()
+const { $t, _visible, loading, error, monacoValue, codecs, close, handleExport, handleConvertMetadata } = useMetadataText(props, emit)
 </script>
 <style scoped lang="less">
 .cat-content {

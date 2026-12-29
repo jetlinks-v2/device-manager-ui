@@ -1,6 +1,9 @@
 <template>
     <a-spin :spinning="loading">
-        <div style="position: relative">
+        <a-alert v-if="error" :message="error" type="error" show-icon>
+            <template #action><a-button size="small" @click="reload">{{ $t('device.detail.actions.retry') }}</a-button></template>
+        </a-alert>
+        <div v-if="hasPoints" style="position: relative">
             <div style="position: absolute; right: 0; top: 5px; z-index: 999">
                 <a-space>
                     <a-button type="primary" @click="onStart">{{ $t('Detail.PropertyAMap.525980-0') }}</a-button>
@@ -9,114 +12,16 @@
                 </a-space>
             </div>
         </div>
-        <AMapComponent style="height: 500px">
+        <AMapComponent v-if="hasPoints" style="height: 500px">
             <PathSimplifier :pathData="geoList" ref="amapPath"></PathSimplifier>
         </AMapComponent>
+        <div v-else style="height: 500px; display: grid; place-items: center"><JEmpty /></div>
     </a-spin>
 </template>
 
 <script lang="ts" setup>
-import { getPropertyData } from '@device-manager-ui/api/instance';
-import {useDeviceDetail} from "../useDeviceDetail";
-
-const instanceStore = useDeviceDetail();
-
-const prop = defineProps({
-    data: {
-        type: Object,
-        default: () => {},
-    },
-    time: {
-        type: Array,
-        default: () => [],
-    },
-});
-
-const stop = ref<boolean>(false);
-const geoList = ref<any[]>([]);
-const loading = ref<boolean>(false);
-const amapPath = ref();
-
-const onStart = () => {
-    amapPath.value?.start();
-    stop.value = false;
-};
-
-const onStop = () => {
-    amapPath.value?.pause();
-    stop.value = true;
-};
-
-const onResume = () => {
-    amapPath.value?.resume();
-    stop.value = false;
-};
-
-const query = async () => {
-    loading.value = true;
-    const resp = await getPropertyData(
-        instanceStore.value.id,
-        // encodeQuery({
-        //     paging: false,
-        //     terms: {
-        //         property: prop.data.id,
-        //         timestamp$BTW: prop.time[0] && prop.time[1] ? prop.time : [],
-        //     },
-        //     sorts: { timestamp: 'asc' },
-        // }),
-        prop.data.id,
-        {
-            paging: false,
-            sorts: [
-                {
-                    name: 'timestamp',
-                    order: 'asc',
-                },
-            ],
-            terms: [
-                {
-                    terms: [
-                        {
-                            column: 'timestamp',
-                            termType: 'btw',
-                            value:
-                                prop.time[0] && prop.time[1] ? prop.time : [],
-                        },
-                    ],
-                },
-            ],
-        },
-    ).finally(() => {
-        loading.value = false;
-    });
-    if (resp.status === 200) {
-        const list: any[] = [];
-        ((resp.result as any)?.data || []).forEach((item: any) => {
-            list.push([item.value.lon, item.value.lat]);
-        });
-        geoList.value = [
-            {
-                name: prop?.data?.name,
-                path: list,
-            },
-        ];
-    }
-};
-
-watch(
-    () => [prop.data.id, prop.time],
-    ([newVal]) => {
-        if (newVal) {
-            query();
-        }
-    },
-    {
-        deep: true,
-        immediate: true,
-    },
-);
-
+import { usePropertyHistoryMap } from './usePropertyHistoryMap'
+import type { HistoryProperty } from './propertyHistoryModel'
+const props = withDefaults(defineProps<{ data?: HistoryProperty; time?: number[] }>(), { data: () => ({}), time: () => [] })
+const { stop, amapPath, geoList, hasPoints, loading, error, reload, onStart, onStop, onResume } = usePropertyHistoryMap(props)
 </script>
-
-<style lang="less" scoped>
-</style>

@@ -1,14 +1,18 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import type { Rule } from 'ant-design-vue/es/form'
 import { useI18n } from 'vue-i18n'
+import { onlyMessage } from '@jetlinks-web-core/utils'
+import { cloneDeep } from 'lodash-es'
 import {
   createDevice_api,
   queryDeviceProductCategoryTree_api,
   queryDeviceProductById_api,
   queryDeviceProductPage_api,
   type DeviceCreationSource,
+  type DeviceQueryTerm,
   type DeviceLibraryCapabilityState,
   type DeviceLibraryInstallProgress,
+  type DeviceLibraryInstallRecovery,
   type DeviceLibraryTemplateQueryInput,
   type DeviceTemplateProductInput,
   type IotDeviceLibraryTagGroup,
@@ -19,6 +23,7 @@ import {
   installDeviceLibraryAndCreateDevice_api,
   probeDeviceLibraryCapability_api,
   queryDeviceLibraryTags_api,
+  queryDeviceLibraryTemplateById_api,
   queryDeviceLibraryTemplates_api,
 } from '@device-manager-ui/api/device-library'
 import { queryDeviceGroupDetailList_api, type DeviceGroup } from '@device-manager-ui/api/deviceGroup'
@@ -31,7 +36,6 @@ import { buildAreaTreeData, isSelectableDeviceArea } from './iotAreaTreeOptions'
 import { buildDeviceGroupTreeData } from './iotDeviceGroupTreeOptions'
 import { toTemplateProductOption } from './iotAddDeviceProductOptions'
 import { saveIotDeviceAreaGroupBindings } from './iotDeviceAreaGroupBindings'
-import { useIotDeviceImageUpload } from './useIotDeviceImageUpload'
 import {
   collectProductCategoryScopeIds,
 } from '@device-manager-ui/utils/deviceCreationSources'
@@ -48,8 +52,10 @@ const hasVisibleMenu = (menus: VisibleMenuNode[], code: string): boolean =>
 
 export type IotAddDeviceDrawerProps = {
   open: boolean
+  allowed?: boolean
   projectId: string
   initialProductId?: string
+  initialTemplateId?: string
   deviceType?: string
   parentId?: string
   productFilter?: DeviceCreateDrawerOptions
@@ -73,7 +79,15 @@ export type IotAddDeviceInstallProgressState = {
 type IotAddDeviceDrawerHandlers = {
   updateOpen: (value: boolean) => void
   created: (payload: IotAddDeviceCreatedPayload) => void
+  templateReady?: () => void
 }
+
+/**
+ * 新增抽屉会话拥有步骤来源、表单草稿、远程候选分页和提交锁，组件只负责展示与事件转发。
+ * 打开或预设模板变化时初始化会话，来源、分类、分页和设备库能力请求按当前 openSequence 写入；
+ * 关闭重开会递增代次，使旧候选、安装进度和配置目录不能回填新会话。onSubmit 在首次校验前
+ * 拒绝重复提交，提交组装和绑定由本 Hook 统一完成，卸载后的资源仅由请求代次自然失效。
+ */
 
 function normalizeCategoryTree(nodes: Record<string, any>[] = []): ProductCategoryTreeNode[] {
   return nodes.map((node) => ({
@@ -99,16 +113,21 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   const errorMessage = ref('')
   const productLoading = ref(false)
   const libraryLoading = ref(false)
+  const initialTemplateLoading = ref(false)
   const libraryTagLoading = ref(false)
   const configOptionsLoading = ref(false)
+  const configOptionsFailed = ref(false)
   const busy = ref(false)
   const submitAction = ref<'create' | 'install' | ''>('')
   const installProgressLogs = ref<IotAddDeviceInstallProgressLog[]>([])
+  const installRecovery = ref<DeviceLibraryInstallRecovery>()
+  const installUnconfirmed = ref(false)
   const areaOptions = ref<ProjectArea[]>([])
   const groupOptions = ref<DeviceGroup[]>([])
   const spaceAreaSupported = ref<boolean>()
   const categoryTree = ref<ProductCategoryTreeNode[]>([])
   const categoryLoading = ref(false)
+  const categoryFailed = ref(false)
   const totalProductCount = ref(0)
   const unclassifiedProductCount = ref(0)
   const selectedCategoryId = ref<string>()
@@ -125,13 +144,16 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   const libraryKeyword = ref('')
   const libraryTags = ref<string[]>([])
   const formRef = ref<{ validate?: () => Promise<unknown>; clearValidate?: () => void } | null>(null)
-  const imageUpload = useIotDeviceImageUpload()
   let openSequence = 0
   let productRequestSequence = 0
   let libraryRequestSequence = 0
+  let submitSequence = 0
+  let installAbortController: AbortController | undefined
 
   const form = reactive({
     id: '', name: '', areaId: '', area: '', groupId: [] as string[], description: '', imageUrl: '', i18nMessages: {} as Record<string, Record<string, string>>,
+    // 返回上一步时可能保留之前的图标，预览来源应随图标而非新选中的产品变化。
+    libraryImageUrl: '',
   })
   const selectableAreas = computed(() => areaOptions.value)
   const areaTreeData = computed(() => buildAreaTreeData(selectableAreas.value))
@@ -181,7 +203,7 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   function applySourceDefaults(source?: Pick<IotDeviceProductTemplate, 'name' | 'photoUrl'> | null) {
     form.name = source?.name || ''
     form.imageUrl = source?.photoUrl || ''
-    imageUpload.setExistingImage(form.imageUrl, form.name ? $t('IotDeviceList.imageAlt', { name: form.name }) : '')
+    form.libraryImageUrl = creationSource.value === 'library' ? form.imageUrl : ''
   }
 
   function onAreaChange() {
@@ -189,6 +211,7 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   }
 
   function selectProduct(productId: string, preserveForm = false) {
+    errorMessage.value = ''
     creationMode.value = 'local'
     selectedProductKey.value = productId
     selectedProduct.value = productCandidates.value.find((item) => item.id === productId) ?? null
@@ -196,6 +219,7 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   }
 
   function selectTemplate(templateId: string, preserveForm = false) {
+    errorMessage.value = ''
     selectedTemplateKey.value = templateId
     selectedTemplate.value = libraryTemplates.value.find((item) => item.id === templateId) ?? null
     if (!preserveForm) applySourceDefaults(selectedTemplate.value)
@@ -237,14 +261,19 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   // 分类树及“全部/未分类”数量必须来自同一统计响应，避免筛选范围与展示数量不一致。
   async function loadProductCategories() {
     if (categoryLoading.value) return
+    const requestSequence = openSequence
+    categoryFailed.value = false
     categoryLoading.value = true
     try {
       const statistics = await queryDeviceProductCategoryTree_api()
+      if (requestSequence !== openSequence || !props.open) return
       categoryTree.value = normalizeCategoryTree(statistics.categories)
       totalProductCount.value = statistics.total
       unclassifiedProductCount.value = statistics.unclassified
+    } catch {
+      if (requestSequence === openSequence && props.open) categoryFailed.value = true
     } finally {
-      categoryLoading.value = false
+      if (requestSequence === openSequence) categoryLoading.value = false
     }
   }
 
@@ -298,13 +327,15 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
 
   async function loadDeviceLibraryTags() {
     if (libraryTagLoading.value) return
+    const requestSequence = openSequence
     libraryTagLoading.value = true
     try {
-      libraryTagGroups.value = await queryDeviceLibraryTags_api()
+      const groups = await queryDeviceLibraryTags_api()
+      if (requestSequence === openSequence && props.open) libraryTagGroups.value = groups
     } catch {
-      libraryTagGroups.value = []
+      if (requestSequence === openSequence) libraryTagGroups.value = []
     } finally {
-      libraryTagLoading.value = false
+      if (requestSequence === openSequence) libraryTagLoading.value = false
     }
   }
 
@@ -370,24 +401,64 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
     }
   }
 
+  // 工作台模板可能在分页之外。精确回查成功后只打开配置，安装仍由确认操作触发。
+  async function openInitialTemplate(id: string) {
+    const sequence = openSequence
+    initialTemplateLoading.value = true
+    const template = await queryDeviceLibraryTemplateById_api(id).catch(() => null)
+    if (sequence !== openSequence || !props.open || props.initialTemplateId !== id) return
+    initialTemplateLoading.value = false
+    if (!template || template.id !== id) {
+      errorMessage.value = $t('IotDeviceList.add.initialTemplateUnavailable')
+      await probeMarketplace()
+      if (sequence === openSequence && props.open && isLibraryAvailable.value && productMenuAvailable.value) {
+        void loadProductCategories()
+      }
+      return
+    }
+    marketplaceCapability.value = 'available'
+    creationSource.value = 'library'
+    selectedTemplate.value = template
+    selectedTemplateKey.value = id
+    applySourceDefaults(template)
+    handlers.templateReady?.()
+  }
+
+  function browseTemplates() {
+    // 直达模板未加载过选择页。返回时不要让用户提交当前分页中不可见的预选项。
+    if (!props.initialTemplateId || selectedTemplateKey.value !== props.initialTemplateId || libraryTemplates.value.length) return
+    clearSelectedSource()
+    void loadDeviceLibraryTags()
+    void loadDeviceLibraryTemplates(true)
+    if (productMenuAvailable.value) void loadProductCategories()
+  }
+
   async function loadConfigOptions() {
     if (configOptionsLoading.value) return
+    const sequence = openSequence
+    configOptionsFailed.value = false
     configOptionsLoading.value = true
     try {
       const supported = await existsDeviceSpaceAreaSupport_api()
+      if (sequence !== openSequence || !props.open) return
+      if (supported === undefined) throw new Error()
       spaceAreaSupported.value = supported
       const [areaSettings, groups] = await Promise.all([
-        supported ? queryProjectSpaceAreaSettings_api(props.projectId).catch(() => ({ areas: [] })) : Promise.resolve({ areas: [] }),
-        queryDeviceGroupDetailList_api().catch(() => []),
+        supported ? queryProjectSpaceAreaSettings_api(props.projectId) : Promise.resolve({ areas: [] }),
+        queryDeviceGroupDetailList_api(),
       ])
+      if (sequence !== openSequence || !props.open) return
       areaOptions.value = areaSettings.areas
       groupOptions.value = groups
+    } catch {
+      if (sequence === openSequence && props.open) configOptionsFailed.value = true
     } finally {
-      configOptionsLoading.value = false
+      if (sequence === openSequence) configOptionsLoading.value = false
     }
   }
 
-  function appendInstallProgress(progress: DeviceLibraryInstallProgress) {
+  function appendInstallProgress(progress: DeviceLibraryInstallProgress, requestSequence = submitSequence) {
+    if (requestSequence !== submitSequence || !props.open) return
     if (!progress.message) return
     installProgressLogs.value = [...installProgressLogs.value, { ...progress, id: `${Date.now()}-${installProgressLogs.value.length}` }]
   }
@@ -395,31 +466,59 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   function clearBasicFields() {
     creationMode.value = 'local'
     form.id = ''; form.name = ''; form.areaId = ''; form.area = ''; form.groupId = []; form.description = ''; form.i18nMessages = {}
-    imageUpload.clearImage()
-    form.imageUrl = imageUpload.imageUrl.value
+    form.imageUrl = ''
+    form.libraryImageUrl = ''
     errorMessage.value = ''
     installProgressLogs.value = []
     void nextTick(() => formRef.value?.clearValidate?.())
   }
 
   function resetForm() {
+    installAbortController?.abort()
+    installAbortController = undefined
     creationMode.value = 'local'
-    openSequence += 1; productRequestSequence += 1; libraryRequestSequence += 1
+    openSequence += 1; productRequestSequence += 1; libraryRequestSequence += 1; submitSequence += 1
+    initialTemplateLoading.value = categoryLoading.value = libraryTagLoading.value = false
+    configOptionsLoading.value = configOptionsFailed.value = false
+    spaceAreaSupported.value = undefined
+    productLoading.value = false
+    libraryLoading.value = false
     creationSource.value = 'product'; marketplaceCapability.value = 'checking'
     clearSelectedSource()
     selectedCategoryId.value = undefined
+    categoryFailed.value = false
+    categoryTree.value = []
+    totalProductCount.value = unclassifiedProductCount.value = 0
     productCandidates.value = []; productTotal.value = 0; productPageIndex.value = 0; productFilterTerms.value = createProductFilterTerms()
     libraryTemplates.value = []; libraryTagGroups.value = []; libraryPageIndex.value = 0; libraryKeyword.value = ''; libraryTags.value = []; libraryTotal.value = 0
     areaOptions.value = []; groupOptions.value = []
     productMessage.value = ''; libraryMessage.value = ''; errorMessage.value = ''; installProgressLogs.value = []
     busy.value = false; submitAction.value = ''
+    installRecovery.value = undefined; installUnconfirmed.value = false
     form.id = ''; form.name = ''; form.areaId = ''; form.area = ''; form.groupId = []; form.description = ''; form.i18nMessages = {}
-    imageUpload.clearImage(); form.imageUrl = ''
+    form.imageUrl = ''
+    form.libraryImageUrl = ''
   }
 
-  function onClose() {
+  async function onClose() {
+    installAbortController?.abort()
+    installAbortController = undefined
+    const recovery = installRecovery.value
+    const template = selectedTemplate.value
+    if (recovery?.deviceId && template) {
+      try {
+        await saveIotDeviceAreaGroupBindings({
+          deviceId: recovery.deviceId,
+          deviceName: form.name,
+          productName: template.name,
+          areaId: form.areaId,
+          groupIds: [...form.groupId],
+        })
+      } catch {
+        onlyMessage($t('UnifiedDeviceList.createdBindingFailed', { deviceId: recovery.deviceId }), 'warning', { key: `device-binding-${recovery.deviceId}` })
+      }
+    }
     handlers.updateOpen(false)
-    window.setTimeout(resetForm, 200)
   }
 
   function buildDeviceCreateInput(product: IotDeviceProductTemplate | undefined, imageUrl: string) {
@@ -428,7 +527,7 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
       parentId: props.parentId, name: form.name, areaId: form.areaId, area: form.area, groupId: form.groupId[0],
       // 设备实例的历史场景字段只能存一个值，完整分组关系在创建后通过绑定接口保存。
       scenario: groupOptions.value.find((group) => group.id === form.groupId[0])?.name,
-      imageUrl, description: form.description, i18nMessages: form.i18nMessages,
+      imageUrl, description: form.description, i18nMessages: cloneDeep(form.i18nMessages),
       ...(creationSource.value === 'product' && creationMode.value === 'cloud' ? {
         configuration: { type: 'cloud' as const },
         masterProductId: product?.masterProductId,
@@ -438,43 +537,66 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   }
 
   /** 媒体等专属创建面板完成实例保存后，仍由统一入口维护区域与业务分组绑定。 */
-  async function bindCreatedDevice(deviceId: string, product: IotDeviceProductTemplate) {
+  async function bindCreatedDevice(deviceId: string, product: IotDeviceProductTemplate, draft = bindingDraft()) {
     try {
       await saveIotDeviceAreaGroupBindings({
-        deviceId, deviceName: form.name, productName: product.name, areaId: form.areaId, groupIds: form.groupId,
+        deviceId, productName: product.name, ...draft,
       })
-    } catch (error) {
-      console.warn('[iot-ui] 设备已创建，但空间或分组绑定失败', error)
+    } catch {
+      onlyMessage($t('UnifiedDeviceList.createdBindingFailed', { deviceId }), 'warning', { key: `device-binding-${deviceId}` })
     }
   }
 
+  function bindingDraft() {
+    return { deviceName: form.name, areaId: form.areaId, groupIds: [...form.groupId] }
+  }
+
+  const canSubmit = () => props.allowed !== false
   async function onSubmit() {
+    if (!canSubmit() || !props.open || busy.value || installUnconfirmed.value || configOptionsLoading.value || configOptionsFailed.value) return
     errorMessage.value = ''
     if (!selectedSource.value) {
       errorMessage.value = $t('IotDeviceList.add.selectSourceFirst')
       return
     }
-    try {
-      await formRef.value?.validate?.()
-    } catch {
-      return
-    }
-    installProgressLogs.value = []
+    const requestSequence = ++submitSequence
+    const isCurrent = () => requestSequence === submitSequence && props.open
     busy.value = true
     submitAction.value = 'create'
     try {
+      try {
+        if (!installRecovery.value) await formRef.value?.validate?.()
+      } catch {
+        return
+      }
+      if (!canSubmit() || !isCurrent()) return
+      installProgressLogs.value = []
+      const draft = bindingDraft()
+      const cloud = creationSource.value === 'product' && creationMode.value === 'cloud'
       const imageUrl = form.imageUrl
       let product: IotDeviceProductTemplate | null = null
       let device: IotDevice
+      if (installRecovery.value && (creationSource.value !== 'library' || !selectedTemplate.value)) {
+        throw new Error($t('IotDeviceApi.error.installRecoveryScopeChanged'))
+      }
       if (creationSource.value === 'library' && selectedTemplate.value) {
         // 设备库始终沿用 install/update 闭环，由后端自动创建或更新产品并创建设备。
         submitAction.value = 'install'
+        const streamController = new AbortController()
+        installAbortController = streamController
         const result = await installDeviceLibraryAndCreateDevice_api({
           projectId: props.projectId,
           template: selectedTemplate.value,
           productName: selectedTemplate.value.name,
           device: buildDeviceCreateInput(undefined, imageUrl),
-        }, { onProgress: appendInstallProgress })
+        }, {
+          recovery: installRecovery.value,
+          onProgress: (progress) => appendInstallProgress(progress, requestSequence),
+          onBaseInstalled: (installation) => { if (isCurrent()) installRecovery.value = installation },
+          onUnconfirmed: () => { if (isCurrent()) installUnconfirmed.value = true },
+          signal: streamController.signal,
+        })
+        if (!isCurrent()) return
         product = result.product
         device = result.device
       } else {
@@ -482,10 +604,12 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
         if (!product) throw new Error($t('IotDeviceList.add.selectSourceFirst'))
         device = await createDevice_api(buildDeviceCreateInput(product, imageUrl))
       }
+      if (!isCurrent()) return
       if (!product) throw new Error($t('IotDeviceList.add.selectSourceFirst'))
-      await bindCreatedDevice(device.id, product)
+      await bindCreatedDevice(device.id, product, draft)
+      if (!isCurrent()) return
       try {
-        if (creationSource.value === 'product' && creationMode.value === 'cloud' && product.masterProductId) {
+        if (cloud && product.masterProductId) {
           await deviceCloudSave({
             masterProductId: product.masterProductId,
             deviceId: device.id,
@@ -494,35 +618,51 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
             masterAutoCreate: true,
           })
         }
-      } finally {
-        // 本地设备已保存，沿用旧入口的完成语义，云端绑定失败也刷新列表，避免再次提交创建重复设备。
-        handlers.created({
-          deviceId: device.id,
-          deviceName: device.name,
-          deviceType: product.deviceType,
-          // 创建设备的回包可能未带接入方式，使用已选产品补齐分类所需的信息。
-          device: { ...device, accessProvider: device.accessProvider || product.accessProvider },
-        })
-        handlers.updateOpen(false)
-        window.setTimeout(resetForm, 200)
+      } catch {
+        onlyMessage($t('UnifiedDeviceList.createdCloudFailed', { deviceId: device.id }), 'warning', { key: `device-cloud-${device.id}` })
       }
+      if (!isCurrent()) return
+      // 本地设备已保存，绑定失败也刷新列表，避免用户重复创建。
+      installRecovery.value = undefined
+      installUnconfirmed.value = false
+      handlers.created({
+        deviceId: device.id,
+        deviceName: device.name,
+        deviceType: product.deviceType,
+        device: { ...device, accessProvider: device.accessProvider || product.accessProvider },
+      })
+      onClose()
     } catch (error) {
+      if (!isCurrent()) return
       // 403 已由请求层在右上角通知；抽屉内不重复渲染错误横幅。
-      if (!isForbiddenRequest(error)) {
+      if (installRecovery.value || installUnconfirmed.value || !isForbiddenRequest(error)) {
         errorMessage.value = error instanceof Error && error.message ? error.message : $t('IotDeviceList.add.createFailed')
-        if (creationSource.value === 'library') appendInstallProgress({ type: 'error', message: errorMessage.value })
+        const last = installProgressLogs.value.at(-1)
+        if ((creationSource.value === 'library' || installRecovery.value) && (last?.type !== 'error' || last.message !== errorMessage.value)) {
+          appendInstallProgress({ type: 'error', message: errorMessage.value })
+        }
       }
     } finally {
-      busy.value = false
-      submitAction.value = ''
+      if (installAbortController?.signal === undefined || requestSequence === submitSequence) {
+        installAbortController = undefined
+      }
+      if (requestSequence === submitSequence) {
+        busy.value = false
+        submitAction.value = ''
+      }
     }
   }
 
   // 快捷入口会让抽屉首次挂载时就处于打开状态，必须立即初始化，不能只响应后续按钮触发的 false -> true。
-  watch(() => props.open, (open) => {
+  watch([() => props.open, () => props.initialTemplateId, () => props.projectId, () => props.initialProductId], ([open, templateId], _, onCleanup) => {
+    onCleanup(() => {
+      installAbortController?.abort()
+      installAbortController = undefined
+      openSequence++; productRequestSequence++; libraryRequestSequence++; submitSequence++
+      busy.value = false
+    })
     if (!open) return
     resetForm()
-    openSequence += 1
     // 受限新增（如私有化边缘网关）只允许从产品创建，不探测设备库能力。
     if (isProductOnly.value) {
       marketplaceCapability.value = 'unavailable'
@@ -538,6 +678,10 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
       void loadProductCandidates(true)
       return
     }
+    if (templateId && !props.deviceType) {
+      void openInitialTemplate(templateId)
+      return
+    }
     // 先展示当前项目产品；仅在市场服务确认可用后才切换到设备库来源。
     void loadProductCategories()
     void loadProductCandidates(true)
@@ -547,15 +691,15 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   return {
     creationSource, creationMode, marketplaceCapability, isLibraryAvailable, productMenuAvailable,
     selectedProductKey, selectedTemplateKey, selectedProduct, selectedTemplate, selectedSource,
-    productMessage, libraryMessage, errorMessage, productLoading, productFilterTerms, libraryLoading, libraryTagLoading,
-    busy, submitAction, installProgressState,
+    productMessage, libraryMessage, errorMessage, productLoading, productFilterTerms, libraryLoading, libraryTagLoading, initialTemplateLoading,
+    busy, submitAction, installProgressState, installRecovery, installUnconfirmed,
     formRef, form, formRules, areaTreeData, groupTreeData, spaceAreaSupported,
-    configOptionsLoading,
-    categoryTree, categoryLoading, totalProductCount, unclassifiedProductCount, selectedCategoryId, productCandidates, productTotal, productPageIndex, productPageSize,
+    configOptionsLoading, configOptionsFailed,
+    categoryTree, categoryLoading, categoryFailed, loadProductCategories, totalProductCount, unclassifiedProductCount, selectedCategoryId, productCandidates, productTotal, productPageIndex, productPageSize,
     libraryProducts, libraryTagGroups, libraryPageIndex, libraryPageSize, libraryTotal,
     onAreaChange,
     selectSource, selectProduct, selectTemplate, clearSelectedSource, selectProductCategory, selectUnclassifiedProductCategory,
-    loadProductCandidates, loadDeviceLibraryTemplates, loadConfigOptions,
-    clearBasicFields, onClose, onSubmit, bindCreatedDevice,
+    loadProductCandidates, loadDeviceLibraryTemplates, browseTemplates, loadConfigOptions,
+    clearBasicFields, onClose, onSubmit, bindCreatedDevice, bindingDraft,
   }
 }

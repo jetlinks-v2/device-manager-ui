@@ -13,7 +13,7 @@ test('product list loads device counts through the existing product detail query
 })
 
 test('product device count drill-down preserves the unified device list filter contract', () => {
-  assert.match(productListSource, /menuStory\.jumpPage\('iot-user-device-list'/)
+  assert.match(productListSource, /menuStory\.jumpPage\(getProductDeviceListMenuCode\(accessProvider\)/)
   assert.match(productListSource, /encodeConditionFilterQuery\(/)
   assert.match(productListSource, /column: 'productId', termType: 'eq', value: productId/)
   assert.match(cardSource, /v-if="canViewDevices && product\.deviceCount > 0"/)

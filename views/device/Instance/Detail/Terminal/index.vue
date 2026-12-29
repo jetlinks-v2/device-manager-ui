@@ -88,8 +88,8 @@ const accessMode = ref<'terminal' | 'browser' | 'remoteDesktop' | 'fileManager' 
 const modeSelectedKeys = ref<string[]>(['terminal'])
 const terminalPanelRef = ref<any>()
 
-const onModeSelect = ({ key }: { key: string }) => {
-  accessMode.value = key as 'terminal' | 'browser' | 'remoteDesktop' | 'fileManager' | 'networkDebug'
+const onModeSelect = ({ key }: { key: string | number }) => {
+  accessMode.value = String(key) as 'terminal' | 'browser' | 'remoteDesktop' | 'fileManager' | 'networkDebug'
 }
 
 watch(accessMode, (val) => {

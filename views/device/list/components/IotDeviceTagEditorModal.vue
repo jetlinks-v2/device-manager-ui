@@ -2,9 +2,11 @@
   <a-modal
     :open="open"
     :title="$t('IotDeviceDetail.tagEditor.title')"
-    :width="960"
+    width="min(960px, calc(100vw - 48px))"
     :confirm-loading="saving"
-    :mask-closable="!saving"
+    :mask-closable="false"
+    :closable="!saving"
+    :cancel-button-props="{ disabled: saving }"
     destroy-on-close
     @cancel="close"
     @ok="submit"

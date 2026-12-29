@@ -1,10 +1,15 @@
+import type { PropType } from 'vue'
+import type { MetadataItem } from '@jetlinks-web-core/components/Metadata/types'
+import type { LegacyTableColumn } from './legacyTable.types'
+interface RowSelection { selectedRowKeys?: Array<string | number>; onSelect?: (record: MetadataItem, selected: boolean) => void }
+
 export const bodyProps = () => ({
     dataSource: {
-        type: Array,
+        type: Array as PropType<MetadataItem[]>,
         default: () => ([])
     },
     columns: {
-        type: Array,
+        type: Array as PropType<LegacyTableColumn[]>,
         default: () => ([])
     },
     cellHeight: {
@@ -32,7 +37,7 @@ export const bodyProps = () => ({
         default: false
     },
     rowSelection: {
-        type: Object,
+        type: Object as PropType<RowSelection>,
         default: undefined
     }
 })

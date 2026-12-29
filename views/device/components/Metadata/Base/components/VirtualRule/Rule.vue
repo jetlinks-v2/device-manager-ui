@@ -7,6 +7,8 @@
 
 <script setup lang="ts">
 import FRuleEditor from '../../../../../../../components/FRuleEditor/index.vue';
+import type { PropType } from 'vue'
+import type { MetadataItem } from '@jetlinks-web-core/components/Metadata/types'
 import {Form} from "ant-design-vue";
 
 defineOptions({ name: 'Rule' })
@@ -23,8 +25,8 @@ const props = defineProps({
     value: String,
     id: String,
     virtualRule: Object,
-    aggList: Array,
-    propertiesOptions: Array
+    aggList: Array as PropType<Array<{label: string; value: string}>>,
+    propertiesOptions: Array as PropType<MetadataItem[]>
 });
 
 const visible = ref<boolean>(false);

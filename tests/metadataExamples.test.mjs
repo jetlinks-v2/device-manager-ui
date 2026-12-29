@@ -1,8 +1,9 @@
+import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as vue from 'vue'
 import {createComponentLoader} from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
-const path=value=>new URL(value,import.meta.url).pathname
+const path=value=>fileURLToPath(new URL(value,import.meta.url))
 const {metadataExample}=createComponentLoader()(path('../../../jetlinks-web-core/src/components/Metadata/examples.ts'))
 
 test('format examples respect configured precision and length without changing metadata',()=>{

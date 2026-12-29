@@ -41,14 +41,14 @@
       <a-alert v-if="overlap" type="error" show-icon :message="text('overlap')" />
       <a-form-item :label="text('target')">
         <a-radio-group v-model:value="form.targetMode">
-          <a-radio v-for="mode in modes" :key="mode" :value="mode">{{ text(mode) }}</a-radio>
+          <a-radio v-for="mode in modes" :key="mode" :value="mode" :disabled="mode !== 'self' && !single">{{ text(mode) }}</a-radio>
         </a-radio-group>
         <div v-if="form.targetMode === 'fixed'" class="pair extra">
           <a-select v-model:value="form.targetType" :options="targets" @change="form.targetId = undefined" />
           <IotAlarmTargetSelect :key="form.targetType" v-model="form.targetId" :selected-option="targetOption"
             :request="q => scopeOptions(form.targetType, q)" :placeholder="text('pickTarget')" @change="rememberTarget" />
         </div>
-        <div v-if="form.targetMode !== 'self'" class="hint">{{ text('allClear') }}</div>
+        <div v-if="!single" class="hint">{{ text('singleTarget') }}</div>
       </a-form-item>
       <details v-if="single" :open="!!form.sourceId">
         <summary>{{ text('external') }}</summary>
@@ -75,7 +75,7 @@
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import IotAlarmTargetSelect, { type IotAlarmTargetSelectOption as Option, type IotAlarmTargetSelectQuery as Query } from './IotAlarmTargetSelect.vue'
-import { rootTypes, operators, complements, thresholdOverlap, scopeOptions, commonProperties, saveRule, simulate, validate,
+import { rootTypes, singleDevice, operators, complements, thresholdOverlap, scopeOptions, commonProperties, saveRule, simulate, validate,
   type Form, type Operator, type Property, type Root, type RootType, type Rule } from '../scopeAlarm'
 
 const props = defineProps<{ initial: Form; levels: { label: string; value: number }[] }>()
@@ -121,7 +121,7 @@ async function resolveNames() {
     }
   }
 }
-const single = computed(() => form.roots.length === 1 && form.roots[0].objectType === 'device')
+const single = computed(() => singleDevice(form.roots))
 const properties = ref<Property[]>([])
 const loading = ref(false)
 const error = ref(false)
@@ -148,7 +148,11 @@ async function loadProperties() {
   finally { if (current === generation) loading.value = false }
 }
 watch(() => [form.roots.map(key), form.sourceId], () => {
-  if (!single.value && form.sourceId) { form.sourceId = undefined; return }
+  if (!single.value) {
+    form.targetMode = 'self'
+    form.targetId = undefined
+    if (form.sourceId) { form.sourceId = undefined; return }
+  }
   void loadProperties()
 }, { immediate: true })
 onBeforeUnmount(() => { disposed = true; generation++ })

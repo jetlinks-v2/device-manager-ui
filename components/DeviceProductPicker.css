@@ -1,0 +1,5 @@
+/* 分类列表与产品结果分别滚动，卡片保留完整产品摘要。 */
+.device-product-picker { min-height: 0; }
+.device-product-picker :deep(.add-device-product-picker__categories) { height: min(27rem, calc(100dvh - 22rem)); }
+.device-product-picker :deep(.add-device-library__grid) { min-height: 0; grid-auto-rows: minmax(10.5rem, auto); align-items: stretch; }
+.device-product-picker :deep(.card-summary__description) { min-height: 3em; line-height: 1.5; -webkit-line-clamp: 2; }

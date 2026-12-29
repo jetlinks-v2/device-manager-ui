@@ -51,6 +51,8 @@
 </template>
 
 <script setup lang="ts">
+// 指标选择由编辑会话负责，输出单位仅作提示，切换字典不触发目录请求。
+import { propertyUnitSymbols } from '../../hooks/usePropertyUnits'
 import { computed, ref, type UnwrapNestedRefs } from 'vue'
 import { useI18n } from 'vue-i18n'
 import SelectOption from '@jetlinks-web-core/components/SelectOption/index.vue'
@@ -85,7 +87,7 @@ const configs = computed(() => props.alarm.configOptions.map(config => {
 const outputs = computed(() => props.alarm.outputOptions.map(output => {
   const { type, elements } = output.valueType
   const typeLabel = $t(`DeviceAlarm.metric.type.${type}`)
-  const unit = isNumberProperty(metricAlarmProperty(output)) ? formatPropertyUnit(output.valueType) : undefined
+  const unit = isNumberProperty(metricAlarmProperty(output)) ? formatPropertyUnit(output.valueType, propertyUnitSymbols.value) : undefined
   const states = type === 'enum' ? [...new Set(elements?.map(({ text, value }) => text?.trim() || String(value)))] : []
   const description = states.length ? $t('DeviceAlarm.metric.enumStates', { type: typeLabel, names: listFormat.value.format(states) })
     : unit ? `${typeLabel} · ${$t('DeviceAlarm.metric.outputUnit', { unit })}` : typeLabel

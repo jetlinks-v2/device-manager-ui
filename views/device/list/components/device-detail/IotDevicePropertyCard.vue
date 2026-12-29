@@ -8,9 +8,9 @@
       <div v-if="headActions.length" class="property-card__actions property-card__actions--head">
         <a-tooltip v-for="action in headActions" :key="action.key" :title="action.title">
           <a-button
-            type="text"
+            type="default"
             size="small"
-            class="property-card__icon-btn"
+            class="property-card__icon-btn shell-compact-action"
             :disabled="action.disabled"
             :loading="action.loading"
             :aria-label="action.title"
@@ -47,9 +47,9 @@
     <div v-if="footActions.length" class="property-card__actions property-card__actions--foot">
       <a-tooltip v-for="action in footActions" :key="action.key" :title="action.title">
         <a-button
-          type="text"
+          type="default"
           size="small"
-          class="property-card__icon-btn"
+          class="property-card__icon-btn shell-compact-action"
           :disabled="action.disabled"
           :loading="action.loading"
           :aria-label="action.title"

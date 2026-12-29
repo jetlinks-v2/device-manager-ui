@@ -1,6 +1,6 @@
 <template>
   <a-dropdown v-if="parts.length || clearLabel" :trigger="['click']" :disabled="disabled">
-    <a-button type="text" size="small" class="rule-add-trigger"><AIcon :type="parts.length ? 'PlusOutlined' : 'MoreOutlined'" />{{ $t(parts.length ? 'PropertyRules.addPart' : 'PropertyRules.more') }}</a-button>
+    <a-button type="default" size="small" class="rule-add-trigger shell-compact-action"><AIcon :type="parts.length ? 'PlusOutlined' : 'MoreOutlined'" />{{ $t(parts.length ? 'PropertyRules.addPart' : 'PropertyRules.more') }}</a-button>
     <template #overlay><a-menu class="rule-choice-menu">
       <a-menu-item-group v-for="group in groups" :key="`stage-${group.key}`" :title="$t(`PropertyRules.stage.${group.key}`)">
         <a-menu-item v-for="part in group.parts" :key="part" @click="$emit('add', part)">
@@ -48,8 +48,6 @@ const groups = computed(() => {
 </script>
 <style scoped lang="less">
 @import './rule-menu.less';
-.rule-add-trigger { color: var(--jet-theme-text-secondary); padding-inline: var(--space-1); }
-.rule-add-trigger:not(:disabled):hover, .rule-add-trigger:focus-visible { color: var(--jet-theme-primary); background: var(--jet-theme-primary-soft); }
 .rule-add-trigger:focus-visible { outline: 1px solid var(--jet-theme-primary); }
 .rule-add-clear { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-14); line-height: 24px; }
 .rule-add-clear :deep(.anticon) { width: 24px; font-size: 16px; color: var(--jet-theme-text-secondary); }

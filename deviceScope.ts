@@ -49,13 +49,22 @@ export function useDeviceScope(
     let cancelled = false
     onCleanup(() => { cancelled = true })
     // 仅项目切换才清空已发现的无权限区域；筛选、翻页或空结果不能使侧栏节点消失。
-    if (previous[0] !== id) visibleDeviceAreaBindings.value = []
+    if (previous[0] !== id) {
+      visibleDeviceAreaBindings.value = []
+      areas.value = []
+      groups.value = []
+      spaceAreaSupported.value = undefined
+    }
     loading.value = true
     loadError.value = false
     // 只有明确存在空间服务时才生成区域查询、统计和 term；探测异常保留入口但不猜测服务不存在。
     loadRequest = existsDeviceSpaceAreaSupport_api().then((supported) => {
       if (cancelled) return undefined
       spaceAreaSupported.value = supported
+      if (supported === undefined) {
+        loadError.value = true
+        return
+      }
       if (supported === false && scopeType.value === 'area') {
         void router.replace({ query: {
           ...route.query,
@@ -65,7 +74,7 @@ export function useDeviceScope(
       }
       return Promise.all([
         supported === true ? queryProjectSpaceAreaSettings_api(id) : Promise.resolve({ areas: [] }),
-      queryDeviceGroupDetailList_api(),
+        queryDeviceGroupDetailList_api(),
       ])
     }).then((result) => {
       if (!result) return

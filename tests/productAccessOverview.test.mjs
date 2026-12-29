@@ -31,6 +31,7 @@ test('connection information distinguishes a missing network from an empty addre
     '@jetlinks-web-core/store/menu': { useMenuStore: () => ({ hasMenu: () => false }) },
     '@jetlinks-web-core/utils/project-runtime': { isProjectRuntime: () => false },
     '@jetlinks-web-core/utils/deployment': { isPrivateDeployment: () => false },
+    '../../../../../../deviceListProvider': { getProductDeviceListMenuCode: () => 'iot-user-device-list' },
     '../../../../../../utils/i18n': { getI18nText: (item, key) => item?.[key] },
   })
   const overview = useProductAccessOverview({ access: vue.ref({}) })

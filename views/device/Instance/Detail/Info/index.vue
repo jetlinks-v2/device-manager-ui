@@ -38,7 +38,7 @@
             instanceStore.current?.deviceType?.text
         }}</a-descriptions-item>
         <a-descriptions-item :label="$t('Info.index.208636-9')">{{
-            instanceStore.current?.firmwareInfo?.version || '--'
+            firmwareVersion
         }}
           <a-tooltip :title="$t('Info.index.208636-17')">
             <AIcon type="QuestionCircleOutlined" />
@@ -94,134 +94,24 @@
     /> -->
     <Save
         v-if="visible"
-        :data="instanceStore.current"
+        :data="editableDevice"
         @close="visible = false"
         @save="saveBtn"
     />
 </template>
 
-<script lang="ts" setup>
-import { useInstanceStore } from '../../../../../store/instance';
+<script setup lang="ts">
 import Save from '../../Save/index.vue';
 import Config from './components/Config/index.vue';
 import Principal from './components/Principal/index.vue';
 import Tags from './components/Tags/index.vue';
 import Relation from './components/Relation/index.vue';
 import DeviceIdMapping from '../components/DeviceIdMapping.vue';
-import dayjs from 'dayjs';
-import {useI18n} from "vue-i18n";
+import { useDeviceInstanceInfo } from './useDeviceInstanceInfo'
 
-const { t: $t } = useI18n();
-const visible = ref<boolean>(false);
-const instanceStore = useInstanceStore();
-const principalRef = ref();
 
-const saveBtn = () => {
-    if (instanceStore.current?.id) {
-        const refreshPromise = instanceStore.refresh(instanceStore.current?.id);
-        if (refreshPromise && typeof refreshPromise.then === 'function') {
-            refreshPromise.then(() => {
-                // 刷新接入身份信息
-                if (principalRef.value?.refresh) {
-                    principalRef.value.refresh();
-                }
-            });
-        } else {
-            // 如果不是 Promise，直接调用刷新
-            setTimeout(() => {
-                if (principalRef.value?.refresh) {
-                    principalRef.value.refresh();
-                }
-            }, 100);
-        }
-    }
-    visible.value = false;
-};
-
-// 配置保存后，仅刷新接入身份信息（配置组件内部已经刷新了实例详情）
-const handleConfigSaved = () => {
-    if (principalRef.value?.refresh) {
-        principalRef.value.refresh();
-    }
-};
+const { editableDevice, firmwareVersion, dayjs, $t, visible, instanceStore, principalRef, saveBtn, handleConfigSaved } = useDeviceInstanceInfo()
 
 </script>
 
-<style lang="less" scoped>
-.info-card {
-    border-radius: 8px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
-    transition: all 0.3s ease;
-    border: 1px solid #f0f0f0;
-    margin-bottom: 16px;
-
-    &:hover {
-        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
-        border-color: #d9d9d9;
-    }
-
-    :deep(.ant-card-head) {
-        border-bottom: 1px solid #f0f0f0;
-        padding: 12px 24px;
-        min-height: 48px;
-    }
-
-    :deep(.ant-card-body) {
-        padding: 16px 20px;
-    }
-}
-
-.compact-descriptions {
-    :deep(.ant-descriptions-item-label) {
-        font-size: 13px;
-        padding: 8px 12px;
-    }
-
-    :deep(.ant-descriptions-item-content) {
-        font-size: 13px;
-        padding: 8px 12px;
-    }
-
-    :deep(.ant-descriptions-row) {
-        > td {
-            padding-bottom: 8px;
-        }
-    }
-}
-
-.card-title {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-    font-size: 15px;
-    font-weight: 500;
-    color: rgba(0, 0, 0, 0.85);
-
-    &.has-title-before {
-        position: relative;
-        padding-left: 10px;
-
-        > .title-before {
-            position: absolute;
-            left: 0;
-            top: 50%;
-            transform: translateY(-50%);
-            width: 4px;
-            height: 16px;
-            background-color: @primary-color;
-            border-radius: 0 3px 3px 0;
-        }
-
-        .card-title__actions {
-            flex-shrink: 0;
-        }
-    }
-}
-
-.edit-button {
-    padding: 0;
-    height: auto;
-    font-size: 14px;
-}
-</style>
+<style lang="less" scoped src="./DeviceInstanceInfo.less"></style>

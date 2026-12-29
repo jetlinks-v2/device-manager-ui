@@ -34,6 +34,7 @@ import {
   createIotDevicePropertyAggregatePlan,
   createIotDevicePropertyAggregateTransport,
   exceedsIotDevicePropertyAggregatePointBudget,
+  GEO_POINT_HISTORY_RECORD_LIMIT,
   IOT_DEVICE_PROPERTY_AGGREGATE_POINT_LIMIT,
   mergeIotDevicePropertyAggregateRows,
   normalizeIotDevicePropertyAggregate,
@@ -43,6 +44,7 @@ import {
   normalizeIotDevicePropertyAggregateRows,
   normalizeIotDevicePropertyAnalysisMode,
   parseIotDevicePropertyAggregateInterval,
+  parseIotDevicePropertyQueryPage,
   refineIotDevicePropertyOrderedPathInterval,
   resolveIotDevicePropertyAggregateModeIssue,
   resolveIotDevicePropertyAggregateObservedRange,
@@ -62,9 +64,6 @@ import {
 } from './deviceAnalysis.shared'
 
 type Aggregate = typeof IOT_DEVICE_PROPERTY_AGGREGATES[number]
-
-const GEO_POINT_HISTORY_PAGE_SIZE = 1000
-const GEO_POINT_HISTORY_RECORD_LIMIT = 10_000
 
 const aggregateText = (key: string, params?: Record<string, unknown>) => (
   i18n.global.t(`IotGeneralAgent.propertyAggregate.${key}`, params || {})
@@ -236,6 +235,8 @@ export const devicePropertyService = {
     })
   }),
 
+  // 详情注入当前设备的模型，通用入口按获准的设备 ID 读取。先校验模式和点数，再查标量、
+  // 分配轨迹预算。拒绝或缺失回执交给 runDeviceTool 处理，已知总数有缺口时只交付部分证据。
   propertyAggregate: (args: Record<string, unknown>, resolveMetadata: DeviceMetadataResolver = getMetadata) => runDeviceTool<Array<Record<string, unknown>>>([], async () => {
     const deviceId = normalizeText(args.deviceId)
     const propertyIds = resolveDomainAgentStringList(normalizeIotDevicePropertyIds(args), {
@@ -306,7 +307,7 @@ export const devicePropertyService = {
             to: range.end,
           },
         }).then((response: unknown) => normalizeIotDevicePropertyAggregateRows(
-          extractRows(unwrapResult<unknown>(response)) as unknown[],
+          parseIotDevicePropertyQueryPage(response).records,
           scalarColumns,
         ))
       : []
@@ -316,7 +317,7 @@ export const devicePropertyService = {
     let rawRecordCount = 0
     let historyTruncated = false
     for (const [index, propertyId] of geoPointPropertyIds.entries()) {
-      // Complex properties share one hard budget so adding fields cannot create an unbounded fan-out.
+      // 按剩余属性均分可用记录数。固定页宽可多取尾页，只把实际保留的记录计入共享预算。
       const remainingProperties = geoPointPropertyIds.length - index
       const propertyLimit = Math.max(1, Math.floor(remainingRecordBudget / remainingProperties))
       const history = await collectBoundedIotDevicePropertyHistory(
@@ -328,14 +329,13 @@ export const devicePropertyService = {
           terms: [{ terms: [{ column: 'timestamp', termType: 'btw', value: [range.start, range.end] }] }],
         }),
         propertyLimit,
-        GEO_POINT_HISTORY_PAGE_SIZE,
       )
       geoPointRecords[propertyId] = history.records
       rawRecordCount += history.records.length
       remainingRecordBudget -= history.records.length
       historyTruncated ||= history.truncated
     }
-    // Requested ranges may be mostly empty; observed timestamps preserve useful path detail.
+    // 请求范围可能大部分为空，按实际观测跨度细化轨迹粒度。
     const effectiveInterval = analysisMode === 'ordered_path'
       ? refineIotDevicePropertyOrderedPathInterval(interval, geoPointRecords)
       : interval
@@ -357,7 +357,7 @@ export const devicePropertyService = {
       longitude: propertyLabel => aggregateText('longitude', { property: propertyLabel }),
       latitude: propertyLabel => aggregateText('latitude', { property: propertyLabel }),
     })
-    // Aggregation APIs may add driver-specific columns; expose only selected scalar or coordinate fields.
+    // 驱动可能附带额外列，只合并按查询声明投影的标量和坐标。
     const mergedRows = mergeIotDevicePropertyAggregateRows([aggregateRows, geoPointRows])
     const transport = createIotDevicePropertyAggregateTransport(mergedRows, fields)
     const {
@@ -418,7 +418,7 @@ export const devicePropertyService = {
       if (observedRange) result.evidence.observedRange = observedRange
       if (historyTruncated) result.evidence.limitReason = 'records'
     }
-    // Dynamic fields are execution facts; the typed definition adapter owns binding name, path and shape.
+    // 动态列由本次查询决定，绑定名称、路径和形状由工具声明统一维护。
     return { ...result, outputFields: fields }
   }),
 }

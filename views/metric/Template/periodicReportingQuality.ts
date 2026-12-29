@@ -1,18 +1,18 @@
 import type { MetricTemplate, MetricTemplateStarter } from '@rule-engine-manager-ui/metric'
 import { absent, and, binary, enabledAt, eq, ge, gt, input, knownActivation, le, lt, ne, now, number, or, param, ref, schedule, text, tree, when, type Text } from './healthRuleExpressions'
-import { healthLevelExpression, healthLevelHint, healthLevelName, healthLevelType, healthStatusIcon } from './healthLevel'
+import { healthStatusIcon } from './healthLevel'
 
 const id = 'periodic-reporting-quality'
 const name = text('属性周期上报质量', 'Periodic property reporting quality', 'プロパティの定期報告品質')
 const description = text(
-  '按统计周期内的设备属性历史样本数评估漏报、超额与健康度。',
-  'Assess shortfalls, excess and reporting health from property samples in the configured period.',
-  '設定した集計期間のプロパティ履歴から、報告の不足、超過、健全性を評価します。',
+  '按统计周期内的设备属性历史样本数评估上报质量及异常程度。',
+  'Assess reporting quality and severity from property samples in the configured period.',
+  '設定した集計期間のプロパティ履歴から、報告品質と異常の程度を評価します。',
 )
 const notes = text(
-  '每分钟按统计周期回看，默认 5 分钟。每个实例配置一个设备属性。应报次数 5 是示例，最低达标次数留空时等于应报次数，最高允许次数留空时不限制多报。启用满一个统计周期后，查到 0 条按漏报不达标计 0 分；未满时查空不扣分，查询失败仍报错。相邻回看范围可能重叠，不能累加各次结果。',
-  'Evaluate every minute using the configured lookback, five minutes by default, and one device property per configuration. The expected count of 5 is an example. Leave the minimum blank to use the expected count and the maximum blank to allow excess. After one full period since activation, a successful read of zero samples scores 0. Empty history before then is unassessed; query errors remain errors. Do not sum counts across overlapping ranges.',
-  '1分ごとに1つのデバイスプロパティを指定した期間（既定は5分間）で評価します。予定件数の5は例です。下限を省略すると予定件数を使用し、上限を省略すると超過を許容します。有効化から集計期間が一巡した後に0件なら報告不足で0点、それ以前の0件は未評価とします。照会失敗は実行エラーになります。重複する集計範囲の件数は合算しません。',
+  '每分钟按统计周期回看，默认 5 分钟。每个实例配置一个设备属性。应报次数 5 是示例，最低达标次数留空时等于应报次数，最高允许次数留空时不限制超额上报。启用满一个统计周期后，查到 0 条判为异常；未满时查空为未评估，查询失败仍报错。相邻回看范围可能重叠，不能累加各次结果。',
+  'Evaluate every minute using the configured lookback, five minutes by default, and one device property per configuration. The expected count of 5 is an example. Leave the minimum blank to use the expected count and the maximum blank to allow excess. After one full period since activation, a successful read of zero samples is classified as abnormal. Empty history before then is unassessed; query errors remain errors. Do not sum counts across overlapping ranges.',
+  '1分ごとに1つのデバイスプロパティを指定した期間（既定は5分間）で評価します。予定件数の5は例です。下限を省略すると予定件数を使用し、上限を省略すると超過を許容します。有効化から集計期間が一巡した後に0件なら異常、それ以前の0件は未評価とします。照会失敗は実行エラーになります。重複する集計範囲の件数は合算しません。',
 )
 const messages: Record<string, Text> = { name, description, notes }
 const label = (key: string, value: Text) => { messages[key] = value; return value.zh }
@@ -21,31 +21,40 @@ const lookback = 'PT5M'
 const lookbackMillis = 5 * 60_000
 const periodKey = 'p'
 const template: MetricTemplate = {
-  id: `iot-${id}`, version: '3', name: name.zh, thingType: 'device', enabled: true,
+  id: `iot-${id}`, version: '4', name: name.zh, thingType: 'device', enabled: true,
   inputDefinitions: [{ id: point, name: label(`input.${point}.name`, text('监测的设备属性', 'Device property to monitor', '監視するデバイスプロパティ')),
     presence: 'optional', lookbackParameter: periodKey, source: { lookback, maxPoints: 4096 } }],
   parameterDefinitions: [], parameters: {}, definitions: [], outputs: [],
   options: {
     category: 'connectivity', icon: 'ClockCircleOutlined', description: description.zh, notes: notes.zh, i18nMessages: messages,
     inputHints: { [point]: { sources: ['property'] } },
-    presentation: { settings: { primaryOutput: 'healthScore', summaryOutputs: ['actualCount', 'missingRate'] } },
+    presentation: { settings: { primaryOutput: 'reportingStatus', summaryOutputs: ['missingCount', 'missingRate'] } },
   },
 }
 template.parameterDefinitions.push({
   id: periodKey, name: label(`parameter.${periodKey}.name`, text('统计周期', 'Statistics period', '集計期間')),
+  description: label(`parameter.${periodKey}.description`, text('每次评估向前统计历史样本的时间范围。',
+    'Time span of historical samples counted in each evaluation.', '各評価で履歴サンプルをさかのぼって集計する期間です。')),
   valueType: { type: 'long', min: 1_000, max: 7 * 24 * 60 * 60_000 },
   expands: { editable: true, editor: 'durationMillis', defaultValue: lookbackMillis },
 })
 
-function parameter(key: string, names: Text, defaultValue?: number) {
+function parameter(key: string, names: Text, defaultValue?: number, description?: Text) {
   template.parameterDefinitions.push({
     id: key, name: label(`parameter.${key}.name`, names), valueType: { type: 'int', min: 1 },
+    ...(description && { description: label(`parameter.${key}.description`, description) }),
     expands: { editable: true, ...(defaultValue === undefined ? {} : { defaultValue }) },
   })
 }
 parameter('e', text('应报次数', 'Expected count', '予定件数'), 5)
-parameter('m', text('最低达标次数', 'Minimum acceptable count', '許容下限'))
-parameter('u', text('最高允许次数', 'Maximum allowed count', '許容上限'))
+parameter('m', text('最低达标次数', 'Minimum acceptable count', '許容下限'), undefined,
+  text('实际样本数达到该次数即满足最低上报要求。留空时等于应报次数。',
+    'Meeting this count satisfies the minimum reporting requirement. If left blank, the expected count is used.',
+    '実際の件数がこの値に達すると最低報告要件を満たします。未設定の場合は予定件数を使用します。'))
+parameter('u', text('最高允许次数', 'Maximum allowed count', '許容上限'), undefined,
+  text('实际样本数超过该次数时判为超额上报。留空时不限制上限。',
+    'Counts above this value are classified as excess reporting. If left blank, no upper limit is applied.',
+    '実際の件数がこの値を超えると過剰報告と判定します。未設定の場合は上限を設けません。'))
 
 const countKey = 'historyCount'
 template.definitions.push({
@@ -117,83 +126,91 @@ rule(assessedCountKey, text('可评估样本数', 'Assessable sample count', '�
 const scoreType = { type: 'double', min: 0, max: 100 }
 const shortageKey = 'shortageScore'
 const excessKey = 'excessScore'
-const scoreKey = 'healthScore'
 rule(shortageKey, text('少报评分', 'Shortfall score', '不足スコア'),
   when(assessable, when(eq(actual, zero), zero, when(lt(actual, expected), shortageScore, hundred)), absent), scoreType)
 rule(excessKey, text('超额评分', 'Excess score', '超過スコア'),
   when(assessable, when(gt(actual, expected), excessScore, hundred), absent), scoreType)
 
 function output(key: string, names: Text, expression: object, resultType: Record<string, unknown>,
-  options: { dependencies?: string[]; publish?: boolean } = {}) {
+  options: { dependencies?: string[]; persist?: boolean; publish?: boolean } = {}) {
   rule(key, names, expression, resultType, options.dependencies)
   template.outputs.push({
     metricId: key, label: label(`output.${key}.label`, names), valueType: String(resultType.type),
-    unit: resultType.unit as string | undefined, persist: true, publish: options.publish ?? false,
+    unit: resultType.unit as string | undefined, persist: options.persist ?? false, publish: options.publish ?? false,
   })
 }
 
 const statusItems = [
   { value: 0, name: text('未评估', 'Not assessed', '未評価'), icon: healthStatusIcon.unknown },
-  { value: 1, name: text('达标', 'Within limits', '基準内'), icon: healthStatusIcon.normal },
-  { value: 2, name: text('漏报不达标', 'Below minimum', '報告不足'), icon: healthStatusIcon.abnormal },
-  { value: 3, name: text('超额不达标', 'Above maximum', '上限超過'), icon: healthStatusIcon.abnormal },
-  { value: 4, name: text('次数配置无效', 'Invalid count settings', '件数設定が無効'), icon: healthStatusIcon.unknown },
+  { value: 1, name: text('正常', 'Normal', '正常'), icon: healthStatusIcon.normal },
+  { value: 2, name: text('漏报', 'Missing reports', '報告不足'), icon: healthStatusIcon.attention },
+  { value: 3, name: text('超额上报', 'Excess reporting', '過剰報告'), icon: healthStatusIcon.attention },
+  { value: 4, name: text('指标参数配置错误', 'Invalid metric parameters', '指標パラメータ設定エラー'), icon: healthStatusIcon.unknown },
+  { value: 5, name: text('严重漏报', 'Severe missing reports', '重大な報告不足'), icon: healthStatusIcon.abnormal },
+  { value: 6, name: text('严重超额上报', 'Severe excess reporting', '重大な過剰報告'), icon: healthStatusIcon.abnormal },
+  { value: 7, name: text('异常', 'Abnormal', '異常'), icon: healthStatusIcon.critical },
 ]
+// Retain the original score curves only as internal severity evidence. Excess is bounded to 60 or above.
+const score = min(ref(shortageKey), ref(excessKey))
+const hasScore = and(hasAssessableCount, fromThisEvaluation(shortageKey), fromThisEvaluation(excessKey))
+const reportingStatus = when(ge(score, number(90)), one,
+  when(lt(score, number(60)), number(7),
+    when(belowMinimum,
+      when(ge(score, number(80)), number(2), number(5)),
+      when(ge(score, number(80)), number(3), number(6)))))
 output('reportingStatus', text('上报质量', 'Reporting quality', '報告品質'),
-  when(validParameters, when(hasAssessableCount, when(belowMinimum, number(2), when(aboveMaximum, number(3), one)), zero), number(4)),
+  when(validParameters, when(hasScore, reportingStatus, zero), number(4)),
   { type: 'enum', valueType: { type: 'int' }, elements: statusItems.map(item => ({
     value: item.value, text: label(`rule.reportingStatus.result.enum.${item.value}`, item.name), textI18n: item.name, icon: item.icon,
-  })) }, { publish: true })
+  })) }, { dependencies: [assessedCountKey, shortageKey, excessKey], persist: true, publish: true })
 output('expectedCount', text('应报次数', 'Expected count', '予定件数'), when(validParameters, expected, absent), { type: 'int' }, { dependencies: [] })
-output('actualCount', text('实际样本数', 'Actual sample count', '実際のサンプル数'), when(hasCount, historyCount, absent), { type: 'long' }, { dependencies: [countKey] })
+output('actualCount', text('实际样本数', 'Actual sample count', '実際のサンプル数'), when(hasCount, historyCount, absent), { type: 'long' }, { dependencies: [countKey], persist: true })
 output('missingCount', text('漏报次数', 'Missing count', '不足件数'), when(assessable, missing, absent), { type: 'long' })
 output('excessCount', text('超出应报次数', 'Count above expected', '予定件数の超過'), when(assessable, excess, absent), { type: 'long' })
 output('overLimitCount', text('超出上限次数', 'Count above maximum', '許容上限の超過件数'),
   when(and(assessable, hasMaximum), max(zero, extraExcess), absent), { type: 'long' })
 output('missingRate', text('漏报率', 'Missing rate', '報告不足率'),
   when(assessable, divide(multiply(hundred, missing), expected), absent), { type: 'double', unit: '%', min: 0, max: 100 })
-output(scoreKey, text('健康度评分', 'Health score', '健全性スコア'),
-  when(and(fromThisEvaluation(shortageKey), fromThisEvaluation(excessKey)),
-    { type: 'call', function: 'math.floor', arguments: [min(ref(shortageKey), ref(excessKey))] }, absent),
-  { type: 'int', min: 0, max: 100, unit: '分' }, { dependencies: [shortageKey, excessKey] })
-output('healthLevel', healthLevelName, healthLevelExpression(ref(scoreKey), fromThisEvaluation(scoreKey)),
-  healthLevelType(label), { dependencies: [scoreKey] })
 output('windowStart', text('统计开始时间', 'Lookback start', '集計開始時刻'),
   windowStart, { type: 'date' }, { dependencies: [] })
 output('evaluatedAt', text('评估时间', 'Evaluation time', '評価時刻'), now, { type: 'date' }, { dependencies: [] })
 
 const outputHints: Record<string, Text> = {
-  reportingStatus: text('将实际样本数与最低达标次数和最高允许次数比较。', 'Compares the actual count with the configured minimum and maximum.', '実際のサンプル数を設定した下限・上限と比較します。'),
+  reportingStatus: text(
+    '根据实际样本数是否满足最低达标次数、最高允许次数的要求评估上报质量，并按偏离程度区分严重程度。',
+    'Assesses reporting quality against the minimum and maximum sample counts, with severity based on the degree of deviation.',
+    '実際のサンプル数を許容下限と上限に照らして評価し、乖離の程度に応じて深刻度を判定します。',
+  ),
   expectedCount: text('所设统计周期内应上报的次数。', 'Expected reports in the configured statistics period.', '設定した集計期間の予定報告件数です。'),
   actualCount: text('本轮统计范围内读到的设备属性历史样本数。', 'Property samples read in this evaluation period.', '今回の集計期間に読み取った履歴サンプル数です。'),
-  missingCount: text('实际样本数低于应报次数时的差额。', 'Shortfall from the expected count.', '実際の件数が予定件数を下回った差分です。'),
-  excessCount: text('实际样本数高于应报次数时的差额。', 'Excess over the expected count.', '実際の件数が予定件数を上回った差分です。'),
-  overLimitCount: text('实际样本数超出最高允许次数的差额。未设上限时留空。', 'Excess over the configured maximum. Blank when there is no maximum.', '許容上限を超えた件数です。上限未設定の場合は空欄です。'),
-  missingRate: text('漏报次数占应报次数的比例。未评估时不显示比例。', 'Share of expected reports that are missing. No percentage is shown when unassessed.', '予定件数に対する不足件数の割合です。未評価の場合は表示しません。'),
-  healthLevel: healthLevelHint,
-  windowStart: text('评估时间往前推一个统计周期。', 'One statistics period before the evaluation time.', '評価時刻から集計期間をさかのぼった時刻です。'),
+  windowStart: text('本次统计范围的开始时间，即评估时间减去统计周期。', 'One statistics period before the evaluation time.', '評価時刻から集計期間をさかのぼった時刻です。'),
   evaluatedAt: text('本轮统计的截止时间。', 'The cutoff for this evaluation.', '今回の集計の終了時刻です。'),
 }
-const countReading = {
-  noteWithValues: text('应报 {expected} 条，漏报 {missing} 条。', '{expected} expected, {missing} missing.', '予定 {expected} 件、不足 {missing} 件。'),
-  noteOutputs: { expected: 'expectedCount', missing: 'missingCount' },
-}
+const shortageNote = text('应报 {expected} 条，实际 {actual} 条，漏报 {missing} 条。',
+  '{expected} expected, {actual} read, {missing} missing.', '予定 {expected} 件、実際 {actual} 件、不足 {missing} 件です。')
+const excessNote = text('实际 {actual} 条，超出最高允许次数 {over} 条。',
+  '{actual} read, {over} above the maximum allowed count.', '実際 {actual} 件、許容上限を {over} 件超えています。')
 const cardReadings: Record<string, object> = {
-  healthScore: { levelOutput: 'healthLevel', levelHint: healthLevelHint },
+  reportingStatus: {
+    detailWithValues: text('{actual} 条 / {period}', '{actual} samples / {period}', '{actual} 件 / {period}'),
+    detailOutputs: { actual: 'actualCount' },
+    detailDurations: { period: { start: 'windowStart', end: 'evaluatedAt' } },
+    noteOutputs: { expected: 'expectedCount', actual: 'actualCount', missing: 'missingCount', over: 'overLimitCount' },
+    stateNotes: {
+      0: text('当前没有足够的统计结果判断上报质量。', 'There is not enough data to assess reporting quality yet.', '報告品質を評価するための集計結果がまだ十分にありません。'),
+      1: text('应报 {expected} 条，实际 {actual} 条，实际样本数在允许范围内。',
+        '{expected} expected, {actual} read, within the allowed range.', '予定 {expected} 件、実際 {actual} 件で、許容範囲内です。'),
+      2: shortageNote,
+      3: excessNote,
+      4: text('上报次数参数的关系不成立，无法评估上报质量。', 'Reporting count parameters are inconsistent, so reporting quality cannot be assessed.', '報告件数の設定値の関係が不正なため、報告品質を評価できません。'),
+      5: shortageNote,
+      6: excessNote,
+      7: shortageNote,
+    },
+  },
   actualCount: {
-    noteWithValues: text('统计范围 {from}–{to}，共 {actual} 条历史样本。', '{actual} history samples between {from} and {to}.', '{from}〜{to}の履歴は {actual} 件です。'),
+    noteWithValues: text('统计范围 {from}–{to}，共 {actual} 条属性历史样本。', '{actual} property history samples between {from} and {to}.', '{from}〜{to}のプロパティ履歴は {actual} 件です。'),
     noteOutputs: { from: 'windowStart', to: 'evaluatedAt', actual: 'actualCount' },
-  },
-  missingRate: countReading,
-  missingCount: countReading,
-  excessCount: {
-    noteWithValues: text('应报 {expected} 条，实际 {actual} 条，超出应报 {excess} 条。', '{expected} expected, {actual} read, {excess} above expected.', '予定 {expected} 件、実際 {actual} 件、超過 {excess} 件。'),
-    noteOutputs: { expected: 'expectedCount', actual: 'actualCount', excess: 'excessCount' },
-  },
-  overLimitCount: {
-    noteWithValues: text('最高允许 {maximum} 条，实际 {actual} 条，超出上限 {over} 条。', '{maximum} allowed, {actual} read, {over} above the limit.', '上限 {maximum} 件、実際 {actual} 件、上限超過 {over} 件。'),
-    noteOutputs: { actual: 'actualCount', over: 'overLimitCount' },
-    noteParameters: { maximum: 'u' },
   },
 }
 for (const item of template.outputs) {

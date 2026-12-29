@@ -464,8 +464,8 @@ test('point cell editing keeps stable rows and the shared unsaved draft', async 
   assert.notEqual(editor.rowKey(added), key)
   assert.equal(editor.editingCell.value.record, added)
   assert.equal(editor.editingCell.value.field, 'property')
-  editor.onPropertyAcUpdate('value', added)
-  added.registerStr = '3_2'
+  editor.updateField(added, { field: 'property', value: 'value' })
+  editor.updateField(added, { field: 'register', value: '3_2' })
   editor.closeCell()
   assert.equal(editor.editingCell.value, undefined)
   assert.equal(c.mappings.value[0].property, 'value', 'closing an editor keeps the page draft')
@@ -498,7 +498,7 @@ test('new points choose unused model properties in model order without inventing
   assert.equal(c.mappings.value[0].property, 'voltage')
   editor.addMapping()
   assert.equal(c.mappings.value[0].property, '', 'exhausted properties leave custom input available')
-  editor.onPropertyAcUpdate('custom_value', c.mappings.value[0])
+  editor.updateField(c.mappings.value[0], { field: 'property', value: 'custom_value' })
   editor.closeCell()
   assert.equal(c.mappings.value[0].property, 'custom_value')
   editor.copyMapping(1)
@@ -516,7 +516,7 @@ test('new points without a thing model remain editable custom mappings', () => {
   editor.addMapping()
   const added = c.mappings.value[0]
   assert.equal(added.property, '')
-  editor.onPropertyAcUpdate('custom_measurement', added)
+  editor.updateField(added, { field: 'property', value: 'custom_measurement' })
   assert.equal(added.property, 'custom_measurement')
   assert.equal(added.propertyName, undefined)
 })
@@ -582,4 +582,16 @@ test('all Modbus translations have matching placeholders and render as English w
     )
     assert.doesNotMatch(i18n.global.t(key, args), /[\u4e00-\u9fff]/, key)
   }
+})
+
+test('ending a split layout session during drag releases its handlers and restores the previous cursor', () => {
+  const scope = effectScope()
+  const layout = scope.run(() => lib.useSplitLayout())
+  document.body.style.cursor = 'crosshair'
+  document.body.style.userSelect = 'text'
+  layout.onMmMainSplitterMouseDown()
+  assert.equal(listeners.size, 2)
+  scope.stop()
+  assert.equal(listeners.size, 0)
+  assert.deepEqual(document.body.style, { cursor: 'crosshair', userSelect: 'text' })
 })

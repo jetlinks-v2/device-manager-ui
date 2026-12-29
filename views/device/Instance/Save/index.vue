@@ -8,6 +8,7 @@
     @cancel="handleCancel"
     :confirmLoading="loading"
   >
+    <a-alert v-if="error" :message="error" type="error" show-icon />
     <div style="margin-top: 10px">
       <a-form
         layout="vertical"
@@ -105,6 +106,7 @@
           </template>
           <a-select
             showSearch
+            :loading="productsLoading"
             v-model:value="modelRef.productId"
             :disabled="!!data?.id"
             :placeholder="$t('Save.index.902471-11')"
@@ -156,170 +158,11 @@
   </a-modal>
 </template>
 
-<script lang="ts" setup>
-import { queryNoPagingPost } from '../../../../api/product'
-import { isExists, update } from '../../../../api/instance'
-import { onlyMessage } from '@jetlinks-web/utils'
-import { device } from '../../../../assets'
-import { useI18n } from 'vue-i18n'
-import { isInput } from '@device-manager-ui/utils/utils'
-import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
-import { deviceCloudSave } from '@device-manager-ui/api/instance'
-import { ensureVisualizationDashboardProject } from '@device-manager-ui/utils/dashboardProject'
-import {isSaaS} from "@jetlinks-web-core/utils/consts";
+<script setup lang="ts">
 import { I18nTextField } from '@jetlinks-web-core/components'
-
-const { t: $t } = useI18n()
-
-const emit = defineEmits(['close', 'save'])
-const props = defineProps({
-  data: {
-    type: Object,
-    default: undefined
-  },
-  showId: {
-    type: Boolean,
-    default: true
-  }
-})
-const productList = ref<Record<string, any>[]>([])
-const loading = ref<boolean>(false)
-
-const formRef = ref()
-
-const modelRef = reactive({
-  productId: undefined,
-  id: undefined,
-  name: '',
-  describe: '',
-  i18nMessages: {} as Record<string, Record<string, string>>,
-  configuration: {
-    type: 'local'
-  },
-  masterProductId: undefined,
-  masterId: undefined,
-  photoUrl: props.data?.devicePhotoUrl || device.deviceCard
-})
-
-const vailId = async (_: Record<string, any>, value: string) => {
-  if (!props?.data?.id && value) {
-    if (!isInput(value)) {
-      return Promise.reject($t('Save.index.912481-17'))
-    }
-
-    const resp = await isExists(value)
-    if (resp.success && resp.result) {
-      return Promise.reject($t('Save.index.902471-15'))
-    } else {
-      return Promise.resolve()
-    }
-  } else {
-    return Promise.resolve()
-  }
-}
-
-const ensureDeviceDashboardProject = async (device: any) => {
-  try {
-    if ((!device?.id || !modelRef.productId) && !isSaaS) return
-    const product = productList.value.find((i) => i.id === modelRef.productId)
-    await ensureVisualizationDashboardProject({
-      entityId: device.id,
-      projectName: device.name,
-      groupId: String(modelRef.productId),
-      groupName: product?.name,
-      configuration: {
-        initDataConfigured: true,
-        deviceDashboard: true,
-        deviceId: device.id
-      }
-    })
-  } catch (e) {
-    console.warn($t('device.InstanceSave.101004-0'), e)
-    onlyMessage($t('device.InstanceSave.101004-1'), 'warning')
-  }
-}
-
-const onChange = (val: any) => {
-  const item = productList.value.find((i) => i.id === val)
-  modelRef.masterProductId = item.masterProductId
-  modelRef.masterId = item.edgeMasterId
-  modelRef.configuration.type = 'local'
-  if (!props.data?.id) {
-    modelRef.photoUrl = item?.photoUrl || device.deviceCard
-  }
-}
-
-watch(
-  () => props.data,
-  (newValue) => {
-    queryNoPagingPost({
-      paging: false,
-      sorts: [{ name: 'createTime', order: 'desc' }],
-      terms: [
-        {
-          terms: [
-            {
-              termType: 'eq',
-              column: 'state',
-              value: 1
-            }
-          ]
-        }
-      ]
-    }).then((resp) => {
-      if (resp.status === 200) {
-        productList.value = resp.result as Record<string, any>[]
-      }
-    })
-    Object.assign(modelRef, newValue)
-    // description 和 describe 处理
-    modelRef.describe = newValue?.describe || newValue?.description
-  },
-  { immediate: true, deep: true }
-)
-
-const handleCancel = () => {
-  emit('close')
-  formRef.value.resetFields()
-}
-
-const handleSave = () => {
-  formRef.value
-    .validate()
-    .then(async (_data: any) => {
-      loading.value = true
-      const obj = { ...modelRef }
-      if (!obj.id) {
-        delete obj.id
-      }
-      const resp = await update(obj).finally(() => {
-        loading.value = false
-      })
-      if (resp.success) {
-        if (!props.data?.id && resp.result?.id) {
-          await ensureDeviceDashboardProject(resp.result)
-        }
-        if (!props.data?.id && obj.configuration?.type === 'cloud' && resp.result?.id && obj.masterProductId) {
-          const response = await deviceCloudSave({
-            masterProductId: modelRef.masterProductId,
-            deviceId: resp.result?.id,
-            masterId: modelRef.masterId,
-            masterDeviceName: resp.result?.name,
-            masterAutoCreate: true
-          }).finally(() => {
-            emit('save', !props.data?.id, resp.result)
-          })
-          if (response.success) {
-            onlyMessage($t('Save.index.902471-16'))
-          }
-        } else {
-          onlyMessage($t('Save.index.902471-16'))
-          emit('save', !props.data?.id, resp.result)
-        }
-      }
-    })
-    .catch((err: any) => {
-      console.log('error', err)
-    })
-}
+import { useDeviceForm, type DeviceFormData } from './useDeviceForm'
+const props = withDefaults(defineProps<{ data?: Partial<DeviceFormData>; showId?: boolean }>(), { showId: true })
+const emit = defineEmits<{ close: []; save: [created: boolean, value: DeviceFormData] }>()
+const { $t, formRef, productList, productsLoading, loading, error, modelRef, vailId, onChange,
+  handleCancel, handleSave } = useDeviceForm(props, emit)
 </script>

@@ -1,9 +1,10 @@
 <template>
+    <a-alert v-if="error" :message="error" type="error" show-icon />
     <div class="editor-box">
         <div class="top">
             <div class="left">
                 <span
-                    v-for="item in symbolList.filter((t: SymbolType, i: number) => i <= 3)"
+                    v-for="item in symbolList.filter((_symbol, i) => i <= 3)"
                     :key="item.key"
                     @click="addOperatorValue(item.value)"
                 >
@@ -11,13 +12,13 @@
                 </span>
                 <span>
                     <a-dropdown
-                        :getPopupContainer="(node) => node || document.body"
+                        :getPopupContainer="getPopupContainer"
                     >
                         <AIcon type="MoreOutlined" />
                         <template #overlay>
                             <a-menu>
                                 <a-menu-item
-                                    v-for="item in symbolList.filter((t: SymbolType, i: number) => i > 6)"
+                                    v-for="item in symbolList.filter((_symbol, i) => i > 6)"
                                     :key="item.key"
                                     @click="addOperatorValue(item.value)"
                                 >
@@ -55,189 +56,13 @@
     </div>
 </template>
 <script setup lang="ts">
-import { queryTypescript, queryProductTs } from '../../../api/instance';
-import { useInstanceStore } from '../../../store/instance';
-import { useProductStore } from '../../../store/product';
-import { cloneDeep } from 'lodash-es';
-import { inject } from 'vue';
-import * as monaco from 'monaco-editor'
-
+import { useRuleCodeEditor, type RuleCodeProps } from './useRuleCodeEditor'
 defineOptions({ name: 'Editor' })
-interface Props {
-    mode?: 'advance' | 'simple';
-    id?: string;
-    value?: string;
-    tips?: Array<any>;
-}
-const props = defineProps<Props>();
-const target = inject('target');
-const instanceStore = useInstanceStore();
-const productStore = useProductStore();
-interface Emits {
-    (e: 'change', data: string): void;
-    (e: 'update:value', data: string): void;
-}
-
-const emit = defineEmits<Emits>();
-
-type editorType = {
-    insert(val: string): void;
-};
-const editor = ref<editorType>();
-
-type SymbolType = {
-    key: string;
-    value: string;
-};
-
-const typescriptTip = reactive({
-    typescript: '',
-});
-const registrationTips = ref<any>({
-    name: 'javascript',
-});
-const editorInit = (editor: any, monaco: any) => {
-    monaco.languages.typescript.javascriptDefaults.setDiagnosticsOptions({
-        noSemanticValidation: true,
-        noSyntaxValidation: true,
-    });
-
-    // compiler options
-    monaco.languages.typescript.javascriptDefaults.setCompilerOptions({
-      noLib: true,
-      allowNonTsExtensions: true,
-    });
-};
-
-const symbolList = [
-    {
-        key: 'add',
-        value: '+',
-    },
-    {
-        key: 'subtract',
-        value: '-',
-    },
-    {
-        key: 'multiply',
-        value: '*',
-    },
-    {
-        key: 'divide',
-        value: '/',
-    },
-    {
-        key: 'parentheses',
-        value: '()',
-    },
-    {
-        key: 'cubic',
-        value: '^',
-    },
-    {
-        key: 'dayu',
-        value: '>',
-    },
-    {
-        key: 'dayudengyu',
-        value: '>=',
-    },
-    {
-        key: 'dengyudengyu',
-        value: '==',
-    },
-    {
-        key: 'xiaoyudengyu',
-        value: '<=',
-    },
-    {
-        key: 'xiaoyu',
-        value: '<',
-    },
-    {
-        key: 'jiankuohao',
-        value: '<>',
-    },
-    {
-        key: 'andand',
-        value: '&&',
-    },
-    {
-        key: 'huohuo',
-        value: '||',
-    },
-    {
-        key: 'fei',
-        value: '!',
-    },
-    {
-        key: 'and',
-        value: '&',
-    },
-    {
-        key: 'huo',
-        value: '|',
-    },
-    {
-        key: 'bolang',
-        value: '~',
-    },
-] as SymbolType[];
-
-const _value = computed({
-    get: () => props.value || '',
-    set: (data: string) => {
-        emit('update:value', data);
-    },
-});
-
-const loading = ref(false);
-const queryCode = () => {
-    registrationTips.value.suggestions = [...(props.tips || []), {
-      label: 'for (for loop)',
-      kind: monaco.languages.CompletionItemKind.Snippet,
-      insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-      insertText: 'for (let i = 0; i < ${1:len}; i++) {\n\t$0\n}'
-    }];
-    let id = '';
-    if (target === 'device') {
-        id = instanceStore.current.id;
-        queryTypescript(id).then((res) => {
-            if (res.status === 200) {
-                typescriptTip.typescript = res.result;
-            }
-        });
-    } else if (target === 'product') {
-        id = productStore.current.id;
-        queryProductTs(id).then((res) => {
-            if (res.status === 200) {
-                typescriptTip.typescript = res.result;
-            }
-        });
-    }
-};
-
-const addOperatorValue = (val: string) => {
-    editor.value?.insert(val);
-};
-
-const fullscreenClick = () => {
-    if (props.id) {
-        emit('change', 'advance');
-    }
-};
-
-defineExpose({
-    addOperatorValue,
-});
-
-onMounted(() => {
-    setTimeout(() => {
-        loading.value = true;
-    }, 100);
-});
-
-queryCode();
+const props = defineProps<RuleCodeProps>()
+const emit = defineEmits<{ change: [value: string]; 'update:value': [value: string] }>()
+const { editor, loading, error, typescriptTip, registrationTips, _value, symbolList, editorInit,
+  addOperatorValue, fullscreenClick, getPopupContainer } = useRuleCodeEditor(props, emit)
+defineExpose({ addOperatorValue })
 </script>
 <style lang="less" scoped>
 .editor-box {

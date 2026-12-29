@@ -131,3 +131,12 @@ test('the shared import form compiles and binds the product type selector to the
   assert.ok(card.props.some(prop => prop.name === 'bind' && prop.arg?.content === 'disabled' && prop.exp?.content === 'deviceTypeDisabled'))
   assert.doesNotThrow(() => compileScript(descriptor, { id: 'product-import-type', inlineTemplate: true }))
 })
+
+test('resource import sends only local reference IDs and leaves package content in the ZIP', async t => {
+  const h = harness(t, 'resource')
+  await h.upload()
+  h.view.resourceSelections.network = { source: 'LOCAL', id: 'local-network', configuration: { value: 'preview' } }
+  await h.submit()
+  const request = JSON.parse(await h.saved.at(-1).get('request').text())
+  assert.deepEqual(request.resourceSelections, { network: { source: 'LOCAL', id: 'local-network' } })
+})

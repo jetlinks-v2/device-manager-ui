@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as vue from 'vue'
@@ -5,7 +6,7 @@ import Schema from 'async-validator'
 const Validator=Schema.default || Schema
 import { get } from 'lodash-es'
 import { createComponentLoader, createComponentRenderer, walk, flush, passthrough } from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
-const path=value=>new URL(value,import.meta.url).pathname
+const path = value => fileURLToPath(new URL(value, import.meta.url))
 const folder='../views/device/components/Metadata/Base/components/Properties/Metrics/'
 const {createConditionValue,normalizeConditionValues,conditionValueError}=createComponentLoader()(path(folder+'conditionValues.ts'))
 

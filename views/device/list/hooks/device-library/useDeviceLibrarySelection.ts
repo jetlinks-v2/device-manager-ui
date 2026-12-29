@@ -1,5 +1,6 @@
 import { computed, ref, watch } from 'vue'
-import { normalizeDeviceTypeValue, type IotDeviceLibraryTagGroup, type IotDeviceProductTemplate } from '@device-manager-ui/api/device'
+import { type IotDeviceLibraryTagGroup, type IotDeviceProductTemplate } from '@device-manager-ui/api/device'
+import { normalizeDeviceTypeValue } from '@device-manager-ui/utils/deviceType'
 
 export interface DeviceLibrarySelectionQuery {
   pageIndex: number

@@ -1,7 +1,7 @@
-import { reactive, onMounted, onUnmounted, watch, nextTick, computed } from 'vue'
+import { reactive, onMounted, onActivated, onDeactivated, onScopeDispose, watch, computed } from 'vue'
 import { useEditorDismiss } from '@jetlinks-web-core/components/InlineEditSurface'
 import { useI18n } from 'vue-i18n'
-import type { ModbusMappingProps } from './types'
+import type { DeviceCodecSnapshot, ModbusMappingProps } from './types'
 import { createAddressHelpers } from './protocol/address'
 import { createCodecHelpers } from './protocol/codecs'
 import { createLayoutHelpers } from './protocol/layout'
@@ -23,7 +23,10 @@ import { useFillMapping } from './debug/useFillMapping'
 import { useSplitLayout } from './useSplitLayout'
 import { useCodecLeaveGuard } from '../../../../components/useCodecLeaveGuard'
 
-/** 仅组合搬迁后的规则与状态，生命周期和 watch 均沿用原组件。 */
+/**
+ * 工作区只组合并列的映射、配置和调试会话。首次挂载及目标变化时读映射，输入变化由解码会话防抖。
+ * 切换目标先关闭回填并还原对应输入。停用时取消读取、落盘调试草稿，恢复只补读未完成的配置。各会话负责释放自身资源。
+ */
 export function useModbusMapping(props: ModbusMappingProps) {
   const { t } = useI18n()
   const addressHelpers = createAddressHelpers(t)
@@ -115,41 +118,42 @@ export function useModbusMapping(props: ModbusMappingProps) {
   })
   const fillView = reactive(fillMapping)
 
+  let active = false
+  let needsLoad = false
   onMounted(() => {
+    active = true
     splitLayout.loadMmSplitFromStorage()
     debugDraft.restoreModbusDebugDraft()
-    mappingConfiguration.loadConfig()
-    nextTick(() => {
-      decode.scheduleAutoDecode()
-    })
+    void mappingConfiguration.loadConfig(props.initialDeviceCodec)
   })
-  onUnmounted(() => {
+  function suspend() {
+    if (!active) return
+    active = false
+    needsLoad = mappingConfiguration.loading.value
+    mappingConfiguration.cancelLoad()
     debugDraft.stopDebugDraftTimers()
-    decode.stopAutoDecodeTimer()
     debugDraft.persistModbusDebugDraft()
+  }
+  onDeactivated(suspend)
+  onScopeDispose(suspend)
+  onActivated(() => {
+    if (active) return
+    active = true
+    if (needsLoad) void mappingConfiguration.loadConfig()
   })
-  watch(
-    () => props.thingId,
-    () => {
-      debugDraft.restoreModbusDebugDraft()
-    }
-  )
-  watch(
-    () => mappingConfiguration.scopeKey.value,
-    (id) => {
-      if (id) {
-        debugDraft.restoreModbusDebugDraft()
-        debugState.decodeResult.value = null
-        debugState.encodeResult.value = null
-        mappingConfiguration.loadConfig()
-      }
-    }
-  )
+  watch(mappingConfiguration.scopeKey, () => {
+    fillMapping.fillModalOpen.value = false
+    debugDraft.restoreModbusDebugDraft()
+    debugState.decodeResult.value = null
+    debugState.encodeResult.value = null
+    if (active) void mappingConfiguration.loadConfig()
+    else needsLoad = true
+  })
   watch(mappingConfiguration.modbusLinkType, () => {
     decodeSimulation.regenerateDecodeSimFrame()
   })
-  async function reloadConfig() {
-    await mappingConfiguration.loadConfig()
+  async function reloadConfig(source?: DeviceCodecSnapshot) {
+    if (!active || !await mappingConfiguration.loadConfig(source)) return
     debugState.decodeResult.value = null
     debugState.encodeResult.value = null
   }

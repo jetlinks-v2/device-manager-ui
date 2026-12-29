@@ -1,10 +1,13 @@
 import { computed } from 'vue'
+import type { FileReadSource } from '@jetlinks-web-core/services/file-address'
 import { useI18n } from 'vue-i18n'
-import { normalizeDeviceTypeValue, type IotDeviceProductTemplate } from '@device-manager-ui/api/device'
+import { type IotDeviceProductTemplate } from '@device-manager-ui/api/device'
+import { normalizeDeviceTypeValue } from '@device-manager-ui/utils/deviceType'
 import type { CardSummaryData } from '@jetlinks-web-core/components'
 
 interface DeviceLibraryCardProps {
   template: IotDeviceProductTemplate
+  imageSource?: FileReadSource
   selected: boolean
   disabled: boolean
   compactMeta: boolean
@@ -17,6 +20,9 @@ const categoryIcons: Record<string, string> = {
   industrial: 'ClusterOutlined',
   integration: 'ApiOutlined',
 }
+
+export const deviceLibraryCategoryIcon = (category?: IotDeviceProductTemplate['category']) =>
+  categoryIcons[category || 'integration'] || categoryIcons.integration
 
 /** 将设备库和项目产品的展示字段适配为统一摘要卡，不执行请求或修改外部状态。 */
 export function useDeviceLibraryCard(props: DeviceLibraryCardProps) {
@@ -39,8 +45,9 @@ export function useDeviceLibraryCard(props: DeviceLibraryCardProps) {
       description: props.template.summary || t('IotDeviceList.add.noTemplateDesc'),
       avatar: {
         src: props.template.photoUrl?.trim() || undefined,
+        imageSource: props.imageSource,
         // Avatar 图片加载失败时使用分类图标作为回退。
-        icon: categoryIcons[props.template.category] || categoryIcons.integration,
+        icon: deviceLibraryCategoryIcon(props.template.category),
         alt: t('IotDeviceList.iconAlt', { name: props.template.name }),
       },
       status: props.selected

@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as vue from 'vue'
@@ -13,13 +14,14 @@ test('the existing function caller shows translated parameter help and accepts a
     {id:'restart',name:'Restart'},
   ]}
   const load=createComponentLoader({
+    'vue-router':{useRoute:()=>({params:{id:'fixture'}})},
     '../../../../../../store/instance':{useInstanceStore:()=>({detail:{metadata:JSON.stringify(metadata)}})},
     '../../../../../../api/instance':{execute:()=>{invoked++;throw Error('No device execution during help rendering')}},
     '@jetlinks-web/utils':{onlyMessage(){}},
     'vue-i18n':{useI18n:()=>({t:key=>key,locale})},
     '@jetlinks-web-core/components/I18n':{i18nText:(fallback,messages,language)=>messages?.[language]||fallback},
   })
-  const Caller=load(new URL('../views/device/Instance/Detail/Function/components/Simple.vue',import.meta.url).pathname).default
+  const Caller=load(fileURLToPath(new URL('../views/device/Instance/Detail/Function/components/Simple.vue',import.meta.url))).default
   const Table=vue.defineComponent({props:['dataSource'],setup:(props,{slots})=>()=>vue.h('parameters',props.dataSource.map((record,index)=>vue.h('parameter',slots.bodyCell?.({column:{dataIndex:'name'},record,index}))))})
   const view=createComponentRenderer(),app=view.renderer.createApp(Caller)
   app.component('a-table',Table)

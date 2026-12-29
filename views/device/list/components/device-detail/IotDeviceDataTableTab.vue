@@ -51,9 +51,9 @@
             </div>
             <a-button
               v-if="propertyGroupsOverflow"
-              type="text"
+              type="default"
               size="small"
-              class="data-property-groups__action"
+              class="data-property-groups__action shell-compact-action"
               @click="propertyGroupsExpanded = !propertyGroupsExpanded"
             >
               {{ propertyGroupsExpanded ? $t('IotDeviceDetail.detail.collapseTags') : $t('IotDeviceDetail.detail.expandTags') }}
@@ -92,30 +92,41 @@
               </div>
               <div class="property-actions">
                 <a-tooltip v-if="canReadProperty(liveProperty(item))" :title="$t('IotDeviceDetail.dataTable.readProperty')">
-                  <a-button type="text" size="small" :aria-label="$t('IotDeviceDetail.dataTable.readProperty')" @click="openRead(liveProperty(item))">
+                  <a-button type="default" size="small" class="shell-compact-action" :aria-label="$t('IotDeviceDetail.dataTable.readProperty')" @click="openRead(liveProperty(item))">
                     <template #icon><AIcon type="ReloadOutlined" /></template>
                   </a-button>
                 </a-tooltip>
-                <a-tooltip v-if="canWriteProperty(liveProperty(item))" :title="$t('IotDeviceDetail.dataTable.writeProperty')">
-                  <a-button type="text" size="small" :aria-label="$t('IotDeviceDetail.dataTable.writeProperty')" @click="openWrite(liveProperty(item))">
-                    <template #icon><AIcon type="EditOutlined" /></template>
-                  </a-button>
-                </a-tooltip>
+                <j-permission-button
+                  v-if="canWriteProperty(liveProperty(item))"
+                  type="default"
+                  size="small"
+                  class="shell-compact-action"
+                  :has-permission="props.canWrite"
+                  :tooltip="{ title: $t('IotDeviceDetail.dataTable.writeProperty') }"
+                  :aria-label="$t('IotDeviceDetail.dataTable.writeProperty')"
+                  @click="openWrite(liveProperty(item))"
+                >
+                  <template #icon><AIcon type="EditOutlined" /></template>
+                </j-permission-button>
                 <a-tooltip :title="$t('IotDeviceDetail.dataTable.detail')">
-                  <a-button type="text" size="small" :aria-label="$t('IotDeviceDetail.dataTable.detail')" @click="openDetail(liveProperty(item))">
+                  <a-button type="default" size="small" class="shell-compact-action" :aria-label="$t('IotDeviceDetail.dataTable.detail')" @click="openDetail(liveProperty(item))">
                     <template #icon><AIcon type="LineChartOutlined" /></template>
                   </a-button>
                 </a-tooltip>
               </div>
             </header>
-            <div class="property-value">
-              <IotDevicePropertyValuePreview
-                :value="liveProperty(item).value"
-                :value-type="liveProperty(item).valueType"
-                :data-type="liveProperty(item).dataType"
-                :name="liveProperty(item).name"
-              />
-              <span v-if="propertyDisplayUnit(liveProperty(item))">{{ propertyDisplayUnit(liveProperty(item)) }}</span>
+            <div class="property-value" :aria-busy="snapshotState(liveProperty(item)) === 'loading'">
+              <SkeletonText v-if="snapshotState(liveProperty(item)) === 'loading'" :width="72" :height="24" />
+              <template v-else-if="snapshotState(liveProperty(item)) === 'ready'">
+                <IotDevicePropertyValuePreview
+                  :value="propertyPreviewValue(liveProperty(item))"
+                  :value-type="liveProperty(item).valueType"
+                  :data-type="liveProperty(item).dataType"
+                  :name="liveProperty(item).name"
+                />
+                <span v-if="propertyCardUnit(liveProperty(item))">{{ propertyCardUnit(liveProperty(item)) }}</span>
+              </template>
+              <strong v-else>—</strong>
             </div>
             <IotDevicePropertySparkline
               :property="liveProperty(item)"
@@ -124,7 +135,9 @@
               :time-range="propertyTimeRange"
             />
             <footer>
-              <span>{{ propertyReportTime(liveProperty(item)) }}</span>
+              <SkeletonText v-if="snapshotState(liveProperty(item)) === 'loading'" :width="108" />
+              <span v-else-if="snapshotState(liveProperty(item)) === 'error'">{{ $t('comm.api.requestFailed') }} <a-button type="link" size="small" @click="emit('property-snapshot-retry', liveProperty(item).identifier)">{{ $t('LatestValue.help.retry') }}</a-button></span>
+              <span v-else>{{ propertyReportTime(liveProperty(item)) }}</span>
             </footer>
           </article>
         </template>
@@ -142,203 +155,22 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { useI18n } from 'vue-i18n'
-import type { DevicePropertyValue } from '../../services/iotDeviceDetailReal.service'
-import type { RealtimeEventRow, RealtimePropertyRow } from './iotDeviceDetail.types'
+import SkeletonText from '@jetlinks-web-core/components/SkeletonText'
 import IotDevicePropertyDetailModal from './IotDevicePropertyDetailModal.vue'
 import IotDeviceEventHistoryPane from './IotDeviceEventHistoryPane.vue'
 import IotDevicePropertyReadModal from './IotDevicePropertyReadModal.vue'
 import IotDevicePropertySparkline from './IotDevicePropertySparkline.vue'
 import IotDevicePropertyValuePreview from './IotDevicePropertyValuePreview.vue'
 import IotDevicePropertyWriteModal from './IotDevicePropertyWriteModal.vue'
-import { useIotDevicePropertyOperation } from './useIotDevicePropertyOperation'
-import { useIotDevicePropertyPagination } from './useIotDevicePropertyPagination'
-import { useIotDevicePropertySparklineData } from './useIotDevicePropertySparklineData'
-
-const props = defineProps<{
-  deviceId: string
-  properties: RealtimePropertyRow[]
-  events: RealtimeEventRow[]
-}>()
-
-const emit = defineEmits<{
-  'property-value': [value: DevicePropertyValue]
-  'visible-keys-change': [keys: string[]]
-}>()
-
-const activePane = ref<'property' | 'event'>('property')
-const propertyTimeRange = ref<'1h' | '24h' | '7d'>('1h')
-const eventTimeRange = ref<'all' | '1h' | '24h' | '7d'>('all')
-const propertyFilter = ref<'all' | 'keyMetric'>('all')
-const propertyGroup = ref('__all__')
-const propertyGroupsRef = ref<HTMLElement | null>(null)
-const propertyGroupsExpanded = ref(false)
-const propertyGroupsOverflow = ref(false)
-const detailOpen = ref(false)
-const { t } = useI18n()
-
-const propertyGroups = computed(() => {
-  const groups = new Map<string, { key: string; label: string; count: number }>()
-  props.properties.forEach((item) => {
-    const group = groups.get(item.groupId)
-    if (group) {
-      group.count += 1
-      return
-    }
-    groups.set(item.groupId, {
-      key: item.groupId,
-      label: item.groupName,
-      count: 1,
-    })
-  })
-  return [...groups.values()]
+import { useIotDeviceDataTableTab, IotDeviceDataTableTabProps, type IotDeviceDataTableTabEvents } from './useIotDeviceDataTableTab'
+import type { RealtimePropertyRow } from './iotDeviceDetail.types'
+const props = withDefaults(defineProps<IotDeviceDataTableTabProps>(), {
+  canWrite: true,
+  initialPane: 'property',
 })
-
-const propertyGroupOptions = computed(() => [
-  {
-    key: '__all__',
-    label: t('IotDeviceDetail.dataTable.propertyGroupCount', {
-      label: t('IotDeviceDetail.dataTable.allProperties'),
-      count: props.properties.length,
-    }),
-  },
-  ...propertyGroups.value.map((group) => ({
-    key: group.key,
-    label: t('IotDeviceDetail.dataTable.propertyGroupCount', group),
-  })),
-])
-const showPropertyGroupSwitch = computed(() => propertyGroups.value.length > 1)
-
-const paneOptions = computed(() => [
-  { value: 'property', payload: { title: t('IotStandardModel.thingModel.kind.properties'), icon: 'EnvironmentOutlined' } },
-  { value: 'event', payload: { title: t('IotStandardModel.thingModel.kind.events'), icon: 'BellOutlined' } },
-])
-
-const propertyTimeRangeOptions = computed(() => [
-  { label: t('IotDeviceDetail.dataTable.range.lastHour'), value: '1h' },
-  { label: t('IotDeviceDetail.dataTable.range.last24Hours'), value: '24h' },
-  { label: t('IotDeviceDetail.dataTable.range.last7Days'), value: '7d' },
-])
-const eventTimeRangeOptions = computed(() => [
-  { label: t('IotDeviceDetail.dataTable.range.all'), value: 'all' },
-  ...propertyTimeRangeOptions.value,
-])
-
-const propertyFilterOptions = computed(() => [
-  { label: t('IotDeviceDetail.dataTable.allProperties'), value: 'all' },
-  { label: t('Properties.OtherSetting.237457-36'), value: 'keyMetric' },
-])
-
-const {
-  selectedProperty,
-  readOpen,
-  writeOpen,
-  reading,
-  writing,
-  openRead,
-  openWrite,
-  readSelectedProperty,
-  writeSelectedProperty,
-} = useIotDevicePropertyOperation({
-  deviceId: () => props.deviceId,
-  onValue: (value) => emit('property-value', value),
-})
-const propertyByIdentifier = computed(() => new Map(
-  props.properties.map((item) => [item.identifier.toLowerCase(), item]),
-))
-const selectedLiveProperty = computed(() => selectedProperty.value ? liveProperty(selectedProperty.value) : null)
-const selectedTone = computed(() => selectedLiveProperty.value ? cardTone(selectedLiveProperty.value, propertyCardIndex(selectedLiveProperty.value)) : 'primary')
-const {
-  propertyPaginationOptions,
-  filteredPropertyCards,
-  visiblePropertyCards,
-  propertyTableParams,
-  propertyDisplayUnit,
-  propertyCardIndex,
-  requestPropertyCards,
-} = useIotDevicePropertyPagination(
-  computed(() => props.properties),
-  propertyFilter,
-  propertyGroup,
-)
-// 属性页不可见时不再查询趋势或订阅属性，事件页使用自己的查询链路。
-const activePropertyCards = computed(() => activePane.value === 'property' ? visiblePropertyCards.value : [])
-const {
-  getSparklineRows,
-} = useIotDevicePropertySparklineData(
-  computed(() => props.deviceId),
-  activePropertyCards,
-  propertyTimeRange,
-)
-const visiblePropertyKeys = computed(() =>
-  activePropertyCards.value.map((item) => item.identifier).filter(Boolean),
-)
-
-watch(
-  visiblePropertyKeys,
-  (keys) => emit('visible-keys-change', keys),
-  { immediate: true },
-)
-
-function updatePropertyGroupsOverflow() {
-  void nextTick(() => {
-    const element = propertyGroupsRef.value
-    if (!element) {
-      propertyGroupsOverflow.value = false
-      return
-    }
-    propertyGroupsOverflow.value = element.scrollHeight > 26
-    if (!propertyGroupsOverflow.value) propertyGroupsExpanded.value = false
-  })
-}
-
-watch([propertyGroups, activePane], ([groups]) => {
-  if (propertyGroup.value !== '__all__' && !groups.some((group) => group.key === propertyGroup.value)) {
-    propertyGroup.value = '__all__'
-  }
-  updatePropertyGroupsOverflow()
-}, { immediate: true })
-
-onMounted(() => {
-  updatePropertyGroupsOverflow()
-  window.addEventListener('resize', updatePropertyGroupsOverflow)
-})
-
-onUnmounted(() => {
-  window.removeEventListener('resize', updatePropertyGroupsOverflow)
-})
-
-function cardTone(item: RealtimePropertyRow, index: number) {
-  if (item.tone === 'critical') return 'danger'
-  if (item.tone === 'warning') return 'warning'
-  return ['primary', 'cyan', 'success', 'warning', 'slate', 'slate', 'primary'][index % 7]
-}
-
-function liveProperty(item: RealtimePropertyRow) {
-  return propertyByIdentifier.value.get(item.identifier.toLowerCase()) ?? item
-}
-
-function openDetail(item: RealtimePropertyRow) {
-  selectedProperty.value = item
-  detailOpen.value = true
-}
-
-function canReadProperty(item: RealtimePropertyRow) {
-  return item.accessMode === 'read' || item.accessMode === 'readwrite'
-}
-
-function canWriteProperty(item: RealtimePropertyRow) {
-  return item.accessMode === 'write' || item.accessMode === 'readwrite'
-}
-
-// 无上报记录时只显示空态，避免与“最后上报”字段标签重复表达。
-function propertyReportTime(item: RealtimePropertyRow) {
-  return item.updatedAt && item.updatedAt !== '--'
-    ? `${t('IotDeviceDetail.detail.lastReport')}：${item.updatedAt}`
-    : t('IotDeviceDetail.detail.noReport')
-}
-
+const emit = defineEmits<IotDeviceDataTableTabEvents>()
+const snapshotState = (row: RealtimePropertyRow) => props.propertySnapshotState?.(row) ?? (row.hasValue || row.value !== '--' ? 'ready' : 'ready')
+const { activePane, propertyTimeRange, eventTimeRange, propertyFilter, propertyGroup, propertyGroupsRef, propertyGroupsExpanded, propertyGroupsOverflow, detailOpen, propertyGroupOptions, showPropertyGroupSwitch, paneOptions, propertyTimeRangeOptions, eventTimeRangeOptions, propertyFilterOptions, readOpen, writeOpen, reading, writing, openRead, openWrite, readSelectedProperty, writeSelectedProperty, selectedLiveProperty, selectedTone, propertyPaginationOptions, filteredPropertyCards, propertyTableParams, propertyPreviewValue, propertyCardUnit, propertyCardIndex, requestPropertyCards, getSparklineRows, cardTone, liveProperty, openDetail, canReadProperty, canWriteProperty, propertyReportTime } = useIotDeviceDataTableTab(props, emit)
 </script>
 
 <style scoped src="./IotDeviceDataTableTab.css"></style>

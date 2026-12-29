@@ -1,8 +1,12 @@
 import { onBeforeUnmount, provide, ref, watch } from 'vue'
-import { queryDefaultAlarmLevels, queryDeviceAlarmNotifyMethods } from '../../alarm/api'
+import { queryDefaultAlarmLevels, queryDeviceAlarmNotifyMethods } from '../../alarm/service'
 import type { AlarmLevelOption, DeviceAlarmNotifyMethod } from '../../alarm/types'
 import { alarmRecipientCacheKey, createAlarmRecipientCache } from '../../alarm/hooks/alarmRecipientCache'
 
+/**
+ * 面板持有级别、渠道与选中姓名缓存，卡片按需加载，失败只在显式重试时重发。
+ * 作用域或授权改变立即清空并废弃在途请求。折叠和停用保留同一作用域的快照，卸载由面板 reset。
+ */
 export function useRuleResources(scope?: () => unknown) {
   const recipients = createAlarmRecipientCache()
   provide(alarmRecipientCacheKey, recipients)

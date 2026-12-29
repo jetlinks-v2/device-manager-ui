@@ -17,7 +17,7 @@ function load(file, dependencies) {
 }
 const tagEditor = load(tagsPath + 'tagEditor.ts', { dayjs: require('dayjs') })
 const adapter = load('services/adapters/iotDeviceApiAdapter.ts', {
-  '@jetlinks-web/core': { request: {} }, '@jetlinks-web-core/locales': { global: { t: key => key } },
+  '@device-manager-ui/api/deviceDetail': { iotDeviceDetailRealApi: {} }, '@device-manager-ui/api/instance': {}, '@jetlinks-web-core/locales': { global: { t: key => key } },
   '@device-manager-ui/api/deviceGroup': {}, '@device-manager-ui/api/deviceListDefaultTerms': {},
   '@device-manager-ui/api/spaceArea': {}, '../shared/serviceResult': {}, './iotDeviceMockAdapter': { createIotDeviceMockAdapter: () => ({}) },
 })

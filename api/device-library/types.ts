@@ -311,13 +311,8 @@ export type ProductDetailResponse = {
 export type DeviceLibraryGatewayDetail = {
   id?: string
   provider?: string
-  bizKey?: string
   protocol?: string
   transport?: string
-}
-
-export type DeviceGatewayDetailResponse = DeviceLibraryGatewayDetail & {
-  state?: MaybeEnum
 }
 
 export type CreateDeviceApiInput = {
@@ -434,6 +429,14 @@ export type DeviceLibraryInstallProgress = {
   message: string
   extra?: unknown
   payload?: unknown
+}
+
+export type DeviceLibraryInstallRecovery = {
+  capabilityId: string
+  projectId: string
+  version: string
+  productId: string
+  deviceId: string
 }
 
 export type DeviceLibraryInstallOptions = {

@@ -1,13 +1,20 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { useDeviceAlarmPage } from './useDeviceAlarmPage'
+import { message } from 'ant-design-vue'
+import i18n from '@jetlinks-web-core/locales'
+import type { useDeviceAlarmPage } from './useDeviceAlarmPage'
 import { useMetricAlarmRuleList } from './useMetricAlarmRuleList'
-import { changeMetricAlarmState, deleteMetricAlarm, queryMetricAlarmCapabilities } from '../metricAlarmApi'
+import { changeMetricAlarmState, deleteMetricAlarm, queryMetricAlarmCapabilities } from '../../../../api/metricAlarm'
 import { metricAlarmEnabled } from '../metricAlarm'
 import { queryActiveRuleCounts } from '../workspaceApi'
 import type { DeviceAlarmRow } from '../types'
 
-export function useDeviceAlarmWorkspace(t: (key: string, params?: Record<string, unknown>) => string) {
-  const page = useDeviceAlarmPage(t)
+/**
+ * 工作区只写联动选择、计数与互斥状态。入口平级创建属性会话，搜索或写后刷新触发对应加载。
+ * 换页及卸载时作废旧列表与计数，局部刷新不清掉其他页；组件销毁时一并释放监听。
+ */
+export function useDeviceAlarmWorkspace(page: Pick<ReturnType<typeof useDeviceAlarmPage>,
+  'submittedKeyword' | 'pageSize' | 'saving' | 'rows' | 'total' | 'invalidateList' | 'tableRequest' | 'appendRulePage'
+  | 'reloadRuleRange' | 'remove' | 'openCreate' | 'searchKey' | 'reloadKey'>) {
   const metricRules = useMetricAlarmRuleList(() => page.submittedKeyword.value, () => page.pageSize.value)
   const metricAvailable = ref(false)
   const metricWritable = ref(false)
@@ -30,7 +37,8 @@ export function useDeviceAlarmWorkspace(t: (key: string, params?: Record<string,
   const statusError = ref(false)
   const listError = ref(false)
   const loading = ref(false)
-  const busy = ref(false)
+  const running = ref(false)
+  const busy = computed(() => running.value || page.saving.value)
   const creating = ref(false)
   const loadingMore = ref(false)
   const loadMoreError = ref(false)
@@ -71,6 +79,7 @@ export function useDeviceAlarmWorkspace(t: (key: string, params?: Record<string,
 
   async function load(index = 0, size = page.pageSize.value) {
     const current = ++sequence
+    countSequence += 1
     activeCounts.value = undefined
     exhausted.value = false
     loadMoreError.value = false
@@ -116,6 +125,7 @@ export function useDeviceAlarmWorkspace(t: (key: string, params?: Record<string,
   /** 编辑/删除后重取已加载页范围，保留用户的滚动深度。 */
   async function reloadLoaded() {
     const current = ++sequence
+    countSequence += 1
     loadingMore.value = false
     loadMoreError.value = false
     page.invalidateList()
@@ -151,15 +161,19 @@ export function useDeviceAlarmWorkspace(t: (key: string, params?: Record<string,
     await reloadLoaded()
   }
 
-  async function run(action: () => Promise<unknown>) {
+  async function run<Args extends unknown[]>(action: (...args: Args) => Promise<unknown>, ...args: Args) {
     if (busy.value) return
-    busy.value = true
+    running.value = true
     try {
-      await action()
-    } catch {
-      // 接口错误由全局请求层统一通知，避免重复弹出居中提示。
+      await action(...args)
+    } catch (error) {
+      // HTTP 4xx/5xx 由请求层统一通知；HTTP 200 业务失败需在此反馈给用户，避免静默无提示。
+      if (!(error && typeof error === 'object' && 'isAxiosError' in error)) {
+        const raw = error instanceof Error ? error.message : ''
+        message.error(raw && raw !== 'PropertyRules.saveFailed' ? raw : i18n.global.t('PropertyRules.saveFailed'))
+      }
     } finally {
-      busy.value = false
+      running.value = false
     }
   }
   function create() {
@@ -173,7 +187,7 @@ export function useDeviceAlarmWorkspace(t: (key: string, params?: Record<string,
   watch(page.searchKey, () => { void load(0) }, { immediate: true })
   watch(page.reloadKey, () => { void reloadLoaded() })
   onBeforeUnmount(() => { sequence += 1; countSequence += 1 })
-  return { page, selected, ruleId, activeCounts, statusError, listError, loading, busy, creating,
+  return { selected, ruleId, activeCounts, statusError, listError, loading, busy, creating,
     loadingMore, loadMoreError, hasMore, load, loadMore, loadCounts, select, showAllRecords, remove, run, create, reloadLoaded, toggleMetricRule, removeMetricRule,
     metricAvailable, metricWritable, metricRules: metricRules.rules, metricTotal: metricRules.total }
 }

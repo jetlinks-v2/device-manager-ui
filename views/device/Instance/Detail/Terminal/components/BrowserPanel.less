@@ -1,0 +1,191 @@
+.browser-panel {
+  height: 100%;
+  min-height: 0;
+}
+
+.browser-panel :deep(.ant-tabs) {
+  height: 100%;
+}
+
+.browser-panel :deep(.ant-tabs-content-holder) {
+  height: 100%;
+}
+
+.browser-panel :deep(.ant-tabs-content) {
+  height: 100%;
+}
+
+.browser-panel :deep(.ant-tabs-tabpane) {
+  height: 100%;
+}
+
+.browser-toolbar {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 8px;
+  margin-top: 8px;
+  align-items: center;
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+.browser-url-group {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  min-width: 0;
+}
+
+.browser-url-auto {
+  flex: 1;
+  min-width: 0;
+}
+
+.browser-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.browser-url-visit {
+  margin-left: -1px;
+  height: 32px;
+}
+
+.browser-url-input :deep(.ant-input) {
+  height: 32px;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.browser-url-auto :deep(.ant-auto-complete) {
+  width: 100%;
+}
+
+.browser-url-input :deep(.ant-input-group-addon) {
+  border: none;
+}
+
+.browser-url-visit :deep(.ant-btn) {
+  height: 32px;
+  padding: 0 12px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.browser-content {
+  height: calc(100vh - 290px);
+  min-height: 420px;
+  position: relative;
+  border: none;
+  border-radius: 0;
+  overflow: hidden;
+  background-color: #fff;
+}
+
+/* 去重边框：editable-card Tabs 自带 card 边框，避免与内容容器 border/radius 叠加 */
+.browser-panel :deep(.ant-tabs-card) {
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.browser-panel :deep(.ant-tabs-card > .ant-tabs-nav),
+.browser-panel :deep(.ant-tabs-card > .ant-tabs-content-holder) {
+  border: none !important;
+  background: transparent !important;
+}
+
+.browser-panel :deep(.ant-tabs-card .ant-tabs-tabpane) {
+  background: transparent !important;
+}
+
+/* 单一分隔线，避免双线 */
+.browser-panel :deep(.ant-tabs-card > .ant-tabs-nav::before) {
+  border-bottom: none !important;
+}
+
+/* 优化 editable-card tab 尺寸/间距（减少顶部留白、tab 更紧凑） */
+.browser-panel :deep(.ant-tabs-card > .ant-tabs-nav) {
+  margin-bottom: 0;
+}
+
+.browser-panel :deep(.ant-tabs-card > .ant-tabs-nav .ant-tabs-nav-list) {
+  gap: 0;
+}
+
+.browser-panel :deep(.ant-tabs-card > .ant-tabs-nav .ant-tabs-tab) {
+  padding: 6px 14px !important;
+  margin-right: 0 !important;
+  height: 30px !important;
+  line-height: 22px !important;
+  border-radius: 8px 8px 0 0;
+  border: none !important;
+  background: rgba(250, 250, 250, 0.65) !important;
+  box-shadow: inset 0 -1px 0 #f0f0f0 !important;
+}
+
+.browser-panel :deep(.ant-tabs-card > .ant-tabs-nav .ant-tabs-tab-btn) {
+  font-size: 14px !important;
+}
+
+.browser-panel :deep(.ant-tabs-card > .ant-tabs-nav .ant-tabs-nav-add) {
+  padding: 0 !important;
+  width: 32px !important;
+  height: 30px !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  margin-right: 0 !important;
+  border: none !important;
+}
+
+/* 激活态：只用底部内描边区分，避免双线/叠边 */
+.browser-panel :deep(.ant-tabs-card > .ant-tabs-nav .ant-tabs-tab-active) {
+  background: #fff !important;
+  border: none !important;
+  box-shadow: inset 0 -2px 0 #1677ff !important;
+  position: relative;
+  z-index: 1;
+}
+
+.browser-panel :deep(.ant-tabs-card > .ant-tabs-nav .ant-tabs-tab-active .ant-tabs-tab-btn) {
+  color: #1677ff !important;
+}
+
+.browser-empty {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.browser-iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.browser-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: linear-gradient(180deg, rgba(250, 250, 250, 0.95) 0%, rgba(245, 245, 245, 0.98) 100%);
+}
+
+.browser-mask-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: rgba(0, 0, 0, 0.88);
+}
+
+.browser-mask-desc {
+  font-size: 13px;
+  color: rgba(0, 0, 0, 0.45);
+}

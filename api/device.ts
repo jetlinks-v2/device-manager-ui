@@ -1,3 +1,4 @@
+import {normalizeDeviceTypeValue} from '../utils/deviceType'
 import dayjs from 'dayjs'
 import { request } from '@jetlinks-web/core'
 import { TOKEN_KEY } from '@jetlinks-web/constants'
@@ -10,7 +11,7 @@ import deviceProductImage from '@device-manager-ui/assets/device/device-product.
 
 import type { IotDevice, IotDeviceConnectionStatus } from '@device-manager-ui/views/device/list/types'
 import { withIotDeviceListDefaultTerms } from './deviceListDefaultTerms'
-import { queryDeviceBoundGroups_api } from './deviceGroup'
+import { queryDeviceBoundGroups_api, type DeviceGroup } from './deviceGroup'
 import { queryDeviceSpaceAreaBindings_api } from './spaceArea'
 import { prepareDeviceQueryTerm, scopeDeviceQueryTerms } from './deviceQueryTerms'
 import type {
@@ -21,8 +22,6 @@ import type {
   DeviceDocumentBind,
   DeviceDocumentType,
   DeviceExtension,
-  DeviceGatewayDetailResponse,
-  DeviceLibraryGatewayDetail,
   DeviceProductPageQueryInput,
   DeviceProductPageResult,
   DevicePageResult,
@@ -37,6 +36,7 @@ import type {
   IotDeviceTypeValue,
   MaybeEnum,
   ProductDetailResponse,
+  PagerResult,
   ProjectRuntimeContext,
   RoleResponse,
   TreeNodeResponse,
@@ -69,17 +69,6 @@ const deviceTypeTextMap: Record<string, string> = {
   get device() { return t('IotDeviceList.deviceType.device') },
   get childrenDevice() { return t('IotDeviceList.deviceType.childrenDevice') },
   get gateway() { return t('IotDeviceList.deviceType.gateway') },
-}
-
-const deviceTypeValueMap: Record<string, IotDeviceTypeValue> = {
-  device: 'device',
-  direct: 'device',
-  directdevice: 'device',
-  childrendevice: 'childrenDevice',
-  childdevice: 'childrenDevice',
-  subdevice: 'childrenDevice',
-  gateway: 'gateway',
-  gatewaydevice: 'gateway',
 }
 
 const accessModeTransportMap: Record<string, string> = {
@@ -146,12 +135,6 @@ const toEnumValue = (value: MaybeEnum | undefined) => {
   }
 
   return String(value ?? '')
-}
-
-export const normalizeDeviceTypeValue = (deviceType?: unknown): IotDeviceTypeValue => {
-  const value = toEnumValue(deviceType as MaybeEnum).trim()
-  const key = value.replace(/[-_]/g, '').toLowerCase()
-  return deviceTypeValueMap[key] ?? 'device'
 }
 
 const toEnumText = (value: MaybeEnum | undefined, fallbackMap?: Record<string, string>) => {
@@ -294,8 +277,9 @@ const withDeviceTypeTerm = (terms: DeviceQueryTerm[] = [], deviceType?: string) 
 
 /** Normalize query records once for list rendering and registered device-type consumers. */
 export const toDevice = (item: DeviceDetailResponse): IotDevice => {
-  const state = toEnumValue(item.state)
-  const connectionStatus = deviceStateMap[state] ?? 'disabled'
+  const state = String(typeof item.state === 'object' ? item.state?.value ?? '' : item.state ?? '')
+  const connectionStatus = Object.prototype.hasOwnProperty.call(deviceStateMap, state) ? deviceStateMap[state] : undefined
+  const connectionStatusText = typeof item.state === 'object' && typeof item.state?.text === 'string' ? item.state.text.trim() : undefined
   const deviceTypeValue = toEnumValue(item.deviceType)
   const extension = pickExtension(item.extensions)
   const tags = (item.tags ?? [])
@@ -333,8 +317,9 @@ export const toDevice = (item: DeviceDetailResponse): IotDevice => {
     scenario: extension.scenario || '',
     owner: extension.owner || item.creatorName || item.modifierName || '--',
     connectionStatus,
+    connectionStatusText,
     businessStatuses: [],
-    status: connectionStatus,
+    status: connectionStatus ?? 'no-data',
     risk: 'normal',
     lastSeen: formatTime(lastSeenSource),
     lastSeenTimestamp: lastSeenSource,
@@ -385,7 +370,7 @@ const enrichDeviceAreaGroups = async (
   const [areaBindings, groupBindings] = await Promise.all([
     queryDeviceSpaceAreaBindings_api(ids, projectId, signal).catch(() => []),
     // 分组运行态补查必须沿用当前分类的范围；否则默认设备过滤会把网关、视频设备排除。
-    queryDeviceBoundGroups_api(ids, groupBaseTerms, signal).catch(() => ({})),
+    queryDeviceBoundGroups_api(ids, groupBaseTerms, signal).catch((): Record<string, DeviceGroup[]> => ({})),
   ])
   signal?.throwIfAborted()
   const areasByDeviceId = areaBindings.reduce<Record<string, typeof areaBindings>>((acc, item) => {
@@ -532,7 +517,7 @@ const buildUpdateDeviceBasicInfoBody = (input: UpdateDeviceBasicInfoApiInput) =>
 })
 
 const unwrapFileAccessUrl = (response: ApiResponse<FileUploadResponse> | FileUploadResponse) => {
-  const result = 'result' in response ? response.result : response
+  const result = unwrapResult<FileUploadResponse>(response)
   return result?.accessUrl || result?.url || result?.fileUrl || ''
 }
 
@@ -766,7 +751,7 @@ export const aggregateDevices_api = async (query: DeviceAggregationQuery, baseTe
   return unwrapResult<Array<Record<string, unknown>>>(response)
 }
 
-export const getDeviceDetail_api = async (deviceId: string): Promise<IotDevice | null> => {
+export const getDeviceDetail_api = async (deviceId: string, signal?: AbortSignal): Promise<IotDevice | null> => {
   const response = await request.post('/device/instance/detail/_query', buildQueryBody({
     pageIndex: 0,
     pageSize: 1,
@@ -777,7 +762,7 @@ export const getDeviceDetail_api = async (deviceId: string): Promise<IotDevice |
         value: deviceId,
       },
     ],
-  })) as ApiResponse<PagerResult<DeviceDetailResponse>>
+  }), signal ? { signal } : undefined) as ApiResponse<PagerResult<DeviceDetailResponse>>
   const item = response.result?.data?.[0]
 
   if (!item) return null
@@ -878,17 +863,6 @@ export const queryDeviceProductById_api = async (productId: string): Promise<Iot
   return product ? toProductTemplate(product) : null
 }
 
-export const queryDeviceGatewayById_api = async (accessId: string): Promise<DeviceLibraryGatewayDetail | null> => {
-  if (!accessId) return null
-  const context = getProjectRuntimeContext(true)
-  const response = await request.get(
-    `/gateway/device/${encodeURIComponent(accessId)}/detail`,
-    {},
-    { ...withProjectRuntimeRequest(context), hiddenError: true },
-  )
-  return unwrapResult<DeviceGatewayDetailResponse>(response) ?? null
-}
-
 export const queryDeviceTemplates_api = async (deviceType?: string): Promise<DeviceTemplateProductInput[]> => {
   const response = await request.post('/device/template/_query/no-paging?paging=false', buildNoPagingBody([
     ...withDeviceTypeTerm([], deviceType),
@@ -930,7 +904,7 @@ export const queryDeviceProductDocuments_api = async (
 
 export const readDeviceDocumentFileText_api = async (fileId: string): Promise<string> => {
   if (!fileId) return ''
-  return streamToUtf8Text(await request.getStream(`/file/${encodeURIComponent(fileId)}`))
+  return streamToUtf8Text(await request.getStream(`/file/_read?fileId=${encodeURIComponent(fileId)}`))
 }
 
 export const createProductFromDeviceTemplate_api = async (input: CreateProductFromTemplateInput): Promise<IotDeviceProductTemplate> => {

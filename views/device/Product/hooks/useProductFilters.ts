@@ -1,4 +1,4 @@
-import { computed, onMounted, reactive, ref, type Ref } from 'vue'
+import { computed, ref, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { cloneDeep } from 'lodash-es'
 import { accessConfigTypeFilter, isNoCommunity } from '@jetlinks-web-core/utils'
@@ -8,7 +8,7 @@ import {
   type ConditionFilterField,
   type ConditionFilterTerm,
 } from '@jetlinks-web-core/components/ConditionFilter'
-import { getProviders, queryOrgThree, queryGatewayList } from '../../../../api/product'
+import { queryProductAccessProviders, queryOrgThree, queryGatewayList } from '../../../../api/product'
 import { getI18nText } from '../../../../utils/i18n'
 import { accessType } from '../../data'
 import type { ProductCategoryTreeNode } from './useProductCategoryTree'
@@ -57,7 +57,7 @@ export function useProductFilters(categoryTree: Ref<ProductCategoryTreeNode[]>, 
     return findScopeIds(nodes) || [id]
   }
 
-  const query = reactive<{ columns: ConditionFilterField[] }>({
+  const query = computed<{ columns: ConditionFilterField[] }>(() => ({
     columns: [
       {
         title: $t('Product.index.660348-28'),
@@ -97,7 +97,7 @@ export function useProductFilters(categoryTree: Ref<ProductCategoryTreeNode[]>, 
         search: {
           type: 'select',
           options: async () => {
-            const { result } = await getProviders()
+            const { result } = await queryProductAccessProviders()
             return accessConfigTypeFilter(result || []).filter(item => accessType.includes(item.value))
           },
         },
@@ -136,6 +136,25 @@ export function useProductFilters(categoryTree: Ref<ProductCategoryTreeNode[]>, 
           ],
         },
       },
+      ...(isNoCommunity && hasDepartmentMenu ? [ {
+        title: $t('Product.index.660348-34'),
+        key: 'id$dim-assets',
+        dataIndex: 'id$dim-assets',
+        search: {
+          first: true,
+          type: 'treeSelect',
+          termOptions: dimAssetsTermOptions,
+          options: async () => {
+            const { result } = await queryOrgThree({ paging: false })
+            const formatValue = (list: DepartmentItem[]): Record<string, unknown>[] => list.map(item => ({
+              ...item,
+              ...(item.children && { children: formatValue(item.children) }),
+              value: JSON.stringify({ assetType: 'product', targets: [{ type: 'org', id: item.id }] }),
+            }))
+            return Array.isArray(result) ? formatValue(result) : []
+          },
+        },
+      } ] : []),
       {
         title: $t('Product.index.660348-9'),
         key: 'state',
@@ -163,8 +182,8 @@ export function useProductFilters(categoryTree: Ref<ProductCategoryTreeNode[]>, 
         },
       },
     ],
-  })
-  const filterFields = computed<ConditionFilterField[]>(() => query.columns.filter((column) => column.search))
+  }))
+  const filterFields = computed<ConditionFilterField[]>(() => query.value.columns.filter((column) => column.search))
   const commonFilterFields = ['name', 'id', 'classifiedId', 'deviceType', 'accessProvider', 'state']
 
   /**
@@ -199,7 +218,7 @@ export function useProductFilters(categoryTree: Ref<ProductCategoryTreeNode[]>, 
         ...term,
         column: 'id',
         termType: 'dim-assets',
-        value: JSON.parse(value),
+        value: typeof value === 'string' ? JSON.parse(value) : value,
       }
     }
 
@@ -238,10 +257,28 @@ export function useProductFilters(categoryTree: Ref<ProductCategoryTreeNode[]>, 
     // change 输出已完成通配符补齐与转义，直接使用，避免重复处理查询值。
     applyProductSearch(payload.filter)
   }
-  const selectedCategoryId = ref<string>()
+
+  // 抽屉与条件栏共用可编辑条件，避免把展开后的子分类 ID 当作选中项。
+  function categoryIds(terms: ConditionFilterTerm[]): string[] {
+    return terms.flatMap(term => {
+      if (term.terms) return categoryIds(term.terms)
+      return term.column === 'classifiedId' && term.termType === 'eq' && term.value != null
+        ? [String(term.value)] : []
+    })
+  }
+  const selectedCategoryId = computed(() => {
+    const ids = categoryIds(filterTerms.value)
+    return ids.length === 1 ? ids[0] : undefined
+  })
+  function withoutCategory(terms: ConditionFilterTerm[]): ConditionFilterTerm[] {
+    return terms.flatMap(term => {
+      if (!term.terms) return term.column === 'classifiedId' ? [] : [term]
+      const children = withoutCategory(term.terms)
+      return children.length ? [{ ...term, terms: children }] : []
+    })
+  }
   const handleCategorySelect = (id?: string) => {
-    selectedCategoryId.value = id
-    const terms = filterTerms.value.filter((term) => term.column !== 'classifiedId')
+    const terms = withoutCategory(filterTerms.value)
     if (id) terms.push({ column: 'classifiedId', termType: 'eq', value: id })
     filterTerms.value = terms
     applyProductSearch(buildQueryFilter(terms, filterFields.value))
@@ -250,30 +287,6 @@ export function useProductFilters(categoryTree: Ref<ProductCategoryTreeNode[]>, 
   const handleUnclassifiedCategorySelect = () => {
     handleCategorySelect(productUnclassifiedScopeId)
   }
-
-  onMounted(() => {
-    if (isNoCommunity && hasDepartmentMenu) {
-      query.columns.splice(query.columns.length - 2, 0, {
-        title: $t('Product.index.660348-34'),
-        key: 'id$dim-assets',
-        dataIndex: 'id$dim-assets',
-        search: {
-          first: true,
-          type: 'treeSelect',
-          termOptions: dimAssetsTermOptions,
-          options: async () => {
-            const { result } = await queryOrgThree({ paging: false })
-            const formatValue = (list: DepartmentItem[]): Record<string, unknown>[] => list.map(item => ({
-              ...item,
-              ...(item.children && { children: formatValue(item.children) }),
-              value: JSON.stringify({ assetType: 'product', targets: [{ type: 'org', id: item.id }] }),
-            }))
-            return Array.isArray(result) ? formatValue(result) : []
-          },
-        },
-      })
-    }
-  })
 
   return {
     productSearchParams, filterFields, commonFilterFields, filterTerms, handleFilterTermsUpdate,

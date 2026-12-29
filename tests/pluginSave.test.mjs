@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile, writeFile, rm } from 'node:fs/promises'
@@ -8,15 +9,15 @@ import { renderToString } from 'vue/server-renderer'
 import AntDesign from 'ant-design-vue'
 
 const source = new URL('../views/link/plugin/Save.vue', import.meta.url)
-const { descriptor } = parse(await readFile(source, 'utf8'), { filename: source.pathname })
+const { descriptor } = parse(await readFile(source, 'utf8'), { filename: fileURLToPath(source) })
 const script = compileScript(descriptor, { id: 'plugin-save', genDefaultAs: '__sfc__' })
-const template = compileTemplate({ source: descriptor.template.content, filename: source.pathname,
+const template = compileTemplate({ source: descriptor.template.content, filename: fileURLToPath(source),
   id: 'plugin-save', compilerOptions: { bindingMetadata: script.bindings } })
 assert.deepEqual(template.errors, [])
 const temporary = new URL(`../.plugin-save-test-${process.pid}.mjs`, import.meta.url)
 const result = await build({ stdin: {
   contents: `${script.content}\n${template.code}\n__sfc__.render = render; export default __sfc__`,
-  loader: 'ts', resolveDir: new URL('../views/link/plugin/', import.meta.url).pathname,
+  loader: 'ts', resolveDir: fileURLToPath(new URL('../views/link/plugin/', import.meta.url)),
 }, bundle: true, write: false, platform: 'node', format: 'esm', external: ['vue'], plugins: [{
   name: 'ui-boundaries', setup(api) {
     api.onResolve({ filter: /vue-i18n|@jetlinks-web-core|components\/Form\/rules$|api\/link\/plugin$|^\.\/util$|\.vue$/ },

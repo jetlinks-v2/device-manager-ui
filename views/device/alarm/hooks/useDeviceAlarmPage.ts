@@ -1,35 +1,29 @@
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
+import { cloneDeep } from 'lodash-es'
 import { message } from 'ant-design-vue'
 import { useDeviceAlarmPermissions } from './useDeviceAlarmPermissions'
 import { useDeviceAlarmRuleSearch } from './useDeviceAlarmRuleSearch'
 import { usePropertyUnits } from './usePropertyUnits'
 import {
-  deviceAlarmApi,
-  queryAlarmTargets,
+  queryAlarmProperties,
   queryAlarmTargetPage,
   queryDefaultAlarmLevels,
   queryDeviceAlarmPage,
   queryDeviceAlarmNotifyMethods,
-  queryDeviceMetadata,
-  queryProductMetadata,
-} from '../api'
+} from '../service'
 import type {
   AlarmLevelOption,
   DeviceAlarmFormModel,
   DeviceAlarmNotifyMethod,
   DeviceAlarmRow,
-  DeviceAlarmSource,
   DeviceAlarmTargetOption,
   ThingModelProperty,
 } from '../types'
 import {
   createEmptyNotification,
   DEVICE_ALARM_NOTIFICATION_MESSAGE_MAX_LENGTH,
-  formatTriggerText,
   formatPropertyUnit,
-  isDeviceAlarmPreprocess,
   normalizeNotification,
-  parseMetadata,
   propertyIdOf,
   propertyNameOf,
   toDeviceAlarmPageRow,
@@ -37,13 +31,18 @@ import {
   hasFixedNotification, hasPersonnelNotification, hasNotificationRecipients,
 } from '../utils'
 import type { IotAlarmTargetSelectOption, IotAlarmTargetSelectQuery } from '../components/IotAlarmTargetSelect.vue'
-import { parseRule, replaceAlarm } from '../../components/PropertyRules/codec'
-import { defaultCondition, isAlarmProperty, validateAlarmConditions } from '../conditions'
-import { loadRules, saveRule } from '../../components/PropertyRules/service'
+import { parseRule } from '../../components/PropertyRules/codec'
+import { defaultCondition, validateAlarmConditions } from '../conditions'
+import { changeAlarmRule } from '../../components/PropertyRules/service'
 
+/**
+ * 本会话写入属性规则列表、弹窗草稿与候选项。搜索/翻页/写后刷新触发列表读取，打开与选目标才加载编辑资源。
+ * 列表、物模型与编辑会话独立计代。切目标、另开草稿、关闭或卸载后，旧结果不能写入新表单或继续提交。
+ * 组件作用域负责释放观察器，停用时不再接收旧编辑请求；共享单位字典不持有本页引用。
+ */
 export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unknown>) => string) {
   const permissions = useDeviceAlarmPermissions()
-  usePropertyUnits()
+  const { symbols } = usePropertyUnits()
   const saving = ref(false)
   const loading = ref(false)
   const rows = ref<DeviceAlarmRow[]>([])
@@ -57,7 +56,6 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
     pageIndex.value = 0
     searchKey.value += 1
   })
-  const targetOptions = ref<DeviceAlarmTargetOption[]>([])
   const propertyOptions = ref<ThingModelProperty[]>([])
   const levelOptions = ref<AlarmLevelOption[]>(createDefaultLevelOptions(t))
   const notifyMethods = ref<DeviceAlarmNotifyMethod[]>([])
@@ -74,31 +72,21 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
   const selectedDeviceOption = ref<DeviceAlarmTargetOption>()
 
   const form = ref<DeviceAlarmFormModel>(createEmptyForm())
+  let editorSequence = 0
+  let resourceSequence = 0
+  let saveSequence = 0
+  let disposed = false
 
-  async function loadTargets(source?: DeviceAlarmSource) {
-    const sources: DeviceAlarmSource[] = source ? [source] : ['product', 'device']
-    const result = await Promise.all(sources.map((item) => queryAlarmTargets(item).catch(() => [])))
-    targetOptions.value = result.flat()
-  }
+  // === 1. 目标与候选属性 ===
 
   let propertyRequestSequence = 0
   async function loadProperties(target?: DeviceAlarmTargetOption, excludeConfigured = false) {
     const sequence = ++propertyRequestSequence
     propertyOptions.value = []
-    const metadata = target?.source === 'device'
-      ? await queryDeviceMetadata(String(target.deviceId || target.value))
-      : parseMetadata(target?.metadata).properties.length
-        ? target?.metadata
-        : await queryProductMetadata(target?.productId)
-    const properties = parseMetadata(metadata).properties.filter(isAlarmProperty)
-    if (sequence !== propertyRequestSequence) return
-    const configuredPropertyIds = excludeConfigured && target ? await queryConfiguredPropertyIds(target) : new Set<string>()
-    // 设备详情和已配置规则都可能迟到，只允许当前选择写回属性列表。
-    if (sequence !== propertyRequestSequence) return
-    propertyOptions.value = properties.map((property) => ({
-      ...property,
-      alarmConfigured: configuredPropertyIds.has(propertyIdOf(property)),
-    }))
+    if (!target) return
+    const current = () => sequence === propertyRequestSequence
+    const properties = await queryAlarmProperties(target, excludeConfigured, current)
+    if (current()) propertyOptions.value = properties
   }
 
   const defaultAlarmLevelLabels = new Set(['超紧急', '紧急', '严重', '一般', '提醒', 'Severity'])
@@ -107,6 +95,7 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
     if (levelLoaded.value) return
     const defaults = new Map(createDefaultLevelOptions(t).map((item) => [item.value, item.label]))
     const levels = await queryDefaultAlarmLevels().catch(() => [])
+    if (disposed) return
     if (levels.length) {
       levelOptions.value = levels.map((item) => ({
         ...item,
@@ -123,14 +112,26 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
   }
 
   let requestSequence = 0
-  onBeforeUnmount(() => { requestSequence += 1; propertyRequestSequence += 1 })
+  function invalidateEditor() {
+    editorSequence++
+    propertyRequestSequence++
+    resourceSequence++
+    saveSequence++
+    notifyLoading.value = false
+    saving.value = false
+  }
+  watch(editorOpen, open => { if (!open) invalidateEditor() }, { flush: 'sync' })
+  onDeactivated(invalidateEditor)
+  onBeforeUnmount(() => { disposed = true; requestSequence++; invalidateEditor() })
+
+  // === 2. 搜索、滚动加载与写后原位刷新 ===
 
   /** 只读请求单页规则，是否替换或追加列表由调用方决定。 */
   async function fetchRulePage(index: number, size: number) {
     const query = buildPageQuery(index, size)
     const page = await queryDeviceAlarmPage({ ...query, terms: [{ terms: query.terms }] })
     const data = page.data
-      .map(toDeviceAlarmPageRow)
+      .map(row => toDeviceAlarmPageRow(row, symbols.value))
       .filter((item): item is DeviceAlarmRow => Boolean(item))
     return { data, total: page.total }
   }
@@ -206,12 +207,15 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
     }
   }
 
+  // === 3. 新增与编辑共享草稿，身份切换隔离异步回填 ===
   async function openCreate() {
-    if (!permissions.canAdd.value) return
-    propertyRequestSequence += 1
+    if (saving.value || !permissions.canAdd.value) return
+    invalidateEditor()
+    const sequence = editorSequence
     editingRow.value = null
     form.value = createEmptyForm()
     await Promise.all([loadAlarmLevels(), loadNotifyResources()])
+    if (sequence !== editorSequence || !permissions.canAdd.value) return
     selectedProductOption.value = undefined
     selectedDeviceOption.value = undefined
     propertyOptions.value = []
@@ -220,8 +224,10 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
   }
 
   async function openEdit(row: DeviceAlarmRow) {
-    if (!permissions.canUpdate.value) return
+    if (saving.value || !permissions.canUpdate.value) return
     if (!parseRule(row.raw).editable) { message.warning(t('PropertyRules.readonly')); return }
+    invalidateEditor()
+    const sequence = editorSequence
     editingRow.value = row
     form.value = {
       ...row,
@@ -238,45 +244,23 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
       ? { label: row.targetName || row.deviceId || '', value: row.deviceId || '', source: 'device', productId: row.productId, deviceId: row.deviceId }
       : undefined
     await loadNotifyResources()
+    if (sequence !== editorSequence || !permissions.canUpdate.value) return
     const target = row.source === 'device' ? selectedDeviceOption.value : selectedProductOption.value
     await loadProperties(target)
+    if (sequence !== editorSequence || !permissions.canUpdate.value) return
     editorOpen.value = true
     productReloadKey.value += 1
-  }
-
-  async function onSourceChange(source: DeviceAlarmSource) {
-    propertyRequestSequence += 1
-    form.value.source = source
-    form.value.targetId = ''
-    form.value.productId = ''
-    form.value.deviceId = ''
-    form.value.property = ''
-    form.value.propertyName = ''
-    form.value.propertyUnit = ''
-    await loadTargets(source)
-    propertyOptions.value = []
-  }
-
-  async function onTargetChange(targetId: string) {
-    const target = targetOptions.value.find((item) => item.value === targetId)
-    form.value.targetId = targetId
-    form.value.targetName = target?.label
-    form.value.productId = target?.productId
-    form.value.deviceId = target?.deviceId
-    form.value.property = ''
-    form.value.propertyName = ''
-    form.value.propertyUnit = ''
-    await loadProperties(target, true)
   }
 
   function onPropertyChange(propertyId: string) {
     const property = propertyOptions.value.find((item) => propertyIdOf(item) === propertyId)
     form.value.property = propertyId
     form.value.propertyName = property ? propertyNameOf(property) : propertyId
-    form.value.propertyUnit = formatPropertyUnit(property?.valueType)
+    form.value.propertyUnit = formatPropertyUnit(property?.valueType, symbols.value)
     Object.assign(form.value, defaultCondition(property ?? {}), { value: undefined, values: undefined, relieveCondition: undefined })
   }
 
+  // === 4. 提交与授权复核 ===
   async function save() {
     if (saving.value || !canSave.value) return
     const current = form.value
@@ -285,74 +269,53 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
       message.warning(error)
       return
     }
-    if (await isDuplicateCreate(current)) {
-      message.warning(t('DeviceAlarm.validation.duplicate'))
-      return
-    }
+    // 查重属于本次写操作，首次 await 前上锁。异步等待期间丢失授权或更换目标均放弃旧操作。
+    const sequence = editorSequence
+    const editing = editingRow.value
+    const snapshot = cloneDeep(current)
+    const saveToken = ++saveSequence
+    const isCurrent = () => saveToken === saveSequence && sequence === editorSequence && form.value === current && editingRow.value === editing
+      && current.targetId === snapshot.targetId && current.productId === snapshot.productId
+      && current.deviceId === snapshot.deviceId && current.property === snapshot.property && current.source === snapshot.source
+      && JSON.stringify(current) === JSON.stringify(snapshot)
     saving.value = true
     try {
-      const scope = { productId: String(current.productId || current.targetId), deviceId: current.source === 'device' ? String(current.deviceId || current.targetId) : undefined }
-      const loaded = await loadRules(scope, current.property)
-      const raw = loaded.device[0] ?? loaded.product[0]
-      if (!parseRule(raw).editable) { message.warning(t('PropertyRules.readonly')); return }
-      // 规则读取期间可能刷新角色授权，写入前以最新权限为准。
-      if (!canSave.value) return
-      await saveRule(scope, current.property, replaceAlarm(raw, current))
-      message.success(t('DeviceAlarm.message.saveSuccess', { name: current.name }))
+      const result = await changeAlarmRule(editing ? 'edit' : 'create', snapshot, () => isCurrent() && canSave.value)
+      if (!isCurrent() || result === 'cancelled') return
+      if (result === 'duplicate') { message.warning(t('DeviceAlarm.validation.duplicate')); return }
+      if (result === 'readonly') { message.warning(t('PropertyRules.readonly')); return }
+      message.success(t('DeviceAlarm.message.saveSuccess', { name: snapshot.name }))
       editorOpen.value = false
       await refresh()
-    } finally { saving.value = false }
-  }
-
-  async function queryConfiguredPropertyIds(target: DeviceAlarmTargetOption) {
-    const rows = target.source === 'product'
-      ? await deviceAlarmApi.queryProductAlarmList(String(target.productId || target.value), { paging: false })
-      : await deviceAlarmApi.queryDeviceAlarmList(String(target.productId), String(target.deviceId || target.value), { paging: false })
-    return new Set(
-      rows
-        .filter(isDeviceAlarmPreprocess)
-        .map((item) => String(item.property ?? ''))
-        .filter(Boolean),
-    )
-  }
-
-  async function isDuplicateCreate(current: DeviceAlarmFormModel) {
-    if (editingRow.value) return false
-    const target: DeviceAlarmTargetOption = {
-      label: current.targetName || current.targetId,
-      value: current.targetId,
-      source: current.source,
-      productId: current.productId || (current.source === 'product' ? current.targetId : undefined),
-      deviceId: current.deviceId || (current.source === 'device' ? current.targetId : undefined),
+    } finally {
+      if (saveToken === saveSequence) saving.value = false
     }
-    // 后端唯一性是同一作用域下的属性预处理配置，前端新增时保持同一把尺子。
-    const configuredPropertyIds = await queryConfiguredPropertyIds(target)
-    return configuredPropertyIds.has(current.property)
   }
 
   async function loadNotifyResources() {
     if (notifyLoading.value) return
+    const sequence = ++resourceSequence
     notifyLoading.value = true
     notifyFailed.value = false
     notifyMethods.value = []
     try {
-      notifyMethods.value = await queryDeviceAlarmNotifyMethods()
+      const methods = await queryDeviceAlarmNotifyMethods()
+      if (sequence === resourceSequence) notifyMethods.value = methods
     } catch {
+      if (sequence !== resourceSequence) return
       notifyFailed.value = true
       message.warning(t('PropertyRules.resourcesFailed'))
     } finally {
-      notifyLoading.value = false
+      if (sequence === resourceSequence) notifyLoading.value = false
     }
   }
 
   async function remove(row: DeviceAlarmRow) {
     if (!permissions.canDelete.value) return
-    const scope = { productId: String(row.productId), deviceId: row.source === 'device' ? row.deviceId : undefined }
-    const loaded = await loadRules(scope, row.property)
-    const raw = loaded.device[0] ?? loaded.product[0]
-    if (!parseRule(raw).editable) { message.warning(t('PropertyRules.readonly')); return }
-    if (!permissions.canDelete.value) return
-    await saveRule(scope, row.property, replaceAlarm(raw))
+    const sequence = editorSequence
+    const result = await changeAlarmRule('remove', row, () => sequence === editorSequence && permissions.canDelete.value)
+    if (sequence !== editorSequence || result === 'cancelled') return
+    if (result === 'readonly') { message.warning(t('PropertyRules.readonly')); return }
     message.success(t('DeviceAlarm.message.deleteSuccess', { name: row.name }))
     await refresh()
   }
@@ -394,6 +357,7 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
     return ''
   }
 
+  // === 5. 产品与设备远程分页，切换选择后重置下游字段 ===
   async function requestProducts(query: IotAlarmTargetSelectQuery) {
     const page = await queryAlarmTargetPage('product', query)
     return toPagedSelectPage(page)
@@ -476,7 +440,6 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
     submittedKeyword: ruleSearch.submitted,
     levelOptions,
     loadAlarmLevels,
-    targetOptions,
     propertyOptions,
     selectedProductOption,
     selectedDeviceOption,
@@ -496,13 +459,10 @@ export function useDeviceAlarmPage(t: (key: string, params?: Record<string, unkn
     tableRequest,
     appendRulePage,
     reloadRuleRange,
-    formatTriggerText,
     updateKeyword: ruleSearch.updateKeyword,
     handleSearch: ruleSearch.submit,
     openCreate,
     openEdit,
-    onSourceChange,
-    onTargetChange,
     requestProducts,
     requestDevices,
     onProductChange,

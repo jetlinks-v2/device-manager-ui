@@ -39,12 +39,15 @@ export interface IotDeviceLog {
   happenedAt: string
 }
 
+export type IotDeviceRuleStatusCode = 'enabled' | 'needs-adjust' | 'disabled'
+
 export interface IotDeviceRule {
   id: string
   name: string
   trigger: string
   action: string
-  status: '启用' | '建议调整' | '停用'
+  status: '启用' | '建议调整' | '停用' | IotDeviceRuleStatusCode | (string & {})
+  statusCode?: IotDeviceRuleStatusCode
 }
 
 export interface IotDeviceRelation {
@@ -61,6 +64,8 @@ export interface IotDeviceAiSummary {
 }
 
 export interface IotDevice {
+  /** 设备创建或注册时间的展示文本。 */
+  createdAt?: string
   latestValues?: import('@device-manager-ui/api/deviceLatestData').LatestPageValue[]
   id: string
   projectId: string
@@ -91,6 +96,7 @@ export interface IotDevice {
   owner: string
   /** 连接状态真值：设备总览默认只展示这三个状态 */
   connectionStatus?: IotDeviceConnectionStatus
+  connectionStatusText?: string
   /** 扩展业务状态：无数据 / 告警中 / 维护中，可用于后续查询 */
   businessStatuses?: IotDeviceBusinessStatus[]
   status: IotDeviceStatus
@@ -110,8 +116,6 @@ export interface IotDevice {
   /** 真实接入方式枚举值，与旧版 accessProvider 对齐。 */
   accessProvider?: string
   accessId?: string
-  parentId?: string
-  parentName?: string
   /** 真实设备实例协议 ID，透明编解码调试查询协议路由时使用。 */
   protocol?: string
   protocolName?: string
@@ -135,6 +139,8 @@ export interface IotDevice {
   rules: IotDeviceRule[]
   relations: IotDeviceRelation[]
   tags: string[]
+  /** false 表示四区数组仅供展示占位。旧宿主未提供标记时，仍复用其传入的物模型。 */
+  readonly thingModelMetadataLoaded?: boolean
   /** 真实设备详情中的物模型定义，供新详情按旧版能力查询属性、事件、标签和功能。 */
   thingModelMetadata?: {
     properties: any[]

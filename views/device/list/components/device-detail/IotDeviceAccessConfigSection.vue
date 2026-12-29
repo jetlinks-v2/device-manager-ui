@@ -7,14 +7,16 @@
 
             <span class="plain-item-title">{{ $t('IotDeviceDetail.accessConfig.config') }}</span>
           </div>
-          <a-button
-            type="link"
+          <j-permission-button
+            type="default"
             size="small"
+            class="shell-compact-action"
+            :has-permission="canUpdate"
             @click="$emit('edit')"
           >
             <AIcon type="EditOutlined" />
             {{ $t('IotDeviceDetail.accessConfig.edit') }}
-          </a-button>
+          </j-permission-button>
         </div>
       </template>
       <template #description>
@@ -49,22 +51,24 @@
               <template v-if="isSensitiveConfig(item) && hasConfigValue(item)">
                 <a-tooltip :title="isConfigRevealed(item) ? $t('IotDeviceDetail.accessConfig.hide') : $t('IotDeviceDetail.accessConfig.show')">
                   <a-button
-                    type="text"
+                    type="default"
                     size="small"
-                    class="config-value__action"
+                    class="config-value__action shell-compact-action"
+                    :aria-label="isConfigRevealed(item) ? $t('IotDeviceDetail.accessConfig.hide') : $t('IotDeviceDetail.accessConfig.show')"
                     @click="toggleConfigReveal(item)"
                   >
-                    <AIcon :type="isConfigRevealed(item) ? 'EyeInvisibleOutlined' : 'EyeOutlined'" />
+                    <template #icon><AIcon :type="isConfigRevealed(item) ? 'EyeInvisibleOutlined' : 'EyeOutlined'" /></template>
                   </a-button>
                 </a-tooltip>
                 <a-tooltip :title="$t('IotDeviceDetail.accessConfig.copy')">
                   <a-button
-                    type="text"
+                    type="default"
                     size="small"
-                    class="config-value__action"
+                    class="config-value__action shell-compact-action"
+                    :aria-label="$t('IotDeviceDetail.accessConfig.copy')"
                     @click="$emit('copy', String(getConfigValue(item)))"
                   >
-                    <AIcon type="CopyOutlined" />
+                    <template #icon><AIcon type="CopyOutlined" /></template>
                   </a-button>
                 </a-tooltip>
               </template>
@@ -101,6 +105,7 @@ const props = defineProps({
   configGroups: { type: Array as PropType<ConfigGroup[]>, required: true },
   getConfigValue: { type: Function as PropType<(item: ConfigProperty) => unknown>, required: true },
   renderConfigValue: { type: Function as PropType<(item: ConfigProperty) => unknown>, required: true },
+  canUpdate: { type: Boolean, default: true },
 })
 
 const descriptionLabelStyle = { width: '7.5rem' }
@@ -126,7 +131,8 @@ function isConfigRevealed(item: ConfigProperty) {
 
 function displayConfigValue(item: ConfigProperty) {
   if (isSensitiveConfig(item) && isConfigRevealed(item)) {
-    return props.getConfigValue(item) || '--'
+    const value = props.getConfigValue(item)
+    return value === undefined || value === null || value === '' ? '--' : value
   }
 
   return props.renderConfigValue(item)
@@ -190,9 +196,5 @@ function toggleConfigReveal(item: ConfigProperty) {
 
 .config-value__action {
   flex: 0 0 auto;
-  width: 1.5rem;
-  height: 1.5rem;
-  padding: 0;
-  color: var(--jet-theme-primary);
 }
 </style>

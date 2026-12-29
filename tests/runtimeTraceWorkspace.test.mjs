@@ -212,7 +212,7 @@ function overlayHarness() {
   const imports = name => name === 'vue' ? vue : name === 'vue-i18n' ? { useI18n: () => ({ t: key => key, locale: vue.ref('en') }) }
     : name === './useClusterTrace' ? { useClusterTrace: () => view } : {}
   const scope = vue.effectScope()
-  scope.run(() => new Function('require', 'module', 'exports', 'defineProps', code)(imports, module, module.exports, () => props))
+  scope.run(() => new Function('require', 'module', 'exports', 'defineProps', 'defineOptions', code)(imports, module, module.exports, () => props, () => {}))
   return { ...module.exports, scope, props, access, calls }
 }
 

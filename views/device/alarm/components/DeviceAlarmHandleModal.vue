@@ -1,6 +1,7 @@
 <template>
-  <a-modal :open="Boolean(state.record)" :width="600" :title="$t('DeviceAlarm.workspace.handle')"
-    :confirm-loading="state.busy" :closable="!state.busy" :mask-closable="!state.busy" :keyboard="!state.busy"
+  <a-modal :open="Boolean(state.record)" width="min(600px, calc(100vw - 48px))" :title="$t('DeviceAlarm.workspace.handle')"
+    :confirm-loading="state.busy" :closable="!state.busy" :mask-closable="false" :keyboard="!state.busy"
+    destroy-on-close
     :cancel-button-props="{ disabled: state.busy }" :ok-text="$t('DeviceAlarm.workspace.confirmHandle')"
     @cancel="emit('close')" @ok="emit('submit')">
     <template v-if="state.record">

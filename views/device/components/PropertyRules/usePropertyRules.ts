@@ -1,13 +1,18 @@
+import { propertyUnitSymbols } from '../../alarm/hooks/usePropertyUnits'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore, useMenuStore } from '@jetlinks-web-core/store'
 import { useI18n } from 'vue-i18n'
-import type { ThingModelProperty, ThingPropertyPreprocess } from '../../alarm/types'
+import type { ThingModelProperty } from '../../alarm/types'
 import { propertyIdOf, propertyNameOf } from '../../alarm/utils'
 import { isEmptyRule, parseRule } from './codec'
-import { loadRules, type RuleScope } from './service'
+import { loadRules, type RuleScope, type RuleSnapshot } from './service'
 import { summarizeRuleRows } from './summary'
 
+/**
+ * 面板持有作用域内已保存的规则快照及过滤、分页、深链状态。首次展示、切换对象或写后刷新时加载。
+ * 只接纳最近一代结果，换对象先清空旧快照；折叠只改变可见性，卸载由面板作废请求并释放观察器。
+ */
 export function usePropertyRules(props: { scope: RuleScope; properties: ThingModelProperty[]; presentation?: 'inline' | 'detail' }) {
   const permission = useAuthStore()
   const menu = useMenuStore()
@@ -20,8 +25,7 @@ export function usePropertyRules(props: { scope: RuleScope; properties: ThingMod
   const configurationFilter = ref<'all' | 'configured' | 'unconfigured'>('all')
   const expandedGroups = ref<string[]>([])
   const visibleCounts = ref<Record<string, number>>({})
-  const product = ref<ThingPropertyPreprocess[]>([])
-  const device = ref<ThingPropertyPreprocess[]>([])
+  const rules = ref(new Map<string, RuleSnapshot>())
   const editorOpen = ref(false)
   const selected = ref<ThingModelProperty>()
   const addedIds = ref<string[]>([])
@@ -36,16 +40,14 @@ export function usePropertyRules(props: { scope: RuleScope; properties: ThingMod
     if (sceneMenu.value) menu.jumpPage(sceneMenu.value)
   }
   const propertyRows = computed(() => {
-    const productMap = new Map(product.value.map((item) => [item.property, item]))
-    const deviceMap = new Map(device.value.map((item) => [item.property, item]))
     return props.properties.map((property) => {
       const id = propertyIdOf(property)
-      const own = deviceMap.get(id)
-      const raw = own ?? productMap.get(id)
-      const source = raw?.enabled === false ? 'disabled' : own ? (isEmptyRule(own) ? 'disabled' : 'device') : raw ? 'product' : 'none'
+      const snapshot = rules.value.get(id)
+      const raw = snapshot?.raw
+      const source = raw?.enabled === false ? 'disabled' : snapshot?.hasOverride ? (isEmptyRule(snapshot.raw) ? 'disabled' : 'device') : raw ? 'product' : 'none'
       const rule = parseRule(raw)
-      return { id, property, name: propertyNameOf(property), raw, hasOverride: Boolean(own), source, rule,
-        effects: summarizeRuleRows(rule, property, t) }
+      return { id, property, name: propertyNameOf(property), raw, hasOverride: Boolean(snapshot?.hasOverride), source, rule,
+        effects: summarizeRuleRows(rule, property, t, propertyUnitSymbols.value) }
     })
   })
   const selectedRow = computed(() => propertyRows.value.find(row => row.id === propertyIdOf(selected.value ?? {})))
@@ -124,14 +126,13 @@ export function usePropertyRules(props: { scope: RuleScope; properties: ThingMod
   function finishAdding(id: string) { addedIds.value = addedIds.value.filter(value => value !== id) }
   async function load() {
     const token = ++generation
-    if (!props.scope.productId) return
+    if (!props.scope.productId) { loading.value = false; failed.value = false; return }
     loading.value = true
     failed.value = false
     try {
       const result = await loadRules(props.scope)
       if (token !== generation) return
-      product.value = result.product
-      device.value = result.device
+      rules.value = result.effective
     } catch { if (token === generation) failed.value = true }
     finally { if (token === generation) loading.value = false }
   }
@@ -150,6 +151,7 @@ export function usePropertyRules(props: { scope: RuleScope; properties: ThingMod
   }
   watch([() => props.scope.productId, () => props.scope.deviceId], (_value, previous) => {
     if (previous?.length) close(false)
+    rules.value = new Map()
     visibleCounts.value = {}
     addedIds.value = []
     draftIds.value = []

@@ -58,6 +58,7 @@ export function supportsProductCodec(product: Partial<ProductItem>) {
 export function buildProductDetailTabs(product: Partial<ProductItem>, options: {
   showAlarm: boolean
   showRules?: boolean
+  showMetrics: boolean
   showFirmware: boolean
   showDashboard: boolean
   isNoCommunity: boolean
@@ -68,7 +69,7 @@ export function buildProductDetailTabs(product: Partial<ProductItem>, options: {
     { key: 'Metadata', labelKey: 'Detail.index.478940-10', icon: 'ApartmentOutlined', group: 'Model' },
   ]
   if (options.showRules !== false) tabs.push({ key: 'AlarmConfig', labelKey: 'PropertyRules.title', icon: 'ControlOutlined', group: 'Processing' })
-  tabs.push({ key: 'Metrics', labelKey: 'Product.detail.metricCalculation', icon: 'LineChartOutlined', group: 'Processing' })
+  if (options.showMetrics) tabs.push({ key: 'Metrics', labelKey: 'Product.detail.metricCalculation', icon: 'LineChartOutlined', group: 'Processing' })
   const features = product.features || []
   if (options.showDashboard) tabs.push({ key: 'Dashboard', labelKey: 'Detail.index.478940-20', icon: 'DashboardOutlined', group: 'Operations' })
   if (options.showAlarm) {

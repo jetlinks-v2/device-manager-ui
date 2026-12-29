@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
@@ -14,9 +15,11 @@ function compile(path,dependencies,globals={}) {
   for(const [key,value]of Object.entries(dependencies))if(key.startsWith('../Metadata/'))aliases[key.replace('../Metadata/','../')]=value
   const require=id=>{
     if(id in aliases)return aliases[id]
+    if(id==='vue')return vue
+    if(id==='./hooks/useMetadataUnits')return {useUnit:()=>({unitOptions:vue.ref([])}),useSaveUnit:()=>({unitOptions:vue.ref([])})}
     if(id.startsWith('@jetlinks-web-core/components/Metadata/'))return compile('../../../jetlinks-web-core/src/components/Metadata/'+id.slice('@jetlinks-web-core/components/Metadata/'.length)+(/\.ts$/.test(id)?'':'.ts'),dependencies,globals)
-    if(id==='../components/Object/rules')return createComponentLoader()(new URL('../../../jetlinks-web-core/src/components/Metadata/components/Object/rules.ts',import.meta.url).pathname)
-    if(id==='./context' && path.includes('useThingModelEditor'))return createComponentLoader({'../../views/device/data':{getEventLevels:()=>[]},'../Metadata/defaults':defaults})(new URL('../components/ThingModelEditor/context.ts',import.meta.url).pathname)
+    if(id==='../components/Object/rules')return createComponentLoader()(fileURLToPath(new URL('../../../jetlinks-web-core/src/components/Metadata/components/Object/rules.ts',import.meta.url)))
+    if(id==='./context' && path.includes('useThingModelEditor'))return createComponentLoader({'../../views/device/data':{getEventLevels:()=>[]},'../Metadata/defaults':defaults})(fileURLToPath(new URL('../components/ThingModelEditor/context.ts',import.meta.url)))
     assert.fail(`Missing test boundary: ${id}`)
   }
   new Function('require','exports',...Object.keys(globals),code)(require,exports,...Object.values(globals))
@@ -111,7 +114,7 @@ test('identifier edits retain original update permissions and use the complete-m
 let cloneCalls=0
 const editorModule=compile('../components/ThingModelEditor/useThingModelEditor.ts',{
   'vue-i18n':{useI18n:()=>({t:key=>key})},
-  '../Metadata/validation':createComponentLoader()(new URL('../components/Metadata/validation.ts',import.meta.url).pathname),
+  '../Metadata/validation':createComponentLoader()(fileURLToPath(new URL('../components/Metadata/validation.ts',import.meta.url))),
   vue,'@vueuse/core':{useElementSize:()=>({width:vue.ref(1200)}),useFullscreen:()=>({isFullscreen:vue.ref(false),toggle(){}})},
   'lodash-es':{...lodash,cloneDeep:value=>{cloneCalls++;return lodash.cloneDeep(value)}},'async-validator':Schema.default||Schema,'../Metadata/utils':utils,
   '../Metadata/context':{useFormContext:()=>{}},'../Metadata/consts':{},

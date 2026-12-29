@@ -1,0 +1,45 @@
+
+.resource-package-steps { margin-bottom: 24px; }
+.resource-package-steps :deep(.resource-package-step--clickable .ant-steps-item-container) { cursor: pointer; }
+.resource-package-type { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.resource-package-type__card {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 20px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 88px;
+  padding: 16px;
+  border: 1px solid var(--color-jet-border, rgba(0, 0, 0, 0.09));
+  border-radius: 8px;
+  background: var(--color-jet-fill, #fff);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s;
+}
+.resource-package-type__card:hover:not(:disabled) { border-color: var(--jet-theme-primary); }
+.resource-package-type__card.is-selected { border-color: var(--jet-theme-primary); background: var(--color-jet-primary-bg, rgba(22, 119, 255, 0.06)); }
+.resource-package-type__card.is-disabled { cursor: not-allowed; opacity: 0.5; }
+.resource-package-type__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--color-jet-primary-bg, rgba(22, 119, 255, 0.08));
+  color: var(--jet-theme-primary);
+  font-size: 18px;
+}
+.resource-package-type__content { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
+.resource-package-type__content strong { font-weight: 500; }
+.resource-package-type__content small { color: var(--color-jet-text-secondary, rgba(0, 0, 0, 0.45)); line-height: 1.5; }
+.resource-package-type__check { color: var(--jet-theme-primary); font-size: 18px; }
+@media (max-width: 640px) { .resource-package-type { grid-template-columns: 1fr; } }
+.resource-alert { margin-top: 16px; }
+.resource-alert--basic { margin: 0 0 16px; }
+.resource-grid { margin-top: 12px; }
+.metadata-preview { max-height: 520px; overflow: auto; background: #fafafa; }
+.storage-policy-help { margin-left: 2px; }
+.device-type-option { display: flex; align-items: center; justify-content: space-between; }

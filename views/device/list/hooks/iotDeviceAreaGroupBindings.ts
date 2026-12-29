@@ -32,8 +32,7 @@ export async function reassignIotDevicesToArea(areaId: string, devices: IotDevic
   const deviceIds = uniqueIds(devices.map((device) => device.id))
   if (!deviceIds.length) return
 
-  // 由设备视角接口原子完成首次绑定或换绑，不再读取、解绑不可见的旧空间。
-  await bindDevicesSpaceArea_api(areaId, deviceIds)
+  await bindDevicesSpaceArea_api(areaId, deviceIds, true)
 }
 
 export async function saveIotDeviceAreaGroupBindings(input: SaveIotDeviceAreaGroupBindingsInput) {

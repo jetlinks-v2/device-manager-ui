@@ -2,34 +2,15 @@
   <DeviceTable ref="tableRef" type="All" :productId="productId" :data="data" />
 </template>
 
-<script setup>
-import DeviceTable from './DeviceTable.vue';
-
-const props = defineProps({
-  productId: {
-    type: String,
-    default: '',
-  },
-  data: {
-    type: Object,
-    default: () => ({})
-  },
-});
-
-const tableRef = ref()
-const onSave = () => {
-  return new Promise((resolve, reject) => {
-    tableRef.value
-        .onSave()
-        .then((dt) => {
-          resolve(dt);
-        })
-        .catch((err) => {
-          reject(err);
-        });
-  });
-};
-
+<script setup lang="ts">
+import { ref } from 'vue'
+import DeviceTable from './DeviceTable.vue'
+import type { ConditionFilterTerm } from '@jetlinks-web-core/components/ConditionFilter'
+import type { FirmwareSelectionResult } from '../firmwareDeviceSelection'
+withDefaults(defineProps<{ productId?: string; data?: ConditionFilterTerm[] }>(), { productId: '', data: () => [] })
+const tableRef = ref<{ onSave: () => Promise<FirmwareSelectionResult> }>()
+// 历史入口保留 expose 命令，新的选择弹窗直接组合 DeviceTable。
+const onSave = async () => tableRef.value?.onSave() ?? false
 defineExpose({ onSave })
 </script>
 

@@ -1,3 +1,11 @@
+/* 详情主图标与元数据链接统一对齐全站「澄净浮岛 · 深墨克制」规范，去除旧浅蓝装饰底块。 */
+:deep(.cloud-detail-header__icon) {
+  border-radius: var(--r-5, 12px);
+  border: 1px solid var(--shell-border, #f2f3f5);
+  background: var(--shell-surface-subtle, #f7f8fa);
+  color: var(--shell-active-bg, #282342);
+}
+
 .dd-summary-action.ant-btn {
   display: inline-flex;
   align-items: center;
@@ -25,3 +33,21 @@
   vertical-align: top;
 }
 .dd-summary-device-id > .dd-summary-action { min-width: 0; }
+
+.dd-information {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.dd-information-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  width: min(26rem, 80vw);
+  max-height: 60vh;
+  overflow: auto;
+}
+.dd-information-fields { width: 100%; }
+.dd-information-panel .dd-information-fields:empty::before {
+  content: attr(data-empty);
+  color: var(--ink-2);
+}

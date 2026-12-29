@@ -1,12 +1,15 @@
 import type { ModbusParseView, ModbusTranslate } from '../types'
-import { computed, watch, onScopeDispose } from 'vue'
+import { computed, watch, getCurrentInstance, onActivated, onDeactivated, onScopeDispose } from 'vue'
 import { testCode } from '@device-manager-ui/api/instance'
 import type { PayloadHelpers } from '../protocol/payload'
 import type { DebugState } from './useDebugState'
 import type { FrameHelpers } from '../protocol/frames'
 import type { MappingConfiguration } from '../mapping/useMappingConfiguration'
 
-/** 从原组件搬迁 Decode，保持原有业务规则与执行逻辑。 */
+/**
+ * 解码会话写入解码结果和忙碌标记。报文、基址、链路或映射变化即令旧结果失效，防抖后只发送完整帧。
+ * 作用域结束时取消计时和回写。停用期间不发请求，恢复只补被打断或输入已变化的解码。
+ */
 export function useDecode(
   translate: ModbusTranslate,
   payloadHelpers: Pick<PayloadHelpers, 'normalizeDecodeInput'>,
@@ -30,6 +33,8 @@ export function useDecode(
   // ==================== Debug: Decode ====================
   let autoDecodeDebounceTimer: ReturnType<typeof setTimeout> | null = null
   let decodeRequest = 0
+  let active = true
+  let needsDecode = false
 
   /** 原始数据或映射变化时：在可识别为完整 Modbus 帧且已配置映射时自动调用解码 */
   async function tryAutoDecode() {
@@ -71,6 +76,10 @@ export function useDecode(
     decodeRequest++
     decoding.value = false
     decodeResult.value = null
+    if (!active) {
+      needsDecode = true
+      return
+    }
     if (autoDecodeDebounceTimer) clearTimeout(autoDecodeDebounceTimer)
     autoDecodeDebounceTimer = setTimeout(() => {
       autoDecodeDebounceTimer = null
@@ -90,10 +99,23 @@ export function useDecode(
   )
   function stopAutoDecodeTimer() {
     decodeRequest++
+    decoding.value = false
     if (autoDecodeDebounceTimer) {
       clearTimeout(autoDecodeDebounceTimer)
       autoDecodeDebounceTimer = null
     }
+  }
+  if (getCurrentInstance()) {
+    onDeactivated(() => {
+      active = false
+      needsDecode = decoding.value || autoDecodeDebounceTimer != null
+      stopAutoDecodeTimer()
+    })
+    onActivated(() => {
+      active = true
+      if (needsDecode) scheduleAutoDecode()
+      needsDecode = false
+    })
   }
   onScopeDispose(stopAutoDecodeTimer)
 

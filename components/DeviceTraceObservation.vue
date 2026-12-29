@@ -1,7 +1,7 @@
 <template>
   <a-descriptions v-if="items.length" :column="1" size="small" class="device-trace-observation">
     <a-descriptions-item v-for="item in items" :key="item.key" :label="item.label">
-      <a-typography-text :copyable="item.key === 'snapshot.requestId' || item.key === 'sip.callId'">
+      <a-typography-text :copyable="['snapshot.requestId', 'sip.callId', 'onvif.requestId'].includes(item.key)">
         {{ item.value }}
       </a-typography-text>
     </a-descriptions-item>

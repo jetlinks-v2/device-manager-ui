@@ -1,4 +1,4 @@
-import { computed, provide, reactive, ref, watch } from 'vue'
+import { computed, provide, reactive, ref, watch, markRaw } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { REGION_KEY, type RegionState } from './hooks'
 import { i18nText } from '@jetlinks-web-core/components'
@@ -34,6 +34,7 @@ export function useRegionWorkspace() {
     mapInit: mapInit,
     edit: false,
     editType: 'add',
+    weatherLocations: markRaw(weatherLocations),
     treeMask: false,
     saveCache: undefined,
     stateInit: stateInit,
@@ -57,8 +58,8 @@ export function useRegionWorkspace() {
     selectCode.value = code || ''
 
     if (node.properties?.partition === 'geoJson') {
-      mapRef.value?.showGeoJson(node.geoJson)
       regionState.type = MAP_TOOL.geoJson
+      mapRef.value?.showGeoJson(node.geoJson)
     } else if(node.properties?.partition === 'manual') {
       layerSetData(node.geoJson, false)
       } else {
@@ -81,6 +82,7 @@ export function useRegionWorkspace() {
     regionState.edit = false
     regionState.treeMask = false
     regionState.saveCache = undefined
+    regionState.builtinDraft = undefined
     regionState.type = undefined
     regionState.editType = 'add'
     mapInit()

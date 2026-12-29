@@ -1,0 +1,77 @@
+.tags-card {
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    transition: all 0.3s ease;
+    border: 1px solid #f0f0f0;
+    margin-top: 16px;
+    margin-bottom: 16px;
+
+    &:hover {
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+        border-color: #d9d9d9;
+    }
+
+    :deep(.ant-card-head) {
+        border-bottom: 1px solid #f0f0f0;
+        padding: 12px 24px;
+        min-height: 48px;
+    }
+
+    :deep(.ant-card-body) {
+        padding: 16px 20px;
+    }
+}
+
+.compact-descriptions {
+    :deep(.ant-descriptions-item-label) {
+        font-size: 13px;
+        padding: 8px 12px;
+    }
+
+    :deep(.ant-descriptions-item-content) {
+        font-size: 13px;
+        padding: 8px 12px;
+    }
+
+    :deep(.ant-descriptions-row) {
+        > td {
+            padding-bottom: 8px;
+        }
+    }
+}
+
+.card-title {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 15px;
+    font-weight: 500;
+    color: rgba(0, 0, 0, 0.85);
+
+    &.has-title-before {
+        position: relative;
+        padding-left: 10px;
+
+        > .title-before {
+            position: absolute;
+            left: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 4px;
+            height: 16px;
+            background-color: @primary-color;
+            border-radius: 0 3px 3px 0;
+        }
+
+        .card-title__actions {
+            flex-shrink: 0;
+        }
+    }
+}
+
+.edit-button {
+    padding: 0;
+    height: auto;
+    font-size: 14px;
+}

@@ -12,7 +12,7 @@ import { createDeviceDetailAgentTools } from '../views/device/list/agent/deviceD
 import { createDeviceAnalysisTools } from '../agentCapabilities/deviceAnalysis/tools'
 import { toAiClientToolSessionDefinition } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi'
 import { request } from '@jetlinks-web/core'
-import { deviceAlarmApi } from '../views/device/alarm/api'
+import { deviceAlarmApi } from '../api/deviceAlarm'
 import { buildPreprocessPayload, createEmptyNotification, getAlarmProcessor, getNotifyProcessor } from '../views/device/alarm/utils'
 import { iotDeviceDetailRealApi } from '../views/device/list/services/iotDeviceDetailReal.service'
 import { mapApiDevice } from '../views/device/list/services/adapters/iotDeviceApiAdapter'

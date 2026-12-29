@@ -1,10 +1,13 @@
 import type { ModbusDebugPersistPayload, ModbusMappingProps } from '../types'
-import { nextTick, watch } from 'vue'
+import { nextTick, watch, onScopeDispose } from 'vue'
 import type { MappingConfiguration } from '../mapping/useMappingConfiguration'
 import type { DebugState } from './useDebugState'
 import type { DecodeSimulation } from './useDecodeSimulation'
 
-/** 从原组件搬迁 DebugDraft，保持原有业务规则与执行逻辑。 */
+/**
+ * 本地草稿仅保存输入，不保存调试结果，也不请求后端。工作区停用、切换或销毁前取消计时并按原键落盘，
+ * 恢复期间屏蔽防抖写入。新目标没有有效缓存时也要清空上一份输入，防止报文跨设备回显。
+ */
 export function useDebugDraft(
   props: ModbusMappingProps,
   mappingConfiguration: Pick<MappingConfiguration, 'instanceStore' | 'thingId'>,
@@ -34,21 +37,32 @@ export function useDebugDraft(
   }
 
   let modbusDebugRestoring = false
+  let draftKey: string | undefined
+  let restoreVersion = 0
 
   let modbusDebugPersistTimer: ReturnType<typeof setTimeout> | null = null
 
   let decodeSimDebounceTimer: ReturnType<typeof setTimeout> | null = null
 
   function restoreModbusDebugDraft() {
-    if (typeof localStorage === 'undefined') return
+    stopDebugDraftTimers()
+    if (draftKey && draftKey !== modbusDebugStorageKey()) persistModbusDebugDraft()
+    draftKey = modbusDebugStorageKey()
+    modbusDebugRestoring = true
+    decodePayload.value = ''
+    decodeSimAddressStr.value = ''
+    decodePduCoilBase.value = 0
+    encodeInputs.value = [{ property: '', value: '' }]
+    encodeDebugMode.value = 'write'
+    readEncodeProps.value = []
     try {
-      const raw = localStorage.getItem(modbusDebugStorageKey())
+      if (typeof localStorage === 'undefined') return
+      const raw = localStorage.getItem(draftKey)
       if (!raw) return
       const data = JSON.parse(raw) as ModbusDebugPersistPayload & {
         v?: number
       }
       if ((data.v !== 2 && data.v !== 3) || typeof data.decodePayload !== 'string') return
-      modbusDebugRestoring = true
       decodePayload.value = data.decodePayload
       decodeSimAddressStr.value =
         data.v === 3 && typeof data.decodeSimAddressStr === 'string' ? data.decodeSimAddressStr : ''
@@ -69,12 +83,15 @@ export function useDebugDraft(
       readEncodeProps.value = Array.isArray(data.readEncodeProps)
         ? data.readEncodeProps.filter((x) => typeof x === 'string' && x.trim())
         : []
+    } catch {
+      // 浏览器禁用存储或历史草稿损坏时，保留本次会话的空白输入。
+    } finally {
+      const restored = ++restoreVersion
       nextTick(() => {
+        if (restored !== restoreVersion) return
         modbusDebugRestoring = false
         regenerateDecodeSimFrame()
       })
-    } catch {
-      modbusDebugRestoring = false
     }
   }
 
@@ -93,7 +110,7 @@ export function useDebugDraft(
         encodeDebugMode: encodeDebugMode.value,
         readEncodeProps: [...readEncodeProps.value]
       }
-      localStorage.setItem(modbusDebugStorageKey(), JSON.stringify(payload))
+      localStorage.setItem(draftKey ?? modbusDebugStorageKey(), JSON.stringify(payload))
     } catch {
       /* 配额或其它限制 */
     }
@@ -127,7 +144,7 @@ export function useDebugDraft(
   watch(encodeDebugMode, schedulePersistModbusDebugDraft)
 
   watch(readEncodeProps, schedulePersistModbusDebugDraft, { deep: true })
-  /** 与原组件卸载阶段相同：只清理原有的两个草稿/模拟防抖定时器。 */
+
   function stopDebugDraftTimers() {
     if (modbusDebugPersistTimer) {
       clearTimeout(modbusDebugPersistTimer)
@@ -138,6 +155,11 @@ export function useDebugDraft(
       decodeSimDebounceTimer = null
     }
   }
+
+  onScopeDispose(() => {
+    restoreVersion++
+    stopDebugDraftTimers()
+  })
 
   return {
     DEBUG_PERSIST_VERSION,

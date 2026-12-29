@@ -10,10 +10,35 @@ export function useDeviceListViewport(
 ) {
   const viewport = ref<HTMLElement>(), table = ref<ScrollInstance>(), cards = ref<ScrollInstance>()
   const { width, height } = useElementSize(viewport)
-  const compact = computed(() => width.value > 0 && width.value < 640)
-  const tableRowHeight = computed(() => model.value.activeType === 'gateway' && model.value.monitorCell ? 88 : 72)
-  const cardHeight = computed(() => model.value.activeType === 'gateway' && model.value.monitorCell ? (width.value <= 420 ? 272 : 240) : width.value <= 420 ? 184 : 168)
-  const headerHeight = 48
+  // 以表体内容宽度决定拆列，避免占位式纵向滚动条在临界宽度触发额外横滚。
+  // 表格与卡片切换时跟随实例重新绑定，useElementSize 在作用域销毁时释放观察器。
+  const tableBody = computed(() => table.value && viewport.value?.querySelector<HTMLElement>('.ant-table-body'))
+  const { width: bodyWidth } = useElementSize(tableBody)
+  const availableWidth = computed(() => bodyWidth.value || width.value)
+  const compact = computed(() => width.value > 0 && width.value < 768)
+  const hasMonitor = computed(() => model.value.activeType === 'gateway' && !!model.value.monitorCell)
+  // 虚拟行等高，按最长摘要预留空态、两条读数和“查看全部”，避免滚动位置累积偏差。
+  const readingCount = computed(() => {
+    let count = -1
+    for (const row of model.value.rows) {
+      count = Math.max(count, row.latestValues?.length ?? -1)
+      if (count >= 3) return 3
+    }
+    return count
+  })
+  const tableRowHeight = computed(() => {
+    if (readingCount.value === 3) return 144
+    if (readingCount.value === 2) return 112
+    return hasMonitor.value ? 88 : 72
+  })
+  const cardHeight = computed(() => {
+    // 420px 及以下状态另起一行；选择、操作和范围编辑各留 44px 触控空间。
+    const content = width.value <= 420 ? 292 : 240
+    // 每条时间详情和“查看全部”各有独立的 44px 点按区域。
+    const latest = readingCount.value < 0 ? 0 : [40, 80, 152, 200][readingCount.value]
+    return content + (hasMonitor.value ? 80 : 0) + latest
+  })
+  const headerHeight = 44
   const bodyHeight = computed(() => Math.max(1, height.value - headerHeight))
   let top = 0, restoring = false, restoreVersion = 0
   function visible(range?: Range) {
@@ -62,5 +87,5 @@ export function useDeviceListViewport(
     fillViewport()
   }, { flush: 'post' })
   onScopeDispose(() => { restoreVersion++ })
-  return { viewport, table, cards, compact, availableWidth: width, tableRowHeight, cardHeight, bodyHeight, tableScroll, cardRange, captureReading }
+  return { viewport, table, cards, compact, availableWidth, tableRowHeight, cardHeight, headerHeight, bodyHeight, tableScroll, cardRange, captureReading }
 }

@@ -1,7 +1,7 @@
 <template>
   <div class="property-formula">
     <MathExpressionEditor v-if="editing" :model-value="pending" :context="context" :functions-error="error" :disabled="disabled" autofocus @retry-functions="refresh" @update:model-value="update" @invalid="check">
-      <template #view-tools="{finish}"><a-button type="text" size="small" :title="$t('DeviceAlarm.action.cancel')" :aria-label="$t('DeviceAlarm.action.cancel')" @click="cancel"><AIcon type="CloseOutlined" /></a-button><a-button type="text" size="small" :disabled="invalid" :title="$t('PropertyRules.correction.done')" :aria-label="$t('PropertyRules.correction.done')" @click="done(finish)"><AIcon type="CheckOutlined" /></a-button></template>
+      <template #view-tools="{finish}"><a-button type="default" size="small" class="shell-compact-action" :title="$t('DeviceAlarm.action.cancel')" :aria-label="$t('DeviceAlarm.action.cancel')" @click="cancel"><template #icon><AIcon type="CloseOutlined" /></template></a-button><a-button type="default" size="small" class="shell-compact-action" :disabled="invalid" :title="$t('PropertyRules.correction.done')" :aria-label="$t('PropertyRules.correction.done')" @click="done(finish)"><template #icon><AIcon type="CheckOutlined" /></template></a-button></template>
     </MathExpressionEditor>
     <button v-else type="button" class="property-formula__preview" :disabled="disabled" :aria-label="$t('PropertyRules.correction.edit')" @click="start">
       <PropertyFormulaView :expression="modelValue" :property="property" :context="context" />

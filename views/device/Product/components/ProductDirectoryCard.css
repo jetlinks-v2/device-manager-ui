@@ -1,7 +1,7 @@
 .product-directory-card {
   --card-shell-shadow: none;
   --panel-radius: var(--r-6, 16px);
-  --card-summary-footer-padding: 8px 16px;
+  --card-summary-footer-padding: 0 16px;
   --bg: var(--shell-border, var(--line));
   border-color: var(--shell-border, var(--line));
   background: var(--shell-surface-solid, var(--bg-solid));
@@ -46,6 +46,8 @@
   color: var(--ink-2);
 }
 .product-directory-card__state {
+  flex: none;
+  white-space: nowrap;
   min-height: 20px;
   font-size: var(--fs-12);
 }
@@ -110,10 +112,18 @@
 .product-directory-card__footer {
   width: 100%;
 }
+.product-directory-card :deep(.card-summary__subtitle) {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.product-directory-card :deep(.card-summary__title-row) {
+  align-items: center;
+}
 .product-directory-card__icon-btn.ant-btn {
-  width: 28px;
-  height: 28px;
-  min-width: 28px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
   padding: 0;
   display: inline-flex;
   align-items: center;
@@ -137,7 +147,7 @@
   color: var(--ink-2);
 }
 .product-device-count.ant-btn {
-  height: 28px;
+  height: 44px;
   padding: 0 8px;
   margin-inline-start: -8px;
   border-radius: var(--r-pill, 999px);

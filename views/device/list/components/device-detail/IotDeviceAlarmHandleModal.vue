@@ -5,16 +5,28 @@
     :ok-text="$t('DeviceAlarm.record.confirm')"
     :cancel-text="$t('DeviceAlarm.action.cancel')"
     :confirm-loading="loading"
-    :ok-button-props="{ disabled: readonly }"
+    :closable="readonly || !loading"
+    :cancel-button-props="{ disabled: loading }"
+    :mask-closable="false"
     destroy-on-close
     @ok="handleSubmit"
     @cancel="close"
   >
-    <a-form ref="formRef" layout="vertical" :model="form" :rules="rules">
+    <a-alert v-if="error" type="error" show-icon :message="error" class="alarm-handle-modal__alert">
+      <template v-if="readonly" #action>
+        <a-button size="small" @click="retryHistory">{{ $t('UnifiedDeviceList.retry') }}</a-button>
+      </template>
+    </a-alert>
+    <a-skeleton v-if="readonly && loading" active :title="false" :paragraph="{ rows: 3 }" />
+    <a-descriptions v-else-if="readonly && !error" bordered :column="1" size="small">
+      <a-descriptions-item :label="$t('DeviceAlarm.record.handleDescription')">
+        <div class="alarm-handle-modal__readonly-text">{{ form.describe || $t('comm.table.empty-2') }}</div>
+      </a-descriptions-item>
+    </a-descriptions>
+    <a-form v-else-if="!readonly" ref="formRef" layout="vertical" :model="form" :rules="rules">
       <a-form-item :label="$t('DeviceAlarm.record.handleDescription')" name="describe">
         <a-textarea
           v-model:value="form.describe"
-          :disabled="readonly"
           :rows="6"
           :maxlength="200"
           show-count
@@ -22,81 +34,26 @@
         />
       </a-form-item>
     </a-form>
+    <template v-if="readonly" #footer>
+      <a-button @click="close">{{ $t('IotDeviceDetail.common.close') }}</a-button>
+    </template>
   </a-modal>
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
-import { useI18n } from 'vue-i18n'
-import { message } from 'ant-design-vue'
-import { iotDeviceDetailRealApi } from '../../services/iotDeviceDetailReal.service'
-
-const props = defineProps<{
-  open: boolean
-  record?: Record<string, any> | null
-  readonly?: boolean
-}>()
-
-const emit = defineEmits<{
-  (event: 'update:open', value: boolean): void
-  (event: 'success'): void
-}>()
-
-const { t: $t } = useI18n()
-const loading = ref(false)
-const formRef = ref()
-const form = reactive({ describe: '' })
-const title = computed(() => (props.readonly ? $t('DeviceAlarm.record.detail') : $t('DeviceAlarm.record.handle')))
-const rules = computed(() => ({
-  describe: [{ required: !props.readonly, message: $t('DeviceAlarm.record.handleDescriptionPlaceholder') }],
-}))
-
-watch(
-  () => [props.open, props.record?.id, props.readonly] as const,
-  async ([open]) => {
-    if (!open) return
-    form.describe = props.readonly ? await loadLatestHandleDescription() : ''
-  },
-  { immediate: true },
-)
-
-async function loadLatestHandleDescription() {
-  const recordId = String(props.record?.id ?? '')
-  if (!recordId) return ''
-  const resp: any = await iotDeviceDetailRealApi.queryAlarmHandleHistory(recordId, {
-    sorts: [{ name: 'handleTime', order: 'desc' }],
-    terms: [{ column: 'alarmRecordId', termType: 'eq', value: recordId }],
-  })
-  const row = resp?.result?.data?.[0]
-  return row?.description || row?.describe || ''
-}
-
-async function handleSubmit() {
-  if (props.readonly) {
-    close()
-    return
-  }
-  await formRef.value?.validate()
-  loading.value = true
-  try {
-    const record = props.record ?? {}
-    await iotDeviceDetailRealApi.handleAlarmByDevice({
-      describe: form.describe,
-      type: 'user',
-      state: 'normal',
-      alarmRecordId: record.id || '',
-      alarmConfigId: record.alarmConfigId || '',
-      alarmTime: record.alarmTime || '',
-    })
-    message.success($t('DeviceAlarm.record.handleSuccess'))
-    emit('success')
-    close()
-  } finally {
-    loading.value = false
-  }
-}
-
-function close() {
-  emit('update:open', false)
-}
+import { useIotDeviceAlarmHandleModal, IotDeviceAlarmHandleModalProps, type IotDeviceAlarmHandleModalEvents } from './useIotDeviceAlarmHandleModal'
+const props = defineProps<IotDeviceAlarmHandleModalProps>()
+const emit = defineEmits<IotDeviceAlarmHandleModalEvents>()
+const { error, $t, loading, formRef, form, title, rules, handleSubmit, retryHistory, close } = useIotDeviceAlarmHandleModal(props, emit)
 </script>
+
+<style scoped lang="less">
+.alarm-handle-modal__alert {
+  margin-bottom: var(--space-3);
+}
+
+.alarm-handle-modal__readonly-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+</style>

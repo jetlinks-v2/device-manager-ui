@@ -16,6 +16,10 @@
     <IotAddDeviceProductStep
       :open="open"
       :available-products="availableProducts"
+      :products="availableProducts"
+      :total="availableProducts.length"
+      :loading="productLoading"
+      :message="productMessage"
       :library-products="libraryProducts"
       :selected-product-key="selectedProductKey"
       :selected-template-key="selectedTemplateKey"

@@ -15,6 +15,7 @@ import {
   shouldInlineDevicePropertyAggregate,
 } from '../views/device/agentTools/propertyAggregateSupport.ts'
 import {
+  collectBoundedIotDevicePropertyHistory,
   createIotDevicePropertyAggregateFields,
   createIotDevicePropertyAggregatePlan,
   aggregateIotDeviceGeoPointHistory,
@@ -33,6 +34,31 @@ const metadata = {
     { id: 'enabled', name: 'Enabled', valueType: { type: 'boolean' } },
   ],
 }
+
+for (const [budget, available] of [[9500, 9500], [3333, 4000], [3334, 3334]]) {
+  test(`共享轨迹预算 ${budget} 条按固定页宽读取，尾页仅在本地裁剪`, async () => {
+    const offsets: number[] = []
+    const rows = Array.from({ length: available }, (_, index) => ({ index, longitude: index / 100 }))
+    const result = await collectBoundedIotDevicePropertyHistory(async (pageIndex, pageSize) => {
+      const offset = pageIndex * pageSize
+      offsets.push(offset)
+      return { total: available, data: rows.slice(offset, offset + pageSize) }
+    }, budget)
+    assert.deepEqual(offsets, Array.from({ length: Math.ceil(budget / 1000) }, (_, i) => i * 1000))
+    assert.equal(result.records.length, budget)
+    result.records.forEach((row, index) => assert.deepEqual(row, rows[index]))
+    assert.deepEqual(result.records.at(-1), rows[budget - 1])
+    assert.equal(result.truncated, available > budget)
+  })
+}
+
+test('总数倒退时即使记录恰好凑齐旧总数也不能证明分页一致', async () => {
+  const result = await collectBoundedIotDevicePropertyHistory(async index => index
+    ? { total: 2, data: [{ index: 2 }] }
+    : { total: 3, data: [{ index: 0 }, { index: 1 }] }, 10, 2)
+  assert.equal(result.total, 3)
+  assert.equal(result.truncated, true)
+})
 
 test('aggregate interval inference only applies to absent input and preserves explicit values', () => {
   const range = { start: 0, end: 60 * 60 * 1000 }
@@ -234,6 +260,35 @@ test('buckets complex property history deterministically and merges it with scal
       temperature: 22,
     },
   ])
+})
+
+test('标量先转 ISO 再合并本地跨日轨迹，同桶保留零值，缺少任一来源不补值', () => {
+  const midnight = new Date(2030, 0, 2).getTime()
+  const scalar = { property: 'temperature', alias: 'temperature', agg: 'AVG' as const }
+  const geo = { property: 'location', alias: 'location', agg: 'LAST' as const }
+  const scalarRows = normalizeDevicePropertyAggregateData([
+    { time: '2030-01-02 00:00:00', temperature: 0 },
+    { time: midnight - 60000, temperature: 3 },
+  ], metadata, [scalar], value => value).reverse()
+  const geoRows = aggregateDevicePropertyGeoPointHistory({ location: [
+    { timestamp: midnight + 5000, value: [120, 30] },
+    { timestamp: midnight + 65000, value: [121, 31] },
+  ] }, [geo], '1m', midnight - 60000)
+  const merged = mergeDevicePropertyAggregateRows([scalarRows, geoRows])
+  const rows = normalizeDevicePropertyAggregateData(merged, metadata, [scalar, geo], value => value)
+  assert.deepEqual(rows, [
+    { time: new Date(midnight - 60000).toISOString(), temperature: 3 },
+    { time: new Date(midnight).toISOString(), temperature: 0, location_longitude: 120, location_latitude: 30 },
+    { time: new Date(midnight + 60000).toISOString(), temperature: undefined, location_longitude: 121, location_latitude: 31 },
+  ])
+})
+
+test('按天的本地日期键与本地午夜的 ISO 时间归入同一桶', () => {
+  const time = new Date(2030, 0, 2).toISOString()
+  assert.deepEqual(mergeDevicePropertyAggregateRows([
+    [{ time, temperature: 0 }],
+    [{ time: '2030-01-02', location: [120, 30] }],
+  ]), [{ time, temperature: 0, location: [120, 30] }])
 })
 
 test('chooses ordered path resolution from observed timestamps instead of an empty requested span', () => {

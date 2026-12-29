@@ -6,11 +6,15 @@ const sourcePath = new URL(
   '../views/device/list/components/device-detail/IotDeviceTraceTab.vue',
   import.meta.url,
 )
-const source = await readFile(sourcePath, 'utf8')
+const source = (await Promise.all([sourcePath,
+  new URL('../views/device/list/components/device-detail/IotDeviceTraceDebug.vue', import.meta.url),
+  new URL('../views/device/list/components/device-detail/useIotDeviceTraceDebug.ts', import.meta.url),
+  new URL('../views/device/list/components/device-detail/useIotDeviceTraceWorkspace.ts', import.meta.url),
+].map(path => readFile(path, 'utf8')))).join('\n')
 
 test('links the command result to a trace by the first response result messageId only', () => {
   assert.match(source, /v-if="invokeResult\.messageId"/)
-  assert.match(source, /@click="focusMessageTrace\(invokeResult\.messageId\)"/)
+  assert.match(source, /@click="emit\('focus', invokeResult\.messageId\)"/)
   assert.match(source, /function extractResponseMessageId\(response: \{ result\?: Array<\{ messageId\?: unknown \}> \} \| undefined\)/)
   assert.match(source, /response\?\.result\?\.\[0\]\?\.messageId/)
   assert.match(source, /messageId: extractResponseMessageId\(resp\)/)

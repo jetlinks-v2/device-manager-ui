@@ -8,7 +8,7 @@
         <div class="detail-header">
           <div class="header-title">
             <div class="header-title-img">
-              <img :src="detail.photoUrl?.url || imageMap.get(detail.type?.value)"/>
+              <img :src="getFileReadUrl(detail.photoUrl?.url || imageMap.get(detail.type?.value))"/>
             </div>
             <div class="header-title-center">
               <!--            <j-ellipsis>-->
@@ -69,15 +69,15 @@
             <template #customPaging='record'>
               <div>
                 <img
-                    :src="viewsList[record.i].type === 'img' ? viewsList[record.i].url : viewsList[record.i].coverUrl"
+                    :src="getFileReadUrl(viewsList[record.i].type === 'img' ? viewsList[record.i].url : viewsList[record.i].coverUrl)"
                     crossorigin='anonymous'
                 />
               </div>
             </template>
             <div class='detail-preview-item' v-for='item in viewsList' :key='item.url'>
-              <a-image v-if="item.type === 'img'" :src='item.url' />
-              <video v-else class='preview-video' controls :poster='item.coverUrl'>
-                <source :src='item.url' type='video/mp4'>
+              <a-image v-if="item.type === 'img'" :src='getFileReadUrl(item.url)' />
+              <video v-else class='preview-video' controls :poster='getFileReadUrl(item.coverUrl)'>
+                <source :src='getFileReadUrl(item.url)' type='video/mp4'>
                 Your browser does not support the video tag.
               </video>
               <!--              <Player-->
@@ -87,7 +87,7 @@
               <!--                :url='item.url'-->
               <!--                :onLoadeddata='onLoadeddata'-->
               <!--                :onCanplay='onCanplay'-->
-              <!--                :poster='item.coverUrl'-->
+              <!--                :poster='getFileReadUrl(item.coverUrl)'-->
               <!--              />-->
             </div>
           </a-carousel>
@@ -210,6 +210,7 @@
 </template>
 
 <script setup>
+import { getFileReadUrl, getFileDownloadUrl } from '@jetlinks-web-core/services/file-address';
 import Update from './Update/index.vue';
 import Apply from './Apply/index.vue';
 import ApplyCollector from './ApplyCollector/index.vue';
@@ -342,7 +343,7 @@ const showMetadata = () => {
   metadataVisible.value = !oldValue;
 };
 const onDownFile = (record) => {
-  window.open(record.url);
+  window.open(getFileDownloadUrl(record.url));
 };
 
 const onApply = () => {

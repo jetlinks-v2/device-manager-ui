@@ -1,11 +1,12 @@
-import { request } from '@jetlinks-web/core'
+import { iotDeviceDetailRealApi } from '@device-manager-ui/api/deviceDetail'
+import { _delete as deleteDeviceRequest, _deploy as deployDeviceRequest, _undeploy as undeployDeviceRequest } from '@device-manager-ui/api/instance'
 import i18n from '@jetlinks-web-core/locales'
 import { queryDeviceBoundGroups_api } from '@device-manager-ui/api/deviceGroup'
-import { withIotDeviceListDefaultTerms } from '@device-manager-ui/api/deviceListDefaultTerms'
+import type { IotDeviceListQueryTerm } from '@device-manager-ui/api/deviceListDefaultTerms'
 import {
   queryDeviceSpaceAreaBindings_api,
 } from '@device-manager-ui/api/spaceArea'
-import type { DeviceInstance } from '@device-manager-ui/types/Instance'
+import type { DeviceDetailData } from '@device-manager-ui/types/deviceDetail'
 import type { DeviceMetadata } from '@device-manager-ui/types/Product'
 import { err, ok, type ServiceResult } from '../shared/serviceResult'
 import type {
@@ -29,13 +30,14 @@ import { createIotDeviceMockAdapter } from './iotDeviceMockAdapter'
 
 const t = (key: string, params?: Record<string, unknown>) => i18n.global.t(key, params || {})
 
-type ApiResponse<T = any> = {
+type ApiResponse<T = unknown> = {
   status?: number
+  success?: boolean
   result?: T
   message?: string
 }
 
-type IotDeviceInstanceAccessInfo = Partial<DeviceInstance> & {
+type IotDeviceInstanceAccessInfo = DeviceDetailData & {
   accessName?: string
   accessProviderName?: string
   devicePhotoUrl?: string
@@ -45,46 +47,67 @@ type IotDeviceInstanceAccessInfo = Partial<DeviceInstance> & {
 
 const fallbackAdapter = createIotDeviceMockAdapter()
 
-const deviceDetail = (id: string) => request.get<DeviceInstance>(`/device-instance/${id}/detail`)
-const queryDevice = (data: Record<string, any>) => request.post('/device-instance/_query', {
-  ...data,
-  terms: withIotDeviceListDefaultTerms(data.terms ?? []),
-})
-const deployDevice = (id: string) => request.post(`/device-instance/${id}/deploy`)
-const undeployDevice = (id: string) => request.post(`/device-instance/${id}/undeploy`)
-const deleteDevice = (id: string) => request.remove(`/device-instance/${id}`)
-const executeDeviceFunction = (deviceId: string, functionId: string, data: Record<string, any>) =>
-  request.post(`/device/invoked/${deviceId}/function/${functionId}`, data)
+const deployDevice = (id: string) => deployDeviceRequest(id)
+const undeployDevice = (id: string) => undeployDeviceRequest(id)
+const deleteDevice = (id: string) => deleteDeviceRequest(id)
+const deviceDetail = iotDeviceDetailRealApi.getDeviceDetail
+const queryDevice = iotDeviceDetailRealApi.queryChildDevices
+const executeDeviceFunction = iotDeviceDetailRealApi.executeFunction
+
+function extractResponseStatus(error: unknown): number | undefined {
+  if (!error || typeof error !== 'object') return undefined
+  const src = error as { status?: unknown; data?: { status?: unknown }; response?: { status?: unknown; data?: { status?: unknown } } }
+  for (const candidate of [src.response?.status, src.status, src.response?.data?.status, src.data?.status]) {
+    const num = Number(candidate)
+    if (Number.isFinite(num) && num > 0) return num
+  }
+  return undefined
+}
 
 function isSuccessResponse<T>(resp: ApiResponse<T>): resp is ApiResponse<T> & { result: T } {
-  return resp?.status === 200 && resp.result !== undefined
+  return resp?.status === 200 && resp.success !== false && resp.result !== undefined && resp.result !== null
 }
 
 async function toServiceResult<T>(requester: () => Promise<ApiResponse<T>>, message: string): Promise<ServiceResult<T>> {
   try {
     const resp = await requester()
     if (isSuccessResponse(resp)) return ok(resp.result)
+    if (resp?.success === false) {
+      return err('INTERNAL', resp?.message || message, resp)
+    }
+    if (resp?.status === 404 || (resp?.status === 200 && resp.result == null)) {
+      return err('NOT_FOUND', resp?.message || message, resp)
+    }
     return err('INTERNAL', resp?.message || message, resp)
   } catch (error) {
+    if (extractResponseStatus(error) === 404) {
+      return err('NOT_FOUND', message, error)
+    }
     return err('NETWORK', message, error)
   }
 }
 
-function safeParseMetadata(value: unknown): DeviceMetadata {
-  if (!value) return { properties: [], functions: [], events: [], tags: [] }
-  if (typeof value === 'object') return value as DeviceMetadata
-  if (typeof value !== 'string') return { properties: [], functions: [], events: [], tags: [] }
+const emptyMetadata = (): DeviceMetadata => ({ properties: [], functions: [], events: [], tags: [] })
 
-  try {
-    const parsed = JSON.parse(value)
-    return {
-      properties: Array.isArray(parsed?.properties) ? parsed.properties : [],
-      functions: Array.isArray(parsed?.functions) ? parsed.functions : [],
-      events: Array.isArray(parsed?.events) ? parsed.events : [],
-      tags: Array.isArray(parsed?.tags) ? parsed.tags : [],
+/** 先判定来源是否可用，再补齐分区。显式空对象是有效模型，缺失或解析失败须留给助手补查。 */
+function safeParseMetadata(value: unknown): DeviceMetadata | undefined {
+  let source = value
+  if (typeof value === 'string') {
+    try {
+      source = JSON.parse(value)
+    } catch {
+      return undefined
     }
-  } catch {
-    return { properties: [], functions: [], events: [], tags: [] }
+  }
+  if (!source || typeof source !== 'object' || Array.isArray(source)) return undefined
+  const parsed = objectValue(source)
+  return {
+    // 旧版详情会把对象模型序列化回实例 store，保留原有扩展字段。
+    ...(typeof value === 'string' ? {} : parsed),
+    properties: Array.isArray(parsed.properties) ? parsed.properties : [],
+    functions: Array.isArray(parsed.functions) ? parsed.functions : [],
+    events: Array.isArray(parsed.events) ? parsed.events : [],
+    tags: Array.isArray(parsed.tags) ? parsed.tags : [],
   }
 }
 
@@ -102,7 +125,7 @@ function toTimestamp(value: unknown): number | undefined {
   return Number.isFinite(timestamp) ? timestamp : undefined
 }
 
-function connectionStatusOf(instance: Partial<DeviceInstance>): IotDeviceConnectionStatus {
+function connectionStatusOf(instance: DeviceDetailData): IotDeviceConnectionStatus {
   if (instance.disabled) return 'disabled'
   const value = String(instance.state?.value ?? '').toLowerCase()
   if (value === 'disabled') return 'disabled'
@@ -112,20 +135,29 @@ function connectionStatusOf(instance: Partial<DeviceInstance>): IotDeviceConnect
   return instance.onlineTime ? 'online' : 'offline'
 }
 
-function statusOf(instance: Partial<DeviceInstance>): IotDeviceStatus {
+function statusOf(instance: DeviceDetailData): IotDeviceStatus {
   return connectionStatusOf(instance)
 }
 
-function riskOf(instance: Partial<DeviceInstance>): IotDeviceRisk {
+function riskOf(instance: DeviceDetailData): IotDeviceRisk {
   return connectionStatusOf(instance) === 'offline' ? 'watch' : 'normal'
 }
 
-function telemetryStatusOf(instance: Partial<DeviceInstance>): IotTelemetryStatus {
+function telemetryStatusOf(instance: DeviceDetailData): IotTelemetryStatus {
   return connectionStatusOf(instance) === 'online' ? 'normal' : 'stale'
 }
 
-function valueTypeName(valueType: any): string {
-  return valueType?.type || valueType?.id || valueType?.name || 'string'
+function objectValue(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' ? value as Record<string, unknown> : {}
+}
+
+function stringValue(value: unknown, fallback = ''): string {
+  return value === undefined || value === null ? fallback : String(value)
+}
+
+function valueTypeName(value: unknown): string {
+  const valueType = objectValue(value)
+  return stringValue(valueType.type || valueType.id || valueType.name, 'string')
 }
 
 function normalizeCommandParamType(type: string): IotDeviceCommandParamType {
@@ -138,7 +170,7 @@ function normalizeCommandParamType(type: string): IotDeviceCommandParamType {
   return 'string'
 }
 
-function commandCategory(fn: any): IotDeviceCommandCategory {
+function commandCategory(fn: Record<string, unknown>): IotDeviceCommandCategory {
   const text = `${fn.id ?? ''} ${fn.name ?? ''} ${fn.description ?? ''}`
   if (/查询|读取|read|get/i.test(text)) return 'query'
   if (/重启|复位|校准|维护|reset|restart/i.test(text)) return 'maintenance'
@@ -146,40 +178,41 @@ function commandCategory(fn: any): IotDeviceCommandCategory {
   return 'control'
 }
 
-function mapFunctionParam(input: any): IotDeviceCommandParam {
-  const type = normalizeCommandParamType(valueTypeName(input?.valueType ?? input))
-  const options = Array.isArray(input?.valueType?.elements)
-    ? input.valueType.elements.map((item: any) => ({
-        label: item?.text || item?.name || item?.value || item?.id,
-        value: item?.value ?? item?.id,
-      }))
+function mapFunctionParam(value: unknown): IotDeviceCommandParam {
+  const input = objectValue(value), valueType = objectValue(input.valueType), expands = objectValue(input.expands)
+  const type = normalizeCommandParamType(valueTypeName(input.valueType ?? input))
+  const options = Array.isArray(valueType.elements)
+    ? valueType.elements.map(value => {
+        const item = objectValue(value)
+        return { label: stringValue(item.text || item.name || item.value || item.id), value: item.value ?? item.id }
+      })
     : type === 'boolean'
       ? [
-          { label: input?.valueType?.trueText || t('IotDeviceDetail.common.yes'), value: input?.valueType?.trueValue ?? true },
-          { label: input?.valueType?.falseText || t('IotDeviceDetail.common.no'), value: input?.valueType?.falseValue ?? false },
+          { label: stringValue(valueType.trueText || t('IotDeviceDetail.common.yes')), value: valueType.trueValue ?? true },
+          { label: stringValue(valueType.falseText || t('IotDeviceDetail.common.no')), value: valueType.falseValue ?? false },
         ]
-    : undefined
+      : undefined
 
   return {
-    key: input?.id || input?.name || '',
-    name: input?.name || input?.id || '',
+    key: stringValue(input.id || input.name),
+    name: stringValue(input.name || input.id),
     type,
-    required: Boolean(input?.expands?.required),
-    description: input?.description,
-    unit: input?.valueType?.unitName || input?.valueType?.unitText || input?.valueType?.unit,
-    defaultValue: input?.valueType?.expands?.defaultValue ?? input?.expands?.defaultValue,
-    placeholder: input?.description,
+    required: Boolean(expands.required),
+    description: input.description === undefined ? undefined : stringValue(input.description),
+    unit: valueType.unitName || valueType.unitText || valueType.unit ? stringValue(valueType.unitName || valueType.unitText || valueType.unit) : undefined,
+    defaultValue: objectValue(valueType.expands).defaultValue ?? expands.defaultValue,
+    placeholder: input.description === undefined ? undefined : stringValue(input.description),
     options,
   }
 }
 
-function mapMetadataFunctionOutputs(fn: any): IotDeviceCommandParam[] {
-  const output = fn?.output
+function mapMetadataFunctionOutputs(fn: Record<string, unknown>): IotDeviceCommandParam[] {
+  const output = fn.output, outputRecord = objectValue(output)
   // 物模型输出既可能是单个字段，也可能收敛在对象属性列表中；统一为功能摘要可消费的参数列表。
   const sources = Array.isArray(fn?.outputs)
     ? fn.outputs
-    : Array.isArray(output?.properties)
-      ? output.properties
+    : Array.isArray(outputRecord.properties)
+      ? outputRecord.properties
       : Array.isArray(output)
         ? output
         : output
@@ -192,34 +225,35 @@ function mapMetadataFunctionOutputs(fn: any): IotDeviceCommandParam[] {
   if (params.length || !output || typeof output !== 'object') return params
 
   return [mapFunctionParam({
-    ...output,
+    ...outputRecord,
     id: 'output',
-    name: output.name || t('IotDeviceDetail.commandCenter.outputResult'),
+    name: outputRecord.name || t('IotDeviceDetail.commandCenter.outputResult'),
   })]
 }
 
-function mapMetadataFunction(fn: any, instance: Partial<DeviceInstance>): IotDeviceCommandDefinition {
+function mapMetadataFunction(value: unknown): IotDeviceCommandDefinition {
+  const fn = objectValue(value), output = objectValue(fn.output)
   const category = commandCategory(fn)
 
   return {
-    id: fn.id || fn.name,
-    name: fn.name || fn.id,
-    identifier: fn.id || fn.name,
-    description: fn.description || '',
+    id: stringValue(fn.id || fn.name),
+    name: stringValue(fn.name || fn.id),
+    identifier: stringValue(fn.id || fn.name),
+    description: stringValue(fn.description) || '',
     category,
     riskLevel: category === 'security' ? 'critical' : category === 'maintenance' ? 'caution' : 'normal',
     callMode: fn.async ? 'async' : 'sync',
     inputParams: Array.isArray(fn.inputs) ? fn.inputs.map(mapFunctionParam).filter((item: IotDeviceCommandParam) => item.key) : [],
     outputParams: mapMetadataFunctionOutputs(fn),
-    outputDescription: fn.output?.name || fn.output?.description || t('IotDeviceApiAdapter.functionOutput'),
+    outputDescription: stringValue(output.name || output.description) || t('IotDeviceApiAdapter.functionOutput'),
     enabled: true,
   }
 }
 
-function mapTelemetry(instance: Partial<DeviceInstance>, metadata: DeviceMetadata): IotTelemetryPoint[] {
-  return (metadata.properties || []).map((property: any) => ({
-    key: property.id || property.name,
-    name: property.name || property.id,
+function mapTelemetry(instance: DeviceDetailData, metadata: DeviceMetadata): IotTelemetryPoint[] {
+  return (metadata.properties || []).map((property) => ({
+    key: property.id || property.name || '',
+    name: property.name || property.id || '',
     value: '--',
     unit: property.valueType?.unit,
     status: telemetryStatusOf(instance),
@@ -230,14 +264,16 @@ function mapTelemetry(instance: Partial<DeviceInstance>, metadata: DeviceMetadat
 
 /** 将已加载的设备定义映射为详情视图数据，不发起查询。 */
 export function mapApiDevice(
-  instance: Partial<DeviceInstance>,
+  instance: DeviceDetailData,
   projectId: string,
   fallback?: IotDevice,
 ): IotDevice {
   const accessInfo = instance as IotDeviceInstanceAccessInfo
   const deviceMetadata = safeParseMetadata(instance.metadata)
   const productMetadata = safeParseMetadata(instance.productMetadata)
-  const metadata = safeParseMetadata(instance.metadata || instance.deriveMetadata || instance.productMetadata)
+  // 保持设备、派生、产品的原有优先级，展示占位不能作为已加载模型的证据。
+  const effectiveMetadata = safeParseMetadata(instance.metadata || instance.deriveMetadata || instance.productMetadata)
+  const metadata = effectiveMetadata ?? emptyMetadata()
   const connectionStatus = connectionStatusOf(instance)
   const status = statusOf(instance)
   const risk = riskOf(instance)
@@ -247,7 +283,7 @@ export function mapApiDevice(
   const connectionTimes = [onlineAt, offlineAt].filter((value): value is number => value !== undefined)
   const lastSeenTimestamp = connectionTimes.length ? Math.max(...connectionTimes) : previousTimes?.lastSeenTimestamp
   const tags = Array.isArray(instance.tags)
-    ? instance.tags.map((item: any) => item?.name || item?.id || item?.value || item).filter(Boolean)
+    ? instance.tags.map((value: unknown) => { const item = objectValue(value); return stringValue(item.name || item.id || item.value || value) }).filter(Boolean)
     : fallback?.tags ?? []
 
   return {
@@ -255,7 +291,7 @@ export function mapApiDevice(
     projectId,
     name: instance.name || fallback?.name || instance.id || '',
     productName: instance.productName || fallback?.productName || t('IotDeviceApiAdapter.noProduct'),
-    productCategory: (instance as any).classifiedName || fallback?.productCategory || '--',
+    productCategory: instance.classifiedName || fallback?.productCategory || '--',
     productKey: instance.productId || fallback?.productKey,
     productId: instance.productId || fallback?.productId,
     deviceType: typeof instance.deviceType === 'string' ? instance.deviceType : instance.deviceType?.text || instance.classifiedName || fallback?.deviceType || t('DeviceAlarm.source.device'),
@@ -279,10 +315,10 @@ export function mapApiDevice(
     accessName: accessInfo.accessName || accessInfo.accessProviderName || fallback?.accessName,
     accessProvider: instance.accessProvider || fallback?.accessProvider,
     accessId: instance.accessId,
-    protocol: (instance as any).protocol || (instance as any).messageProtocol || fallback?.protocol,
-    transport: (instance as any).transport || (instance as any).transportProtocol || fallback?.transport,
+    protocol: instance.protocol || instance.messageProtocol || fallback?.protocol,
+    transport: instance.transport || instance.transportProtocol || fallback?.transport,
     // 数据解析等入口仅由详情接口返回的协议能力决定；缺失时不能沿用本地兜底设备的旧能力。
-    features: Array.isArray((instance as any).features) ? (instance as any).features : [],
+    features: Array.isArray(instance.features) ? instance.features : [],
     gatewayName: fallback?.gatewayName,
     parentId: instance.parentId,
     parentName: accessInfo.parentName,
@@ -308,9 +344,10 @@ export function mapApiDevice(
     ],
     tags,
     thingModelMetadata: metadata,
-    deviceThingModelMetadata: deviceMetadata,
-    productThingModelMetadata: productMetadata,
-    independentMetadata: Boolean((instance as any).independentMetadata ?? instance.aloneConfiguration),
+    thingModelMetadataLoaded: effectiveMetadata !== undefined,
+    deviceThingModelMetadata: deviceMetadata ?? emptyMetadata(),
+    productThingModelMetadata: productMetadata ?? emptyMetadata(),
+    independentMetadata: Boolean(instance.independentMetadata ?? instance.aloneConfiguration),
     thingModelTags: Array.isArray(instance.tags) ? instance.tags : [],
     currentFaultCodes: fallback?.currentFaultCodes,
     createdAt: formatTime(instance.createTime || instance.registryTime || instance.registerTime, '--'),
@@ -320,7 +357,7 @@ export function mapApiDevice(
 async function mergeDeviceBindings(device: IotDevice, projectId: string): Promise<IotDevice> {
   const [areaBindings, groupBindingMap] = await Promise.all([
     queryDeviceSpaceAreaBindings_api([device.id], projectId).catch(() => []),
-    queryDeviceBoundGroups_api([device.id]).catch(() => ({})),
+    queryDeviceBoundGroups_api([device.id]).catch((): Awaited<ReturnType<typeof queryDeviceBoundGroups_api>> => ({})),
   ])
   const firstArea = areaBindings[0]
   const groupBindings = groupBindingMap[device.id] ?? []
@@ -337,16 +374,14 @@ async function mergeDeviceBindings(device: IotDevice, projectId: string): Promis
   }
 }
 
-function extractRows(result: any): Partial<DeviceInstance>[] {
-  if (Array.isArray(result)) return result
-  if (Array.isArray(result?.data)) return result.data
-  if (Array.isArray(result?.result)) return result.result
-  if (Array.isArray(result?.records)) return result.records
-  return []
+function extractRows(result: unknown): DeviceDetailData[] {
+  const envelope = objectValue(result)
+  const rows = Array.isArray(result) ? result : [envelope.data, envelope.result, envelope.records].find(Array.isArray)
+  return Array.isArray(rows) ? rows.filter((row): row is DeviceDetailData => !!row && typeof row === 'object') : []
 }
 
 function buildQueryTerms(filters: IotDeviceFilters) {
-  const terms: any[] = []
+  const terms: IotDeviceListQueryTerm[] = []
   if (filters.keyword?.trim()) {
     terms.push({
       terms: [
@@ -439,7 +474,7 @@ export function createIotDeviceApiAdapter(): IotDeviceAdapter {
       const deviceResult = await toServiceResult(() => deviceDetail(deviceId), t('IotDeviceApiAdapter.error.functions'))
       if (!deviceResult.ok) return fallbackAdapter.listDeviceCommands(projectId, deviceId)
       const metadata = safeParseMetadata(deviceResult.data.metadata || deviceResult.data.deriveMetadata || deviceResult.data.productMetadata)
-      const commands = (metadata.functions || []).map((item) => mapMetadataFunction(item, deviceResult.data)).filter((item) => item.id)
+      const commands = (metadata?.functions ?? []).map((item) => mapMetadataFunction(item)).filter((item) => item.id)
       return commands.length ? ok(commands) : fallbackAdapter.listDeviceCommands(projectId, deviceId)
     },
 
@@ -448,13 +483,13 @@ export function createIotDeviceApiAdapter(): IotDeviceAdapter {
       const command = commandResult.ok ? commandResult.data.find((item) => item.id === input.commandId) : undefined
       if (!command) return fallbackAdapter.executeDeviceCommand(input)
 
-      let apiResp: any
+      let apiResp: ApiResponse & { success?: boolean; data?: unknown }
       try {
         apiResp = await executeDeviceFunction(input.deviceId, command.identifier, input.params)
       } catch (error) {
         return err('NETWORK', t('IotDeviceApiAdapter.error.execute'), error)
       }
-      const success = apiResp?.success === true || apiResp?.status === 200
+      const success = apiResp?.success !== false && (apiResp?.success === true || apiResp?.status === 200)
       if (!success) return err('INTERNAL', apiResp?.message || t('IotDeviceApiAdapter.error.execute'), apiResp)
       const responsePayload = apiResp?.result ?? apiResp?.data ?? apiResp
 
@@ -464,7 +499,7 @@ export function createIotDeviceApiAdapter(): IotDeviceAdapter {
         commandName: command.name,
         identifier: command.identifier,
         status: 'success',
-        requestId: responsePayload?.requestId || responsePayload?.messageId || `api-${Date.now()}`,
+        requestId: stringValue(objectValue(responsePayload).requestId || objectValue(responsePayload).messageId) || `api-${Date.now()}`,
         executedAt: t('IotDeviceDetail.common.time.justNow'),
         duration: command.callMode === 'async' ? t('IotDeviceApiAdapter.accepted') : t('IotDeviceApiAdapter.returned'),
         summary: t('IotDeviceApiAdapter.commandSent', { name: command.name }),

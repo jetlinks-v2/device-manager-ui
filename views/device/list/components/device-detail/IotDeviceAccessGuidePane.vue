@@ -46,8 +46,10 @@
                 </a-list-item-meta>
               </a-list-item>
               <IotDeviceAccessConfigSection v-if="configGroups.length" :config-groups="configGroups"
+                :can-update="canUpdateDevice"
                 :get-config-value="getConfigValue" :render-config-value="renderConfigValue" @copy="copyText" @edit="openConfigEditor" />
               <IotDeviceAccessPrincipalSection v-if="principalRows.length" :principal-rows="principalRows"
+                :can-update="canUpdateDevice"
                 :resetting="resettingPrincipal" @copy="copyText" @reset="resetPrincipal" />
             </a-list>
           </div>
@@ -61,9 +63,14 @@
   </div>
 
   <a-modal
-    v-model:open="configEditorOpen"
+    :open="configEditorOpen"
     :title="$t('IotDeviceDetail.accessGuide.editConfig')"
     :confirm-loading="savingConfig"
+    :mask-closable="false"
+    :closable="!savingConfig"
+    :cancel-button-props="{ disabled: savingConfig }"
+    destroy-on-close
+    @update:open="handleConfigModalOpen"
     @ok="saveConfig"
   >
     <a-form
@@ -105,10 +112,11 @@
 
 <script setup lang="ts">
 import type { PropType } from 'vue'
-import { computed, ref, watch } from 'vue'
+import { computed, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { isPrivateDeployment } from '@jetlinks-web-core/utils/deployment'
 import type { DeviceTemplate } from '../../services/device-library/types'
+import { useDeviceDetailPermissions } from '../../hooks/useDeviceDetailPermissions'
 import { useIotDeviceAccessDetail } from '../../hooks/useIotDeviceAccessDetail'
 import type { IotDevice } from '../../types'
 import AccessMethodSummary from '../../../components/AccessMethodSummary.vue'
@@ -117,6 +125,8 @@ import IotDeviceAccessConfigSection from './IotDeviceAccessConfigSection.vue'
 import IotDeviceAccessGuideAside from './IotDeviceAccessGuideAside.vue'
 import IotDeviceAccessPrincipalSection from './IotDeviceAccessPrincipalSection.vue'
 
+// 设备与产品模板由接入页签提供。Hook 持有配置草稿和加载状态，面板只在确认时提交，
+// 通过 accessDetailChange 同步展示数据，configSaved 仅上报当前设备已生效的保存。
 const emit = defineEmits<{
   (e: 'accessDetailChange', value: Record<string, any>): void
   (e: 'configSaved', deviceId: string): void
@@ -128,8 +138,10 @@ const props = defineProps({
 })
 
 const { t: $t } = useI18n()
-const accessLoading = ref(false)
+const canDeviceAction = useDeviceDetailPermissions(toRef(props, 'device'))
+const canUpdateDevice = computed(() => canDeviceAction('update'))
 const {
+  accessLoading,
   accessDetail,
   accessGuideDocument,
   accessGuideLoadFailed,
@@ -189,18 +201,13 @@ const accessGuideTip = computed(() => {
   }
 })
 
-function displayText(value?: string | null) {
-  return value && String(value).trim() ? String(value) : '--'
+function handleConfigModalOpen(open: boolean) {
+  if (!open && savingConfig.value) return
+  configEditorOpen.value = open
 }
 
-async function loadAccess() {
-  resetAccessState()
-  accessLoading.value = true
-  try {
-    await loadAll()
-  } finally {
-    accessLoading.value = false
-  }
+function displayText(value?: string | null) {
+  return value && String(value).trim() ? String(value) : '--'
 }
 
 watch(
@@ -212,7 +219,8 @@ watch(
 watch(
   () => props.device.id,
   () => {
-    void loadAccess()
+    resetAccessState()
+    void loadAll()
   },
   { immediate: true },
 )

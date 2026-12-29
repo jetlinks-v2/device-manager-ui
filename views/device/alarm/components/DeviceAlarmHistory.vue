@@ -14,20 +14,24 @@
       :data-source="state.rows" :pagination="pagination" :scroll="{ x: 640 }"
       @change="page => emit('page', (page.current || 1) - 1, page.pageSize || 10)">
       <template #bodyCell="{ column, record }">
-        <template v-if="column.key === 'time'">{{ formatApiTime(state.tab === 'logs' ? record.alarmTime : record.handleTime) }}</template>
+        <template v-if="column.key === 'time'"><span class="alarm-history__tabular">{{ formatApiTime(state.tab === 'logs' ? record.alarmTime : record.handleTime) }}</span></template>
         <template v-else-if="column.key === 'type'">{{ enumText(record.handleType, '—') }}</template>
         <template v-else-if="column.key === 'description'">{{ record.description || record.describe || '—' }}</template>
         <template v-else-if="column.key === 'action'">
           <a-tooltip :title="$t('DeviceAlarm.record.detail')">
-            <a-button type="link" size="small" :aria-label="$t('DeviceAlarm.record.detail')" @click="openDetail(record.id)">
-              <AIcon type="EyeOutlined" />
+            <a-button type="default" size="small" class="shell-compact-action" :aria-label="$t('DeviceAlarm.record.detail')" @click="openDetail(record.id)">
+              <template #icon><AIcon type="EyeOutlined" /></template>
             </a-button>
           </a-tooltip>
         </template>
       </template>
-      <template #emptyText><CloudEmpty :description="$t('DeviceAlarm.workspace.historyEmpty')" /></template>
+      <template #emptyText>
+        <div>
+          <CloudEmpty v-if="!state.loading" :description="$t('DeviceAlarm.workspace.historyEmpty')" />
+        </div>
+      </template>
     </a-table>
-    <a-modal :open="Boolean(current)" :width="600" :footer="null" :title="$t('DeviceAlarm.record.detail')" @cancel="current = undefined">
+    <a-modal :open="Boolean(current)" width="min(600px, calc(100vw - 48px))" :footer="null" :title="$t('DeviceAlarm.record.detail')" destroy-on-close @cancel="current = undefined">
       <a-descriptions v-if="current" bordered :column="1" size="small">
         <a-descriptions-item :label="$t('DeviceAlarm.form.name')">{{ current.alarmConfigName || current.alarmName || '—' }}</a-descriptions-item>
         <a-descriptions-item :label="$t('DeviceAlarm.record.alarmTime')">{{ formatApiTime(current.alarmTime) }}</a-descriptions-item>
@@ -82,7 +86,19 @@ const pagination = computed(() => ({ current: props.state.pageIndex + 1, pageSiz
   total: props.state.total, showSizeChanger: true, size: 'default' as const }))
 </script>
 
-<style scoped>
-.alarm-history { padding: 0 var(--space-4) var(--space-4); min-width: 0; }
-@media (max-width: 1100px) { .alarm-history :deep(.ant-tabs-extra-content) { max-width: 220px; } }
+<style scoped lang="less">
+.alarm-history {
+  padding: 0 var(--space-4) var(--space-4);
+  min-width: 0;
+}
+
+.alarm-history__tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1100px) {
+  .alarm-history :deep(.ant-tabs-extra-content) {
+    max-width: 220px;
+  }
+}
 </style>

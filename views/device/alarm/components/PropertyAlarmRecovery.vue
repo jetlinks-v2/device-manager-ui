@@ -18,6 +18,8 @@
   </span>
 </template>
 <script setup lang="ts">
+// 自动恢复预览与手工条件共用属性字典，预览不会改写父级告警阈值。
+import { propertyUnitSymbols } from '../hooks/usePropertyUnits'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { DeviceAlarmFormModel, ThingModelProperty } from '../types'
@@ -32,7 +34,7 @@ const options = computed(() => [{ value: 'off', icon: 'StopOutlined' }, { value:
   .map(item => ({ ...item, label: $t(`DeviceAlarm.condition.recovery.${item.value}`) })))
 // 跟随模式只展示推导结果，不提供会误改主触发条件的输入框。
 const inferredText = computed(() => [formatTriggerText(invertCondition(props.model), props.property, $t),
-  isNumberProperty(props.property) ? formatPropertyUnit(props.property.valueType) : undefined].filter(Boolean).join(' '))
+  isNumberProperty(props.property) ? formatPropertyUnit(props.property.valueType, propertyUnitSymbols.value) : undefined].filter(Boolean).join(' '))
 function changeMode(value: string) {
   if (props.disabled || value === mode.value) return
   props.model.autoRelieve = value !== 'off'
@@ -42,11 +44,11 @@ function changeMode(value: string) {
 <style scoped lang="less">
 @import '../../components/PropertyRules/rule-menu.less';
 .property-alarm-recovery { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: start; column-gap: 6px; min-width: 0; font-size: var(--fs-12); line-height: 24px; }
-.recovery-icon { display: flex; align-items: center; justify-content: center; height: 24px; color: var(--jet-theme-success, #52c41a); font-size: 14px; }
-.recovery-body { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; color: var(--jet-theme-text); }
+.recovery-icon { display: flex; align-items: center; justify-content: center; height: 24px; color: var(--success); font-size: var(--fs-14); }
+.recovery-body { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; color: var(--text-color); }
 .recovery-action { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0; font: inherit; line-height: 24px; }
-.recovery-action :deep(.anticon) { font-size: 10px; color: var(--jet-theme-text-secondary); }
-.is-off .recovery-icon, .is-off .recovery-body, .is-off .recovery-action { color: var(--jet-theme-text-secondary); }
+.recovery-action :deep(.anticon) { font-size: var(--fs-12); color: var(--text-color-secondary); }
+.is-off .recovery-icon, .is-off .recovery-body, .is-off .recovery-action { color: var(--text-color-secondary); }
 @media (pointer: coarse) { .recovery-action { min-height: 36px; } }
 .property-alarm-recovery.is-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); font-size: var(--fs-14); }
 .is-form .recovery-body { width: 100%; line-height: 1.6; overflow-wrap: anywhere; }

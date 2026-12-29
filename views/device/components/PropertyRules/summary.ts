@@ -1,5 +1,6 @@
+// 草稿、已存规则与只读分析采用同一套纯摘要计算。换算前的阈值保留原单位，百分比差值按百分点解释。
 import type { DeviceAlarmFormModel, ThingModelProperty } from '../../alarm/types'
-import { formatPropertyUnit, formatTriggerText, formatRelieveText, isNumberProperty, propertyNameOf, toDeviceAlarmRow } from '../../alarm/utils'
+import { type PropertyUnitSymbols, formatPropertyUnit, formatTriggerText, formatRelieveText, isNumberProperty, propertyNameOf, toDeviceAlarmRow } from '../../alarm/utils'
 import type { ParsedRule, RuleDraft, RulePart } from './codec'
 import { readSampling, validateSampling, type SamplingDraft } from './sampling'
 import { readValueRules } from './values/config'
@@ -35,34 +36,34 @@ export interface RuleRowSummary {
 export function ruleStageOf(part: RulePart): RuleSection { return ['values', 'range', 'step'].includes(part) ? 'cleaning' : ['scale', 'fallback', 'file'].includes(part) ? 'processing' : part === 'alarm' ? 'alarm' : 'sampling' }
 
 /** A difference between percentage values is measured in percentage points, not relative percent. */
-export function formatRuleDifferenceUnit(property: ThingModelProperty, t: RuleTranslator): string {
-  const unit = formatPropertyUnit(property.valueType) ?? ''
-  return isPercentageProperty(property) ? t('PropertyRules.percentagePoints') : unit
+export function formatRuleDifferenceUnit(property: ThingModelProperty, t: RuleTranslator, symbols?: PropertyUnitSymbols): string {
+  const unit = formatPropertyUnit(property.valueType, symbols) ?? ''
+  return isPercentageProperty(property, symbols) ? t('PropertyRules.percentagePoints') : unit
 }
 
 // Percentage-point semantics use the metadata ID even when its display name is customized.
-function isPercentageProperty(property: ThingModelProperty): boolean {
+function isPercentageProperty(property: ThingModelProperty, symbols?: PropertyUnitSymbols): boolean {
   const unit = property.valueType?.unit
-  return unit === '%' || unit?.toLowerCase() === 'percent' || formatPropertyUnit(property.valueType) === '%'
+  return unit === '%' || unit?.toLowerCase() === 'percent' || formatPropertyUnit(property.valueType, symbols) === '%'
 }
 
 /** Read-only rows share the editor's sentence order without creating forms for every property. */
-export function summarizeRuleRows(rule: ParsedRule, property: ThingModelProperty, t: RuleTranslator): RuleRowSummary[] {
-  return summarizeEffectRows(effectsOf(rule), property, t)
+export function summarizeRuleRows(rule: ParsedRule, property: ThingModelProperty, t: RuleTranslator, symbols?: PropertyUnitSymbols): RuleRowSummary[] {
+  return summarizeEffectRows(effectsOf(rule), property, t, symbols)
 }
 
 /** The preview uses the same names, conditions and ordering as saved rule summaries. */
-export function summarizeDraftRows(draft: RuleDraft, property: ThingModelProperty, t: RuleTranslator): RuleRowSummary[] {
-  return summarizeEffectRows(draft, property, t)
+export function summarizeDraftRows(draft: RuleDraft, property: ThingModelProperty, t: RuleTranslator, symbols?: PropertyUnitSymbols): RuleRowSummary[] {
+  return summarizeEffectRows(draft, property, t, symbols)
 }
 
-function summarizeEffectRows(effects: RuleEffects, property: ThingModelProperty, t: RuleTranslator): RuleRowSummary[] {
+function summarizeEffectRows(effects: RuleEffects, property: ThingModelProperty, t: RuleTranslator, symbols?: PropertyUnitSymbols): RuleRowSummary[] {
   const rows: RuleRowSummary[] = []
-  const unit = formatPropertyUnit(property.valueType) ?? ''
+  const unit = formatPropertyUnit(property.valueType, symbols) ?? ''
   const cleaningUnit = effects.scaleEnabled ? ` ${t('PropertyRules.rawValue')}` : unit
-  const differenceUnit = formatRuleDifferenceUnit(property, t)
+  const differenceUnit = formatRuleDifferenceUnit(property, t, symbols)
   const cleaningDifferenceUnit = effects.scaleEnabled ? cleaningUnit : differenceUnit
-  const differenceHint = isPercentageProperty(property) ? t('PropertyRules.percentagePointsHint') : ''
+  const differenceHint = isPercentageProperty(property, symbols) ? t('PropertyRules.percentagePointsHint') : ''
   const cleaningHint = effects.scaleEnabled ? t('PropertyRules.rawValueHint') : ''
   const durationText = (millis?: number | null) => `${millis == null ? '—' : millis / 1000} ${t('PropertyRules.timeUnit.s')}`
   if (effects.valuesEnabled) {
@@ -130,8 +131,8 @@ function formatValues(values: Array<string | number | boolean>, property: ThingM
 }
 
 /** Saved rules and unsaved inputs share the same effect descriptions; this never builds a runnable rule. */
-export function summarizeRule(rule: ParsedRule, property: ThingModelProperty, t: RuleTranslator): RuleStepSummary[] {
-  return summarizeEffects(effectsOf(rule), property, t)
+export function summarizeRule(rule: ParsedRule, property: ThingModelProperty, t: RuleTranslator, symbols?: PropertyUnitSymbols): RuleStepSummary[] {
+  return summarizeEffects(effectsOf(rule), property, t, symbols)
 }
 
 function effectsOf(rule: ParsedRule): RuleEffects {
@@ -150,12 +151,12 @@ function effectsOf(rule: ParsedRule): RuleEffects {
   }
 }
 
-export function summarizeDraft(draft: RuleDraft, property: ThingModelProperty, t: RuleTranslator): RuleStepSummary[] {
-  return summarizeEffects(draft, property, t)
+export function summarizeDraft(draft: RuleDraft, property: ThingModelProperty, t: RuleTranslator, symbols?: PropertyUnitSymbols): RuleStepSummary[] {
+  return summarizeEffects(draft, property, t, symbols)
 }
 
-function summarizeEffects(effects: RuleEffects, property: ThingModelProperty, t: RuleTranslator): RuleStepSummary[] {
-  const unit = formatPropertyUnit(property.valueType) ?? ''
+function summarizeEffects(effects: RuleEffects, property: ThingModelProperty, t: RuleTranslator, symbols?: PropertyUnitSymbols): RuleStepSummary[] {
+  const unit = formatPropertyUnit(property.valueType, symbols) ?? ''
   const cleaning: string[] = []
   if (effects.valuesEnabled) {
     const labels = formatValues(effects.values.slice(0, 3), property, t)
@@ -164,14 +165,14 @@ function summarizeEffects(effects: RuleEffects, property: ThingModelProperty, t:
         : effects.values.length > 3 ? 'PropertyRules.valuesMoreSummary' : 'PropertyRules.valuesSummary', { values: labels, count: effects.values.length }))
   }
   if (effects.rangeEnabled) cleaning.push(`${effects.rangeAction === 'clamp' ? t('PropertyRules.clamp') + ' ' : ''}${boundsText('PropertyRules.rangeSummary', effects.min, effects.max)}`)
-  if (effects.stepEnabled) cleaning.push(`${t('PropertyRules.part.step')} ≤ ${effects.maxStep}${effects.scaleEnabled ? ` ${t('PropertyRules.rawValue')}` : formatRuleDifferenceUnit(property, t)}`)
+  if (effects.stepEnabled) cleaning.push(`${t('PropertyRules.part.step')} ≤ ${effects.maxStep}${effects.scaleEnabled ? ` ${t('PropertyRules.rawValue')}` : formatRuleDifferenceUnit(property, t, symbols)}`)
   const alarm = effects.alarmEnabled
     ? ['inside', 'outside'].includes(effects.alarm.trigger)
       ? boundsText(effects.alarm.trigger === 'outside' ? 'PropertyRules.alarmOutsideSummary' : 'PropertyRules.alarmInsideSummary', effects.alarm.limit.lower, effects.alarm.limit.upper)
       : formatTriggerText(effects.alarm, property, t)
     : t('PropertyRules.off')
   const sampling = effects.samplingEnabled
-    ? samplingText(effects, isNumberProperty(property), t, formatRuleDifferenceUnit(property, t))
+    ? samplingText(effects, isNumberProperty(property), t, formatRuleDifferenceUnit(property, t, symbols))
     : t('PropertyRules.fullRetention')
   return [
     { key: 'cleaning', icon: 'ClearOutlined', title: t('PropertyRules.cleaning'),

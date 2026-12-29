@@ -69,7 +69,9 @@
 </template>
 
 <script setup>
-import Table from '../../Table.vue'
+import { defineAsyncComponent } from 'vue'
+// 搜索弹层按需加载结果表，避免表头与表格形成初始化循环。
+const Table = defineAsyncComponent(() => import('../../Table.vue'))
 import {useTableDataSource, useTableOpenGroup, useTableTool, useGroupOptions} from "../../context";
 import { useI18n } from 'vue-i18n';
 

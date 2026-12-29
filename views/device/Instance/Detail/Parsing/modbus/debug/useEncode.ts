@@ -1,5 +1,5 @@
 import type { ModbusParseView, ModbusTranslate } from '../types'
-import { computed, watch, onScopeDispose } from 'vue'
+import { computed, watch, getCurrentInstance, onDeactivated, onScopeDispose } from 'vue'
 import { message } from 'ant-design-vue'
 import { encodeTest } from '@device-manager-ui/api/instance'
 import type { DebugState } from './useDebugState'
@@ -7,7 +7,10 @@ import type { MappingConfiguration } from '../mapping/useMappingConfiguration'
 import type { PayloadHelpers } from '../protocol/payload'
 import type { FrameHelpers } from '../protocol/frames'
 
-/** 从原组件搬迁 Encode，保持原有业务规则与执行逻辑。 */
+/**
+ * 只有用户点击生成才提交读写模拟。编码会话持有本次结果，输入、模式、映射变化即清空结果并解除旧锁。
+ * 停用和卸载时丢弃未完成请求，保留已填输入。恢复页面不自动重发模拟。
+ */
 export function useEncode(
   translate: ModbusTranslate,
   debugState: Pick<DebugState, 'encodeResult' | 'encodeInputs' | 'encodeDebugMode' | 'readEncodeProps' | 'encoding'>,
@@ -20,12 +23,16 @@ export function useEncode(
   const { hexLineToBytes, bytesToHexSpaced } = payloadHelpers
   const { splitEncodePayloadToWireSegments, parseEncodeDownlinkFrame } = frameHelpers
   let encodeRequest = 0
-  watch([configObject, encodeInputs, encodeDebugMode, readEncodeProps], () => {
+  function cancelEncode() {
     encodeRequest++
     encoding.value = false
+  }
+  watch([configObject, encodeInputs, encodeDebugMode, readEncodeProps], () => {
+    cancelEncode()
     encodeResult.value = null
   }, { deep: true, flush: 'sync' })
-  onScopeDispose(() => { encodeRequest++ })
+  if (getCurrentInstance()) onDeactivated(cancelEncode)
+  onScopeDispose(cancelEncode)
 
   /** 编码调试：将接口返回的连续 Hex（可能含多帧拼接）拆段后逐段解析 */
   const encodeDebugSegments = computed(

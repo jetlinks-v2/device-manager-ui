@@ -53,7 +53,7 @@ export const validateObject = (item: Record<string, any>): boolean => {
     })
 }
 
-export const validateMap = {
+export const validateMap: Record<string, typeof validateDate> = {
     enum: validateEnum,
     date: validateDate,
     file: validateFile,

@@ -29,7 +29,7 @@
   </InlineEditSurface>
 </template>
 <script setup lang="ts">
-import { computed, ref, toRefs } from 'vue'
+import { computed, onDeactivated, ref, toRefs } from 'vue'
 import { createReusableTemplate } from '@vueuse/core'
 import DetailMetaItem from '@jetlinks-web-core/components/DetailMetaItem'
 import InlineEditSurface from '@jetlinks-web-core/components/InlineEditSurface'
@@ -41,9 +41,13 @@ const { $t, tagsListRef, tagsExpanded, tagsOverflow, savingTags } = toRefs(props
 const editable = computed(() => props.state.canDeviceAction('update'))
 const panelOpen = ref(false)
 const [DefineContent, TagContent] = createReusableTemplate()
-const { activeKey, draft, failed, visibleTags, edit, close, save, remove } = useTagEditor(() => props.state)
+const { activeKey, draft, failed, visibleTags, edit, close, reset, save, remove } = useTagEditor(() => props.state)
 const filled = (tag: DeviceTag) => hasTagValue(tag.value ?? tag.formatValue)
 const closePanel = () => { if (!savingTags.value) { close(); panelOpen.value = false } }
+onDeactivated(() => {
+  panelOpen.value = false
+  reset()
+})
 </script>
 <style scoped>
 .device-tags { min-width:0; }

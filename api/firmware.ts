@@ -14,7 +14,8 @@ export const update = (data: object) => request.patch(`/firmware`, data);
 
 export const remove = (id: string) => request.remove(`/firmware/${id}`);
 
-export const query = (data: object) => request.post(`/firmware/_query/`, data);
+export const query = (data: object, config?: Pick<AxiosRequestConfig, 'signal'>) =>
+    request.post(`/firmware/_query/`, data, config);
 
 export const queryPaginateNot = (data: object) => request.post('/firmware/_query/no-paging',data)
 
@@ -111,9 +112,11 @@ export const parseApplicationFirmware = (data: ApplicationFirmwareParseRequest) 
 export const saveApplicationFirmware = (data: ApplicationFirmwareCreateRequest) =>
     request.post('/firmware/_create', data);
 
-export const queryDetailList = (data: Record<string, unknown>, params?: Record<string, unknown>) => {
-    return request.post(`/device-instance/detail/_query`, data, {params});
-}
+export const queryDetailList = (
+    data: Record<string, unknown>,
+    params?: Record<string, unknown>,
+    config?: Pick<AxiosRequestConfig, 'signal'>,
+) => request.post('/device-instance/detail/_query', data, { ...config, params });
 
 export const queryDetailListNoPaging = (data: Record<string, unknown>) =>
     request.post(`/device-instance/detail/_query/no-paging`, data);

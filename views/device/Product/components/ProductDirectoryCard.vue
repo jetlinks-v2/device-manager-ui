@@ -6,7 +6,8 @@
     @click="emit('view', product.id)"
   >
     <template #avatar
-      ><a-avatar class="product-directory-card__avatar" shape="square" :src="product.photoUrl" :size="44" :aria-label="name">
+      ><a-avatar class="product-directory-card__avatar" shape="square" :src="photo.src.value || undefined"
+        :load-error="photo.handleError" :size="44" :aria-label="name">
         <template #icon><ObjectTypeIcon type-id="product" /></template>
       </a-avatar></template>
     <template #title
@@ -33,7 +34,7 @@
                 :disabled="action.disabled"
                 :pop-confirm="action.popConfirm"
                 :danger="action.key === 'delete'"
-                @click="action.onClick"
+                @click="action.onClick?.(product, $event)"
                 ><template #icon><AIcon :type="action.icon" /></template
                 >{{ action.text }}</j-permission-button
               >
@@ -59,11 +60,7 @@
         <div class="product-directory-card__access">
           <AIcon :type="detailMetaIcons.access" />
           <div>
-            <span :title="getI18nText(product, 'accessName') || product.transportProtocol || t('Product.directory.noAccess')">{{
-              getI18nText(product, 'accessName') ||
-              product.transportProtocol ||
-              t('Product.directory.noAccess')
-            }}</span
+            <span :title="access">{{ access }}</span
             ><small v-if="protocol" :title="protocol">{{ protocol }}</small>
           </div>
         </div>
@@ -88,11 +85,11 @@
           class="product-device-count"
           @click="emit('devices', product.id)"
           ><AIcon type="ClusterOutlined" /><strong>{{ number(product.deviceCount) }}</strong
-          >{{ ' ' + t('Product.directory.deviceUnit') }}</a-button
+          ><span>{{ t('Product.directory.deviceUnit', product.deviceCount) }}</span></a-button
         ><span v-else class="product-device-count"
           ><AIcon type="ClusterOutlined" />{{
             product.deviceCount
-              ? t('Product.directory.deviceCount', { count: number(product.deviceCount) })
+              ? number(product.deviceCount) + ' ' + t('Product.directory.deviceUnit', product.deviceCount)
               : t('Product.directory.noDevices')
           }}</span
         ><a-space :size="2"
@@ -117,6 +114,7 @@
   </CardSummary>
 </template>
 <script setup lang="ts">
+import { useFileReadImage } from '@jetlinks-web-core/hooks/useFileReadImage'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AutoFitText from '@jetlinks-web-core/components/AutoFitText/index.vue'
@@ -126,19 +124,21 @@ import ObjectTypeIcon from '@jetlinks-web-core/components/IconValue/ObjectTypeIc
 import { detailMetaIcons } from '@jetlinks-web-core/components/DetailMetaItem'
 import StatusTag from '@jetlinks-web-core/components/StatusTag/index.vue'
 import { getIotDeviceTypeIcon } from '../../../../hooks/useIotDeviceMeta'
-import { getI18nText } from '../../../../utils/i18n'
+import {
+  productAccessName, productBrandModel, productClassification, productDisplayName, productProtocolName,
+} from './productDirectoryPresentation'
+import type { ProductListAction } from '../services/productListRequest'
 import type { ProductDirectoryItem } from '../hooks/useProductDirectory'
-const props = defineProps<{ product: ProductDirectoryItem; actions: any[]; canViewDevices: boolean }>()
+const props = defineProps<{ product: ProductDirectoryItem; actions: ProductListAction[]; canViewDevices: boolean }>()
 const emit = defineEmits<{ (e: 'view', id: string, tab?: string): void; (e: 'devices', id: string): void }>()
 const { t, locale } = useI18n()
-const name = computed(() => getI18nText(props.product, 'name') || props.product.id)
-const protocol = computed(() => getI18nText(props.product, 'protocolName'))
-const classification = computed(() => getI18nText(props.product, 'classifiedName'))
-const brandModel = computed(() =>
-  [getI18nText(props.product, 'manufacturer'), getI18nText(props.product, 'model')]
-    .filter(Boolean)
-    .join(' / ')
-)
+const name = computed(() => productDisplayName(props.product))
+const access = computed(() => productAccessName(props.product) || t('Product.directory.noAccess'))
+const protocol = computed(() => productProtocolName(props.product))
+const classification = computed(() => productClassification(props.product))
+const brandModel = computed(() => productBrandModel(props.product))
 const number = (value: number) => new Intl.NumberFormat(locale.value).format(value)
+
+const photo = useFileReadImage(() => props.product.photoUrl)
 </script>
 <style scoped src="./ProductDirectoryCard.css"></style>

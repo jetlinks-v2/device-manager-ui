@@ -1,0 +1,42 @@
+// 接入引导与会话状态共用语义色。暗色选择器只约束所在横幅，避免影响其他 Alert。
+.device-access-alert() {
+  flex-shrink: 0;
+  border-radius: var(--shell-radius-inner, 12px);
+  font-size: var(--fs-14);
+
+  &.ant-alert-warning {
+    background: var(--shell-status-warning-bg, #fff7e8);
+    border: 1px solid #ffe4ba;
+    color: #7a3e00;
+
+    :deep(.ant-alert-icon) { color: #ff7d00; }
+  }
+
+  &.ant-alert-success {
+    background: var(--shell-status-success-bg, #e8ffea);
+    border: 1px solid #aff0b5;
+    color: #0b5d31;
+
+    :deep(.ant-alert-icon) { color: #00b42a; }
+  }
+
+  :deep(.ant-alert-message) { color: inherit; }
+
+  :root[data-theme-style="dark"] & {
+    color: var(--shell-ink-1, #e7ebf0);
+
+    &.ant-alert-warning {
+      background: var(--shell-status-warning-bg, #422c16);
+      border-color: rgb(255 190 112 / 0.28);
+
+      :deep(.ant-alert-icon) { color: #ffbe70; }
+    }
+
+    &.ant-alert-success {
+      background: var(--shell-status-success-bg, #153829);
+      border-color: rgb(119 230 166 / 0.28);
+
+      :deep(.ant-alert-icon) { color: #77e6a6; }
+    }
+  }
+}

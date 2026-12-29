@@ -12,10 +12,10 @@
       />
       <div class="document-workspace__actions">
         <a-segmented v-model:value="view" :options="views" :aria-label="$t('DeviceDocuments.tab')" />
-        <a-button v-if="canUpdate" type="primary" @click="openEditor()">
+        <j-permission-button v-if="!readOnly" type="primary" :has-permission="canUpdate" @click="openEditor()">
           <template #icon><AIcon type="PlusOutlined" /></template>
           {{ $t('DeviceDocument.index.000001-1') }}
-        </a-button>
+        </j-permission-button>
       </div>
     </div>
 
@@ -32,10 +32,10 @@
         :search="view === 'list' && tableParams.terms.length > 0"
         :search-name="$t('DeviceDocuments.tab')"
       >
-        <a-button v-if="canUpdate" type="primary" @click="openEditor()">
+        <j-permission-button v-if="!readOnly" type="primary" :has-permission="canUpdate" @click="openEditor()">
           <template #icon><AIcon type="PlusOutlined" /></template>
           {{ $t('DeviceDocument.index.000001-1') }}
-        </a-button>
+        </j-permission-button>
       </CloudEmpty>
       <DocumentBrowseList
         v-else-if="view === 'browse' && documents.length"
@@ -73,14 +73,28 @@
         <template #action="record">
           <div class="document-workspace__row-actions">
             <DocumentFileActions :document="record" download-only />
-            <a-button v-if="canUpdate && !record.inherited" size="small" type="link" @click="openEditor(record)">
+            <j-permission-button
+              v-if="!readOnly && !record.inherited"
+              size="small"
+              class="shell-compact-action"
+              type="default"
+              :has-permission="canUpdate"
+              @click="openEditor(record)"
+            >
               {{ $t('DeviceDocument.index.000001-12') }}
-            </a-button>
-            <a-popconfirm v-if="canDelete && !record.inherited" :title="$t('DeviceDocuments.confirmDelete')" @confirm="deleteRow(record)">
-              <a-button size="small" type="link" danger :loading="deleting === record.id">
-                {{ $t('DeviceDocument.index.000001-13') }}
-              </a-button>
-            </a-popconfirm>
+            </j-permission-button>
+            <j-permission-button
+              v-if="!readOnly && !record.inherited"
+              size="small"
+              class="shell-compact-action"
+              type="default"
+              danger
+              :has-permission="canDelete"
+              :loading="deleting === record.id"
+              :pop-confirm="{ title: $t('DeviceDocuments.confirmDelete'), onConfirm: () => deleteRow(record) }"
+            >
+              {{ $t('DeviceDocument.index.000001-13') }}
+            </j-permission-button>
           </div>
         </template>
         <template #emptyText>
@@ -96,7 +110,7 @@
 import { computed, ref, toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@jetlinks-web-core/store'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import ConditionFilter, { type ConditionFilterField } from '@jetlinks-web-core/components/ConditionFilter'
 import type { DeviceDocument, DocumentDraft, DocumentTarget } from '@device-manager-ui/api/deviceDocuments'
 import SaveModal from './SaveModal.vue'
@@ -105,13 +119,17 @@ import DocumentFileActions from './DocumentFileActions.vue'
 import DocumentKnowledgeStatus from './DocumentKnowledgeStatus.vue'
 import { documentFileId, documentFileUrl, documentName, documentSourceKey, documentTypeKey, documentTypes, knowledgePreviewEnabled, useDeviceDocuments } from './useDeviceDocuments'
 
-const props = defineProps<{ target: DocumentTarget; readOnly?: boolean }>()
+// 显式 default: undefined 避免 Vue 3 将未传可选 Boolean prop 强转为 false 而覆盖权限回退。
+const props = withDefaults(defineProps<{ target: DocumentTarget; readOnly?: boolean; updatePermission?: boolean; deletePermission?: boolean }>(), {
+  updatePermission: undefined,
+  deletePermission: undefined,
+})
 const { t: $t } = useI18n()
 const auth = useAuthStore()
 const permissions = (action: 'update' | 'delete') => props.target.kind === 'product' ? [`device/Product:${action}`]
   : [`device/Instance:${action}`, `iot-user/device/list:${action}`, `iot-user-device-list:${action}`]
-const canUpdate = computed(() => !props.readOnly && auth.hasPermission(permissions('update')))
-const canDelete = computed(() => !props.readOnly && auth.hasPermission(permissions('delete')))
+const canUpdate = computed(() => !props.readOnly && (props.updatePermission ?? auth.hasPermission(permissions('update'))))
+const canDelete = computed(() => !props.readOnly && (props.deletePermission ?? auth.hasPermission(permissions('delete'))))
 const {
   documents, loading, failed, limited,
   filterTerms, submitFilter, tableParams, queryListPage, load, save, remove,
@@ -137,14 +155,15 @@ const columns = computed(() => [
   ...(documents.value.some(hasKnowledgeStatus) ? [
     { title: $t('DeviceDocuments.knowledgeStatus'), dataIndex: 'knowledge', key: 'knowledge', scopedSlots: true, width: 172 },
   ] : []),
-  { title: $t('DeviceDocument.index.000001-9'), dataIndex: 'action', key: 'action', scopedSlots: true, width: canUpdate.value || canDelete.value ? 180 : 96 },
+  { title: $t('DeviceDocument.index.000001-9'), dataIndex: 'action', key: 'action', scopedSlots: true, width: !props.readOnly ? 236 : 116 },
 ])
 const tableWidth = computed(() => columns.value.reduce((width, column) => width + (column.width ?? 180), 0))
 const editorOpen = ref(false), editing = ref<DeviceDocument>(), saving = ref(false), deleting = ref('')
 
-function openEditor(row?: DeviceDocument) { editing.value = row; editorOpen.value = true }
+function openEditor(row?: DeviceDocument) { if (!canUpdate.value) return; editing.value = row; editorOpen.value = true }
 function closeEditor() { if (!saving.value) editorOpen.value = false }
 async function submit(draft: DocumentDraft) {
+  if (!canUpdate.value) return
   saving.value = true
   try {
     await save(draft)
@@ -154,6 +173,7 @@ async function submit(draft: DocumentDraft) {
   finally { saving.value = false }
 }
 async function deleteRow(row: DeviceDocument) {
+  if (!canDelete.value) return
   deleting.value = row.id
   try { await remove(row); onlyMessage($t('DeviceDocuments.deleted')) }
   catch { onlyMessage($t('DeviceDocuments.deleteFailed'), 'error') }
@@ -212,7 +232,7 @@ a.document-workspace__filename:hover { text-decoration:underline; text-underline
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  margin-inline-start: calc(-1 * var(--space-2));
+  gap: var(--space-1);
 }
 
 </style>

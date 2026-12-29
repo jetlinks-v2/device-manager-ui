@@ -72,9 +72,11 @@ function saved(row: Rule) {
 async function toggle(row: Rule) {
   if (pending.value) return
   pending.value = row.id
-  try { await toggleRule(row); row.state = enabled(row) ? 'disabled' : 'enabled' }
-  catch { await load(page.value) }
-  finally { pending.value = '' }
+  try { await toggleRule(row) }
+  catch { /* 由全局请求层提示失败 */ }
+  // 启停会更新修订号，重新读取后再允许编辑。
+  await load(page.value)
+  pending.value = ''
 }
 onBeforeUnmount(() => { sequence++ })
 void load(1)

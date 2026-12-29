@@ -1,5 +1,5 @@
 import dayjs from 'dayjs'
-import { nextTick, onUnmounted, ref, unref, type MaybeRef } from 'vue'
+import { nextTick, onUnmounted, ref, unref, watch, type MaybeRef } from 'vue'
 import { wsClient } from '@jetlinks-web/core'
 import { onlyMessage, randomString } from '@jetlinks-web/utils'
 import type {
@@ -11,6 +11,13 @@ import type {
   SimulationItem,
   SimulatorType,
 } from '../codecSimulatorTypes'
+
+/**
+ * 编解码模拟器拥有输入草稿、执行日志、连接状态和能力探测结果。设备/传输/模式变化触发兼容性
+ * 重算或调试请求，debugRequest 与在途 socket/timeout 身份使旧设备结果失效；Hook 在 stop、关闭和
+ * 卸载时取消 WebSocket、超时与等待 Promise。当前消费树未包 KeepAlive，若后续引入停用/恢复需补充
+ * onDeactivated/onActivated 会话边界，恢复时只按当前设备重新建立资源。
+ */
 
 const DEBUG_TIMEOUT = 15000
 
@@ -131,8 +138,18 @@ export function useCodecSimulator(
   const logs = ref<ExecutionLogItem[]>([])
   const simulatorContainerRef = ref<HTMLElement>()
   const activeSubscriptions = new Set<any>()
+  let sessionVersion = 0
 
   const currentDevice = () => unref(deviceContext) || {}
+
+  watch(
+    () => String(currentDevice().id || '').trim(),
+    () => {
+      // 设备身份变化立即废弃在途模拟结果。订阅仍由其自身完成或卸载时统一释放。
+      sessionVersion += 1
+    },
+    { immediate: true },
+  )
 
   const getMetadataModel = (): MetadataModel => {
     const device = currentDevice()
@@ -312,6 +329,7 @@ export function useCodecSimulator(
 
   const handleSend = (item: SimulationItem) => {
     const deviceId = String(currentDevice().id || '').trim()
+    const requestSession = sessionVersion
     if (!deviceId) {
       addLog($t('InstanceDeviceAccess.codecDebug.noDeviceId'), 'warn')
       onlyMessage($t('InstanceDeviceAccess.codecDebug.noDeviceId'), 'warning')
@@ -327,10 +345,12 @@ export function useCodecSimulator(
     addLog($t(`InstanceDeviceAccess.codecDebug.send${item.type === 'uplink' ? 'Uplink' : 'Downlink'}Log`), 'process')
     sendDebugRequest(`/debug/device/${deviceId}/codec/simulate`, buildRequestParameter(item))
       .then((resp) => {
+        if (requestSession !== sessionVersion || String(currentDevice().id || '').trim() !== deviceId) return
         item.result = resolveResult(resp, item.type) || $t('InstanceDeviceAccess.codecDebug.emptyResult')
         addLog($t(`InstanceDeviceAccess.codecDebug.${item.type === 'uplink' ? 'uplink' : 'downlink'}SendSuccess`), 'success')
       })
       .catch((error: any) => {
+        if (requestSession !== sessionVersion || String(currentDevice().id || '').trim() !== deviceId) return
         item.result = error?.message || $t('InstanceDeviceAccess.codecDebug.failed')
         addLog($t('InstanceDeviceAccess.codecDebug.failed') + `: ${item.result}`, 'warn')
         onlyMessage($t('InstanceDeviceAccess.codecDebug.failed'), 'error')

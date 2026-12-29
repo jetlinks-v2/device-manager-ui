@@ -22,102 +22,23 @@
   </PopoverModal>
 </template>
 
-<script setup>
-import { PopoverModal } from '../index'
+<script setup lang="ts">
+import PopoverModal from '../Popover/index.vue'
 import Item from './Item.vue'
-import {Form} from "ant-design-vue";
-import {BooleanValueMap} from "../utils";
-import { useI18n } from 'vue-i18n';
-
+import { useBooleanParameters } from './useBooleanParameters'
+import type { PopoverProps } from 'ant-design-vue'
 defineOptions({ name: 'MetadataBoolean' })
-
-const { t: $t } = useI18n();
-
-const emit = defineEmits([
-  'update:trueText',
-  'update:trueValue',
-  'update:falseText',
-  'update:falseValue',
-  'confirm',
-  'cancel'
-]);
-
-const props = defineProps({
-  trueText: {
-    type: String,
-    default: undefined
-  },
-  trueValue: {
-    type: String,
-    default: undefined
-  },
-  falseText: {
-    type: String,
-    default: undefined
-  },
-  falseValue: {
-    type: String,
-    default: undefined
-  },
-  placement: {
-    type: String,
-    default: 'top',
-  },
-  disabled: {
-    type: Boolean,
-    default:false
-  }
-});
-
-const formItemContext = Form.useInjectFormItemContext();
-const defaultValue = BooleanValueMap();
-
-const formRef = ref()
-const visible = ref(false)
-const formData = reactive({
-  value: {
-    trueText: props.trueText || $t('Array.index.399995-3'),
-    trueValue: props.trueValue || 'true',
-    falseText: props.falseText || $t('Array.index.399995-4'),
-    falseValue: props.falseValue || 'false',
-  }
-})
-
-const onOk = async () => {
-  const data = await formRef.value.validate()
-  if (data) {
-    visible.value = false
-    emit('update:trueText', formData.value.trueText);
-    emit('update:trueValue', formData.value.trueValue);
-    emit('update:falseText', formData.value.falseText);
-    emit('update:falseValue', formData.value.falseValue);
-    emit('confirm', formData.value);
-    formItemContext.onFieldChange()
-  }
-}
-
-const initValue = () => {
-    formData.value.trueText = props.trueText || defaultValue.trueText
-    formData.value.trueValue = props.trueValue || defaultValue.trueValue
-    formData.value.falseText = props.falseText || defaultValue.falseText
-    formData.value.falseValue = props.falseValue || defaultValue.falseValue
-}
-
-const onCancel = () => {
-  formRef.value?.resetFields();
-  initValue();
-  emit('cancel');
-}
-
-watch(() => [
-  props.trueText,
-  props.trueValue,
-  props.falseText,
-  props.falseValue,
-], () => {
-  initValue()
-})
-
+const props = withDefaults(defineProps<{
+  trueText?: string; trueValue?: string | number | boolean; falseText?: string; falseValue?: string | number | boolean
+  placement?: PopoverProps['placement']; disabled?: boolean
+}>(), { placement: 'top', disabled: false })
+const emit = defineEmits<{
+  'update:trueText': [value: string]; 'update:falseText': [value: string]
+  'update:trueValue': [value: string | number | boolean]; 'update:falseValue': [value: string | number | boolean]
+  confirm: [value: { trueText: string; trueValue: string | number | boolean; falseText: string; falseValue: string | number | boolean }]
+  cancel: []
+}>()
+const { formRef, visible, formData, onOk, onCancel } = useBooleanParameters(props, emit)
 </script>
 
 <style scoped>

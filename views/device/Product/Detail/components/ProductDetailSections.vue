@@ -31,7 +31,7 @@ function change(key: string | number) {
 .product-detail-sections--tabs :deep(> .ant-tabs-content-holder) { flex: 1; min-height: 0; overflow: hidden; }
 .product-detail-sections--tabs :deep(> .ant-tabs-content-holder > .ant-tabs-content),
 .product-detail-sections--tabs :deep(> .ant-tabs-content-holder > .ant-tabs-content > .ant-tabs-tabpane) { height: 100%; }
-.product-detail-sections__body { box-sizing: border-box; height: 100%; min-width: 0; min-height: 0; padding: var(--space-4); overflow: auto; }
+.product-detail-sections__body { box-sizing: border-box; height: 100%; min-width: 0; min-height: 0; padding: var(--space-4); overflow: auto; overscroll-behavior: contain; }
 .product-detail-sections__body.is-overview { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 .product-detail-sections__body.is-workspace { padding: 0; }
 .product-detail-sections__body.is-model { padding-block-start: 0; }

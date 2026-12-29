@@ -1,11 +1,20 @@
 import type { ModbusSimpleMapping, ModbusMappingField } from '../types'
-import { ref, reactive, watch, toRaw } from 'vue'
+import { ref, reactive, watch, toRaw, onScopeDispose } from 'vue'
 import type { MappingConfiguration } from './useMappingConfiguration'
 import type { MappingRules } from '../protocol/mapping'
 import type { AddressHelpers } from '../protocol/address'
 import type { CodecHelpers } from '../protocol/codecs'
 
-/** 从原组件搬迁 MappingEditor，保持原有业务规则与执行逻辑。 */
+type FieldChange =
+  | { field: ModbusMappingField | 'layout'; value: string }
+  | { field: 'scaleFactor'; value: number | string | null }
+  | { field: 'scale'; value: number | null }
+  | { field: 'useMaskWrite' | 'readable' | 'writable'; value: boolean }
+
+/**
+ * 点位会话独占行内字段写入。新增、复制和删除作用于同一映射草稿，抽屉只在确认时替换整行。
+ * 本地编辑不发请求，加载与保存属于配置会话。换表或销毁时旧行锚点和失焦定时器一并失效。
+ */
 export function useMappingEditor(
   mappingConfiguration: Pick<MappingConfiguration, 'metadataProperties' | 'mappings'>,
   mappingRules: Pick<MappingRules, 'autoFillLayout' | 'toFiniteNumberOr'>,
@@ -31,20 +40,21 @@ export function useMappingEditor(
   function editCell(record: ModbusSimpleMapping, field: ModbusMappingField) {
     editingCell.value = { record, field }
   }
+  function bindCell(record: ModbusSimpleMapping, panel?: HTMLElement, trigger?: HTMLElement) {
+    if (editingCell.value?.record !== record) return
+    cellPanel.value = panel
+    cellTrigger.value = trigger
+  }
+
   function closeCell() {
     editingCell.value = undefined
     cellPanel.value = undefined
     cellTrigger.value = undefined
   }
-  watch(() => mappings.value, () => {
-    if (editingCell.value && !mappings.value.includes(editingCell.value.record)) closeCell()
-  })
 
   const drawerPropertyFocused = ref(false)
-
-  // Drawer
+  // 抽屉独立编辑，取消时不污染行内草稿。
   const drawerVisible = ref(false)
-
   const drawerIndex = ref(-1)
 
   const drawerForm = reactive<
@@ -64,73 +74,64 @@ export function useMappingEditor(
     writable: true
   })
 
-
-
+  let blurTimer: ReturnType<typeof setTimeout> | undefined
+  function resetEditor() {
+    clearTimeout(blurTimer)
+    drawerPropertyFocused.value = false
+    drawerVisible.value = false
+    drawerIndex.value = -1
+    closeCell()
+  }
+  watch(mappings, resetEditor, { flush: 'sync' })
+  onScopeDispose(resetEditor)
   function onDrawerPropertyInputBlur() {
-    window.setTimeout(() => {
-      drawerPropertyFocused.value = false
-    }, 120)
+    clearTimeout(blurTimer)
+    blurTimer = setTimeout(() => { drawerPropertyFocused.value = false }, 120)
   }
 
-  /** AutoComplete 同步到行数据并刷新 propertyName（任意字符串均可保留） */
-  function onPropertyAcUpdate(v: unknown, record: ModbusSimpleMapping) {
-    const s = v != null && v !== '' ? String(v) : ''
-    record.property = s
-    onPropertyChange(s, record)
+  // 只接受当前表中的原行，避免过期的编辑事件写入同一索引处的新对象。
+  function updateField(source: Readonly<ModbusSimpleMapping>, change: FieldChange) {
+    const record = mappings.value[mappings.value.indexOf(toRaw(source))]
+    if (!record) return
+    switch (change.field) {
+      case 'property': {
+        record.property = change.value
+        const meta = metadataProperties.value.find(p => p.id === change.value)
+        record.propertyName = meta?.name
+        record.propertyDataType = meta?.valueType?.type
+        // 手填属性允许不存在于物模型，编码只由寄存器范围决定。
+        break
+      }
+      case 'register':
+        record.registerStr = change.value
+        if (!isHoldingWordBitSlice(change.value)) record.useMaskWrite = false
+        autoFillLayout(record)
+        break
+      case 'codec':
+        record.codec = change.value
+        autoFillLayout(record)
+        break
+      case 'scaleFactor': {
+        // stringMode 在输入中间态可返回空串，0 是有效缩放，不能按假值回退。
+        const value = change.value
+        record.scaleFactor = value == null || value === '' || Number.isNaN(Number(value)) ? 1 : Number(value)
+        break
+      }
+      case 'scale':
+        record.scale = change.value == null || Number.isNaN(Number(change.value)) ? -1 : Math.round(Number(change.value))
+        break
+      case 'layout':
+        record.layout = change.value
+        break
+      default:
+        record[change.field] = change.value
+    }
   }
 
   function onDrawerPropertyAcUpdate(v: unknown) {
     const s = v != null && v !== '' ? String(v) : ''
     drawerForm.property = s
     onDrawerPropertyChange(s)
-  }
-
-  /** 表格内联编辑：缩放因子失焦/变更后归一化，与抽屉逻辑一致 */
-  const onTableScaleFactorChange = (record: ModbusSimpleMapping, v: number | string | null) => {
-    if (v == null || v === '') {
-      record.scaleFactor = 1
-      return
-    }
-    const n = typeof v === 'string' ? Number(v) : v
-    if (Number.isNaN(n)) {
-      record.scaleFactor = 1
-    } else {
-      record.scaleFactor = n
-    }
-  }
-
-  /** 表格内联编辑：小数位数 */
-  const onTableScaleChange = (record: ModbusSimpleMapping, v: number | null) => {
-    if (v == null || Number.isNaN(Number(v))) {
-      record.scale = -1
-    } else {
-      record.scale = Math.round(Number(v))
-    }
-  }
-
-  // ==================== Table Event Handlers ====================
-  const onPropertyChange = (val: string, record: ModbusSimpleMapping) => {
-    const prop = metadataProperties.value.find((p) => p.id === val)
-    if (prop) {
-      record.propertyName = prop.name
-      record.propertyDataType = prop.valueType?.type
-      // codec 由寄存器范围来驱动，属性变更时不再自动推荐 codec
-    } else {
-      record.propertyName = undefined
-      record.propertyDataType = undefined
-    }
-  }
-
-  const onCodecChange = (record: ModbusSimpleMapping) => {
-    autoFillLayout(record)
-  }
-
-  /** 寄存器地址变更：非保持+字内位时清除掩码写 */
-  function onRegisterStrChange(record: ModbusSimpleMapping) {
-    if (!isHoldingWordBitSlice(record.registerStr)) {
-      record.useMaskWrite = false
-    }
-    autoFillLayout(record)
   }
 
   // ==================== Drawer ====================
@@ -208,7 +209,7 @@ export function useMappingEditor(
       readable: true,
       writable: true
     })
-    onPropertyChange(property, mappings.value[0])
+    updateField(mappings.value[0], { field: 'property', value: property })
     editCell(mappings.value[0], 'property')
   }
 
@@ -227,19 +228,15 @@ export function useMappingEditor(
     cellPanel,
     cellTrigger,
     editCell,
+    bindCell,
+    updateField,
     closeCell,
     drawerPropertyFocused,
     drawerVisible,
     drawerIndex,
     drawerForm,
     onDrawerPropertyInputBlur,
-    onPropertyAcUpdate,
     onDrawerPropertyAcUpdate,
-    onTableScaleFactorChange,
-    onTableScaleChange,
-    onPropertyChange,
-    onCodecChange,
-    onRegisterStrChange,
     openDrawer,
     onDrawerPropertyChange,
     onDrawerRegisterChange,

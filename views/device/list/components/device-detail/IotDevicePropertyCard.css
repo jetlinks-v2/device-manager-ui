@@ -71,16 +71,6 @@
   display: inline-flex !important;
   align-items: center;
   justify-content: center;
-  width: 1.5rem !important;
-  height: 1.5rem !important;
-  padding: 0 !important;
-  color: var(--jet-theme-text-disabled) !important;
-}
-
-.property-card__icon-btn:hover,
-.property-card__icon-btn:focus {
-  color: var(--jet-theme-primary) !important;
-  background: color-mix(in srgb, var(--jet-theme-primary) 8%, transparent) !important;
 }
 
 .property-card__icon-btn :deep(svg) {

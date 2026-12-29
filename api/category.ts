@@ -14,12 +14,12 @@ export interface ProductCategoryTreeStatistics {
 
 export const queryTree = (params?: Record<string, any>, config?: Record<string, unknown>, client: DataCapabilityRequest = request) =>
   config
-    ? client.post<CategoryItem>('/device/category/_tree', params, config)
-    : client.post<CategoryItem>('/device/category/_tree', params)
+    ? client.post<CategoryItem[]>('/device/category/_tree', params, config)
+    : client.post<CategoryItem[]>('/device/category/_tree', params)
 
 /** 查询当前用户可见产品的分类树及各分类范围数量。 */
-export const queryTreeStatistics = (params?: Record<string, any>) =>
-  request.post<ProductCategoryTreeStatistics>('/device/category/detail/_query/tree', params)
+export const queryTreeStatistics = (params?: Record<string, unknown>): Promise<{ status: number; success: boolean; result: ProductCategoryTreeStatistics }> =>
+  request.post('/device/category/detail/_query/tree', params)
 
 /**
  * 保存树形数据

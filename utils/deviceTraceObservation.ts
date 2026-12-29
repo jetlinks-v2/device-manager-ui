@@ -1,6 +1,6 @@
 export type TraceObservation = Partial<Record<
   'protocol' | 'operation' | 'boundary' | 'http.status' | 'http.retry' |
-  'sip.status' | 'sip.callId' | 'sip.cseq' | 'channelId' | 'snapshot.requestId' |
+  'sip.status' | 'sip.callId' | 'sip.cseq' | 'sip.method' | 'onvif.requestId' | 'onvif.action' | 'channelId' | 'snapshot.requestId' |
   'media.code' | 'media.serverId' | 'media.protocol' | 'error.type',
   string | number | boolean
 >>
@@ -10,7 +10,7 @@ type Translate = (key: string) => string
 
 const attributeKeys = [
   'protocol', 'operation', 'boundary', 'http.status', 'http.retry',
-  'sip.status', 'sip.callId', 'sip.cseq', 'channelId', 'snapshot.requestId',
+  'sip.status', 'sip.callId', 'sip.cseq', 'sip.method', 'onvif.requestId', 'onvif.action', 'channelId', 'snapshot.requestId',
   'media.code', 'media.serverId', 'media.protocol', 'error.type',
 ] as const
 
@@ -105,5 +105,8 @@ export function traceObservationItems(attrs: TraceObservation | undefined, t: Tr
   add('snapshot.requestId', 'snapshotRequestId')
   add('sip.callId', 'callId')
   add('sip.cseq', 'cseq')
+  add('sip.method', 'sipMethod')
+  add('onvif.requestId', 'onvifRequestId')
+  add('onvif.action', 'onvifAction')
   return items
 }

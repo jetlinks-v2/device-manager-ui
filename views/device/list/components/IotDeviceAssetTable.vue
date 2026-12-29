@@ -132,6 +132,7 @@
 </template>
 
 <script setup lang="ts">
+
 import CorePagination from '@jetlinks-web-core/components/CorePagination'
 import { useNow } from '@vueuse/core'
 import DeviceLatestValues from './DeviceLatestValues.vue'

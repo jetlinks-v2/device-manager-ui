@@ -17,6 +17,7 @@ export interface CommandCenterProps {
   logs: IotDeviceLog[]
   result: IotDeviceCommandExecution | null
   busy: boolean
+  canWrite?: boolean
 }
 
 export interface CommandCenterEmits {
@@ -30,6 +31,7 @@ export function useCommandCenter(props: Readonly<CommandCenterProps>, emit: { (e
   const keyword = ref('')
   const invokeOpen = ref(false)
   const activeCommand = ref<IotDeviceCommandDefinition | null>(null)
+  const awaitingCommandExecution = ref(false)
   const {
     selectedProperty,
     selectedTone,
@@ -55,8 +57,17 @@ export function useCommandCenter(props: Readonly<CommandCenterProps>, emit: { (e
     () => props.commands,
   )
 
-  watch(() => props.result?.id, () => {
-    if (props.result?.id) void loadHistory()
+  watch(() => props.result, (next) => {
+    if (!next?.id) return
+    if (awaitingCommandExecution.value && next.commandId === activeCommand.value?.id) {
+      awaitingCommandExecution.value = false
+      invokeOpen.value = false
+    }
+    void loadHistory()
+  })
+
+  watch(invokeOpen, (open) => {
+    if (!open) awaitingCommandExecution.value = false
   })
 
   const filteredProperties = computed(() => {
@@ -148,6 +159,7 @@ export function useCommandCenter(props: Readonly<CommandCenterProps>, emit: { (e
   }
 
   function onExecuteCommand(commandId: string, params: Record<string, any>) {
+    awaitingCommandExecution.value = true
     emit('execute', commandId, params)
   }
 

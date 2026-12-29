@@ -1,0 +1,237 @@
+.principal-container {
+    margin-top: 24px;
+}
+
+.plain-item-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+
+    &__left {
+        position: relative;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 12px;
+        padding-left: 10px;
+        min-height: 22px;
+        flex: 1;
+        min-width: 0;
+
+        > .title-before {
+            position: absolute;
+            left: 0;
+            top: 2px;
+            width: 4px;
+            height: calc(100% - 4px);
+            min-height: 14px;
+            background-color: @primary-color;
+            border-radius: 0 3px 3px 0;
+        }
+
+        .plain-item-head__actions {
+            flex-shrink: 0;
+        }
+    }
+}
+
+.plain-item-title {
+    font-weight: 600;
+    font-size: 16px;
+    color: rgba(0, 0, 0, 0.85);
+}
+
+.principal-item {
+    :deep(.ant-list-item-meta-title) {
+        width: 100%;
+    }
+}
+
+.reset-button {
+    padding: 0;
+    height: auto;
+    font-size: 14px;
+}
+
+.principal-card {
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    transition: all 0.3s ease;
+    border: 1px solid #f0f0f0;
+
+    &:hover {
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+        border-color: #d9d9d9;
+    }
+
+    :deep(.ant-card-head) {
+        border-bottom: 1px solid #f0f0f0;
+        padding: 12px 24px;
+        min-height: 48px;
+    }
+
+    :deep(.ant-card-body) {
+        padding: 12px 24px;
+    }
+}
+
+.card-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 15px;
+    font-weight: 500;
+    color: rgba(0, 0, 0, 0.85);
+
+    &.has-title-before {
+        position: relative;
+        flex-wrap: wrap;
+        padding-left: 10px;
+
+        > .title-before {
+            position: absolute;
+            left: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 4px;
+            height: 16px;
+            background-color: @primary-color;
+            border-radius: 0 3px 3px 0;
+        }
+
+        .card-title__actions {
+            flex-shrink: 0;
+        }
+    }
+
+}
+
+.metadata-tag {
+    margin-left: 8px;
+    border-radius: 4px;
+    background: #e6f7ff;
+    border: 1px solid #91d5ff;
+    color: #1890ff;
+    font-size: 13px;
+    padding: 2px 8px;
+    line-height: 1.5;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.metadata-name {
+    max-width: 160px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.description-icon {
+    margin-left: 4px;
+    color: #1890ff;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+
+    &:hover {
+        color: #40a9ff;
+    }
+}
+
+.card-content {
+    display: flex;
+    align-items: center;
+}
+
+.principal-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.principal-row {
+    padding: 8px 0;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.info-field {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    color: rgba(0, 0, 0, 0.85);
+    flex-shrink: 0;
+}
+
+.field-icon {
+    color: #1890ff;
+    font-size: 14px;
+    flex-shrink: 0;
+}
+
+.field-label {
+    color: rgba(0, 0, 0, 0.65);
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.field-value {
+    color: rgba(0, 0, 0, 0.85);
+    max-width: 300px;
+    flex: 1;
+}
+
+.field-value-tag {
+    max-width: 300px;
+    margin: 0;
+    border-radius: 4px;
+    background: #f0f2f5;
+    border: 1px solid #d9d9d9;
+    color: rgba(0, 0, 0, 0.85);
+    font-size: 14px;
+    padding: 2px 8px;
+    display: inline-flex;
+    align-items: center;
+    line-height: 1.5;
+    gap: 4px;
+}
+
+.field-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.clickable-tag {
+    cursor: pointer;
+    user-select: none;
+}
+
+.row-divider {
+    width: 100%;
+    height: 1px;
+    background: #f0f0f0;
+    margin-top: 8px;
+}
+
+.copy-button {
+    padding: 0;
+    height: 20px;
+    width: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: 4px;
+    color: #1890ff;
+    transition: all 0.2s ease;
+
+    &:hover {
+        color: #40a9ff;
+        background: rgba(24, 144, 255, 0.1);
+    }
+}

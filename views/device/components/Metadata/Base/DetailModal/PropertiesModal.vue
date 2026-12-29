@@ -56,7 +56,7 @@
               {{ record.text }}
             </j-ellipsis>
             <j-ellipsis v-if="column.dataIndex === 'valueType'">
-              {{ findTypeItem(record.valueType?.type).label }}
+              {{ findTypeItem(record.valueType?.type)?.label }}
             </j-ellipsis>
           </template>
         </a-table>
@@ -99,178 +99,22 @@
 </template>
 
 <script setup lang="ts">
-import {omit} from "lodash-es";
-import {watch} from "vue";
 import JsonView from './JsonView.vue'
-import {TypeStringMap} from "../columns";
-import {useStoreType} from "../utils";
-import {enumColumns, objectColumns} from './utils'
-import { findTypeItem } from '../../../../../../components/Metadata/components/Type/data'
+import { enumColumns, objectColumns } from './utils'
 import RuleDetailModal from '../components/VirtualRule/DetailModal.vue'
-import { queryDeviceVirtualProperty } from '../../../../../../api/instance';
-import { queryProductVirtualProperty } from '../../../../../../api/product';
-import {useInstanceStore} from "../../../../../../store/instance";
-import {useProductStore} from "../../../../../../store/product";
-import { useI18n } from 'vue-i18n';
-
+import { usePropertyDefinition } from './usePropertyDefinition'
+import type { MetadataItem } from '@jetlinks-web-core/components/Metadata/types'
+import type { PropType } from 'vue'
 defineOptions({ name: 'PropertiesModal' })
-
-const { t: $t } = useI18n();
 const props = defineProps({
-  data: {
-    type: Object,
-    default: () => ({})
-  },
-  getPopupContainer: {
-    type: Function,
-    default: undefined
-  },
-  unitOptions: {
-    type: Array,
-    default: () => []
-  },
-  type: {
-    type: String,
-    default: undefined
-  }
+  data: { type: Object as PropType<MetadataItem>, default: () => ({}) },
+  getPopupContainer: { type: Function as PropType<() => HTMLElement>, default: undefined },
+  unitOptions: { type: Array as PropType<Array<{ label: string; value: string | number }>>, default: () => [] },
+  type: { type: String, default: undefined },
 })
-
-const emit = defineEmits(['cancel'])
-
-const instanceStore = useInstanceStore();
-const productStore = useProductStore();
-const { settingData } = useStoreType(props.type)
-
-const sourceMap = {
-    'device': $t('DetailModal.PropertiesModal.254343-15'),
-    'manual': $t('DetailModal.PropertiesModal.254343-16'),
-    'rule': $t('DetailModal.PropertiesModal.254343-17'),
-}
-
-const readTypeText = computed(() => {
-  const type = {
-    "read": $t('DetailModal.PropertiesModal.254343-18'),
-    "write": $t('DetailModal.PropertiesModal.254343-19'),
-    "report": $t('DetailModal.PropertiesModal.254343-20'),
-  }
-
-  return props.data?.expands?.type?.map?.((key: string) => type[key]).join('、')
-})
-
-const ruleRecord = reactive({
-  visible: false,
-  value: undefined
-})
-
-const unitLabel = computed(() => {
-  let label = props.data.valueType?.unit
-
-  const item = props.unitOptions?.find(item => item.value === label)
-  if (item) {
-    label = item.label
-  }
-  return label
-})
-
-const dataTypeTable = reactive<{ columns: any[], dataSource: any }>({
-  columns: [],
-  dataSource: []
-})
-
-const metrics = reactive<{ columns: any[], dataSource: any }>({
-  columns: [
-    { title: $t('DetailModal.PropertiesModal.254343-21'), dataIndex: 'serial', width: 60 },
-    { title: $t('DetailModal.PropertiesModal.254343-22'), dataIndex: 'id', ellipsis: true },
-    { title: $t('DetailModal.PropertiesModal.254343-23'), dataIndex: 'name', ellipsis: true },
-    { title: $t('DetailModal.PropertiesModal.254343-24'), dataIndex: 'value', width: 150 },
-  ],
-  dataSource: []
-})
-
-const showMetrics = computed(() => {
-  const show = props.data?.expands?.metrics?.length
-  if (show) {
-      metrics.dataSource = props.data?.expands?.metrics
-  }
-  return show
-})
-
-const showSetting = computed(() => {
-  const setting = omit((props.data?.expands || {}), ['type', 'source'])
-  return Object.values(setting).length
-})
-
-const handleDataTable = (type: string) => {
-  switch (type) {
-    case 'enum':
-      dataTypeTable.columns = [
-        { title: 'Value', dataIndex: 'value'},
-        { title: 'Text', dataIndex: 'text'},
-      ]
-      dataTypeTable.dataSource = props.data.valueType?.elements
-      break;
-    case 'object':
-      dataTypeTable.columns = [
-        { title: $t('DetailModal.PropertiesModal.254343-25'), dataIndex: 'id', width: 50},
-        { title: $t('DetailModal.PropertiesModal.254343-26'), dataIndex: 'name'},
-        { title: $t('DetailModal.PropertiesModal.254343-26'), dataIndex: 'name'},
-      ]
-      dataTypeTable.dataSource = props.data.valueType?.properties
-          break;
-    case 'boolean':
-      dataTypeTable.dataSource = {
-        ...omit(props.data.valueType, ['type'])
-      }
-      break;
-    case 'array':
-      dataTypeTable.dataSource = props.data.valueType.elementType
-      break;
-  }
-}
-
-const cancel = () => {
-  emit('cancel')
-}
-
-const ok = () => {
-  cancel()
-}
-
-const showRuleDetail = () => {
-  ruleRecord.visible = true
-}
-const onCloseRule = () => {
-  ruleRecord.visible = false
-  ruleRecord.value = undefined
-}
-
-const getRuleDetail = async () => {
-  if (props.data.expands.source === 'rule') {
-    let resp
-    if (props.type === 'product') {
-      resp = await queryProductVirtualProperty(
-        productStore.current?.id,
-        props.data.id,
-      );
-    } else {
-      resp = await queryDeviceVirtualProperty(
-        instanceStore.current?.productId,
-        instanceStore.current?.id,
-        props.data.id,
-      );
-    }
-
-    if (resp.success) {
-      ruleRecord.value = resp.result.rule?.script
-    }
-  }
-}
-
-watch(() => props.data.valueType.type, (val) => {
-  getRuleDetail()
-  handleDataTable(val)
-}, { immediate: true })
-
+const emit = defineEmits<{ cancel: [] }>()
+const { $t, TypeStringMap, sourceMap, readTypeText, ruleRecord, unitLabel, dataTypeTable, metrics,
+  showMetrics, showSetting, settingData, findTypeItem, cancel, ok, showRuleDetail, onCloseRule } = usePropertyDefinition(props, emit)
 </script>
 
 <style scoped>

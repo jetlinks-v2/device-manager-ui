@@ -80,6 +80,7 @@
 
 ## 保存兼容边界
 
+- 国标网关在信令配置中选择来源校验模式，配置字段为 `configuration.strictSource`，未配置默认兼容模式（`false`），严格模式为 `true`。新建、编辑、快捷创建共用同一表单项，配置概览和只读详情显示实际模式；历史字符串布尔值按后端规则回显。策略作用于整个网关，产品及设备凭据配置不参与模式选择。修改后需重载网关才能应用到运行实例，无需重启后端。
 - API 文件 `api/link/accessConfig.ts` 无 diff；新增仍为 `POST /gateway/device`，编辑仍为 `PATCH /gateway/device`。
 - 保留 name、description、bizKey、i18nMessages、provider、protocol、channel、channelId、transport、configuration、原编辑合并字段，以及未传/空字符串/0/false/空数组的区别。概览展示字段不进入提交参数。
 - 网络类型映射、存量选中项、协议锁定、产品绑定、插件动态配置、Agent HTTP/MQTT 推导、GB 共享/独立配置、历史类型和复合子项限制均沿用原流程。

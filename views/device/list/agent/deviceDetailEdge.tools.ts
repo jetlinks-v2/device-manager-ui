@@ -60,7 +60,7 @@ const edgeDetailOutput = (name: string, shape: string, label: string) => clientT
 
 const executeEdge = async (runner: () => Promise<any>) => adaptDomainAgentClientToolResult(await runner() as any)
 
-const edgeReadTool = (options: {
+const edgeReadTool = <TContext>(options: {
   id: typeof EDGE_DIAGNOSIS_TOOL_IDS[number]
   capability: string
   outputName: string
@@ -70,8 +70,8 @@ const edgeReadTool = (options: {
   intents?: string[]
   notFor?: string[]
   inputs?: AiClientToolInput[]
-  execute: AiClientToolDefinition<DeviceDetailToolContext>['execute']
-}) => defineClientTool<Record<string, any>, DeviceDetailToolContext, any>({
+  execute: AiClientToolDefinition<TContext>['execute']
+}) => defineClientTool<Record<string, any>, TContext, any>({
   id: options.id,
   description: {
     text: t(options.descriptionKey),
@@ -87,9 +87,11 @@ const edgeReadTool = (options: {
   execute: options.execute,
 })
 
-export const createDeviceDetailEdgeTools = (
+// 设备身份由调用方预先绑定到诊断服务，工具不读取执行上下文。保留各宿主的上下文类型，
+// 避免传统详情必需的 device 在工具集合中被宽化为任意字典。
+export const createDeviceDetailEdgeTools = <TContext = DeviceDetailToolContext>(
   service: EdgeDiagnosisService,
-): AiClientToolDefinition<DeviceDetailToolContext>[] => ([
+): AiClientToolDefinition<TContext>[] => ([
   edgeReadTool({
     id: 'edge_runtime_summary',
     capability: 'edge.runtime.summary.read',

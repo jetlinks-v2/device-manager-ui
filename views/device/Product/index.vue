@@ -1,6 +1,6 @@
 <template>
   <DefineEmptyCreate
-    ><j-permission-button v-if="!isProject" data-product-tour="create" type="primary" hasPermission="device/Product:add" @click="add"
+    ><j-permission-button data-product-tour="create" type="primary" has-permission="device/Product:add" @click="add"
       ><template #icon><AIcon type="PlusOutlined" /></template
       >{{ $t('Product.index.660348-0') }}</j-permission-button
     ></DefineEmptyCreate
@@ -93,7 +93,9 @@
       v-model:open="categoryDrawerOpen"
       :title="$t('Product.directory.manageCategories')"
       :width="340"
-      class="product-category-drawer"
+      :content-wrapper-style="{ inset: '12px 12px 12px auto', maxWidth: 'calc(100vw - 24px)', borderRadius: '24px', overflow: 'hidden' }"
+      :mask-style="{ background: 'rgba(31, 35, 41, 0.18)' }"
+      :body-style="{ padding: '16px 20px 20px', minHeight: 0 }"
       ><ProductCategoryTree
         :tree-data="categoryTree"
         :active-id="selectedCategoryId"
@@ -116,12 +118,14 @@
       :title="categoryTitle"
       :isAdd="categoryModalMode"
       :isChild="categoryModalChildMode"
+      :can-save="categoryModalMode === 2 ? canUpdateCategory : canAddCategory"
       @refresh="handleCategoryChanged"
     />
     <SyncCache
       v-if="syncCacheVisible"
       :params="tableParams"
       @success="refresh"
+      @incomplete="refresh"
       @close="syncCacheVisible = false"
     />
     <ResourcePackage
@@ -177,12 +181,14 @@ const {
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  overflow: hidden;
+  overflow: auto;
+  overscroll-behavior: contain;
   border: 0;
   border-radius: var(--r-6, 16px);
   background: var(--shell-surface-solid, var(--bg-solid));
 }
 .product-page__toolbar {
+  flex: none;
   padding: 18px 24px 12px;
 }
 @container (max-width: 768px) {
@@ -203,9 +209,12 @@ const {
 .product-page__states {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  min-width: 0;
+  max-width: 100%;
 }
 .product-page__states {
+  overflow-x: auto;
   gap: 2px;
   padding: 3px;
   border-radius: var(--r-pill, 999px);
@@ -215,6 +224,7 @@ const {
 .product-page__states .ant-btn {
   display: inline-flex;
   align-items: center;
+  flex: none;
   gap: var(--space-1);
   padding: 0 10px;
   height: 28px;
@@ -255,14 +265,5 @@ const {
 .product-page__search {
   width: 100%;
   min-width: 0;
-}
-.product-category-drawer :deep(.ant-drawer-content-wrapper) {
-  max-width: calc(100vw - 20px);
-}
-.product-category-drawer :deep(.ant-drawer-body) {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  padding: 0;
 }
 </style>

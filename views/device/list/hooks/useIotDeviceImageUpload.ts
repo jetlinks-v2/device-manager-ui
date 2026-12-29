@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { getFileReadUrl } from '@jetlinks-web-core/api/comm'
 import { useI18n } from 'vue-i18n'
 import { uploadDevicePhoto_api } from '@device-manager-ui/api/device'
 
@@ -20,7 +21,7 @@ export function useIotDeviceImageUpload() {
     revokeObjectPreview()
     selectedImageFile.value = null
     imageUrl.value = url || ''
-    imagePreviewUrl.value = imageUrl.value
+    imagePreviewUrl.value = getFileReadUrl(imageUrl.value)
     imageFileName.value = imageUrl.value ? fileName : ''
   }
 
@@ -52,7 +53,7 @@ export function useIotDeviceImageUpload() {
     imageUrl.value = accessUrl
     selectedImageFile.value = null
     revokeObjectPreview()
-    imagePreviewUrl.value = accessUrl
+    imagePreviewUrl.value = getFileReadUrl(accessUrl)
     return accessUrl
   }
 

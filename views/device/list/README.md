@@ -1,4 +1,11 @@
-# 设备列表范围侧栏
+# 设备与边缘节点列表
+
+## 页面入口与数据范围
+
+- `/resources/devices/list` 打开设备页。旧链接 `type=all` 和 `type=device` 进入同一页。列表排除两种边缘节点接入方式，保留普通网关、子设备和视频设备。视频设备仍可通过 `type=video` 直达。
+- `/resources/devices/edge-nodes` 打开边缘节点页，菜单编码为 `iot-user-edge-node-list`。需要独立的查看权限和边缘服务支持。详情、批量和插件下发分别使用该路径下的 `/detail/:gatewayId`、`/batch`、`/plugin-distribution`。
+- 设备页与边缘节点页独立注册，共用列表布局，均不展示分类页签。旧设备列表的网关收藏链接只做授权后的地址替换，移除类型参数并保留搜索、状态、分组和接入动作。旧设备角色不会自动获得节点权限。
+- 列表、状态计数、空间与分组计数、按筛选范围批量操作共用当前页面的固定条件。产品列表和详情按接入方式选择目标页，继续携带产品 ID 筛选。
 
 ## 当前状态与持续时长
 
@@ -110,7 +117,9 @@
 
 ## 网关设备详情初始化权限
 
-资源中心「设备列表」的网关详情（`iot-user-device-list/GatewayDetail`）由 `edge-master-ui/views/workbench/gateway/GatewayDetailPage.vue` 承载。下列权限统一配置在 `device-manager-ui/baseMenu.json` 的 `iot-user-device-list.permissions`，已有菜单授权的角色无需另勾选操作项。原有按钮、后端鉴权与设备资产范围配置不变。
+节点菜单在 `device-manager-ui/baseMenu.json` 中与「产品与设备」同级，使用设备资产范围。列表、详情和插件下发按 `iot-user-edge-node-list` 的按钮授权校验。远程调试与算法配置分别使用 `remote`、`algorithms`，插件下发使用 `update`。设备菜单的同名按钮不能授权节点操作。
+
+已有项目上线时需同步菜单，为原来管理节点的角色分配「边缘节点」的查看、所需操作及对应数据范围。仅管理设备的角色无需分配节点菜单。重新登录后，用只有节点权限的账号验证列表、状态、分组、详情和已授权操作。节点详情由 `edge-master-ui/views/workbench/gateway/GatewayDetailPage.vue` 承载。
 
 | 网关详情调用 | 补齐的菜单权限 |
 | --- | --- |
@@ -123,11 +132,9 @@
 
 原有的网关启停、边端 API 代理、媒体通道列表、大模型仓库和固件任务查询权限保持不变。网关直播、录像、云台及扫描继续复用原边端代理，不引入独立视频菜单的权限。
 
-已有部署需使用包含该配置的运行时前端重新初始化菜单；已登录的账号需重新登录后验证对应操作。
-
 ## 网关列表引导扩展
 
-当前方案：Provider 提供可选列表引导组件，统一列表传递激活状态与手动接入意图，接收列表刷新事件；弹窗、待办、偏好和轮询由 edge-master-ui 持有。每次进入或切回网关分类均检查待办，仅存在待完善项时显示“网关待完善配置”，无待办时不弹窗，保留“不再提示”偏好；点击“接入网关”或 `action=create` 时优先显示扫码说明，确认、关闭或 Esc 后等待关闭动画完成，再按待办结果决定是否显示配置弹窗。创建后检查、页面恢复和轮询遵循相同规则，已打开弹窗重新查询为空时关闭。普通进入不自动弹扫码说明，筛选／翻页不重开；其他分类沿用原有新增入口。跨模块复用走注册表，不修改菜单权限、后端和运营端。关键入口为 deviceListProvider.ts 与 views/device/list/unified/，弹窗触发及优先级由 edge-master-ui 的 `views/workbench/gateway/guide/useGatewayListGuide.ts` 负责。
+当前方案：Provider 提供可选列表引导组件，统一列表传递激活状态与手动接入意图，接收列表刷新事件；弹窗、待办、偏好和轮询由 edge-master-ui 持有。每次进入或切回边缘节点页均检查待办，仅存在待完善项时显示“网关待完善配置”，无待办时不弹窗，保留“不再提示”偏好；点击“接入网关”或 `action=create` 时优先显示扫码说明，确认、关闭或 Esc 后等待关闭动画完成，再按待办结果决定是否显示配置弹窗。创建后检查、页面恢复和轮询遵循相同规则，已打开弹窗重新查询为空时关闭。普通进入不自动弹扫码说明，筛选／翻页不重开；其他分类沿用原有新增入口。跨模块复用走注册表，不修改菜单权限、后端和运营端。关键入口为 deviceListProvider.ts 与 views/device/list/unified/，弹窗触发及优先级由 edge-master-ui 的 `views/workbench/gateway/guide/useGatewayListGuide.ts` 负责。
 
 当前契约：`DeviceListProvider.listGuide?: Component` 接收 `active`、递增的手动接入 `request`、可选 `projectId`，发出 `refresh`。`useUnifiedDeviceActions.ts` 优先将扩展分类的手动按钮及 `action=create` 交给引导；无扩展时继续使用原组件／路由入口。`unified/index.vue` 传入 `resolveIotProjectId(route, '')`，避免默认示例项目进入偏好键。引导实际逻辑及独立视频详情由 edge 模块负责，查询不附带设备列表的搜索、分页或范围条件。
 
@@ -271,21 +278,17 @@
 
 验证结果：`node --test modules/device-manager-ui/tests/unifiedDeviceStatusFilter.test.mjs modules/device-manager-ui/tests/unifiedDeviceTabs.test.mjs` 4 项通过，包含页面脚本／模板编译与三状态、再次点击清除筛选的源码契约；本模块 `git diff --check` 通过。`unified/index.vue` 原本已超过 300 行，本次只是局部替换，现为 309 行。浏览器窗口正在由用户操作，本次没有切换或刷新其 SaaS 页签；实际三种状态切换、宽度与颜色仍需在 `http://localhost:9200/#/resources/devices/list?type=gateway` 人工复核。未运行完整 typecheck、lint 或生产构建；发布环境需更新运行时前端静态资源，无后端变更。
 
-## 按部署方式控制视频分类页签（已实施，2026-09-22）
-
-目标：运行时资源中心统一设备列表在私有化构建中展示“视频”页签，在 SaaS 构建中继续隐藏该页签；两种部署方式都保留视频 Provider、设备识别、分类直达和详情能力。
-
-影响范围：`device-manager-ui/deviceListProvider.ts` 的分类可见性契约、`views/device/list/unified/useUnifiedDeviceList.ts` 的页签选项，以及 `jetlinks-media-ui/deviceListProvider.ts` 的视频分类配置。
-
-不做：不删除视频 Provider、设备数据、`?type=video` 直达处理、详情页通道能力或独立的“视频管理 / 视频列表”菜单；不改 `ui/`、后端接口与权限。
-
-实施：保留分类 Provider 现有 `showInTabs` 契约，由 `jetlinks-media-ui/deviceListProvider.ts` 使用 `isPrivateDeployment()` 决定视频页签可见性；分类识别与 `?type=video` 直达仍按原逻辑运行。保持现有表格工作区、筛选和详情承载方式，不引入新的交互壳层。
-
-风险与验证：部署类型由构建时的 `VITE_APP_ENVIRONMENT` 决定，私有化为空字符串，SaaS 为 `saas`；不能用 `!isSaaS` 代替，因为其他非 SaaS 环境也可能使用该构建。`node --test tests/unifiedDeviceTabs.test.mjs tests/deviceDetailContent.test.mjs` 共 11 项通过，覆盖私有化显示契约、SaaS 隐藏契约、隐藏 Provider 仍参与分类与直达，以及既有视频详情内容；`device-manager-ui` 与 `jetlinks-media-ui` 的 `git diff --check` 通过。未执行浏览器、完整 typecheck 或生产构建；生产环境需要重新发布对应部署类型的运行时前端资源。
-
 ## 设备库模板选择弹窗
 
-`components/IotAddDeviceDrawer.vue` 的设备库模板选择步骤随筛选和卡片内容收缩；`components/IotAddDeviceDrawer.css` 不再为模板列表或空状态预留固定高度。视口较矮时，沿用设备导入弹窗的正文限高与滚动方式，页脚操作保持可见。模板卡片保留统一的最小高度，标签或接入信息换行时可随内容增高，避免压缩底部内距。产品选择、设备配置以及模板查询和分页参数不变。
+设备库使用 `api/device-library/index.ts` 从市场模板 `icon` 提取的原图。设备库卡片、选中模板和设备信息中的原图预览按市场返回的完整地址展示。项目产品、自行上传的图片和相对文件路径继续由项目文件服务读取。这里的来源只用于展示，不改写保存字段。回归时用同样的文件路径分别验证市场模板与项目产品。
+
+工作台点击设备模板后，统一设备列表 `unified/useUnifiedDeviceActions.ts` 从 `type=device&action=create&templateId=<能力资源 ID>` 读取一次性意图，按列表的新增按钮权限校验并清理创建参数。`hooks/useIotAddDeviceDrawer.ts` 复用设备库的精确回查，匹配后将模板带入可修改的设备信息步骤，用户确认前不安装、不创建设备。模板失效时保留正常选择路径。验证覆盖跨页模板、重复进入、无权限、选择失效、取消和旧产品引导。
+
+更换模板时，`api/device-library/index.ts` 在 SaaS 环境通过 `_query` 读取总数。私有化部署通过 `_search` 获取数组页，满页时额外查询下一条记录，不加载版本资源，仅用于判断能否继续翻页。此时分页中的总数为当前已知下限。
+
+工作台入口验证通过 `node --test tests/{workbenchDeviceTemplate,gatewayProductCreateFilter,productCreatedGuide,iotAddDeviceStepNavigation,unifiedDeviceBatchActions,deviceCreationExtension}.test.mjs` 共 33 项，Vue SFC、TypeScript 语法、三语 JSON 与 `git diff --check` 检查通过。额外运行 `tests/deviceLibraryMarketplaceSupport.test.mjs` 时，网关保存逻辑位置与模板副标题写法的两条既有断言仍失败。未执行完整类型检查、构建和部署环境联调。
+
+`components/IotAddDeviceDrawer.vue` 的设备库模板选择步骤随筛选和卡片内容收缩；`components/IotAddDeviceDrawer.css` 不再为模板列表或空状态预留固定高度。视口较矮时，沿用设备导入弹窗的正文限高与滚动方式，页脚操作保持可见。模板卡片保留统一的最小高度，标签或接入信息换行时可随内容增高，避免压缩底部内距。
 
 验证：本地 Edge 夹具使用真实模板列表、卡片和 Ant Modal，模拟模板数据；同等桌面条件下六张卡片到分页的间距从 120px 降至 16px，确认末页和空结果不会保留整页高度。1280×600、390×780 验证正文可滚动、分页可达且页脚在视口内。`node --test tests/iotAddDeviceStepNavigation.test.mjs tests/productCreatedGuide.test.mjs` 10 项通过，Vue SFC 编译和 `git diff --check` 通过。无独立 lint 脚本；未重新运行全量 typecheck、产物构建或在部署环境联调，完整构建命令为在运行时根目录执行 `pnpm --config.verify-deps-before-run=false build:modules device-manager-ui`。
 
@@ -419,3 +422,29 @@ SaaS 与私有化概览、资源中心的普通设备入口直接进入“全部
   - 类型与差异检查：`node runtime-ui/node_modules/vue-tsc/bin/vue-tsc.js -p runtime-ui/modules/device-manager-ui/tsconfig.json --noEmit --pretty false` 仍有模块既有基线诊断，本次改动的 `useIotDeviceGroupManagement.ts`、`useIotDeviceScopeSidebar.ts`、`IotDeviceScopeSidebar.vue`、`IotDeviceAssetListView.vue` 无诊断，`unified/index.vue` 仅保留既有 3 项（`deviceScope.ts` `activeType: string`、156 行 `scope` 插槽隐式 `any`、跨模块 `@edge-master-ui` 类型导入），无新增诊断；工作区无独立 lint 脚本；`git -C runtime-ui/modules/device-manager-ui diff --check` 通过。
   - 待验证项：已有环境重新初始化菜单并配置角色按钮后，需在浏览器中实测不同权限组合（仅查看、仅新增、仅编辑、仅删除、全部拥有）的按钮显隐与实际接口调用。
   - Commit / PR：pending
+
+## 概览展示扩展
+
+设备概览默认使用 Dashboard 推荐页：属性分组按原顺序在同一栏连续呈现，通信概况与指标放在另一栏；当前读数与曲线同屏，告警摘要在通信面板内按需展开。统一时间窗、全部属性与布局动作并入首个属性面板标题区；底部“展开更多分组”按批追加内容，每组可独立收起，已显示图表保留。属性趋势与通信统计共用 1h/24h/7d 范围，默认近 24 小时。窄容器改为单列。空历史收起坐标，数据多时自然增高，不裁切成员以强制一屏。原七组件、个人画布和设备数据链路继续兼容。
+
+属性值消费 web-core 的公共成员/值展示及已有 `objectPresentations` 扩展，输入来自设备原物模型与快照/实时更新；类型、单位、精度、枚举、布尔编码和明确语义由原 metadata 解释。`deviceOverviewPropertySemantics.ts` 统一构造公共 metadata/member，并复用 `objectMemberContentGroup`；保留原字段及 valueType 的 expands，只透传实际声明的 sourceSemanticTypes，不把整台设备默认声明为观测。状态、引用和非结果角色的数值不进入数值趋势；未声明语义的普通数值沿原属性历史能力回退均值，不推导 Counter/Gauge、速率或阈值。聚合口径由卡头菜单及图表tooltip表达，tooltip同时说明实际桶粒度。结构化观测将完整原值交给公共 renderer，采样时间/质量只沿正式声明路径解释；普通属性的上报时间与聚合桶时间分别保留口径。宿主拥有展开、加载与失败状态、历史和导航；图表组件只渲染传入点，不自行查询。
+
+复用边界是展示机制，设备不嵌入本体对象类型整页，不使用本体字段布局或个人视图存储。原始值与兼容用的格式化文本分开保留，不能从字符串猜测结构或编码；未知语义和展示失败沿公共组件回退，缺少采样时间时保持未知。
+
+设备业务页的本体适配器 `components/DeviceOverview/ObjectDeviceOverviewPage.vue` 提供标准内容留白，设备管理详情沿原宿主 gutter，不在公共本体宿主里按设备加边距。`DeviceOverviewDefault.vue` 统一组合业务数据、紧凑告警与通信趋势，按实际内容宽度并列或堆叠；空态不撑成固定高卡。`useDeviceOverviewLayout.ts` 以独立的作用域偏好选择推荐页或原个人画布，已有保存布局首次仍走个人画布；用户可切回推荐页，也可从推荐页进入自定义布局。原七组件 ID、坐标及 `device-detail-dashboard-v1` key 保持不变，不把新组合交给旧 key 恢复。属性与告警卡头分别进入原设备详情的 `data/alarm` 页签，预览不导航。
+
+`utils/deviceThingModel.ts#selectOverviewProperties` 按生效物模型的 `expands.groupId/groupName` 分组：组内全部星标优先，不足两项按模型数组顺序补普通属性；多于两项的星标全部保留，未分组属性归默认组。`presentation.primary:false` 不作为重点，仍可参与普通预览，历史关注标记不能覆盖它；属性按精确 ID 去重。两个入口的展示、快照查询与实时订阅共用该选择结果，不因缺值、0 或 false 改变集合。原个人画布的 `PropertiesPanel.vue` 通过 `propertySnapshotPages` 以完整组分页，内容区独立滚动、分页器固定在卡片底部；星标保留明确标识，历史由独立按钮打开，结构值沿公共成员展示交互。
+
+推荐页的 components/DeviceOverview/DeviceOverviewProperties.vue 按完整组批次渐进展开，首批容量六项预览；分组星标仍完整保留。主趋势从首批适用候选中按重点、已声明观测和物模型顺序稳定选择，不因追加分组或历史到达而替换。各组可收起/恢复，趋势缓存仅在当前设备、作用域与时间范围的组件生命周期内保留；追加只查询新属性，聚合调整只查询改变的序列，迟到结果隔离，失败保留其它分组的有效图。后台快照刷新已有资料时不卸载卡片。属性时间使用时钟图标和短时间，跨天保留日期，完整上报时间可悬浮/聚焦阅读；名称、当前值、单位与历史动作保留。
+
+普通设备的推荐概览将指标固定放在属性下方，通信概况与告警保留在右栏；窄屏按属性、指标、通信概况的顺序堆叠。分组数、图表数量及采样状态不影响指标的位置。告警和指标顶部保留标题、图标、统计及全部入口，展开更多和收起位于各自列表底部。推荐布局默认显示最多五项指标，共享重点优先、普通指标补位，组内沿用指标页排序；初次显示或点击“展开更多”新增的指标直接展示可用图表和辅助读数，不提供单项折叠。个人布局默认显示两项，条目样式和展示行为与推荐布局一致，只在列表底部展开更多。每项以 14px 显示指标名称，与浅色小字号的主状态标题区分，结果时间右对齐。左侧把主状态标题放在大字号结果上方，结果与附带读数、计时、诊断同排。右侧先展示趋势或状态时间轴，辅助读数在其下方无边框展示；无有效历史时不预留图表空间，辅助读数与左侧结果区底部对齐。窄屏右侧内容移到主状态下方。条目内部间距紧凑，条目之间用留白与细线分隔。区块顶部提供近 1 小时（默认）／近 24 小时与图标刷新。时段只作用于图表；概览默认每 15 秒更新已展示的指标结果和历史，不提供频率选项、不在后台更新，不订阅实时结果或触发指标重算。诊断复用设备指标诊断入口。“全部指标”进入同一设备的 `metrics` 页签；自定义布局底部也提供独立的“指标”卡片，复用同一预览，支持拖动和缩放。对已有布局只补新卡片：原组件仍恢复已保存的坐标和尺寸，新卡片首次位于已保存组件下方，调整后按原机制保存。边缘节点在独立运行看板底部复用同一指标预览，默认两项，仅显示当前节点的指标；没有可见指标时隐藏区块。
+
+`useDeviceOverviewCapabilities.ts` 按设备与用户/项目/API作用域读取实际`device-data`来源模型，`deviceOverviewAggregation.ts`仅将正式`dataAccess.operations`中已声明的操作开放为候选；通用枚举不构成能力。当前来源声明均值/极值/求和/计数，没有末值；未声明或能力发现失败只保留原有AVG视图。卡头可统一组内口径，也可按属性设置；不同口径显示自动，tooltip逐项说明。聚合输出类型由来源声明解释，计数曲线移除原单位，当前读数保持原metadata。只有真实分组内正式声明且可确定匹配的输出单位才共享纵轴；复用core单位登记表，同单位每条泳道最多四序列，不同/未知单位或百倍量级差异使用独立纵轴，同一图内共用时间轴与光标。多泳道自然增高，窄卡减少刻度，不裁切成员。
+
+DeviceOverviewCommunication.vue 复用同一摘要资源，将所选时段累计消息/流量与上下行消息柱形、字节流量曲线放在同一面板，两个泳道共享时间轴和提示；可与属性组同排。24h/7d使用最新24个小时桶/7个日桶，从自然格点开始、截至当前时刻；资源身份包含范围，切换时隔离旧响应。API未提供采样粒度和覆盖率契约，细粒度补零不能证明无通信，因此1h保留统一选择但通信统计明确暂不可用，不发分钟请求、不显示伪零累计或曲线；当前观测、告警和生命周期读数保留。各来源按真实时间对齐，已知粒度内缺桶保留null；只有来源提供的方向流量才画方向曲线，否则使用真实总流量。未知总数和桶不强转0，明确零活动时收起坐标；累计活跃时长保留生命周期口径。原个人画布的消息曲线同样按时间并集对齐，未知峰值显示--，不改变原七组件与坐标。
+
+DeviceOverviewObservation.vue 在通信面板中单列“当前通信”，使用与详情摘要相同的收发、消息和待处理语义图标，展示实际连接采样时间、通信活动与速率；不再重复显示收发合计。`api/deviceConnection.ts#queryDeviceConnectionSnapshot_api` 在原单一采样生命周期中读取会话详情和平台正式的 `device-data.$connectionObservation`，速率复用公共snapshot decoder及逐连接真实采集时间/代次差分；旧sessions仅作为连接详情和无正式能力时的兼容来源。设备详情的状态入口与概览共享一份观测，资源入口由设备业务页拥有采样；预览不查真实设备。观测沿既有权限、可见性和卸载清理规则，用户/项目/API作用域变化清除旧样本；正式属性不支持、覆盖不完整、缺少连接身份/计数器采集时间与合法零值分别处理，不从历史累计量或页面刷新时间推导实时速率。
+
+`services/alarms.ts#loadAlarmOverview` 只查询 `state=warning` 的未恢复告警。推荐布局和个人布局共用告警摘要：默认显示最近触发的一条；预览有更多记录时可展开全部预览，没有当前告警时提示“当前无告警”。标题统计只使用可信服务端分页 total，未知总数不以列表长度代替，失败不显示为零。完整列表及已恢复记录从“全部告警”进入，不再在概览中重复展示。告警缺少显式属性关系和窗口完整性时不贴到属性曲线上。
+
+统计口径分别表达：推荐页消息与流量使用统一的所选范围，原个人七卡未显式传入范围时仍为当天自然日；当前观测独立标注采样时间。活跃总时长由后端 `DeviceSummaryService.queryOverview()` 的 `applyLifetimeActiveDuration()` 使用生命周期汇总加当前会话时长覆写，不随查询窗变化。

@@ -1,4 +1,5 @@
-import { request } from '@jetlinks-web/core'
+// 工作区按产品或设备组装记录查询与聚合条件，仅当前记录批次可提交处理。
+import { deviceAlarmApi } from '../../../api/deviceAlarm'
 import { handlePreconditioning, query as queryRecords, queryByDevice, queryLogList, queryPreHandleHistory } from '../../../api/rule-engine/log'
 import { METRIC_ALARM_SOURCE } from './metricAlarm'
 import type { DeviceAlarmEvent, HistoryTab } from './workspaceTypes'
@@ -13,7 +14,17 @@ export interface AlarmQuery {
 const iotRuleSource = () => ({ column: 'alarmConfigSource', termType: 'in',
   value: ['device-property-preprocessor', METRIC_ALARM_SOURCE] })
 
+function assertApiSuccess(response: unknown, fallbackMessage: string) {
+  if (response && typeof response === 'object') {
+    const envelope = response as { success?: unknown; status?: unknown; message?: unknown }
+    if (envelope.success === false || ('status' in envelope && Number(envelope.status) >= 400)) {
+      throw new Error(typeof envelope.message === 'string' && envelope.message ? envelope.message : fallbackMessage)
+    }
+  }
+}
+
 function unwrap(response: unknown): unknown {
+  assertApiSuccess(response, 'Alarm request failed')
   return response && typeof response === 'object' && 'result' in response ? response.result : response
 }
 
@@ -25,17 +36,27 @@ function pageOf(response: unknown): { data: DeviceAlarmEvent[]; total: number } 
 }
 
 /** 预处理 id 由产品、设备范围和属性生成；缺失时不能降级为按名称或设备匹配。 */
-export async function queryRuleRecords(ruleId: string | undefined, query: AlarmQuery, deviceId?: string, scoped = false) {
-  // 统一配置可能以空间为处置目标，按配置权限查询，不能套设备目标过滤。
-  const search = scoped && ruleId && !deviceId ? queryRecords : queryByDevice
-  return pageOf(await search({ ...query, terms: [
+export async function queryRuleRecords(
+  ruleId: string | undefined,
+  query: AlarmQuery,
+  deviceId?: string,
+  signal?: AbortSignal,
+  state?: 'warning' | 'normal',
+  scoped = false,
+) {
+  if (scoped && !ruleId) return { data: [], total: 0 }
+  // 范围告警可能归属空间，只在设备详情中限定设备目标。
+  const search = scoped && !deviceId ? queryRecords : queryByDevice
+  const payload = { ...query, terms: [
     ...(ruleId ? [{ column: 'alarmConfigId', termType: 'eq', value: ruleId }] : []),
     ...(deviceId ? [
       { column: 'sourceId', termType: 'eq', value: deviceId },
       { column: 'targetType', termType: 'eq', value: 'device' },
-    ] : scoped && ruleId ? [{ column: 'alarmConfigSource', termType: 'eq', value: 'alarmCenter' }] : [iotRuleSource()]),
+    ] : scoped ? [{ column: 'alarmConfigSource', termType: 'eq', value: 'alarmCenter' }] : [iotRuleSource()]),
+    ...(state ? [{ column: 'state', termType: 'eq', value: state }] : []),
     { terms: query.terms || [] },
-  ] }))
+  ] }
+  return pageOf(await search(payload, signal ? { signal } : undefined))
 }
 
 export async function queryRecordHistory(recordId: string, tab: HistoryTab, query: AlarmQuery) {
@@ -47,7 +68,7 @@ export async function queryRecordHistory(recordId: string, tab: HistoryTab, quer
 /** 只聚合当前页规则，COUNT 为各规则仍在告警的设备记录数，不受右侧搜索影响。 */
 export async function queryActiveRuleCounts(ruleIds: string[], deviceId?: string): Promise<Record<string, number>> {
   if (!ruleIds.length) return {}
-  const value = unwrap(await request.post('/alarm/record/device/_aggregation', {
+  const value = unwrap(await deviceAlarmApi.aggregateRecords({
     columns: [{ column: 'id', alias: 'count', aggregation: 'COUNT' }],
     groupBy: [{ column: 'alarmConfigId', alias: 'alarmConfigId' }],
     limit: ruleIds.length,
@@ -75,6 +96,7 @@ export async function handleDeviceAlarm(record: DeviceAlarmEvent, description: s
     || !describe || describe.length > 200) throw new Error('Invalid alarm handling input')
   const response = await handlePreconditioning({ alarmRecordId: record.id, alarmConfigId: record.alarmConfigId,
     alarmTime: record.alarmTime, describe, type: 'user', state: 'normal' })
+  assertApiSuccess(response, 'Alarm handling failed')
   if (response && typeof response === 'object' && 'status' in response && response.status !== 200) {
     throw new Error('Alarm handling failed')
   }

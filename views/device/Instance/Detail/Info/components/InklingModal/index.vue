@@ -15,7 +15,9 @@
       <a-descriptions-item :label="$t('InklingModal.externalId')"><span class="device-mapping-identity__value" :class="{ 'is-empty': !checkKey }">{{ checkKey || $t('InklingModal.index.380043-1') }}</span></a-descriptions-item>
     </a-descriptions>
     <p class="device-mapping-hint">{{ $t('InklingModal.sameIdHint') }}</p>
+    <a-alert v-if="saveError" type="error" :message="saveError" show-icon />
     <InklingDevice
+      :inert="loading || undefined"
       v-model:value='checkKey'
       type="device"
       :accessId='accessId'
@@ -27,15 +29,17 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import InklingDevice from '../../../../../components/InklingDevice'
+import InklingDevice from '../../../../../components/InklingDevice/index.vue'
 import { useDeviceIdMappingModal } from './useDeviceIdMappingModal'
 
+// id 是已保存的外部 ID，internalId 是平台 ID。单选只改弹窗草稿，确认成功才 submit，取消直接丢弃。
 defineOptions({ name: 'InklingModal' })
 const props = defineProps<{ accessId?: string; id?: string; pluginId?: string; internalId?: string }>()
 const emit = defineEmits<{ cancel: []; submit: [externalId: string] }>()
 const { t: $t } = useI18n()
-const { internalId, checkKey, loading, handleOk } = useDeviceIdMappingModal(props, id => emit('submit', id))
-const handleCancel = () => emit('cancel')
+const { internalId, checkKey, loading, saveError, handleOk, handleCancel } = useDeviceIdMappingModal(
+  props, id => emit('submit', id), () => emit('cancel'),
+)
 </script>
 
 <style scoped>

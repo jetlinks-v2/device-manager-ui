@@ -1,0 +1,314 @@
+.connection-tab {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.connection-hero,
+.connection-panel,
+.technical-panel {
+  border: 0.0625rem solid var(--jet-theme-border);
+  border-radius: var(--jet-theme-radius);
+  background: var(--jet-theme-bg-container);
+}
+
+.connection-hero {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: 0.875rem;
+}
+
+.connection-hero[data-tone='online'] {
+  border-color: color-mix(in srgb, var(--jet-theme-success) 36%, var(--jet-theme-border));
+}
+
+.connection-hero[data-tone='warning'] {
+  border-color: color-mix(in srgb, var(--jet-theme-warning) 38%, var(--jet-theme-border));
+}
+
+.connection-hero[data-tone='offline'] {
+  border-color: color-mix(in srgb, var(--jet-theme-error) 32%, var(--jet-theme-border));
+}
+
+.connection-hero__icon {
+  display: grid;
+  place-items: center;
+  width: 2.125rem;
+  height: 2.125rem;
+  border: 0.0625rem solid var(--jet-theme-border);
+  border-radius: var(--jet-theme-radius);
+  color: var(--jet-theme-text-secondary);
+  background: var(--jet-theme-bg-container);
+}
+
+.connection-hero[data-tone='online'] .connection-hero__icon {
+  color: var(--jet-theme-success);
+}
+
+.connection-hero[data-tone='warning'] .connection-hero__icon {
+  color: var(--jet-theme-warning);
+}
+
+.connection-hero[data-tone='offline'] .connection-hero__icon {
+  color: var(--jet-theme-error);
+}
+
+.connection-hero__icon :deep(svg) {
+  width: 1.0625rem;
+  height: 1.0625rem;
+}
+
+.connection-hero__main,
+.connection-hero__title,
+.connection-panel,
+.quality-list,
+.timeline-list,
+.log-list {
+  display: grid;
+  min-width: 0;
+}
+
+.connection-hero__main,
+.connection-panel,
+.timeline-list,
+.log-list {
+  gap: var(--space-3);
+}
+
+.connection-hero__title {
+  gap: var(--space-1);
+}
+
+.connection-hero__title strong {
+  color: var(--jet-theme-text);
+  font-size: var(--fs-title);
+  font-weight: 600;
+}
+
+.connection-hero__title span,
+.section-head span,
+.connection-facts dt,
+.kv-list dt,
+.quality-list span,
+.quality-list p,
+.timeline-list span,
+.timeline-list p,
+.log-list span,
+.log-list p,
+.technical-grid dt {
+  color: var(--jet-theme-text-disabled);
+  font-size: var(--fs-14);
+}
+
+.connection-facts,
+.kv-list,
+.technical-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+
+.connection-facts div,
+.kv-list div,
+.technical-grid div {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.connection-facts dd,
+.kv-list dd,
+.technical-grid dd {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--jet-theme-text);
+  font-size: var(--fs-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mono { font-size: var(--fs-14);
+}
+
+.connection-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.connection-panel {
+  padding: 0.875rem;
+}
+
+.section-head,
+.section-head > div {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.section-head {
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.section-head > div {
+  gap: 0.4375rem;
+}
+
+.section-head :deep(svg) {
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--jet-theme-primary);
+}
+
+.section-head h3 {
+  margin: 0;
+  color: var(--jet-theme-text);
+  font-size: var(--fs-14);
+  font-weight: 600;
+}
+
+.connection-lane {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 0.1875rem;
+  height: 0.75rem;
+}
+
+.connection-lane span {
+  border-radius: var(--jet-theme-radius-sm);
+  background: var(--jet-theme-border);
+}
+
+.connection-lane span[data-status='online'] {
+  background: color-mix(in srgb, var(--jet-theme-success) 56%, var(--jet-theme-border));
+}
+
+.connection-lane span[data-status='warning'] {
+  background: color-mix(in srgb, var(--jet-theme-warning) 58%, var(--jet-theme-border));
+}
+
+.connection-lane span[data-status='offline'] {
+  background: color-mix(in srgb, var(--jet-theme-error) 48%, var(--jet-theme-border));
+}
+
+.quality-list {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.quality-list article {
+  display: grid;
+  gap: 0.375rem;
+  min-width: 0;
+  padding: 0.625rem;
+  border: 0.0625rem solid var(--jet-theme-border);
+  border-radius: var(--jet-theme-radius);
+  background: var(--jet-theme-bg-container);
+}
+
+.quality-list article[data-tone='online'] {
+  border-color: color-mix(in srgb, var(--jet-theme-success) 32%, var(--jet-theme-border));
+}
+
+.quality-list article[data-tone='warning'] {
+  border-color: color-mix(in srgb, var(--jet-theme-warning) 36%, var(--jet-theme-border));
+}
+
+.quality-list article[data-tone='offline'] {
+  border-color: color-mix(in srgb, var(--jet-theme-error) 32%, var(--jet-theme-border));
+}
+
+.quality-list strong {
+  color: var(--jet-theme-text);
+  font-size: var(--fs-h3);
+  font-weight: 600;
+}
+
+.timeline-list article,
+.log-list article {
+  display: grid;
+  gap: var(--space-1);
+  padding: 0.625rem 0;
+  border-top: 0.0625rem solid var(--jet-theme-border);
+}
+
+.timeline-list article:first-child,
+.log-list article:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.timeline-list strong,
+.log-list strong {
+  color: var(--jet-theme-text);
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+
+.timeline-list p,
+.log-list p,
+.quality-list p {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.log-list article[data-level='warning'] strong {
+  color: var(--jet-theme-warning);
+}
+
+.log-list article[data-level='error'] strong {
+  color: var(--jet-theme-error);
+}
+
+.technical-panel {
+  padding: 0;
+}
+
+.technical-panel summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 2.625rem;
+  padding: 0 0.875rem;
+  color: var(--jet-theme-text);
+  cursor: pointer;
+  font-size: var(--fs-14);
+  font-weight: 600;
+  list-style: none;
+}
+
+.technical-panel summary::-webkit-details-marker {
+  display: none;
+}
+
+.technical-panel summary :deep(svg) {
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--jet-theme-text-disabled);
+  transition: transform 0.16s ease;
+}
+
+.technical-panel[open] summary :deep(svg) {
+  transform: rotate(180deg);
+}
+
+.technical-grid {
+  padding: 0 0.875rem 0.875rem;
+  border-top: 0.0625rem solid var(--jet-theme-border);
+  padding-top: var(--space-3);
+}
+
+@media (max-width: 60rem) {
+  .connection-grid,
+  .connection-facts,
+  .kv-list,
+  .technical-grid,
+  .quality-list {
+    grid-template-columns: 1fr;
+  }
+}

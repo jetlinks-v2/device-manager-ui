@@ -1,4 +1,5 @@
 import i18n from '@jetlinks-web-core/locales'
+import DetailWorkspaceSkeleton from '@jetlinks-web-core/components/PageRouteSkeleton/DetailSkeleton.vue'
 import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
 import registerSetting from './register'
 import { name } from './package.json'
@@ -17,6 +18,7 @@ const getAsyncRoutesMap = () => {
   })
   // Keep the IoT overview route available when Vite has not refreshed its glob after this page was added.
   modules['iot-user/device/overview'] = () => import('./views/device/overview/index.vue')
+  modules['iot-user-edge-node-list'] = () => import('./views/device/list/unified/EdgeNodeListPage.vue')
   modules['iot-user-device-list'] = () => import('./views/device/list/unified/Page.vue')
   // 两个菜单入口都由同一宿主承载，才能让资源中心与物联共用详情子路由。
   modules['iot-user/device/list'] = () => import('./views/device/list/unified/Page.vue')
@@ -39,20 +41,21 @@ const deviceListExtraRoutes = [
     url: '/Detail/:id',
     meta: {
       pageAgentClientId: 'deviceDetailChat',
+      routeLoadingComponent: DetailWorkspaceSkeleton,
+      routeLoadingOnQueryChange: false,
     },
     component: () => import('./views/device/list/Detail/index.vue'),
   }
 ]
 
 const getExtraRoutesMap = () => ({
-  'iot-user-device-list': {
-    // 统一设备入口直接承载详情，且完整复用统一列表的批量与详情子路由。
+  'iot-user-device-list': { children: deviceListExtraRoutes },
+  'iot-user-edge-node-list': {
     children: [
       {
         code: 'Batch', url: '/batch', name: i18n.global.t('UnifiedDeviceList.batch'),
         component: () => import('./views/device/list/unified/BatchPage.vue'),
       },
-      ...deviceListExtraRoutes,
     ],
   },
   'device/Product': {
@@ -61,6 +64,10 @@ const getExtraRoutesMap = () => ({
         code: 'Detail',
         url: '/detail/:id',
         name: i18n.global.t('device-manager-ui.index.106686-0'),
+        meta: {
+          routeLoadingComponent: DetailWorkspaceSkeleton,
+          routeLoadingOnQueryChange: false,
+        },
         component: () => import('./views/device/Product/Detail/index.vue'),
       },
       {
@@ -139,7 +146,12 @@ const getComponents = () => ({})
  */
 const getContentPanelOverrides = () => ({
   'system/Region': { padding: 0 },
+  'device/Firmware': { padding: 0 },
+  'iot-user/device/Firmware': { padding: 0 },
+  'iot-user/device/alarm': { padding: 0 },
+  'device/alarm': { padding: 0 },
   'iot-user-device-list': { padding: 0 },
+  'iot-user-edge-node-list': { padding: 0 },
   'iot-user/device/list': { padding: 0 },
   'device/list': { padding: 0 },
   'device/Product': { padding: 0, bordered: true },
@@ -158,7 +170,7 @@ const register = () => {
 }
 
 export default {
-  getMenuFilters: getUnifiedDeviceMenuFilters,
+  getMenuFilters: () => getUnifiedDeviceMenuFilters(moduleRegistry.hasModule('edge-master-ui')),
   getAsyncRoutesMap,
   getExtraRoutesMap,
   getCoreRouteOverrides,

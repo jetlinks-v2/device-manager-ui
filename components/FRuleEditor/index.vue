@@ -10,7 +10,7 @@
         :dialogStyle="{
           zIndex: 1072
         }"
-        :getContainer="(node) => tableWrapperRef || node"
+        :getContainer="modalContainer"
         @cancel="handleCancel"
     >
         <div class="header" v-if="virtualRule?.windowType && virtualRule?.windowType !== 'undefined'">
@@ -60,85 +60,15 @@
     </a-modal>
 </template>
 <script setup lang="ts">
-import Editor from './Editor/index.vue';
-import Debug from './Debug/index.vue';
-import Operator from './Operator/index.vue';
-import { cloneDeep } from 'lodash-es';
-import {useTableWrapper} from "../../components/Metadata/context";
-import { useI18n } from 'vue-i18n';
-
+import Editor from './Editor/index.vue'
+import Debug from './Debug/index.vue'
+import Operator from './Operator/index.vue'
+import { useRuleEditorSession, type RuleEditorProps } from './useRuleEditorSession'
 defineOptions({ name: 'FRuleEditor' })
-
-const { t: $t } = useI18n();
-interface Emits {
-    (e: 'save', data: string | undefined): void;
-    (e: 'close'): void;
-}
-const emit = defineEmits<Emits>();
-
-const props = defineProps({
-    value: String,
-    id: String,
-    virtualRule: Object,
-    aggList: Array,
-    propertiesOptions: Array
-});
-
-const _value = ref<string | undefined>(props.value);
-const tableWrapperRef = useTableWrapper()
-const tips = ref<any[]>([])
-const handleCancel = () => {
-    emit('close');
-};
-
-const handleOk = () => {
-    emit('save', _value.value);
-};
-
-const aggType = computed(() => {
-    const _item: any =  (props?.aggList || []).find((item: any) => {
-        return item?.value === props.virtualRule?.aggType
-    })
-    return _item?.label
-})
-
-const editor = ref();
-const addOperatorValue = (val: string) => {
-    editor.value.addOperatorValue(val);
-};
-
-const getAllCrud = () => {
-  const list = cloneDeep(props.propertiesOptions)?.filter((i:any)=>
-    props?.id !== i.id
-  )
-  // console.log(list,'list')
-  // 转化为语法提示
-  list.forEach(item => {
-    // console.log(item)
-    const config = item
-    tips.value.push({
-      label: $t('FRuleEditor.index.911643-9', [config.name]),
-      insertText:`$recent ("${config.id}")`,
-      kind: 18,
-    })
-    tips.value.push({
-        label: $t('FRuleEditor.index.911643-10', [config.name]),
-        insertText: `$lastState("${config.id}"))`,
-        kind: 18
-    })
-  })
-}
-
-
-// watch(() => _value.value, () => {
-//     console.log(_value.value)
-//     _disabled.value = true
-// })
-
-// const onSuccess = (bool: boolean) => {
-//     _disabled.value = bool;
-// }
-getAllCrud()
+const props = defineProps<RuleEditorProps>()
+const emit = defineEmits<{ save: [value: string | undefined]; close: [] }>()
+const { modalContainer, $t, _value, tableWrapperRef, tips, aggType, editor, handleCancel, handleOk,
+  addOperatorValue } = useRuleEditorSession(props, emit)
 </script>
 <style lang="less" scoped>
 .header {

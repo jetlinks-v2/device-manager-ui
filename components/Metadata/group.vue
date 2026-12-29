@@ -86,7 +86,7 @@ const props = defineProps({
     default: () => []
   },
   activeKey: {
-    type: String,
+    type: [String, Number],
     default: undefined
   },
   readonly: {

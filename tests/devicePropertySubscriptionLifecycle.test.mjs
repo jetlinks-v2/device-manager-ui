@@ -1,51 +1,45 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { createComponentLoader, createComponentRenderer, flush } from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
 import test from 'node:test'
-import vm from 'node:vm'
-import ts from 'typescript'
+import { createDetail } from './iotDeviceDetailP0.test.mjs'
 import { transformSync } from 'esbuild'
 import { parse, compileScript } from 'vue/compiler-sfc'
-import { computed, effectScope, reactive, ref, unref, watch } from 'vue'
-import { groupBy, throttle, toArray } from 'lodash-es'
+import { createSSRApp, reactive, ref, h, KeepAlive } from 'vue'
+import { renderToString } from 'vue/server-renderer'
+import * as vueRuntime from 'vue'
 import { Subject } from 'rxjs'
 import { runtimeModules } from './helpers/runtimeModules.mjs'
 
 const filename = '../views/device/Instance/Detail/Running/Property/index.vue'
 const raw = readFileSync(new URL(filename, import.meta.url), 'utf8')
-const { descriptor, errors } = parse(raw, { filename })
+const { descriptor, errors } = parse(raw, { filename: fileURLToPath(new URL(filename, import.meta.url)) })
 assert.deepEqual(errors, [])
 // Compile the complete production SFC as well as executing its request/lifecycle declarations below.
 const compiled = compileScript(descriptor, { id: 'device-property-subscription' })
 transformSync(compiled.content, { loader: 'ts' })
-const source = ts.createSourceFile(filename, descriptor.scriptSetup.content, ts.ScriptTarget.Latest, true)
-const names = new Set(['disposed', 'dashboardRequest', 'messageCache', 'valueChange', 'throttleFn', 'getDashboard'])
-const selected = source.statements.filter(node =>
-  (ts.isVariableStatement(node) && node.declarationList.declarations.some(item => names.has(item.name.getText(source))))
-  || (ts.isExpressionStatement(node) && ts.isCallExpression(node.expression)
-    && (node.expression.expression.getText(source) === 'onUnmounted'
-      || (node.expression.expression.getText(source) === 'watch' && node.getText(source).includes('dashboardRequest')))),
-)
-const { code } = transformSync(selected.map(node => node.getText(source)).join('\n'), { loader: 'ts' })
-const script = new vm.Script(`(() => { ${code}; return { getDashboard } })()`)
 const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b }); return { promise, resolve, reject } }
 const ok = value => ({ status: 200, result: [{ data: { value: { property: 'temperature', value }, timestamp: 1 } }] })
 
 function fixture(t) {
-  const requests = [], subscriptions = [], scope = effectScope()
-  let unmount
-  const context = {
-    instanceStore: reactive({ current: { id: 'device-a', productId: 'product-a' } }),
-    dataSource: ref([{ id: 'temperature' }]), propertyValue: ref({}), loading: ref(false), subRef: ref(),
-    unref, groupBy, throttle, toArray, watch,
-    onUnmounted: callback => { unmount = callback },
-    dashboard(params) { const pending = deferred(); requests.push({ params, ...pending }); return pending.promise },
-    subscribeDeviceProperties(...args) {
-      const entry = { args, closed: false }; subscriptions.push(entry)
-      return { unsubscribe() { entry.closed = true } }
-    },
-  }
-  const api = scope.run(() => script.runInNewContext(context))
-  const dispose = () => { unmount(); scope.stop() }
+  const requests = [], subscriptions = []
+  const context = { instanceStore: reactive({ current: { id: 'device-a', productId: 'product-a' } }), dataSource: ref([{ id: 'temperature' }]) }
+  const loader = createComponentLoader({
+    'vue-i18n': { useI18n: () => ({ t: key => 'localized:' + key }) },
+    '../../../../../../store/instance': { useInstanceStore: () => context.instanceStore },
+    '../../../../../../api/dashboard': { dashboard(params) { const pending = deferred(); requests.push({ params, ...pending }); return pending.promise } },
+    '../../../../list/services/iotDeviceDetailReal.service': { subscribeDeviceProperties(...args) {
+      const entry = { args, closed: false }; subscriptions.push(entry); return { unsubscribe() { entry.closed = true } }
+    } },
+  })
+  const { usePropertyRealtime } = loader(fileURLToPath(new URL('../views/device/Instance/Detail/Running/Property/usePropertyRealtime.ts', import.meta.url)))
+  let api
+  const view = createComponentRenderer(), app = view.renderer.createApp({ setup() { api = usePropertyRealtime(context.dataSource); return () => h('div') } })
+  app.mount(view.root)
+  Object.assign(context, api)
+  let disposed = false
+  const dispose = () => { if (!disposed) { disposed = true; app.unmount() } }
   t.after(dispose)
   return { context, api, requests, subscriptions, dispose }
 }
@@ -85,13 +79,16 @@ test('rapid pagination subscribes only to the latest property list and preserves
   assert.equal(f.context.propertyValue.value.humidity.value, 0)
   assert.equal(f.context.propertyValue.value.humidity.timestamp, 123)
   assert.equal(f.context.propertyValue.value.temperature, undefined)
+  assert.equal(f.context.error.value, '')
 })
 
 test('failed snapshots never create a second forbidden websocket request', async t => {
   const f = fixture(t), forbidden = f.api.getDashboard()
   f.requests[0].resolve({ status: 403 }); await forbidden
   assert.equal(f.context.loading.value, false)
+  assert.equal(f.context.error.value, 'localized:DeviceDataCapability.error.loadFailed')
   const failed = f.api.getDashboard()
+  assert.equal(f.context.error.value, '')
   f.requests[1].reject(new Error('request failed'))
   await assert.rejects(failed, /request failed/)
   assert.equal(f.context.loading.value, false)
@@ -112,6 +109,7 @@ test('incomplete device definitions and empty property pages make no requests', 
 test('shared property subscription uses the product topic and the device permission parameter', () => {
   const calls = [], stream = new Subject()
   const modules = runtimeModules({
+    '@jetlinks-web-core/utils/json': createComponentLoader()(fileURLToPath(new URL('../../../jetlinks-web-core/src/utils/json/index.ts', import.meta.url))),
     '@jetlinks-web/core': { request: {}, wsClient: { getWebSocket(...args) { calls.push(args); return stream } } },
     '@jetlinks-web/utils': { randomString: () => 'test' },
     '@device-manager-ui/api/deviceListDefaultTerms': { withIotDeviceListDefaultTerms: value => value },
@@ -132,22 +130,173 @@ test('shared property subscription uses the product topic and the device permiss
   assert.equal(stream.observed, false)
 })
 
-test('only overview and property tabs consume realtime properties', () => {
-  const path = '../views/device/list/hooks/useIotDeviceDetailView.ts'
-  const hookSource = ts.createSourceFile(path, readFileSync(new URL(path, import.meta.url), 'utf8'), ts.ScriptTarget.Latest, true)
-  const hook = hookSource.statements.find(node => ts.isFunctionDeclaration(node) && node.name.text === 'useIotDeviceDetailView')
-  const declaration = hook.body.statements.find(node => ts.isVariableStatement(node)
-    && node.declarationList.declarations.some(item => item.name.getText(hookSource) === 'activeRealtimePropertyKeys'))
-  const context = { computed, activeTab: ref('overview'), dataInnerTab: ref('property'),
-    overviewRealtimePropertyKeys: ref(['focused']), propertyPageRealtimeKeys: ref(['visible']), realtimePropertyKeys: ref(['all']) }
-  const result = vm.runInNewContext(`${transformSync(declaration.getText(hookSource), { loader: 'ts' }).code}; activeRealtimePropertyKeys`, context)
-  assert.deepEqual(Array.from(result.value), ['focused'])
-  context.activeTab.value = 'data'
-  assert.deepEqual(Array.from(result.value), ['visible'])
-  context.dataInnerTab.value = 'event'
-  assert.deepEqual(Array.from(result.value), [])
+test('only overview and property tabs consume realtime properties', async t => {
+  const snapshots = []
+  const f = createDetail(t, {
+    device: { thingModelMetadata: { properties: [
+      { id: 'focused', expands: { isKeyMetric: true } }, { id: 'visible' }, { id: 'all' },
+    ] } },
+    api: { async queryDashboard([query]) { snapshots.push([...query.params.properties]); return { result: [] } } },
+  })
+  await f.state.ready
+  assert.deepEqual(f.activeKeys(), [['focused', 'visible']])
+  f.state.setPropertyPageRealtimeKeys(['visible'])
+  f.state.setActiveTab('data')
+  await flush()
+  assert.deepEqual(f.activeKeys(), [['visible']])
+  f.route.query.sub = 'event'
+  f.state.setPropertyPageRealtimeKeys([])
+  await flush()
+  assert.deepEqual(f.activeKeys(), [])
   for (const tab of ['access', 'logs', 'alarm', 'thing-model', 'commands', 'property-rules']) {
-    context.activeTab.value = tab
-    assert.deepEqual(Array.from(result.value), [], tab)
+    f.state.setActiveTab(tab)
+    await flush()
+    assert.equal(f.state.activeTab.value, tab)
+    assert.deepEqual(f.activeKeys(), [], tab)
   }
+  assert.deepEqual(snapshots, [['focused', 'visible'], ['visible']])
+  assert.equal(f.propertyCallbacks.length, 2)
+})
+
+test('a data-event deep link waits to query until the property pane becomes visible', async t => {
+  const snapshots = []
+  const f = createDetail(t, {
+    query: { tab: 'data', sub: 'event' }, properties: ['cpu'],
+    api: { async queryDashboard([query]) { snapshots.push([...query.params.properties]); return { result: [] } } },
+  })
+  await f.state.ready
+  assert.equal(f.state.dataInnerTab.value, 'event')
+  const detailView = readFileSync(new URL('../views/device/list/components/IotDeviceDetailView.vue', import.meta.url), 'utf8')
+  assert.match(detailView, /:initial-pane="dataInnerTab === 'event' \? 'event' : 'property'"/)
+  assert.deepEqual(snapshots, [])
+  assert.equal(f.propertyCallbacks.length, 0)
+
+  f.route.query.sub = 'property'
+  await flush()
+  f.state.setPropertyPageRealtimeKeys(['cpu'])
+  await flush()
+  assert.deepEqual(snapshots, [['cpu']])
+  assert.equal(f.propertyCallbacks.length, 1)
+  assert.deepEqual(f.activeKeys(), [['cpu']])
+})
+
+test('KeepAlive deactivation releases the property stream and activation creates one current session', async () => {
+  const requests = [], subscriptions = [], active = ref(true), source = ref([{ id: 'temperature' }])
+  const loader = createComponentLoader({
+    'vue-i18n': { useI18n: () => ({ t: key => 'localized:' + key }) },
+    '../../../../../../store/instance': { useInstanceStore: () => ({ current: { id: 'device', productId: 'product' } }) },
+    '../../../../../../api/dashboard': { dashboard() { const pending = deferred(); requests.push(pending); return pending.promise } },
+    '../../../../list/services/iotDeviceDetailReal.service': { subscribeDeviceProperties() { const subscription = { closed: false, unsubscribe() { this.closed = true } }; subscriptions.push(subscription); return subscription } },
+  })
+  const { usePropertyRealtime } = loader(fileURLToPath(new URL('../views/device/Instance/Detail/Running/Property/usePropertyRealtime.ts', import.meta.url)))
+  let state
+  const Child = { setup() { state = usePropertyRealtime(source); return () => h('article') } }, Other = { render: () => h('aside') }
+  const view = createComponentRenderer(), app = view.renderer.createApp({ render: () => h(KeepAlive, null, { default: () => active.value ? h(Child) : h(Other) }) })
+  app.mount(view.root)
+  try {
+    const pending = state.getDashboard()
+    active.value = false; await flush(); requests[0].resolve(ok(1)); await pending
+    assert.equal(subscriptions.length, 0)
+    assert.equal(state.loading.value, false)
+    active.value = true; await flush()
+    assert.equal(requests.length, 2)
+    requests[1].resolve(ok(2)); await flush()
+    assert.equal(subscriptions.length, 1)
+    active.value = false; await flush()
+    assert.equal(subscriptions[0].closed, true)
+  } finally { app.unmount() }
+})
+
+test('device data distinguishes pending, reported zero, and confirmed empty properties', async t => {
+  const snapshot = deferred(), requests = []
+  const f = createDetail(t, {
+    query: { tab: 'data' }, properties: ['cpu', 'memory'],
+    api: { queryDashboard([query]) { requests.push(query.params.properties); return snapshot.promise } },
+  })
+  await f.state.ready
+  const rows = () => f.state.realtimeProperties.value.map(row => [row.identifier, f.state.propertySnapshotState(row), row.value])
+  assert.deepEqual(rows(), [['cpu', 'loading', '--'], ['memory', 'loading', '--']])
+  f.state.setPropertyPageRealtimeKeys(['cpu', 'memory'])
+  await flush()
+  assert.deepEqual(requests, [['cpu', 'memory']])
+  assert.deepEqual(rows(), [['cpu', 'loading', '--'], ['memory', 'loading', '--']])
+  snapshot.resolve({ result: [{ data: { value: { property: 'cpu', value: 0 }, timestamp: 1 } }] })
+  await flush()
+  assert.deepEqual(rows(), [['cpu', 'ready', '0'], ['memory', 'ready', '--']])
+})
+
+test('switching embedded devices ignores old snapshots and a failed query is not an unreported value', async t => {
+  const requests = []
+  const props = reactive({ embedded: { deviceId: 'A', deviceDetail: { id: 'A' }, panel: 'data' } })
+  const f = createDetail(t, {
+    props, properties: ['cpu'],
+    api: { queryDashboard([query]) { const pending = deferred(); requests.push({ ...pending, deviceId: query.params.deviceId }); return pending.promise } },
+  })
+  await f.state.ready
+  const state = () => f.state.propertySnapshotState(f.state.realtimeProperties.value[0])
+  f.state.setPropertyPageRealtimeKeys(['cpu'])
+  await flush()
+  props.embedded = { ...props.embedded, deviceId: 'B', deviceDetail: { id: 'B' } }
+  await flush()
+  f.state.setPropertyPageRealtimeKeys(['cpu'])
+  await flush()
+  assert.deepEqual(requests.map(request => request.deviceId), ['A', 'B'])
+  assert.equal(state(), 'loading')
+  requests[0].resolve({ result: [{ data: { value: { property: 'cpu', value: 12 } } }] })
+  await flush()
+  assert.equal(state(), 'loading')
+  requests[1].resolve({ success: false, result: [] })
+  await flush()
+  assert.equal(state(), 'error')
+  f.propertyCallbacks.at(-1)({ property: 'cpu', value: 0, timestamp: 10 })
+  await flush()
+  assert.equal(state(), 'ready')
+  assert.equal(f.state.realtimeProperties.value[0].value, '0')
+})
+
+test('property cards render a skeleton instead of unreported text until the snapshot settles', async t => {
+  const snapshot = deferred()
+  const f = createDetail(t, { query: { tab: 'data' }, properties: ['cpu', 'memory'], api: { queryDashboard: () => snapshot.promise } })
+  await f.state.ready
+  const path = new URL('../views/device/list/components/device-detail/IotDeviceDataTableTab.vue', import.meta.url)
+  const { descriptor, errors } = parse(readFileSync(path, 'utf8'), { filename: fileURLToPath(path) })
+  assert.deepEqual(errors, [])
+  const compiled = compileScript(descriptor, { id: 'property-snapshot', inlineTemplate: true })
+  const module = { exports: {} }
+  const cardProps = () => ({
+    deviceId: 'A', properties: f.state.realtimeProperties.value, events: [], propertySnapshotState: f.state.propertySnapshotState,
+  })
+  const modules = runtimeModules({
+    '@jetlinks-web-core/locales': { __esModule: true, default: { global: { t: key => key === 'comm.table.empty-2' ? '未上报' : key } } },
+    './useIotDevicePropertyOperation': { useIotDevicePropertyOperation: () => ({ selectedProperty: ref() }) },
+    './useIotDevicePropertySparklineData': { useIotDevicePropertySparklineData: () => ({ getSparklineRows: () => [] }) },
+  })
+  new Function('require', 'module', 'exports', transformSync(compiled.content, { loader: 'ts', format: 'cjs' }).code)(id => {
+    if (id === 'vue') return vueRuntime
+    if (id === './useIotDeviceDataTableTab') return modules.load('views/device/list/components/device-detail/useIotDeviceDataTableTab.ts')
+    if (id === '@jetlinks-web-core/components/SkeletonText') return () => h('i', { class: 'snapshot-skeleton' })
+    if (id === './IotDevicePropertyValuePreview.vue') return { props: ['value'], render() { return h('span', this.value == null || this.value === '--' ? '未上报' : this.value) } }
+    if (id.endsWith('.vue')) return () => null
+    throw new Error(id)
+  }, module, module.exports)
+  function render() {
+    const app = createSSRApp(() => h(module.exports.default, cardProps()))
+    app.config.globalProperties.$t = key => key === 'IotDeviceDetail.detail.noReport' ? '暂无上报' : key
+    for (const name of ['a-segmented', 'a-select', 'a-button', 'a-tooltip', 'AIcon', 'ChipGroup', 'CloudEmpty']) {
+      app.component(name, { render() { return h('span', this.$slots.default?.()) } })
+    }
+    app.component('j-pro-table', { render() { return h('section', cardProps().properties.flatMap(this.$slots.card)) } })
+    return renderToString(app)
+  }
+  f.state.setPropertyPageRealtimeKeys(['cpu', 'memory'])
+  await flush()
+  const pending = await render()
+  assert.match(pending, /snapshot-skeleton/)
+  assert.doesNotMatch(pending, /未上报|暂无上报/)
+  snapshot.resolve({ result: [{ data: { value: { property: 'cpu', value: 0 }, timestamp: 1 } }] })
+  await flush()
+  const loaded = await render()
+  assert.doesNotMatch(loaded, /snapshot-skeleton/)
+  assert.match(loaded, />0</)
+  assert.equal(loaded.match(/未上报/g)?.length, 1)
 })

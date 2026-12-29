@@ -58,9 +58,10 @@ export function useIotDeviceParentLink(device: Ref<IotDevice | null>) {
     if (provider?.detailPath && parentDevice.value) {
       void router.push(provider.detailPath({ ...parentDevice.value, category: provider.id }))
     } else if (provider?.detailRoute) {
+      if (provider.id === 'gateway' && !menu.hasMenu(provider.detailRoute)) return
       menu.jumpPage(provider.detailRoute, {
         params: { [provider.detailParam || 'id']: parentId },
-        query: { ...route.query, type: provider.id },
+        query: { ...route.query, type: provider.id === 'gateway' ? undefined : provider.id },
       })
     } else {
       void router.push(buildIotDeviceDetailPath(resolveIotProjectId(route), parentId, { tab: 'overview' }, route))

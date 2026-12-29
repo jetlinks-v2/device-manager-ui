@@ -15,7 +15,7 @@ import { useRuleResources } from '../views/device/components/PropertyRules/useRu
 import { useRuleExample } from '../views/device/components/PropertyRules/useRuleExample'
 import { useAlarmRecipients } from '../views/device/alarm/hooks/useAlarmRecipients'
 import { useAlarmNotification } from '../views/device/alarm/hooks/useAlarmNotification'
-import { alarmSelectionVisibleCount } from '../views/device/alarm/hooks/useAlarmSelectionOverflow'
+import { alarmSelectionVisibleCount } from '../views/device/alarm/notificationRecipients'
 import { createAlarmRecipientCache } from '../views/device/alarm/hooks/alarmRecipientCache'
 import { buildPreprocessPayload, createEmptyNotification, toDeviceAlarmRow } from '../views/device/alarm/utils'
 import type { DeviceAlarmFormModel, DeviceAlarmNotifyMethod, ThingPropertyPreprocess } from '../views/device/alarm/types'

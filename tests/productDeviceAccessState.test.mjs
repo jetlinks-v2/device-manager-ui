@@ -21,6 +21,7 @@ const settle = async () => { for (let i = 0; i < 4; i++) { await new Promise(res
 const schema = (...keys) => [{ properties: keys.map(property => ({ property, name: property, type: { type: 'string' } })) }]
 const model = id => ({ properties: [{ id: 'shared', name: id }, { id, name: id }], events: [], functions: [], tags: [] })
 const gateway = (id, extra = {}) => ({ id, name: id, protocol: 'protocol-' + id, transport: 'MQTT', provider: 'mqtt-server-gateway', transportDetail: { metadata: JSON.stringify(model(id)) }, ...extra })
+const businessGateway = (id, extra = {}) => ({ ...gateway(id), protocolId: 'protocol-' + id, channelId: 'driver', ...extra })
 const selection = id => ({ access: gateway(id), metadata: schema(id, 'shared') })
 const stateUtils = load('accessState.ts')
 const i18n = { useI18n: () => ({ t: key => key }) }
@@ -50,8 +51,8 @@ function fixture(t, options = {}) {
     async getDetail(id) { calls.push(['detail', id]) },
   })
   const productApi = {
-    getProviders: async () => ok([]), getStoragList: async () => ok([{ id: 'none', name: 'None' }]),
-    queryList: async () => ok({ data: [gateway('B')] }), getConfigMetadata: async () => ok(schema('B', 'shared')),
+    queryProductAccessProviders: async () => ok([]), getStoragList: async () => ok([{ id: 'none', name: 'None' }]),
+    queryProductAccessDetail: async () => ok(businessGateway('B')), getConfigMetadata: async () => ok(schema('B', 'shared')),
     productGuide: async () => ok({ content: 'skip' }), productGuideSave() {},
     updateDevice: async data => { calls.push(['patch', data]); return ok(data) },
     modify: async (id, data) => { calls.push(['put', id, data]); return ok(data) }, ...options.productApi,
@@ -70,11 +71,15 @@ function fixture(t, options = {}) {
     '../../../../../../api/product': productApi, '../../../../../../api/link/plugin': pluginApi,
     '../../../../../../api/link/accessConfig': { detail: async () => ok({ channelId: 'driver' }), getCompositeProviderDetail: async data => ok(data), ...options.gatewayApi },
     '@jetlinks-web-core/store': { useAuthStore: () => ({ hasPermission: () => options.permission !== false }) },
+    '@jetlinks-web-core/components': { useRegisterDetailLeaveGuard: () => () => {} },
     '@jetlinks-web-core/utils/project-runtime': { isProjectRuntime: () => !!options.project }, '@jetlinks-web-core/utils/deployment': { isPrivateDeployment: () => false },
     '@jetlinks-web-core/hooks': { useTabSaveSuccessBack: () => ({ onBack: async () => false }) },
+    '@jetlinks-web-core/utils': { EventEmitter: { emit() {} }, onlyMessage: (...args) => calls.push(['message', ...args]) },
     '@jetlinks-web/utils': { EventEmitter: { emit() {} }, onlyMessage() {} },
-    'vue-i18n': i18n, 'driver.js': { default: class { defineSteps() {} start() {} } }, 'driver.js/dist/driver.min.css': {},
-    '../util': { steps: [], steps1: [] }, '../accessState': stateUtils, '../accessService': service,
+    'vue-router': { useRoute: () => ({ query: {}, params: { id: 'product-1' } }), useRouter: () => ({ replace: async q => { calls.push(['replace', q]) } }) },
+    'ant-design-vue': { Modal: { confirm: () => {} } },
+    '../../../services/productError': { productErrorMessage: (e, fallback) => e?.message || fallback },
+    'vue-i18n': i18n, '../accessState': stateUtils, '../accessService': service,
     './useProductStoragePolicy': storage,
   })
   const scope = vue.effectScope()
@@ -87,10 +92,11 @@ function selector(t, options = {}) {
   const emitted = [], requests = []
   const props = vue.reactive({ productId: 'product-1', accessId: 'B', providersList: [] })
   const hook = load('hooks/useProductAccessSelector.ts', {
-    '../../../../../../api/product': { queryList: async () => ok({ data: [gateway('B')] }), getAccessConfig: async (...args) => { requests.push(args); return options.config ? options.config(...args) : ok(schema(args[1])) } },
+    '../../../../../../api/product': { queryProductAccessProviders: async () => ok([]), queryList: async () => ok({ data: [gateway('B')] }), getAccessConfig: async (...args) => { requests.push(args); return options.config ? options.config(...args) : ok(schema(args[1])) } },
     '../../../../../../api/link/plugin': { getProductByPluginId: options.products || (async () => ok([])) },
     '../../../../../../api/link/accessConfig': { getProviders: async () => ok([]) },
     '@jetlinks-web-core/hooks': { useTabSaveSuccess: () => ({ onOpen() {} }) },
+    '@jetlinks-web-core/utils': { onlyMessage() {} },
     '@jetlinks-web/utils': { onlyMessage() {} }, 'vue-i18n': i18n,
   })
   const scope = vue.effectScope()
@@ -117,12 +123,12 @@ function metadataModal(t, f, snapshot) {
 test('late initialization of B cannot overwrite selected A or its saved metadata', async t => {
   const oldGateway = deferred(), oldConfig = deferred()
   let queries = 0
-  const f = fixture(t, { productApi: { queryList: () => { queries++; return oldGateway.promise }, getConfigMetadata: () => oldConfig.promise } })
+  const f = fixture(t, { productApi: { queryProductAccessDetail: () => { queries++; return oldGateway.promise }, getConfigMetadata: () => oldConfig.promise } })
   const change = f.state.checkAccess(selection('A'))
   assert.equal(f.state.accessLoading.value, true)
   await f.state.submitDevice()
   assert.equal(f.calls.length, 0)
-  oldGateway.resolve(ok({ data: [gateway('B')] })); oldConfig.resolve(ok(schema('B', 'shared')))
+  oldGateway.resolve(ok(businessGateway('B'))); oldConfig.resolve(ok(schema('B', 'shared')))
   await change; await settle()
   assert.equal(queries, 1)
   assert.equal(f.state.access.value.id, 'A'); assert.equal(f.state.accessId.value, 'A')
@@ -159,9 +165,9 @@ test('selecting the same gateway preserves its configuration and cancel preserve
 })
 
 test('product changes and disposal reject the previous product initialization', async t => {
-  const pending = deferred(); const f = fixture(t, { productApi: { queryList: () => pending.promise } })
+  const pending = deferred(); const f = fixture(t, { productApi: { queryProductAccessDetail: () => pending.promise } })
   f.store.current = { ...f.store.current, id: 'product-2', accessId: undefined, configuration: {} }
-  await settle(); pending.resolve(ok({ data: [gateway('B')] })); await settle()
+  await settle(); pending.resolve(ok(businessGateway('B'))); await settle()
   assert.equal(f.state.access.value.id, undefined); assert.deepEqual(f.state.formData.data, {})
   f.scope.stop(); await f.state.checkAccess(selection('A'))
   assert.equal(f.state.access.value.id, undefined)
@@ -325,7 +331,7 @@ test('all composite pending field drafts are merged after validation', async t =
 
 test('protocol documents retain Markdown source for the shared preview renderer', async t => {
   const document = '## 接入说明\n\n**认证**\n\n| 字段 | 示例 |\n| --- | --- |\n| ID | `<device-id>` |\n\n```json\n{"online":true}\n```'
-  const f = fixture(t, { productApi: { queryList: async () => ok({ data: [gateway('B', { transportDetail: { document } })] }) } })
+  const f = fixture(t, { productApi: { queryProductAccessDetail: async () => ok(businessGateway('B', { transportDetail: { document } })) } })
   await settle()
   assert.equal(f.state.protocolDocument.value, document)
 })
@@ -395,8 +401,10 @@ test('storage callbacks cannot write without permission or update a newly select
 
 test('direct save failure stops refresh and resets loading', async t => {
   const f = fixture(t, { product: { metadata: '' }, productApi: { modify: async () => { throw new Error('write failed') } } }); await settle()
-  await f.state.checkAccess(selection('A')); await assert.rejects(f.state.submitDevice(), /write failed/)
+  await f.state.checkAccess(selection('A')); const saved = await f.state.submitDevice()
+  assert.equal(saved, false)
   assert.equal(f.state.submitLoading.value, false); assert.equal(f.calls.some(([action]) => action === 'detail'), false)
+  assert.equal(f.calls.some(([action, , type]) => action === 'message' && type === 'error'), true)
 })
 
 test('switching to a gateway without a protocol clears the old protocol fields', async t => {
@@ -418,4 +426,21 @@ test('composite gateway configuration is cleaned when switching back to an ordin
   f.state.formData.data['child-only'] = 'child-secret'
   await f.state.checkAccess(selection('A'))
   assert.equal(f.state.formData.data['child-only'], undefined); assert.deepEqual(f.state.formData.data.global, { enabled: false })
+})
+
+
+test('product detail uses the product-scoped access summary and its composite children', async t => {
+  const requests = []
+  const f = fixture(t, {
+    productApi: { queryProductAccessDetail: async id => {
+      requests.push(id)
+      return ok(businessGateway('B', { provider: 'composite-device-gateway', gateways: [gateway('child')] }))
+    } },
+    gatewayApi: { getCompositeProviderDetail: async () => { throw Error('management endpoint must not be called') } },
+  })
+  await settle()
+  assert.deepEqual(requests, ['product-1'])
+  assert.equal(f.state.accessError.value, false)
+  assert.equal(f.state.access.value.protocol, 'protocol-B')
+  assert.equal(f.state.access.value.configuration.gateways[0].id, 'child')
 })

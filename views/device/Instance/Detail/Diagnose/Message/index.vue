@@ -2,7 +2,7 @@
   <div class="message-box">
     <div class="message-left">
       <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 24px; margin-bottom: 16px">
-        <div v-for="item in messageArr" :key="item">
+        <div v-for="item in messageArr" :key="item.key">
           <div
               :style="messageStyleMap.get(item.status)"
               class="message-status"
@@ -91,214 +91,14 @@
   </div>
 </template>
 
-<script lang="ts" setup>
-import type {MessageType} from './util';
-import {messageStatusMap, messageStyleMap} from './util';
+<script setup lang="ts">
 import Dialog from './Dialog/index.vue';
 import Function from './Function/index.vue';
 import Log from './Log/index.vue';
-import {map} from 'rxjs/operators';
-import {useInstanceStore} from '../../../../../../store/instance';
-import {wsClient} from '@jetlinks-web/core';
-import {randomString} from '@jetlinks-web/utils';
-import {cloneDeep} from 'lodash-es';
-import {useI18n} from 'vue-i18n';
+import { useDeviceDiagnosisMessages } from './useDeviceDiagnosisMessages'
 
-const {t: $t} = useI18n();
-const message = reactive<MessageType>({
-  up: {
-    text: $t('Message.index.160269-2'),
-    status: 'loading',
-  },
-  down: {
-    text: $t('Message.index.160269-3'),
-    status: 'loading',
-  },
-});
 
-const instanceStore = useInstanceStore();
-
-const allDialogList = ref<Record<string, any>[]>([]);
-const dialogList = ref<Record<string, any>[]>([]);
-const logList = ref<Record<string, any>[]>([]);
-
-const diagnoseRef = ref();
-const isCollapse = ref(true);
-const isBegin = ref(true);
-const logItem = ref([])
-
-const messageArr = computed(() => {
-  const arr = Object.keys(message) || [];
-  return arr.map((i) => {
-    return {...message[i], key: i};
-  });
-});
-
-const onCollapse = (flag: boolean) => {
-  isCollapse.value = flag
-}
-
-const scrollToBottom = () => {
-  const last = logItem.value[logItem.value.length - 1];
-  if (last) {
-    if (last?.$el) {
-      last.$el.scrollIntoView({ behavior: "smooth", block: "end" });
-    }
-  }
-}
-
-const onReload = () => {
-  logList.value = [];
-}
-
-const onStop = () => {
-  if (diagnoseRef.value) {
-    diagnoseRef.value.unsubscribe();
-  }
-}
-
-const onAction = () => {
-  if(isBegin.value){
-    onStop()
-  } else {
-    subscribeLog()
-  }
-  isBegin.value = !isBegin.value;
-}
-
-const subscribeLog = () => {
-  const id = `device-debug-${instanceStore.current?.id}`;
-  const topic = `/debug/device/${instanceStore.current?.id}/trace`;
-  diagnoseRef.value = wsClient.getWebSocket(id, topic, {})
-      ?.pipe(map((res: any) => res.payload))
-      .subscribe((payload) => {
-        if (payload.type === 'log') {
-          logList.value.push({
-            key: randomString(),
-            ...payload,
-          });
-        } else {
-          const data = {key: randomString(), ...payload};
-          allDialogList.value.push(data);
-          const flag = allDialogList.value
-              .filter(
-                  (i: any) =>
-                      i.traceId === data.traceId &&
-                      (data.downstream === i.downstream ||
-                          data.upstream === i.upstream),
-              )
-              .every((item: any) => {
-                return !item.error;
-              });
-          if (!data.upstream) {
-            message.down = {
-              text: !flag ? $t('Message.index.160269-4') : $t('Message.index.160269-5'),
-              status: !flag ? 'error' : 'success',
-            };
-          } else {
-            message.up = {
-              text: !flag ? $t('Message.index.160269-6') : $t('Message.index.160269-7'),
-              status: !flag ? 'error' : 'success',
-            };
-          }
-          const list: any[] = cloneDeep(dialogList.value);
-          const t = list.find(
-              (item) =>
-                  item.traceId === data.traceId &&
-                  data.downstream === item.downstream &&
-                  data.upstream === item.upstream,
-          );
-          if (t) {
-            const arr = list.map((item) => {
-              if (item.traceId === data.traceId) {
-                item.list.push(data);
-              }
-              return item;
-            });
-            dialogList.value = cloneDeep(arr);
-          } else {
-            list.push({
-              key: randomString(),
-              traceId: data.traceId,
-              downstream: data.downstream,
-              upstream: data.upstream,
-              list: [data],
-            });
-            dialogList.value = cloneDeep(list);
-          }
-        }
-        const chatBox = document.getElementById('dialog');
-        if (chatBox) {
-          chatBox.scrollTop = chatBox.scrollHeight;
-        }
-      });
-};
-
-const topState: any = inject('topState') || '';
-
-watchEffect(() => {
-  if (topState && topState?.value === 'success') {
-    subscribeLog();
-  }
-});
-
-onUnmounted(() => {
-  onStop()
-});
+const { messageStyleMap, messageStatusMap, $t, message, dialogList, logList, isCollapse, isBegin, logItem, messageArr, onCollapse, scrollToBottom, onReload, onAction } = useDeviceDiagnosisMessages()
 </script>
 
-<style lang="less" scoped>
-.message-box {
-  display: flex;
-  height: 100%;
-}
-
-.message-left {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  overflow-y: auto;
-
-  .message-status {
-    padding: 8px 24px;
-  }
-
-  .content {
-    width: 100%;
-  }
-
-  .dialog {
-    width: 100%;
-    min-height: 300px;
-    max-height: 500px;
-    padding: 24px;
-    overflow: hidden;
-    overflow-y: auto;
-    background-color: #f2f5f7;
-  }
-}
-
-.right-log {
-  padding-left: 20px;
-  border-left: 1px solid rgba(0, 0, 0, 0.09);
-  height: 100%;
-  width: 30%;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-
-  :deep(.title) {
-    margin-bottom: 0;
-  }
-
-  .right-log-box {
-    min-height: 100px;
-    flex: 1;
-    overflow-y: auto;
-
-    .right-log-box-empty {
-      margin-top: 100px;
-    }
-  }
-}
-</style>
+<style lang="less" scoped src="./DeviceDiagnosisMessages.less"></style>

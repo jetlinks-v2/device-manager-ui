@@ -42,10 +42,8 @@
   table-layout: fixed;
 }
 
-.logs-pro-tab__table :deep(.ant-table-thead > tr > th) {
-  background: var(--jet-theme-bg-layout) !important;
-  color: var(--jet-theme-text-secondary);
-  font-size: var(--fs-14);
+.logs-pro-tab__empty {
+  padding: var(--space-3) 0;
 }
 
 .log-chip,

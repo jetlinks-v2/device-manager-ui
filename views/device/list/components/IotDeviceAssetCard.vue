@@ -2,7 +2,13 @@
   <EntityCard class="asset-device-card" :interactive="false">
     <template #icon>
       <figure class="asset-device-card__media">
-        <img :src="imageUrl" :alt="$t('IotDeviceList.imageAlt', { name: device.name })" loading="lazy" @error="$emit('image-error', $event)">
+        <img
+          :src="cardImage.src.value || (cardImage.failed.value ? DEFAULT_IMAGE_FALLBACK : '')"
+          :referrerpolicy="cardImage.referrerpolicy.value"
+          :alt="$t('IotDeviceList.imageAlt', { name: device.name })"
+          loading="lazy"
+          @error="handleImageError"
+        >
       </figure>
     </template>
     <template #title>
@@ -76,6 +82,8 @@
 </template>
 
 <script setup lang="ts">
+import { useFileReadImage } from '@jetlinks-web-core/hooks/useFileReadImage'
+import { DEFAULT_IMAGE_FALLBACK } from '@jetlinks-web-core/components/Image/fallback'
 import { ref, type PropType } from 'vue'
 
 import IotDeviceStatusPill from './IotDeviceStatusPill.vue'
@@ -103,6 +111,11 @@ const emit = defineEmits<{
 }>()
 
 const actionMenuOpen = ref(false)
+const cardImage = useFileReadImage(() => props.imageUrl)
+function handleImageError(event: Event) {
+  if (cardImage.failed.value) return
+  if (cardImage.handleError()) emit('image-error', event)
+}
 
 function closeActionMenu() {
   actionMenuOpen.value = false

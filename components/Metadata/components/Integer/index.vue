@@ -25,7 +25,8 @@
 </template>
 
 <script setup>
-import { UnitSelect, PopoverModal } from '../index'
+import UnitSelect from '../UnitSelect/index.vue'
+import PopoverModal from '../Popover/index.vue'
 
 defineOptions({ name: 'MetadataInteger' })
 

@@ -91,6 +91,7 @@ const paged = computed(() => filtered.value.slice((page.value - 1) * 6, page.val
 watch(keyword, () => { page.value = 1 })
 watch(() => props.view.points, points => { selected.value = selected.value.filter(point => points.some(value => value.objectId === point.objectId && value.objectType === point.objectType)) })
 watch(features, values => {
+  if (props.view.hasMapKey) return
   camera.remember()
   registerMap(mapName, { type: 'FeatureCollection', features: values.map(feature => ({ ...feature,
     properties: { ...feature.properties, name: String(feature.properties.areaId) } })) })
@@ -185,7 +186,9 @@ function onMarkerClick(event: { clusterData: GeoMapPoint[]; marker: { getExtData
   if (!values[0]?.objectId) return
   selectPoints(values)
 }
-onBeforeUnmount(() => { registerMap(mapName, { type: 'FeatureCollection', features: [] }) })
+onBeforeUnmount(() => {
+  if (!props.view.hasMapKey) registerMap(mapName, { type: 'FeatureCollection', features: [] })
+})
 </script>
 <style scoped>
 .region-map-canvas { position: relative; width: 100%; height: 100%; min-height: 0; }

@@ -1,10 +1,12 @@
+import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as vue from 'vue'
 import SchemaModule from 'async-validator'
-import { createComponentLoader, createComponentRenderer, walk, flush, passthrough } from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
+import { createComponentLoader as baseLoader, createComponentRenderer, walk, flush, passthrough } from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
 
-const path=value=>new URL(value,import.meta.url).pathname
+const createComponentLoader = (stubs = {}, ...args) => { stubs['@jetlinks-web-core/locales'] ||= { default: { global: { t: key => key, locale: vue.ref('zh') } }, __esModule: true }; return baseLoader(stubs, ...args) }
+const path=value=>fileURLToPath(new URL(value,import.meta.url))
 const Schema=SchemaModule.default||SchemaModule
 const {objectFieldRules}=createComponentLoader()(path('../../../jetlinks-web-core/src/components/Metadata/components/Object/rules.ts'))
 const field=(id,type='double')=>({id,name:id,expands:{custom:false,i18nMessages:{name:{ja:'温度'}}},valueType:{type,scale:0,custom:{zero:0,flag:false}}})
@@ -210,7 +212,7 @@ test('shared type parameters accept empty objects and still require array item t
   const Fields=vue.defineComponent({setup:(_, {expose})=>{expose({validate:async()=>true});return()=>vue.h('object-fields')}})
   const load=createComponentLoader({
     'vue-i18n':{useI18n:()=>({t:key=>key})},
-    '../Object/InlineFields.vue':{default:Fields,__esModule:true},
+    '../fieldEditor':{useFieldEditor:()=>Fields},
     'async-validator':{default:Schema,__esModule:true},
   })
   const Parameters=load(path('../../../jetlinks-web-core/src/components/Metadata/components/Type/Parameters.vue')).default
@@ -232,7 +234,7 @@ test('inline object identity defers child editors, validates hidden structures a
   let mounts=0,validations=0
   const paths=[]
   const Fields=vue.defineComponent({setup:(_, {expose})=>{mounts++;expose({validate:async()=>{validations++;return true},configurePath:async path=>paths.push(path),editPath:async path=>paths.push(path)});return()=>vue.h('object-fields')}})
-  const load=createComponentLoader({'vue-i18n':{useI18n:()=>({t:key=>key})},'../Object/InlineFields.vue':{default:Fields,__esModule:true},'async-validator':{default:Schema,__esModule:true}})
+  const load=createComponentLoader({'vue-i18n':{useI18n:()=>({t:key=>key})},'../fieldEditor':{useFieldEditor:()=>Fields},'async-validator':{default:Schema,__esModule:true}})
   const Parameters=load(path('../../../jetlinks-web-core/src/components/Metadata/components/Type/Parameters.vue')).default
   const value=vue.ref({type:'object',properties:Array.from({length:1000},(_,index)=>field(`field${index}`))}),editor=vue.ref(),view=createComponentRenderer()
   const app=view.renderer.createApp({render:()=>vue.h(Parameters,{ref:editor,value:value.value,kind:'functions',structure:false})})
@@ -269,7 +271,7 @@ test('object editor keeps legacy table consumers and routes inline input purpose
   const Inline=vue.defineComponent({props:['value','purpose'],setup(props,{expose}){expose({validate:async()=>props.value});return()=>vue.h('inline-fields',{purpose:props.purpose,rows:props.value})}})
   const load=createComponentLoader({
     'vue-i18n':{useI18n:()=>({t:key=>key,locale:vue.ref('zh')})},
-    '../../index':{EditTable:Table},
+    '../../Table.vue':{default:Table,__esModule:true},
     './InlineFields.vue':{default:Inline,__esModule:true},
   })
   const ObjectEditor=load(path('../components/Metadata/components/Object/Item.vue')).default

@@ -1,145 +1,91 @@
 <template>
-  <a-alert :message="$t('Save.SelectDevices.386303-18', [deviceCount])"/>
-  <pro-search
+  <a-alert
+    v-if="failed"
+    class="org-devices__alert"
+    type="error"
+    show-icon
+    :message="$t('Firmware.device.loadFailed')"
+  >
+    <template #action>
+      <a-button size="small" @click="retryCount">
+        {{ $t('Product.directory.retry') }}
+      </a-button>
+    </template>
+  </a-alert>
+  <a-alert
+    v-else-if="loading"
+    class="org-devices__alert"
+    type="info"
+    show-icon
+    :message="$t('Firmware.device.loadingCount')"
+  />
+  <a-alert
+    v-else-if="deviceCount !== undefined"
+    class="org-devices__alert"
+    type="info"
+    show-icon
+    :message="$t('Save.SelectDevices.386303-18', [deviceCount])"
+  />
+  <div class="org-devices__search">
+    <ConditionFilter
       :columns="columns"
       @search="handleSearch"
-      type="simple"
-      style="padding: 0; margin: 16px 0"
-  />
-  <j-pro-table
+    />
+  </div>
+  <div class="org-devices__table">
+    <j-pro-table
+      ref="tableRef"
       mode="TABLE"
       type="TREE"
+      row-key="id"
       class="pro-table__no-padding"
       :columns="columns"
       :request="getTreeData_api"
-      :bodyStyle="{padding: 0}"
+      :bodyStyle="{ padding: 0, background: 'transparent' }"
       :params="params"
       :alertShow="false"
-      :height="300"
+      :scroll="{ x: 560, y: 280 }"
       :defaultParams="{
         paging: false,
         sort: [
           { name: 'sortIndex', order: 'asc' },
-          { name: 'createTime', order: 'desc' }
-        ]
+          { name: 'createTime', order: 'desc' },
+        ],
       }"
       :rowSelection="{
         selectedRowKeys: _selectedRowKeys,
         onChange: onChange,
-        type: 'radio'
-    }"
-  />
+        type: 'radio',
+      }"
+      @request-error="handleTreeError"
+    />
+  </div>
 </template>
 
-<script setup>
-import {getTreeData_api} from "@jetlinks-web-core/api/system/department";
-import {useI18n} from "vue-i18n";
-import {onlyMessage} from "@jetlinks-web/utils";
-import {queryDetailList} from "@device-manager-ui/api/firmware";
+<script setup lang="ts">
+import { useFirmwareOrganizationDevices, FirmwareOrganizationDevicesProps } from './useFirmwareOrganizationDevices'
 
-const props = defineProps({
-  productId: {
-    type: String,
-    default: '',
-  },
-  data: {
-    type: Object,
-    default: () => ({})
-  },
-});
+defineOptions({ name: 'FirmwareOrganizationDevices' })
 
-const {t: $t} = useI18n();
-const columns = [
-  {
-    title: $t('Save.index.902471-6'),
-    dataIndex: 'name',
-    key: 'name',
-    search: {
-      type: 'string',
-    },
-    ellipsis: true,
-  },
-  {
-    title: $t('Search.Sort.467776-0'),
-    dataIndex: 'sortIndex',
-    key: 'sortIndex',
-    width: 200
-  },
-]
-const _selectedRowKeys = ref([])
-const deviceCount = ref(0)
-const params = ref({});
-const handleSearch = (e) => {
-  params.value = e
-}
+const props = defineProps(FirmwareOrganizationDevicesProps)
+const {
+  failed,
+  loading,
+  getTreeData_api,
+  $t,
+  columns,
+  _selectedRowKeys,
+  deviceCount,
+  params,
+  tableRef,
+  handleSearch,
+  handleTreeError,
+  onChange,
+  retryCount,
+  onSave,
+} = useFirmwareOrganizationDevices(props)
 
-const onChange = (e) => {
-  _selectedRowKeys.value = e
-  deviceCount.value = 0
-  // 查询组织下面的设备数量
-  if (e.length > 0) {
-    getDevice(e)
-  }
-}
-
-// 查询组织下面的设备数量
-const getDevice = (e) => {
-  queryDetailList({
-    terms: [
-      {
-        column: "id$dim-assets",
-        value: JSON.stringify({
-          assetType: 'device',
-          targets: [
-            {
-              type: 'org',
-              id: e?.[0],
-            },
-          ],
-        })
-      },
-      {
-        column: 'productId',
-        value: props.productId,
-        type: 'and',
-      }
-    ]
-  }, {permission: 'save'}).then(res => {
-    if (res.success) {
-      deviceCount.value = res?.result?.total || 0
-    }
-  })
-}
-
-watch(
-    () => props.data,
-    (val) => {
-      if(val?.[0]?.value && val?.[0]?.column === 'id$dim-assets'){
-        const id = JSON.parse(val?.[0]?.value || '{}')?.targets?.[0]?.id
-        _selectedRowKeys.value = id ? [id] : []
-        getDevice(_selectedRowKeys.value)
-      }
-    },
-    {
-      immediate: true,
-      deep: true,
-    }
-);
-
-const onSave = () => {
-  return new Promise((resolve) => {
-    // 判断设备的数量
-    if (deviceCount.value > 0) {
-      resolve(_selectedRowKeys.value?.[0]);
-    } else {
-      onlyMessage($t('Save.SelectDevices.386303-19'), 'error')
-    }
-  });
-};
-
-defineExpose({onSave})
+defineExpose({ onSave })
 </script>
 
-<style lang="less" scoped>
-
-</style>
+<style lang="less" scoped src="./FirmwareOrganizationDevices.less"></style>

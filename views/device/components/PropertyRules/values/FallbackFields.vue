@@ -10,7 +10,7 @@
               <a-checkbox v-model:checked="draft.fallbackMissing"><RuleMenuOption compact icon="MinusCircleOutlined" :title="$t('PropertyRules.fallback.missing')" :description="$t('PropertyRules.choice.missing')" /></a-checkbox>
             </div>
           </template>
-          <a-button type="text" size="small" class="fallback-trigger" :aria-label="`${$t('PropertyRules.fallback.conditions')}：${conditions}`"><span>{{ conditions }}</span><AIcon type="DownOutlined" /></a-button>
+          <a-button type="default" size="small" class="fallback-trigger shell-compact-action" :aria-label="`${$t('PropertyRules.fallback.conditions')}：${conditions}`"><span>{{ conditions }}</span><AIcon type="DownOutlined" /></a-button>
         </a-popover>
       </template>
       <template #strategy><a-select v-model:value="draft.fallbackMode" size="small" :bordered="false" :dropdown-match-select-width="288" :virtual="false" dropdown-class-name="rule-select-menu" :aria-label="$t('PropertyRules.part.fallback')" :options="modes"><template #option="option"><RuleMenuOption compact :icon="option.icon" :title="option.label" :description="$t(option.description)" /></template></a-select></template>
@@ -23,10 +23,12 @@
         </span>
       </template>
     </I18nT>
-    <template #action><a-button type="text" size="small" :aria-label="$t('PropertyRules.removePart', { name: $t('PropertyRules.part.fallback') })" @click="draft.fallbackEnabled = false"><AIcon type="DeleteOutlined" /></a-button></template>
+    <template #action><a-button type="default" danger size="small" class="shell-compact-action" :aria-label="$t('PropertyRules.removePart', { name: $t('PropertyRules.part.fallback') })" @click="draft.fallbackEnabled = false"><template #icon><AIcon type="DeleteOutlined" /></template></a-button></template>
   </PropertyRuleLine>
 </template>
 <script setup lang="ts">
+// 兜底值归父级草稿，单位只标注数值类型，关闭固定值时一并清空原值。
+import { propertyUnitSymbols } from '../../../alarm/hooks/usePropertyUnits'
 import { computed } from 'vue'
 import { I18nT, useI18n } from 'vue-i18n'
 import type { ThingModelProperty } from '../../../alarm/types'
@@ -38,7 +40,7 @@ import RuleMenuOption from '../RuleMenuOption.vue'
 const props = defineProps<{ draft: RuleDraft; property: ThingModelProperty }>()
 const { t: $t } = useI18n()
 const type = computed(() => props.property.valueType?.type ?? props.property.type ?? props.property.dataType)
-const unit = computed(() => isNumberProperty(props.property) ? formatPropertyUnit(props.property.valueType) : '')
+const unit = computed(() => isNumberProperty(props.property) ? formatPropertyUnit(props.property.valueType, propertyUnitSymbols.value) : '')
 const conditions = computed(() => [
   $t('PropertyRules.fallback.null'),
   props.draft.fallbackEmpty && type.value === 'string' ? $t('PropertyRules.fallback.emptyShort') : '',
@@ -54,8 +56,7 @@ function setFixed(enabled: boolean) {
 }
 </script>
 <style scoped>
-.fallback-trigger { gap: 4px; padding-inline: 0; color: inherit; }
-.fallback-trigger > span:first-child { text-decoration: underline dotted var(--jet-theme-text-secondary); text-underline-offset: 4px; }
+.fallback-trigger { gap: 4px; }
 .fallback-trigger :deep(.anticon) { margin: 0; color: var(--jet-theme-text-secondary); font-size: 10px; }
 .fallback-options { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); width: min(264px, calc(100vw - 72px)); font-size: var(--fs-12); }
 .fallback-options :deep(.ant-checkbox-wrapper) { align-items: flex-start; margin: 0; }

@@ -1,4 +1,4 @@
-import { request } from '@jetlinks-web/core'
+import { gatewayCvModelApi } from '@device-manager-ui/api/gatewayCvModel'
 import { err, ok, type ServiceResult } from '@jetlinks-web-core/utils/service-result'
 import {
   textValue,
@@ -18,7 +18,6 @@ import type {
 
 type EdgeProxyContext = {
   gatewayId: string
-  proxyPath: string
 }
 
 type PageQuery = {
@@ -96,8 +95,8 @@ async function queryModelTasks(
       : []
 
   try {
-    const response = await request.post(
-      `${runtime.proxyPath}/ai/task/detail/_query/no-paging`,
+    const response = await gatewayCvModelApi.queryModelTasks(
+      runtime.gatewayId,
       {
         paging: false,
         sorts: [{ name: 'createTime', order: 'desc' }],
@@ -185,7 +184,6 @@ function runtimeEdgeProxyContext(gateway: RuntimeGatewayDevice): EdgeProxyContex
   if (!gatewayId) return undefined
   return {
     gatewayId,
-    proxyPath: `/edge/device/${encodeURIComponent(gatewayId)}/_`,
   }
 }
 

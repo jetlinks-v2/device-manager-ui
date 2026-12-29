@@ -5,7 +5,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const directory = fileURLToPath(new URL('..', import.meta.url))
-const drawerSource = readFileSync(resolve(directory, 'views/device/list/components/IotAddDeviceDrawer.vue'), 'utf8')
+const drawerSource = readFileSync(resolve(directory, 'views/device/list/components/IotAddDeviceDrawer.vue'), 'utf8') + readFileSync(resolve(directory, 'views/device/list/components/useIotDeviceCreationDialog.ts'), 'utf8')
 const footerSource = readFileSync(resolve(directory, 'views/device/list/components/IotAddDeviceModalFooter.vue'), 'utf8')
 const hookSource = readFileSync(resolve(directory, 'views/device/list/hooks/useIotAddDeviceDrawer.ts'), 'utf8')
 
@@ -24,6 +24,6 @@ test('device configuration returns to source selection without overwriting enter
 })
 
 test('guided product selection remains visible before entering device basics', () => {
-  assert.match(drawerSource, /const advanceVersion = \+\+guidedProductAdvanceVersion[\s\S]*window\.setTimeout\(resolve, 450\)[\s\S]*selectedProduct\.value\?\.id !== product\.id[\s\S]*enterConfigurationStep\(\)/)
+  assert.match(drawerSource, /const advanceVersion = \+\+guidedProductAdvanceVersion[\s\S]*(?:window\.)?setTimeout\(resolve, 450\)[\s\S]*selectedProduct\.value\?\.id !== product\.id[\s\S]*enterConfigurationStep\(\)/)
   assert.match(drawerSource, /function backToSource\(\) \{[\s\S]*guidedProductAdvanceVersion\+\+/)
 })

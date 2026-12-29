@@ -1,0 +1,148 @@
+
+.iot-card-detail {
+  min-width: 0;
+}
+
+.iot-card-detail__section {
+  height: 100%;
+  margin-bottom: 0;
+}
+
+.iot-card-detail__descriptions {
+  :deep(.ant-descriptions-view) {
+    overflow: hidden;
+    border-color: var(--jet-theme-border-secondary);
+    border-radius: var(--r-3);
+  }
+
+  :deep(.ant-descriptions-item-label) {
+    color: var(--jet-theme-text-secondary);
+    background: var(--jet-theme-bg-layout);
+  }
+
+  :deep(.ant-descriptions-item-content) {
+    color: var(--jet-theme-text);
+    background: var(--jet-theme-bg-container);
+  }
+}
+
+.static-info {
+  display: flex;
+  flex-direction: column;
+  min-height: 30.625rem;
+  gap: var(--space-3);
+
+  .data-statistics-item {
+    flex: 1 1 0;
+    min-height: 0;
+    padding: var(--space-3);
+    border: var(--jet-theme-stroke-width) solid var(--jet-theme-border-secondary);
+    border-radius: var(--r-3);
+    background: var(--jet-theme-bg-layout);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+
+    .flow-info {
+      flex: 1 1 auto;
+      min-width: 0;
+
+      .label {
+        color: var(--jet-theme-text-secondary);
+        font-size: var(--fs-14);
+      }
+
+      .value {
+        overflow: hidden;
+        color: var(--jet-theme-text-title);
+        font-size: var(--fs-h1);
+        font-weight: bold;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+
+        .unit {
+          margin-left: var(--space-1);
+          color: var(--jet-theme-text-secondary);
+          font-size: var(--fs-18);
+          font-weight: normal;
+        }
+      }
+    }
+
+    :deep(.chart) {
+      flex: 0 0 7.5rem;
+      height: 5.5rem;
+    }
+  }
+}
+.actions {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-3);
+}
+
+.iot-card-detail__status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.iot-card-detail__status-value {
+  flex: 0 0 auto;
+  min-width: 3.75rem;
+}
+
+.iot-card-detail__status-error {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: var(--space-1);
+  color: var(--jet-theme-error);
+}
+
+.iot-card-detail__status-tip {
+  padding-left: var(--space-2);
+}
+
+.iot-card-detail__status-tip-icon {
+  color: var(--jet-theme-error);
+}
+
+.iot-card-detail__traffic-chart {
+  display: block;
+  min-height: 30.625rem;
+}
+
+.iot-card-detail__location-map {
+  position: relative;
+  width: 100%;
+  height: 31.25rem;
+}
+
+@media (max-width: 62rem) {
+  .static-info,
+  .iot-card-detail__traffic-chart {
+    min-height: 24rem;
+  }
+
+  .iot-card-detail__location-map {
+    height: 24rem;
+  }
+}
+
+@media (max-width: 36rem) {
+  .static-info {
+    min-height: 0;
+  }
+
+  .static-info .data-statistics-item {
+    min-height: 8.75rem;
+  }
+
+  .iot-card-detail__status {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+}

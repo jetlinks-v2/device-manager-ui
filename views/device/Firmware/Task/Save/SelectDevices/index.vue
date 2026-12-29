@@ -1,96 +1,40 @@
 <template>
-  <!--    <a-input-->
-  <!--        :placeholder="$t('Save.SelectDevices.386303-0')"-->
-  <!--        v-model:value="checkAble"-->
-  <!--        :disabled="true"-->
-  <!--    >-->
-  <!--        <template #addonAfter>-->
-  <!--            <AIcon-->
-  <!--                :class="data.view ? 'disabled' : ''"-->
-  <!--                type="EditOutlined"-->
-  <!--                @click="onVisible"-->
-  <!--            />-->
-  <!--        </template>-->
-  <!--    </a-input>-->
-  <a-button :type="selected ? 'link' : 'text'" @click="onVisible">
-    <AIcon type="EditOutlined"/>
-  </a-button>
-  <Modal :data="modelValue" :productId="productId" :type="selectType" v-if="visible" @close="visible = false" @save="handleOk"/>
+  <a-tooltip :title="$t('Firmware.device.selectDevices')">
+    <a-button
+      :type="selected ? 'link' : 'text'"
+      :disabled="Boolean(data?.view)"
+      :aria-label="$t('Firmware.device.selectDevices')"
+      @click="onVisible"
+    >
+      <template #icon><AIcon type="EditOutlined" /></template>
+    </a-button>
+  </a-tooltip>
+  <Modal
+    v-if="visible"
+    :data="modelValue"
+    :productId="productId"
+    :type="selectType"
+    @close="visible = false"
+    @save="handleOk"
+  />
 </template>
-<script setup>
-// import {useI18n} from 'vue-i18n';
-import Modal from './Modal.vue';
-import {Form} from "ant-design-vue";
 
-// const {t: $t} = useI18n();
-const emit = defineEmits(['update:modelValue', 'change']);
-const formItemContext = Form.useInjectFormItemContext();
+<script setup lang="ts">
+import { useI18n } from 'vue-i18n'
+import Modal from './Modal.vue'
+import {
+  useFirmwareSelectionField,
+  type FirmwareSelectionFieldProps,
+  type FirmwareSelectionFieldEvents,
+} from './useFirmwareSelectionField'
 
-const props = defineProps({
-  modelValue: {
-    type: Object,
-    default: undefined
-  },
-  data: {
-    type: Object,
-    default: () => ({}),
-  },
-  productId: {
-    type: String,
-    default: '',
-  },
-});
+defineOptions({ name: 'FirmwareSelectionField' })
 
-const selectType = ref('Self')
-const visible = ref(false);
-const selected = computed(() => {
-  return props.modelValue
+const { t: $t } = useI18n()
+const props = withDefaults(defineProps<FirmwareSelectionFieldProps>(), {
+  data: () => ({}),
+  productId: '',
 })
-const handleOk = (dt, type) => {
-  let terms = {}
-  selectType.value = type
-  if (type === 'Self') {
-    terms = [
-      {
-        column: "id",
-        termType: "in",
-        value: dt
-      }
-    ]
-  } else if (type === 'All') {
-    terms = dt?.terms || []
-  } else if (type === 'Org') {
-    terms = [
-      {
-        column: "id$dim-assets",
-        value: JSON.stringify({
-          assetType: 'device',
-          targets: [
-            {
-              type: 'org',
-              id: dt,
-            },
-          ],
-        })
-      }
-    ]
-  }
-
-  emit('update:modelValue', terms);
-  emit('change', terms);
-  formItemContext.onFieldChange()
-  visible.value = false;
-};
-
-const onVisible = () => {
-  !props.data.view && (visible.value = true);
-};
-
+const emit = defineEmits<FirmwareSelectionFieldEvents>()
+const { selectType, visible, selected, handleOk, onVisible } = useFirmwareSelectionField(props, emit)
 </script>
-
-<style lang="less" scoped>
-.disabled {
-  pointer-events: auto !important;
-  cursor: not-allowed !important;
-}
-</style>

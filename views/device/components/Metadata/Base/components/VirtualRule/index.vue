@@ -1,4 +1,5 @@
 <template>
+    <a-alert v-if="error" :message="error" type="error" show-icon />
     <a-form ref="formRef" layout="vertical" :model="formData">
         <ReadType
             v-if="source !== 'rule'"
@@ -178,222 +179,21 @@
 </template>
 
 <script setup lang="ts">
-import Rule from './Rule.vue';
-import {PropType, Ref} from 'vue';
-import { queryProductVirtualProperty, getStreamingAggType } from '../../../../../../../api/product';
-import { queryDeviceVirtualProperty } from '../../../../../../../api/instance';
-import { useInstanceStore } from '../../../../../../../store/instance';
-import { useProductStore } from '../../../../../../../store/product';
-import { ReadType } from '../../../../../../../components/Metadata/components';
-import {useTableWrapper} from "../../../../../../../components/Metadata/context";
-import { useI18n } from 'vue-i18n';
-
+import Rule from './Rule.vue'
+import { ReadType } from '../../../../../../../components/Metadata/components'
+import { useVirtualRule, type SourceType } from './useVirtualRule'
+import type { MetadataItem } from '@jetlinks-web-core/components/Metadata/types'
+import type { PropType } from 'vue'
 defineOptions({ name: 'VirtualRule' })
-
-const { t: $t } = useI18n();
-
-type SourceType = 'device' | 'manual' | 'rule';
-
 const props = defineProps({
-    value: {
-        type: Object,
-        default: () => {},
-    },
-    dataSource: {
-        type: Array,
-        default: () => [],
-    },
-    source: {
-        type: String as PropType<SourceType>,
-        default: 'device',
-    },
-    record: {
-      type: Object,
-      default: () => ({})
-    }
-});
-
-const initData = {
-    triggerProperties: ['*'],
-    type: undefined,
-    script: '',
-    isVirtualRule: false,
-    windowType: 'undefined',
-    aggType: undefined,
-    window: {
-      span: undefined,
-      every: undefined,
-    },
-};
-
-const instanceStore = useInstanceStore();
-const productStore = useProductStore();
-const tableWrapperRef = useTableWrapper()
-
-const aggList = ref<any[]>([]);
-
-const formRef = ref<any>(undefined);
-
-const target = inject<'device' | 'product'>('_metadataType', 'product');
-
-const formData = reactive<{
-    type: string[];
-    virtualRule?: {
-        triggerProperties: string[];
-        type: 'script' | 'window' | undefined;
-        script: string | undefined;
-        isVirtualRule: boolean;
-        windowType: string;
-        aggType: string | undefined;
-        window: {
-          span: number | undefined;
-          every: number | undefined;
-        };
-    };
-}>({
-    type: props.value?.expands.type || [],
-    virtualRule: undefined,
-});
-
-const dataSource = inject<Ref<any[]>>('metadataSource')
-
-const windowTypeChange = () => {
-  formData.virtualRule!.window = {
-    span: undefined,
-    every: undefined
-  }
-}
-
-const typeOptions = computed(() => {
-    if (props.source === 'manual') {
-        return [{ value: 'write', label: $t('VirtualRule.index.946602-19') }];
-    } else if (props.source === 'rule') {
-        return [{ value: 'report', label: $t('VirtualRule.index.946602-20') }];
-    } else {
-        return [
-            { value: 'read', label: $t('VirtualRule.index.946602-21') },
-            { value: 'write', label: $t('VirtualRule.index.946602-19') },
-            { value: 'report', label: $t('VirtualRule.index.946602-20') },
-        ];
-    }
-});
-
-const options = computed(() => {
-    return (dataSource?.value || []).filter((item: any) => (item?.id !== props.value?.id) && item.id);
-});
-
-const setInitVirtualRule = () => {
-  formData.virtualRule = {
-    ...initData,
-    ...(props.value?.expands?.virtualRule || {}),
-    triggerProperties: props.value?.expands?.virtualRule?.triggerProperties?.length ? props.value?.expands?.virtualRule?.triggerProperties : ['*']
-  }
-}
-
-const handleSearch = async () => {
-    let resp: any = undefined;
-    try {
-      if (target === 'product') {
-        resp = await queryProductVirtualProperty(
-            productStore.current?.id,
-            props.value?.id,
-        );
-      } else {
-        resp = await queryDeviceVirtualProperty(
-            instanceStore.current?.productId,
-            instanceStore.current?.id,
-            props.value?.id,
-        );
-      }
-      if (resp && resp.status === 200 && resp.result) {
-        const _triggerProperties = props.value?.expands?.virtualRule?.triggerProperties?.length ? props.value?.expands?.virtualRule?.triggerProperties : resp.result.triggerProperties
-        formData.virtualRule = {
-          triggerProperties: _triggerProperties?.length ? _triggerProperties : ['*'],
-          ...resp.result.rule,
-        }
-      } else {
-        setInitVirtualRule()
-      }
-    } catch (err) {
-      setInitVirtualRule()
-    }
-};
-
-const queryAggType = () => {
-    getStreamingAggType().then((resp) => {
-        if (resp.status === 200) {
-            aggList.value = resp.result.map((item) => {
-                return {
-                    label: item?.text,
-                    value: item?.value,
-                };
-            });
-        }
-    });
-};
-
-onMounted(() => {
-    queryAggType();
-});
-
-watch(
-    () => JSON.stringify(props.value),
-    () => {
-        formData.type = props.value?.expands.type
-    },
-    { immediate: true, },
-);
-
-watch(
-    () => props.source,
-    (newVal) => {
-        if (newVal === 'rule') {
-            formData.virtualRule = initData;
-
-            handleSearch();
-            setInitVirtualRule()
-        } else {
-            formData.virtualRule = undefined;
-        }
-    },
-    {
-        immediate: true,
-    },
-);
-
-const _virtualRule = computed(() => {
-    const flag = formData?.virtualRule?.windowType !== 'undefined';
-    return {
-        type: formData?.type,
-        virtualRule: {
-            ...formData?.virtualRule,
-            type: flag ? 'window' : 'script',
-            isVirtualRule: flag,
-            triggerProperties: formData?.virtualRule?.triggerProperties.includes('*')
-                ? []
-                : formData?.virtualRule?.triggerProperties,
-        },
-    };
-});
-
-const onSave = () => {
-    return new Promise(async (resolve, reject) => {
-        const data = await formRef.value!.validate().catch(() => {
-            reject();
-        });
-        if (data) {
-            if (data.virtualRule) {
-                resolve(_virtualRule.value);
-            } else {
-                resolve({
-                    type: data.type,
-                })
-            }
-        }
-    });
-};
-
-defineExpose({ onSave });
+  value: { type: Object as PropType<MetadataItem>, default: () => ({}) },
+  dataSource: { type: Array as PropType<MetadataItem[]>, default: () => [] },
+  source: { type: String as PropType<SourceType>, default: 'device' },
+  record: { type: Object as PropType<MetadataItem>, default: () => ({}) },
+})
+const { $t, formRef, formData, tableWrapperRef, aggList, options, typeOptions, _virtualRule,
+  loading, error, onSave, windowTypeChange } = useVirtualRule(props)
+defineExpose({ onSave })
 </script>
 
 <style scoped>

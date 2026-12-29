@@ -75,7 +75,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import type { FormInstance } from 'ant-design-vue'
-import { FileStaticPath } from '@jetlinks-web-core/api/comm'
+import { FileStaticPath } from '@jetlinks-web-core/services/file-address'
 import { getUploadHeaders } from '@jetlinks-web-core/utils'
 import type { DeviceDocument, DocumentDraft } from '@device-manager-ui/api/deviceDocuments'
 import { useDocumentUpload } from './useDocumentUpload'

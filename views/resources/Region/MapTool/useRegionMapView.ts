@@ -5,6 +5,15 @@ import { ConcurrencyControl } from '@jetlinks-web-core/utils/concurrency-control
 import { regionGeoJson, type RegionFeatureCollection } from './regionGeoJson'
 import { useRegionMapLayers } from './useRegionMapLayers'
 import type { MapViewport } from './mapViewport'
+import { DISTRICT_LEVEL, legacyCatalogLevel } from '../util'
+
+type LegacyArea = MapArea & { properties?: { type?: string; catalogLevel?: number } }
+
+function canDescend(row: LegacyArea) {
+  if (row.builtin === false || row.properties?.type === 'custom') return true
+  const level = row.catalogLevel ?? row.properties?.catalogLevel ?? legacyCatalogLevel(row.level)
+  return level != null && level < DISTRICT_LEVEL
+}
 
 export interface RegionMapScene {
   area: MapArea
@@ -32,9 +41,9 @@ export function useRegionMapView(area: Ref<MapArea>, width: Ref<number>) {
   const locations = new Map<string, GeoMapPoint>()
   const features = new Map<string, RegionFeatureCollection | undefined>()
   const shape = computed(() => {
-    if (scene.value?.scope) return scene.value.scope
     const values = scene.value?.boundary.features
     if (!values?.length) return undefined
+    if (scene.value?.scope) return scene.value.scope
     return values.length === 1 ? values[0].geometry : { type: 'GeometryCollection', coordinates: values.map(value => value.geometry) }
   })
   const coordinateSystem = computed(() => String(scene.value?.boundary.features[0]?.properties.coordinateSystem || 'GCJ-02'))
@@ -47,8 +56,8 @@ export function useRegionMapView(area: Ref<MapArea>, width: Ref<number>) {
   async function loadObjects() {
     stopObjects(); locations.clear(); pointsFailed.value = false; truncated.value = false; mismatched.value = 0
     requiresUpdate.value = false
-    if (!objectsVisible.value) { points.value = []; return }
-    if (!shape.value || !viewport.value) return
+    if (!objectsVisible.value || !shape.value) { points.value = []; return }
+    if (!viewport.value) return
     const request = new AbortController(); streamController = request; pointsLoading.value = true
     let received = false
     try {
@@ -89,7 +98,7 @@ export function useRegionMapView(area: Ref<MapArea>, width: Ref<number>) {
     }, 180)
   }
 
-  async function geometry(row: MapArea & { properties?: { type?: string } }, signal: AbortSignal) {
+  async function geometry(row: LegacyArea, signal: AbortSignal) {
     let value = regionGeoJson(row.geoJson, row.name)
     if (!value && row.builtin !== false && row.properties?.type !== 'custom' && row.code && /^[0-9]{6}$/.test(row.code)) {
       if (features.has(row.code)) value = features.get(row.code)
@@ -106,7 +115,7 @@ export function useRegionMapView(area: Ref<MapArea>, width: Ref<number>) {
       }
     }
     return value?.features.map(feature => ({ ...feature, properties: { ...feature.properties, name: row.name, areaId: row.id, i18nMessages: row.i18nMessages,
-      expandable: row.builtin === false || row.properties?.type === 'custom' || (row.catalogLevel ?? (row as MapArea & { properties?: { catalogLevel?: number } }).properties?.catalogLevel ?? (row.level ?? 3) + 1) < 4 } })) || []
+      expandable: canDescend(row) } })) || []
   }
 
   /** Rolling upgrades retain the original directory/geography endpoints, with bounded parallel reads. */
@@ -114,14 +123,12 @@ export function useRegionMapView(area: Ref<MapArea>, width: Ref<number>) {
     const selected = { ...area.value }, control = new ConcurrencyControl(4)
     const boundary = { type: 'FeatureCollection' as const, features: await geometry(selected, signal) }
     const children = empty(); let unavailable = 0
-    const canDescend = (row: MapArea & { properties?: { type?: string; catalogLevel?: number } }) => row.builtin === false
-      || row.properties?.type === 'custom' || (row.catalogLevel ?? row.properties?.catalogLevel ?? (row.level ?? 3) + 1) < 4
     let parents = canDescend(selected) ? [selected.id] : []
     while (parents.length && !signal.aborted) {
       const response = await getRegion({ paging: false, includes: ['id', 'parentId', 'name', 'code', 'level', 'i18nMessages', 'geoJson', 'properties'],
         terms: [{ column: 'parentId', termType: 'in', value: parents }] }, signal)
       if (!response.success) throw new Error('Region layer unavailable')
-      const rows = response.result as (MapArea & { properties?: { type?: string; catalogLevel?: number } })[]
+      const rows = response.result as LegacyArea[]
       const layers = await Promise.all(rows.map(row => control.add(() => geometry(row, signal))))
       parents = []
       rows.forEach((row, index) => {

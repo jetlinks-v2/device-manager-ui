@@ -1,82 +1,16 @@
-import {getMetadataConfig, getMetadataDeviceConfig} from "../../../../../api/product";
-import i18n from "@jetlinks-web-core/locales";
-import { useInstanceStore } from '@device-manager-ui/store/instance';
+// SaaS 物模型表格沿此路径读取默认值和权限键。存储策略由各编辑器直接使用 hooks/useStorageType。
+import i18n from '@jetlinks-web-core/locales'
 
+/** 来源标识保持兼容，文案在读取时使用当前语言。 */
 export const sourceType = [
-    {
-        value: 'device',
-        label: i18n.global.t('device.data.751276-13'),
-    },
-    {
-        value: 'manual',
-        label: i18n.global.t('device.data.751276-14'),
-    },
-    {
-        value: 'rule',
-        label: i18n.global.t('device.data.751276-15'),
-    },
+  { value: 'device', get label() { return i18n.global.t('device.data.751276-13') } },
+  { value: 'manual', get label() { return i18n.global.t('device.data.751276-14') } },
+  { value: 'rule', get label() { return i18n.global.t('device.data.751276-15') } },
 ]
-
-export const getSourceMap = () => {
-    return sourceType.reduce((prev, next) => {
-        prev[next.value] = next.label
-        return prev
-    }, {})
-}
-
-export const limitsMap = new Map<string, any>();
-limitsMap.set('events-add', 'eventNotInsertable');
-limitsMap.set('events-updata', 'eventNotModifiable');
-limitsMap.set('properties-add', 'propertyNotInsertable');
-limitsMap.set('properties-updata', 'propertyNotModifiable');
-
+export const getSourceMap = (): Record<string, string> => Object.fromEntries(sourceType.map(item => [item.value, item.label]))
+// updata 为历史调用键，保留既有权限特征匹配契约。
+export const limitsMap = new Map<string, string>([
+  ['events-add', 'eventNotInsertable'], ['events-updata', 'eventNotModifiable'],
+  ['properties-add', 'propertyNotInsertable'], ['properties-updata', 'propertyNotModifiable'],
+])
 export { getMetadataItemByType } from '../../../../../components/Metadata/defaults'
-
-export const useStoreType = (type: string) => {
-    const route = useRoute()
-    const instanceStore = useInstanceStore()
-    const settingData = ref({})
-
-    const getData = async () => {
-        const id = type === 'product' ? route.params.id : instanceStore.current.id;
-
-        if (!id || !type) return;
-
-        const params: any = {
-            deviceId: id,
-            metadata: {
-                id: id,
-                type: 'property',
-                dataType: type,
-            },
-        };
-
-        const resp =
-            type === 'product'
-                ? await getMetadataConfig(params)
-                : await getMetadataDeviceConfig(params);
-        if (resp.success) {
-
-            if (resp.result.length) {
-                resp.result.forEach((a) => {
-                    if (a.properties) {
-                        a.properties.some(item => {
-                            if (item.property === 'storageType') {
-                                settingData.value = item.type.elements.reduce((prev, next) => {
-                                    prev[next.value] = next.text
-                                    return prev
-                                }, {})
-                            }
-                        })
-                    }
-                });
-            }
-        }
-    }
-
-    getData()
-
-    return {
-        settingData
-    }
-}

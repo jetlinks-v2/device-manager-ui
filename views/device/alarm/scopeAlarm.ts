@@ -9,7 +9,7 @@ export type Operator = 'gt' | 'ge' | 'lt' | 'le'
 export type Threshold = { operator: Operator; value?: number }
 export type Form = {
   id?: string; revision?: number; description?: string; name: string; level?: number; roots: Root[]
-  property?: string; sourceId?: string; targetMode: Target; targetId?: string; targetType: 'device' | 'space'
+  property?: string; sourceId?: string; inputId?: string; targetMode: Target; targetId?: string; targetType: 'device' | 'space'
   trigger: Threshold; recovery: Threshold
 }
 export type Property = { id: string; name: string; unit?: string }
@@ -31,45 +31,49 @@ export function newScopeAlarm(level?: number): Form {
     trigger: { operator: 'gt' }, recovery: { operator: 'le' } }
 }
 
+export const singleDevice = (roots: Root[]) => roots.length === 1 && roots[0].objectType === 'device'
+
 function scope({ objectType, objectId }: Root) {
   return objectType === 'device' ? { objectType, objectId, kind: 'direct' }
     : { objectType, objectId, kind: 'members', ...paths[objectType] }
 }
 
-function condition({ operator, value }: Threshold) {
-  return { version: 1, root: { type: 'binary', operator, left: { type: 'reference', id: 'value' },
+function condition(id: string, { operator, value }: Threshold) {
+  return { version: 1, root: { type: 'binary', operator, left: { type: 'reference', id, path: [] as string[] },
     right: { type: 'literal', valueType: 'double', value } } }
 }
 
 export function scopePayload(form: Form) {
-  const { id, revision, name, description, level, targetMode, sourceId, property } = form
+  const { id, revision, name, description, level, targetMode, sourceId, property, inputId = 'value' } = form
   return { id, revision, name: name.trim(), description, level, subjectType, scopes: form.roots.map(scope), targetMode,
     targetType: targetMode === 'self' ? subjectType : targetMode === 'resolved' ? 'space' : form.targetType,
     targetId: targetMode === 'fixed' ? form.targetId : undefined,
     targetBinding: targetMode === 'resolved' ? { from: 'subject', path: [
       { relationId: 'contains', direction: 'in', objectType: 'space' },
     ] } : undefined,
-    evaluation: { version: 1, inputs: [{ id: 'value', source: { provider: 'objects', sourceType: 'property',
-      configuration: { providerId, property }, subject: sourceId ? { type: subjectType, id: sourceId } : undefined } }],
-      onUpdate: ['value'], trigger: condition(form.trigger), recovery: condition(form.recovery),
-      recoveryMode: targetMode === 'self' ? undefined : 'allClear' } }
+    evaluation: { input: { id: inputId, source: { provider: 'objects', sourceType: 'property',
+      configuration: { providerId, property }, subject: sourceId ? { type: subjectType, id: sourceId } : undefined } },
+      trigger: condition(inputId, form.trigger), recovery: condition(inputId, form.recovery) } }
 }
 
 export type Rule = ReturnType<typeof scopePayload> & {
   id: string; revision: number; detailReadable?: boolean; state: string | { value: string }
+  evaluation: { activePeriod?: unknown; actions?: unknown; facts?: unknown[]; applicableWhen?: unknown }
 }
 export const enabled = (row: Rule) => (typeof row.state === 'string' ? row.state : row.state?.value) === 'enabled'
 
 // 只允许回写该编辑器能完整表示的策略，不能把复杂表达式或其他关系静默改成简单阈值。
 export function editScopeAlarm(row: Rule): Form | undefined {
   const e = row.evaluation
-  const input = e?.inputs?.[0]
+  const input = e?.input
   const source = input?.source
   const path = row.targetBinding?.path
-  if (row.detailReadable === false || !row.scopes?.length || !row.revision || e?.version !== 1 ||
-    e.inputs?.length !== 1 || !input || source?.provider !== 'objects' || source.sourceType !== 'property' ||
-    source.configuration?.providerId !== providerId || !source.configuration.property ||
+  if (row.detailReadable === false || !row.scopes?.length || !row.revision || row.subjectType !== subjectType ||
+    !input?.id || e.activePeriod || e.actions || e.facts?.length || e.applicableWhen ||
+    source?.provider !== 'objects' || source.sourceType !== 'property' ||
+    source.configuration?.providerId !== providerId || !source.configuration.property || 'parameters' in source.configuration ||
     (source.subject && source.subject.type !== subjectType) ||
+    (!singleDevice(row.scopes) && (source.subject || row.targetMode !== 'self')) ||
     !['self', 'fixed', 'resolved'].includes(row.targetMode) || !['device', 'space'].includes(row.targetType) ||
     (row.targetMode === 'resolved' && (path?.length !== 1 || path[0].relationId !== 'contains' ||
       path[0].direction !== 'in' || path[0].objectType !== 'space')) ||
@@ -77,8 +81,8 @@ export function editScopeAlarm(row: Rule): Form | undefined {
       Object.entries(scope(item)).every(([key, value]) => item[key as keyof typeof item] === value))) return
   function parse(expr: ReturnType<typeof condition>): Threshold | undefined {
     const node = expr?.root
-    if (node?.type !== 'binary' || !(node.operator in operators) || node.left?.type !== 'reference' ||
-      node.left.id !== input.id || node.right?.type !== 'literal' || !Number.isFinite(node.right.value) ||
+    if (expr?.version !== 1 || node?.type !== 'binary' || !(node.operator in operators) || node.left?.type !== 'reference' ||
+      node.left.id !== input.id || node.left.path?.length || node.right?.type !== 'literal' || !Number.isFinite(node.right.value) ||
       !['int', 'double'].includes(node.right.valueType)) return
     return { operator: node.operator, value: node.right.value }
   }
@@ -87,7 +91,7 @@ export function editScopeAlarm(row: Rule): Form | undefined {
   if (!trigger || !recovery) return
   return { id: row.id, revision: row.revision, name: row.name, description: row.description, level: row.level,
     roots: row.scopes.map(({ objectType, objectId }) => ({ objectType, objectId })),
-    property: source.configuration.property, sourceId: source.subject?.id, targetMode: row.targetMode,
+    inputId: input.id, property: source.configuration.property, sourceId: source.subject?.id, targetMode: row.targetMode,
     targetType: row.targetType === 'space' ? 'space' : 'device', targetId: row.targetId, trigger, recovery }
 }
 

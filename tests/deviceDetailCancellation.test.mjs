@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
+import { runtimeModules } from './helpers/runtimeModules.mjs'
+const { scopeDeviceQueryTerms } = runtimeModules().load('api/deviceQueryTerms.ts')
 
 // Execute production request functions with only their transport and unrelated mappers replaced.
 function load(file, names, bindings) {
@@ -32,7 +34,7 @@ test('runtime enrichment passes the same signal to its runtime and alarm request
   })
   const group = load('../api/deviceGroup.ts', ['queryRuntimeDevices_api'], {
     request, unwrapResult, toDeviceGroup: value => value, toRuntimeDevice: value => value,
-    buildQueryBody: value => value, buildRuntimeQueryBody: value => value, ...alarm,
+    buildQueryBody: value => value, buildRuntimeQueryBody: value => value, scopeDeviceQueryTerms, ...alarm,
   })
   await group.queryRuntimeDevices_api({}, [], signal)
   assert.deepEqual(calls.map(call => call.path).sort(), ['/device/group/device/_runtime-query',

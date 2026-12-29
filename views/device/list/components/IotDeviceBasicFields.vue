@@ -2,7 +2,10 @@
   <div class="add-device__fields" :class="{ 'add-device__fields--stacked': props.stackFields }">
     <section v-if="props.showIcon" class="add-device__identity add-device__field--full">
       <a-form-item name="imageUrl">
-        <pro-upload v-model="props.form.imageUrl" />
+        <pro-upload
+          v-model="props.form.imageUrl"
+          :image-source="props.form.imageUrl && props.form.imageUrl === props.form.libraryImageUrl ? 'external' : 'platform'"
+        />
       </a-form-item>
       <div class="add-device__identity-fields">
         <a-form-item v-if="props.showId !== false" :label="$t('IotDeviceDetail.detail.deviceId')" name="id">
@@ -69,6 +72,7 @@
 
 <script setup lang="ts">
 import type { AreaTreeNode } from '../hooks/iotAreaTreeOptions'
+import type { DeviceGroupTreeNode } from '../hooks/iotDeviceGroupTreeOptions'
 import { I18nTextField } from '@jetlinks-web-core/components'
 
 type DeviceBasicForm = {
@@ -79,13 +83,14 @@ type DeviceBasicForm = {
   groupId: string | string[]
   description: string
   imageUrl: string
+  libraryImageUrl?: string
   i18nMessages: Record<string, Record<string, string>>
 }
 
 const props = withDefaults(defineProps<{
   form: DeviceBasicForm
   areaTreeData: AreaTreeNode[]
-  groupTreeData: Array<{ title: string; value: string; key: string; children?: unknown[] }>
+  groupTreeData: DeviceGroupTreeNode[]
   groupMultiple?: boolean
   showIcon?: boolean
   showName?: boolean

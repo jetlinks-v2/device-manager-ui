@@ -1,49 +1,14 @@
 import type { TraceEventItem } from './composables/useDeviceTraceLog'
 import dayjs from 'dayjs'
+import * as traceUtils from '../../../../../utils/deviceTraceLog'
 
-/** 后端可能返回 string（大数）/ number / bigint */
+/** 后端可能返回 string（大数）/ number / bigint；共享工具不持有页面状态。 */
 export function parseNano(v: unknown): bigint | null {
-  if (v == null || v === '') return null
-  if (typeof v === 'bigint') return v === 0n ? null : v
-  try {
-    const s = typeof v === 'string' ? v.trim() : String(v)
-    if (!s || s === 'NaN') return null
-    const n = BigInt(s)
-    // 0 视为未设置：否则 endTimeNano − 0 会变成「整段 epoch 纳秒」被当成耗时，出现 1774873601s 量级
-    return n === 0n ? null : n
-  } catch {
-    return null
-  }
+  return traceUtils.parseTraceNano(v)
 }
 
-/** 单段 span 耗时合理上限（纳秒），超过则改用毫秒字段或视为异常 */
-const MAX_REASONABLE_SPAN_NS = 3600n * 1_000_000_000n // 1 小时
-
-/**
- * 排序键（纳秒时间轴）：**仅用于排序** — startTimeNano → startTime(ms→ns) → endTimeNano → endTime(ms→ns)
- */
-function eventSortKeyNs(ev: TraceEventItem): bigint {
-  let n = parseNano((ev as { startTimeNano?: unknown }).startTimeNano)
-  if (n != null) return n
-  const st = ev.startTime
-  if (st != null && !Number.isNaN(st) && st > 0) {
-    return BigInt(Math.trunc(st)) * 1_000_000n
-  }
-  n = parseNano((ev as { endTimeNano?: unknown }).endTimeNano)
-  if (n != null) return n
-  const et = ev.endTime
-  if (et != null && !Number.isNaN(et) && et > 0) {
-    return BigInt(Math.trunc(et)) * 1_000_000n
-  }
-  return 0n
-}
-
-export function compareTraceEvents(a: TraceEventItem, b: TraceEventItem) {
-  const ka = eventSortKeyNs(a)
-  const kb = eventSortKeyNs(b)
-  if (ka < kb) return -1
-  if (ka > kb) return 1
-  return 0
+export function compareTraceEvents(a: TraceEventItem, b: TraceEventItem): number {
+  return traceUtils.compareTraceLogEvents(a, b)
 }
 
 /** 纳秒时间戳 → 当日时钟 HH:mm:ss.SSS */
@@ -69,52 +34,17 @@ export function formatDisplayEventTime(ev: TraceEventItem): string {
   return '—'
 }
 
-function trimDurationNum(n: number): string {
-  const s = n.toFixed(3).replace(/\.?0+$/, '')
-  return s === '' ? '0' : s
-}
-
-/** 纳秒差值 → 带单位文案（s / ms / µs / ns） */
-function formatDurationFromNs(delta: bigint): string {
-  const n = delta < 0n ? -delta : delta
-  if (n === 0n) return ''
-  if (n >= 1_000_000_000n) return `${trimDurationNum(Number(n) / 1e9)}s`
-  if (n >= 1_000_000n) return `${trimDurationNum(Number(n) / 1e6)}ms`
-  if (n >= 1_000n) return `${trimDurationNum(Number(n) / 1e3)}µs`
-  return `${n}ns`
-}
-
-/** 毫秒差值（整数）→ s / ms */
-function formatDurationFromMs(deltaMs: number): string {
-  if (deltaMs <= 0) return ''
-  if (deltaMs >= 1000) return `${trimDurationNum(deltaMs / 1000)}s`
-  return `${deltaMs}ms`
-}
-
 /**
- * 单步耗时：优先 endTimeNano − startTimeNano，否则 endTime − startTime（毫秒）
+ * 单步耗时：优先 endTimeNano − startTimeNano，否则 endTime − startTime（毫秒）。
+ * 数值规则由共享工具统一，传统详情继续保留本文件的标题文案契约。
  */
 export function formatTraceEventDuration(ev: TraceEventItem): string {
-  const stn = parseNano((ev as { startTimeNano?: unknown }).startTimeNano)
-  const etn = parseNano((ev as { endTimeNano?: unknown }).endTimeNano)
-  if (stn != null && etn != null) {
-    const d = etn - stn
-    if (d > 0n && d <= MAX_REASONABLE_SPAN_NS) {
-      return formatDurationFromNs(d)
-    }
-  }
-  const st = ev.startTime
-  const et = ev.endTime
-  if (
-    st != null &&
-    et != null &&
-    !Number.isNaN(st) &&
-    !Number.isNaN(et) &&
-    et > st
-  ) {
-    return formatDurationFromMs(Math.trunc(et - st))
-  }
-  return ''
+  return traceUtils.formatTraceDuration(ev)
+}
+
+function trimDurationNum(n: number): string {
+  const text = n.toFixed(3).replace(/\.?0+$/, '')
+  return text || '0'
 }
 
 /** 详情标题用：`(1ms)`，无耗时则空串 */
@@ -176,18 +106,10 @@ export function formatWallElapsedLabel(deltaMs: number): string {
 }
 
 /**
- * 列表「最近时间」排序用：取事件上可能出现的最大毫秒时间（由纳秒或毫秒字段换算）
+ * 列表「最近时间」排序用：取事件上可能出现的最大毫秒时间。
  */
 export function eventMaxComparableMs(ev: TraceEventItem): number {
-  const candidates: number[] = []
-  const stn = parseNano((ev as { startTimeNano?: unknown }).startTimeNano)
-  const etn = parseNano((ev as { endTimeNano?: unknown }).endTimeNano)
-  const nsToMs = (n: bigint) => Number(n / 1_000_000n)
-  if (stn != null) candidates.push(nsToMs(stn))
-  if (etn != null) candidates.push(nsToMs(etn))
-  if (ev.startTime != null && ev.startTime > 0) candidates.push(ev.startTime)
-  if (ev.endTime != null && ev.endTime > 0) candidates.push(ev.endTime)
-  return candidates.length ? Math.max(...candidates) : 0
+  return traceUtils.eventMaxTraceTimeMs(ev)
 }
 
 /**

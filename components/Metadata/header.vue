@@ -38,7 +38,8 @@
 <script setup>
 import DocumentHelp from '@jetlinks-web-core/components/DocumentHelp'
 import { inject } from 'vue'
-import { SearchModal, Sort } from './components/Search'
+import SearchModal from './components/Search/search.vue'
+import Sort from './components/Search/Sort.vue'
 import {useTableTool} from "./context";
 
 defineOptions({ name: 'MetadataBaseTableHeader' })

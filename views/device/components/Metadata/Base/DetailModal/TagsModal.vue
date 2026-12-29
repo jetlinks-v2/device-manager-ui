@@ -42,10 +42,11 @@
 </template>
 
 <script setup lang="ts">
+import type { PropType } from 'vue'
 import {omit} from "lodash-es";
 import {watch} from "vue";
 import JsonView from './JsonView.vue'
-import {useStoreType} from "../utils";
+import {useStoreType} from "../hooks/useStorageType";
 import { useI18n } from 'vue-i18n';
 
 defineOptions({ name: 'TagsModal' })
@@ -58,11 +59,11 @@ const props = defineProps({
     default: () => ({})
   },
   getPopupContainer: {
-    type: Function,
+    type: Function as PropType<() => HTMLElement>,
     default: undefined
   },
   unitOptions: {
-    type: Array,
+    type: Array as PropType<Array<{ label: string; value: string | number }>>,
     default: () => []
   },
   type: {
@@ -73,7 +74,7 @@ const props = defineProps({
 
 const emit = defineEmits(['cancel'])
 
-const sourceMap = {
+const sourceMap: Record<string, string> = {
   'device': $t('DetailModal.TagsModal.986277-12'),
   'manual': $t('DetailModal.TagsModal.986277-13'),
   'rule': $t('DetailModal.TagsModal.986277-14'),
@@ -82,7 +83,7 @@ const sourceMap = {
 const { settingData } = useStoreType(props.type)
 
 const readTypeText = computed(() => {
-  const type = {
+  const type: Record<string, string> = {
     "read": $t('DetailModal.TagsModal.986277-15'),
     "write": $t('DetailModal.TagsModal.986277-16'),
     "report": $t('DetailModal.TagsModal.986277-17'),

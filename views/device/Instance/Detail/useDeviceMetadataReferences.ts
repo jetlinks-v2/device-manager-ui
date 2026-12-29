@@ -1,3 +1,7 @@
+/**
+ * 详情会话拥有并写入设备，引用只派生 provider 和添加操作。设备、模型或语言变化使旧计算失效。
+ * 无请求、缓存写入或外部订阅；停用与恢复期间的参数发布归详情会话，卸载由 Vue 停止计算。
+ */
 import { computed, type ComputedRef, type Ref } from 'vue'
 import type {
   AgentConversationComposerAction,
@@ -6,14 +10,18 @@ import type {
 } from '@jetlinks-web-core/layout/components/AiChat/agentConversationContracts'
 import {
   dataTypeText,
+  metadataFields,
+  metadataItemId,
+  metadataValueType,
+  type MetadataItem,
+  type MetadataSection,
   metadataSectionItems,
   METADATA_SECTIONS,
   parseJsonObject,
   propertyAccessText,
-} from './clientTools'
+} from '../../agentTools/deviceMetadata'
 
-type DeviceDetailRecord = Record<string, any>
-type MetadataSection = typeof METADATA_SECTIONS[number]
+type DeviceDetailRecord = { metadata?: unknown }
 
 interface Options {
   device: Ref<DeviceDetailRecord | undefined> | ComputedRef<DeviceDetailRecord | undefined>
@@ -43,14 +51,10 @@ const SECTION_INSERT_KEY_MAP: Record<MetadataSection, string> = {
 
 const normalizeText = (value: unknown) => String(value ?? '').trim()
 
-const asArray = <T = any>(value: unknown): T[] => (Array.isArray(value) ? value as T[] : [])
-
 const compactParts = (parts: Array<string | undefined>) => parts.filter((item): item is string => !!item).join(' · ')
 
-const getItemId = (item: Record<string, any>) => normalizeText(item.id || item.key)
-
-const getItemLabel = (item: Record<string, any>) => {
-  const id = getItemId(item)
+const getItemLabel = (item: MetadataItem) => {
+  const id = metadataItemId(item)
   const name = normalizeText(item.name)
   if (name && id && name !== id) {
     return `${name}(${id})`
@@ -62,10 +66,10 @@ const getValueTypeText = (valueType: unknown) => (
   valueType === undefined || valueType === null ? '' : dataTypeText(valueType)
 )
 
-const formatMetadataFields = (items: unknown) => asArray<Record<string, any>>(items)
+const formatMetadataFields = (items: unknown) => metadataFields(items)
   .map((item) => {
     const label = getItemLabel(item)
-    const type = getValueTypeText(item.valueType || item.dataType)
+    const type = getValueTypeText(metadataValueType(item))
     if (!label) return ''
     return type ? `${label}:${type}` : label
   })
@@ -74,12 +78,12 @@ const formatMetadataFields = (items: unknown) => asArray<Record<string, any>>(it
 
 const buildCandidateDescription = (
   section: MetadataSection,
-  item: Record<string, any>,
+  item: MetadataItem,
   t: Options['t'],
 ) => {
   if (section === 'properties') {
     return compactParts([
-      getValueTypeText(item.valueType || item.dataType),
+      getValueTypeText(metadataValueType(item)),
       propertyAccessText(item),
       normalizeText(item.description),
     ])
@@ -107,7 +111,7 @@ const buildCandidateDescription = (
   }
 
   return compactParts([
-    getValueTypeText(item.valueType || item.dataType),
+    getValueTypeText(metadataValueType(item)),
     normalizeText(item.description),
   ])
 }
@@ -126,7 +130,7 @@ const uniqueCandidates = (items: AgentConversationReferenceCandidate[]) => {
 
 const createMetadataCandidate = (
   section: MetadataSection,
-  item: Record<string, any>,
+  item: MetadataItem,
   t: Options['t'],
 ): AgentConversationReferenceCandidate | undefined => {
   const label = getItemLabel(item)
@@ -134,7 +138,7 @@ const createMetadataCandidate = (
     return undefined
   }
 
-  const value = getItemId(item) || label
+  const value = metadataItemId(item) || label
   return {
     type: `device-metadata-${section}`,
     value: `${section}:${value}`,
@@ -147,14 +151,14 @@ const createMetadataCandidate = (
   }
 }
 
-// 复用设备详情客户端工具的物模型解析与类型展示，避免 @ 引用和工具查询出现两套口径。
+// 候选窗口先取前 120 条有效标签，再在窗口内按分区和标识去重，不从后续分区补位。
 export const useDeviceMetadataReferences = (options: Options) => {
   const metadata = computed(() => parseJsonObject(options.device.value?.metadata))
 
   const metadataCandidates = computed<AgentConversationReferenceCandidate[]>(() => uniqueCandidates(
     METADATA_SECTIONS
       .flatMap((section) => metadataSectionItems(metadata.value, section)
-        .map((item: Record<string, any>) => createMetadataCandidate(section, item, options.t))
+        .map(item => createMetadataCandidate(section, item, options.t))
         .filter((item): item is AgentConversationReferenceCandidate => !!item))
       .slice(0, 120),
   ))

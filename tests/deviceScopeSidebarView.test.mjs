@@ -60,7 +60,9 @@ async function render({ props = {}, menus = [], permissions = [] } = {}) {
   })
   app.config.globalProperties.$t = t
   const pass = tag => ({ inheritAttrs: false, setup: (_, { attrs, slots }) => () => vue.h(tag, attrs, slots.default?.()) })
-  for (const [name, tag] of [['a-button', 'button'], ['a-input', 'input'], ['a-segmented', 'div'], ['a-menu-item', 'li'], ['a-menu', 'ul'], ['a-dropdown', 'span'], ['a-tooltip', 'span'], ['j-ellipsis', 'span'], ['AIcon', 'i']]) app.component(name, pass(tag))
+  for (const [name, tag] of [['a-button', 'button'], ['a-alert', 'div'], ['a-result', 'div'], ['a-skeleton', 'div'], ['a-input', 'input'], ['a-segmented', 'div'], ['a-menu-item', 'li'], ['a-menu', 'ul'], ['a-dropdown', 'span'], ['a-tooltip', 'span'], ['j-ellipsis', 'span'], ['AIcon', 'i']]) app.component(name, pass(tag))
+  app.component('j-permission-button', { props: ['hasPermission', 'disabled'], setup: (props, { slots }) =>
+    () => vue.h('button', { disabled: props.disabled || !props.hasPermission }, slots.default?.()) })
   app.component('CloudEmpty', { props: ['description'], setup: (props, { slots }) => () => vue.h('div', { 'data-empty': true }, [props.description, slots.default?.()]) })
   return renderToString(app)
 }
@@ -76,13 +78,20 @@ test('shortcut pills stay local and directory rows use the shared tree skin', ()
 })
 
 test('empty spaces replace the entire directory and show a management guide only for an accessible menu', async () => {
-  const html = await render({ menus: ['space/AreaManagement'], permissions: ['space/AreaManagement:view'] })
+  const html = await render({ menus: ['space/Situation'], permissions: ['space/Situation:view'] })
   assert.match(html, /暂无空间/)
   assert.match(html, /去空间管理/)
   assert.match(html, /可在空间管理中配置空间/)
   assert.doesNotMatch(html, /空间目录|全部空间|data-tree|展开空间搜索/)
   assert.equal((html.match(/class="iot-device-scope__shortcut(?: |")/g) || []).length, 2)
-  for (const options of [{ menus: ['space/AreaManagement'] }, { permissions: ['space/AreaManagement:view'] }]) {
+  const legacyHtml = await render({ menus: ['space/AreaManagement'], permissions: ['space/AreaManagement:view'] })
+  assert.match(legacyHtml, /去空间管理/)
+  for (const options of [
+    { menus: ['space/Situation'] },
+    { permissions: ['space/Situation:view'] },
+    { menus: ['space/AreaManagement'] },
+    { permissions: ['space/AreaManagement:view'] },
+  ]) {
     const denied = await render(options)
     assert.match(denied, /暂无空间/)
     assert.doesNotMatch(denied, /去空间管理|可在空间管理中配置空间/)
@@ -98,7 +107,8 @@ test('empty groups keep the existing creation action without inventing a group-m
   for (const props of [{ activeType: 'group' }, { ...options.props, showGroupActions: false }]) {
     const denied = await render({ props })
     assert.match(denied, /暂无分组/)
-    assert.doesNotMatch(denied, /新增顶级分组|可新增分组组织设备/)
+    if (props.showGroupActions === false) assert.doesNotMatch(denied, /新增顶级分组|可新增分组组织设备/)
+    else assert.match(denied, /<button disabled[^>]*>新增顶级分组/)
   }
 })
 
@@ -143,7 +153,8 @@ test('the shared tree renders adjacent device badges and permission-aware group 
   assert.equal((allowed.match(/data-node-draggable="true"/g) || []).length, 1, 'only the real group can start dragging')
   assert.equal((allowed.match(/data-node-draggable="false"/g) || []).length, 1, 'the synthetic root remains a drop target but cannot start dragging')
   const denied = await render({ props })
-  assert.doesNotMatch(denied, /iot-device-scope__action"|新增顶级分组|\sdraggable="true"/)
+  assert.match(denied, /iot-device-scope__action"/)
+  assert.doesNotMatch(denied, /\sdraggable="true"/)
   const busy = await render({ props: { ...props, canUpdateGroup: true, actionBusy: true } })
   assert.doesNotMatch(busy, /\sdraggable="true"/, 'saving disables native dragging')
 })

@@ -2,11 +2,11 @@
   <a-modal
     :title="$t('DeviceAccess.metadataModal.306037-0')"
     open
-    width="900px"
+    width="min(900px, calc(100vw - 48px))"
     :okText="$t('DeviceAccess.metadataModal.306037-1')"
     :cancelText="$t('DeviceAccess.metadataModal.306037-2')"
     :confirmLoading='loading'
-    :closable="!loading" :maskClosable="!loading" :keyboard="!loading"
+    :closable="!loading" :mask-closable="false" :keyboard="!loading"
     :cancelButtonProps="{ disabled: loading }"
     @ok="submitData"
     @cancel="cancel"

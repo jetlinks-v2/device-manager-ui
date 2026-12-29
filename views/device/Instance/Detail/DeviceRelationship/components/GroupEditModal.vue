@@ -93,33 +93,33 @@ const actionOptions = computed(() => [
 
 const organizationTree = ref([
   {
-    id: '1',
+    key: '1', id: '1',
     name: '产品研发部',
     children: [
       {
-        id: '2',
+        key: '2', id: '2',
         name: '开发部'
       },
       {
-        id: '3',
+        key: '3', id: '3',
         name: '项目部',
         children: [
           {
-            id: '4',
+            key: '4', id: '4',
             name: '东北项目部',
             children: []
           },
           {
-            id: '5',
+            key: '5', id: '5',
             name: '西南项目部',
             children: [
-              {id: '6', name: '规则分部门'},
-              {id: '7', name: 'Tree item'},
-              {id: '8', name: 'Tree item'},
-              {id: '9', name: 'Tree item'},
-              {id: '10', name: 'Tree item'},
-              {id: '11', name: 'Tree item'},
-              {id: '12', name: 'Tree item'}
+              {key: '6', id: '6', name: '规则分部门'},
+              {key: '7', id: '7', name: 'Tree item'},
+              {key: '8', id: '8', name: 'Tree item'},
+              {key: '9', id: '9', name: 'Tree item'},
+              {key: '10', id: '10', name: 'Tree item'},
+              {key: '11', id: '11', name: 'Tree item'},
+              {key: '12', id: '12', name: 'Tree item'}
             ]
           }
         ]
@@ -127,32 +127,32 @@ const organizationTree = ref([
     ]
   },
   {
-    id: '13',
+    key: '13', id: '13',
     name: '总管理经办',
     children: [
-      {id: '14', name: 'Tree item'}
+      {key: '14', id: '14', name: 'Tree item'}
     ]
   }
 ])
 
 const selectedGroups = ref([
   {
-    id: '1',
+    key: '1', id: '1',
     name: '物联网基地',
     actions: ['view', 'edit']
   },
   {
-    id: '2',
+    key: '2', id: '2',
     name: '传感器设备',
     actions: ['view', 'edit']
   },
   {
-    id: '3',
+    key: '3', id: '3',
     name: '物联网基地',
     actions: ['view', 'edit']
   },
   {
-    id: '4',
+    key: '4', id: '4',
     name: '物联网基地',
     actions: ['view', 'edit']
   }

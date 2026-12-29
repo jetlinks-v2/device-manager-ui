@@ -1,4 +1,4 @@
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, onActivated, onDeactivated, onMounted, onScopeDispose, onUnmounted, reactive, ref, watch } from 'vue'
 import dayjs from 'dayjs'
 import { isCodecSimulatorTransportSupported } from './useCodecSimulator'
 import { useDeviceTraceLog } from './useDeviceTraceLog'
@@ -16,6 +16,12 @@ import {
 import { onlyMessage, randomString } from '@jetlinks-web/utils'
 import { useI18n } from 'vue-i18n'
 
+/**
+ * 传统详情接入会话拥有当前设备的连接展示、实时/历史 TraceLog、调试开关和面板状态，组件只绑定 UI。
+ * 进入挂载、设备身份变化或用户显式操作时触发对应请求；accessEpoch 与请求 token 让旧设备、停用态
+ * 和卸载后的响应失效，避免会话、调试配置或历史记录写入下一台设备。Hook 自己负责 WebSocket、自动
+ * 刷新 timer 和卸载退订，KeepAlive 停用只停止当前会话的写入，恢复时按当前设备重新建立订阅。
+ */
 export function useInstanceDeviceAccess() {
   const instanceStore = useInstanceStore()
   const { t: $t } = useI18n()
@@ -64,6 +70,25 @@ export function useInstanceDeviceAccess() {
     enabled: false,
     deviceEnabled: false,
   })
+  let accessEpoch = 0
+  let sessionsRequestToken = 0
+  let historyRequestToken = 0
+  let debugLogRequestToken = 0
+  let suspended = false
+
+  const isCurrentDevice = (id: string, epoch: number) =>
+    epoch === accessEpoch && id === deviceId.value
+
+  const invalidateAccessSession = () => {
+    accessEpoch += 1
+    sessionsRequestToken += 1
+    historyRequestToken += 1
+    debugLogRequestToken += 1
+    sessionsRequesting.value = false
+    sessionsLoading.value = false
+    debugHistoryLoading.value = false
+    debugLogLoading.value = false
+  }
 
   const isOnline = computed(
     () => instanceStore.current?.state?.value === 'online',
@@ -216,16 +241,20 @@ export function useInstanceDeviceAccess() {
   }
 
   const loadSessions = async (showTip = false, showLoadingMask = true) => {
-    if (!deviceId.value) return
+    const id = deviceId.value
+    const epoch = accessEpoch
+    if (!id) return
     // 上一次请求未结束时，直接跳过新的刷新请求
     if (sessionsRequesting.value) return
     const expandedBeforeRefresh = connectionExpanded.value
+    const requestToken = ++sessionsRequestToken
     sessionsRequesting.value = true
     if (showLoadingMask) {
       sessionsLoading.value = true
     }
     try {
-      const resp: any = await getDeviceSessions(deviceId.value)
+      const resp: any = await getDeviceSessions(id)
+      if (!isCurrentDevice(id, epoch) || requestToken !== sessionsRequestToken) return
       if (resp?.status === 200) {
         sessions.value = resp.result || []
         selectedConnectionIndex.value = 0
@@ -245,14 +274,17 @@ export function useInstanceDeviceAccess() {
         }
       }
     } catch (error) {
+      if (!isCurrentDevice(id, epoch) || requestToken !== sessionsRequestToken) return
       if (showTip) {
         onlyMessage('连接信息刷新失败', 'error')
       }
       throw error
     } finally {
-      sessionsRequesting.value = false
-      if (showLoadingMask) {
-        sessionsLoading.value = false
+      if (isCurrentDevice(id, epoch) && requestToken === sessionsRequestToken) {
+        sessionsRequesting.value = false
+        if (showLoadingMask) {
+          sessionsLoading.value = false
+        }
       }
     }
   }
@@ -284,18 +316,23 @@ export function useInstanceDeviceAccess() {
   }
 
   const loadDebugLogConfig = async () => {
-    if (!deviceId.value || !debugLogSupport.value) return
-    const resp: any = await getDebugLogConfig(deviceId.value)
+    const id = deviceId.value
+    const epoch = accessEpoch
+    if (!id || !debugLogSupport.value) return
+    const resp: any = await getDebugLogConfig(id)
+    if (!isCurrentDevice(id, epoch)) return
     const result = resp?.result || {}
     debugLogConfig.enabled = !!result.enabled
     debugLogConfig.deviceEnabled = !!result.deviceEnabled
   }
 
   const loadDeviceDebugSupport = async () => {
+    const epoch = accessEpoch
     const [debugLogResp, codecSimulateResp]: any[] = await Promise.all([
       existsDeviceDebugLogSupport(),
       existsDeviceCodecSimulateSupport(),
     ])
+    if (epoch !== accessEpoch) return false
     debugLogSupport.value = debugLogResp?.status === 200 && !!debugLogResp.result
     codecSimulateSupport.value = codecSimulateResp?.status === 200 && !!codecSimulateResp.result
     if (!debugLogSupport.value) {
@@ -306,16 +343,20 @@ export function useInstanceDeviceAccess() {
     if (!codecSimulateSupport.value) {
       codecSimulatorOpen.value = false
     }
+    return true
   }
 
   const toggleDebugLog = async (checked: boolean) => {
-    if (!deviceId.value || !debugLogSupport.value) return
+    const id = deviceId.value
+    const epoch = accessEpoch
+    if (!id || !debugLogSupport.value) return
+    const requestToken = ++debugLogRequestToken
     debugLogLoading.value = true
     try {
       const resp: any = checked
-        ? await enableDebugLog(deviceId.value)
-        : await disableDebugLog(deviceId.value)
-      if (resp?.status === 200) {
+        ? await enableDebugLog(id)
+        : await disableDebugLog(id)
+      if (isCurrentDevice(id, epoch) && requestToken === debugLogRequestToken && resp?.status === 200) {
         debugLogConfig.deviceEnabled = checked
         onlyMessage(
           checked
@@ -324,7 +365,7 @@ export function useInstanceDeviceAccess() {
         )
       }
     } finally {
-      debugLogLoading.value = false
+      if (isCurrentDevice(id, epoch) && requestToken === debugLogRequestToken) debugLogLoading.value = false
     }
   }
 
@@ -347,7 +388,7 @@ export function useInstanceDeviceAccess() {
   }
 
   const appendHistoryRecords = (records: any[]) => {
-    records.reverse().forEach((item: any) => {
+    ;[...records].reverse().forEach((item: any) => {
       historyTrace.appendTracePayload({
         key: randomString(),
         ...item,
@@ -356,7 +397,10 @@ export function useInstanceDeviceAccess() {
   }
 
   const loadDebugHistory = async () => {
-    if (!deviceId.value || !debugLogSupport.value) return
+    const id = deviceId.value
+    const epoch = accessEpoch
+    const requestToken = ++historyRequestToken
+    if (!id || !debugLogSupport.value) return
     if (debugHistoryLoading.value || !historyHasMore.value) return
     if (!historySnapshotTime.value) {
       historySnapshotTime.value = Date.now()
@@ -364,7 +408,7 @@ export function useInstanceDeviceAccess() {
     debugHistoryLoading.value = true
     try {
       const pageIndex = historyPageIndex.value
-      const resp: any = await queryDebugLogList(deviceId.value, {
+      const resp: any = await queryDebugLogList(id, {
         pageIndex,
         pageSize: 50,
         terms: buildHistoryTerms(),
@@ -373,6 +417,7 @@ export function useInstanceDeviceAccess() {
           { name: 'endTime', order: 'desc' },
         ],
       })
+      if (!isCurrentDevice(id, epoch) || requestToken !== historyRequestToken) return
       const result = resp?.result || {}
       const list = result.data || []
       appendHistoryRecords(list)
@@ -385,7 +430,9 @@ export function useInstanceDeviceAccess() {
         onlyMessage($t('InstanceDeviceAccess.debugLog.historyLoaded'))
       }
     } finally {
-      debugHistoryLoading.value = false
+      if (isCurrentDevice(id, epoch) && requestToken === historyRequestToken) {
+        debugHistoryLoading.value = false
+      }
     }
   }
 
@@ -449,7 +496,28 @@ export function useInstanceDeviceAccess() {
       innerTab.value = 'trace'
       loadSessions()
     }
-    loadDeviceDebugSupport().then(loadDebugLogConfig)
+    loadDeviceDebugSupport().then((ready) => { if (ready) void loadDebugLogConfig() })
+    ensureTraceSubscription()
+  })
+
+  onDeactivated(() => {
+    suspended = true
+    invalidateAccessSession()
+    if (sessionAutoRefreshTimer) {
+      clearTimeout(sessionAutoRefreshTimer)
+      sessionAutoRefreshTimer = null
+    }
+    realtimeTrace.unsubscribe()
+  })
+
+  onActivated(() => {
+    if (!suspended) return
+    suspended = false
+    if (isOnline.value) {
+      innerTab.value = 'trace'
+      void loadSessions()
+    }
+    void loadDeviceDebugSupport().then((ready) => { if (ready) void loadDebugLogConfig() })
     ensureTraceSubscription()
   })
 
@@ -483,15 +551,31 @@ export function useInstanceDeviceAccess() {
   )
 
   watch(deviceId, (id, prev) => {
-    if (!id || id === prev) return
+    if (id === prev) return
+    invalidateAccessSession()
     realtimeTrace.clear()
     resetHistoryTrace()
     traceMode.value = 'realtime'
-    loadDeviceDebugSupport().then(loadDebugLogConfig)
+    if (!id) {
+      sessions.value = []
+      connectionExpanded.value = false
+      return
+    }
+    loadDeviceDebugSupport().then((ready) => { if (ready) void loadDebugLogConfig() })
     ensureTraceSubscription()
   })
 
   onUnmounted(() => {
+    invalidateAccessSession()
+    if (sessionAutoRefreshTimer) {
+      clearTimeout(sessionAutoRefreshTimer)
+      sessionAutoRefreshTimer = null
+    }
+    realtimeTrace.unsubscribe()
+  })
+
+  onScopeDispose(() => {
+    invalidateAccessSession()
     if (sessionAutoRefreshTimer) {
       clearTimeout(sessionAutoRefreshTimer)
       sessionAutoRefreshTimer = null

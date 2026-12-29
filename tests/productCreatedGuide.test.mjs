@@ -6,17 +6,18 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 const hookSource = await readFile(new URL('../views/device/Product/hooks/useProductCreatedGuide.ts', import.meta.url), 'utf8')
 const dialogSource = await readFile(new URL('../views/device/Product/DialogTips/index.vue', import.meta.url), 'utf8')
-const detailSource = await readFile(new URL('../views/device/Product/Detail/index.vue', import.meta.url), 'utf8')
+const detailSource = (await Promise.all(['index.vue', 'hooks/useProductDetailPage.ts', 'hooks/useProductDetailOnboarding.ts'].map(file => readFile(new URL('../views/device/Product/Detail/' + file, import.meta.url), 'utf8')))).join('\n')
 const navigationSource = await readFile(new URL('../views/device/Product/Detail/hooks/useProductDetailNavigation.ts', import.meta.url), 'utf8')
-const saveSource = await readFile(new URL('../views/device/Product/Save/index.vue', import.meta.url), 'utf8')
+const saveSource = await readFile(new URL('../views/device/Product/Save/useProductSave.ts', import.meta.url), 'utf8')
 
 test('keeps product onboarding in the current tab until the user skips or selects a device handoff', () => {
   assert.match(hookSource, /const storagePrefix = 'product-created-guide:'/)
   assert.match(hookSource, /const activeStorageKey = `\$\{storagePrefix\}active`/)
   assert.match(hookSource, /function resumePending\(\)[\s\S]*readActiveProductId/)
   assert.match(hookSource, /function skip\(\) \{[\s\S]*clearProductCreatedGuide/)
-  assert.match(hookSource, /function addDevice\(\) \{[\s\S]*clearProductCreatedGuide[\s\S]*jumpPage\('iot-user-device-list'/)
-  assert.match(hookSource, /function batchImport\(\) \{[\s\S]*clearProductCreatedGuide[\s\S]*jumpPage\('iot-user-device-list'/)
+  assert.match(hookSource, /function handoff\([\s\S]*getProductDeviceListMenuCode\(state\.value\?\.accessProvider\)[\s\S]*clearProductCreatedGuide[\s\S]*jumpPage\(code, \{ query \}\)/)
+  assert.match(hookSource, /handoff\('create'\)/)
+  assert.match(hookSource, /handoff\('import'\)/)
 })
 
 test('resumes deferred onboarding from the product list and enables products without a detail-page detour', async () => {
@@ -46,7 +47,7 @@ test('only prompts from the explicit newly-created-product detail flow', () => {
 })
 
 test('confirms product enablement before the guide invokes the enable API', () => {
-  assert.match(saveSource, /import \{ Form, Modal \} from 'ant-design-vue';/)
+  assert.match(saveSource, /import \{ Modal \} from 'ant-design-vue'/)
   assert.match(saveSource, /const handleEnableCreatedProduct = \(\) => \{[\s\S]*Modal\.confirm\([\s\S]*onOk: async \(\) => \{[\s\S]*await enableCreatedProduct\(\)/)
 })
 
@@ -72,20 +73,22 @@ test('guided creation enables the device before navigating to its access page', 
   const path = '/resources/devices/list'
   const component = {}
   const gateway = {
-    id: 'gateway', detailRoute: 'iot-user-device-list/GatewayDetail', detailParam: 'gatewayId',
+    id: 'gateway', detailRoute: 'iot-user-edge-node-list/GatewayDetail', detailParam: 'gatewayId',
     matches: device => ['agent-device-gateway', 'agent-media-device-gateway'].includes(device.accessProvider),
   }
   const router = createRouter({ history: createMemoryHistory(), routes: [
     { path, component },
     { path: `${path}/Detail/:id`, component },
-    { path: `${path}/:gatewayId`, name: gateway.detailRoute, component },
+    { path: '/resources/devices/edge-nodes/detail/:gatewayId', name: gateway.detailRoute, component },
   ] })
   await router.push(path)
   const events = []
+  let enableGranted = true
   const navigate = new Function(
-    'deployDevice_api', 'refresh', 'providerOf', 'menu', 'router', 'buildIotDeviceDetailPath', 'projectId', 'route',
+    'canDeviceAction', 't', 'deployDevice_api', 'refresh', 'providerOf', 'menu', 'router', 'buildIotDeviceDetailPath', 'projectId', 'route',
     `${transpile(action)}; return enableOnboardedDeviceAndOpenAccess`,
   )(
+    action => action === 'enable' && enableGranted, key => key,
     async id => { events.push(`enable:${id}`) },
     () => events.push('refresh'),
     device => device.category === gateway.id ? gateway : undefined,
@@ -93,7 +96,7 @@ test('guided creation enables the device before navigating to its access page', 
     router, routing.buildIotDeviceDetailPath, { value: 'project' }, router.currentRoute.value,
   )
 
-  const edgePath = `${path}/new-device?type=gateway&tab=access`
+  const edgePath = '/resources/devices/edge-nodes/detail/new-device?tab=access'
   const devicePath = `${path}/Detail/new-device?tab=access&sub=connection`
   for (const [accessProvider, deviceType, expectedPath] of [
     ['agent-device-gateway', 'gateway', edgePath],
@@ -109,19 +112,88 @@ test('guided creation enables the device before navigating to its access page', 
     assert.deepEqual(events, ['enable:new-device', 'refresh', 'navigate'])
     assert.equal(router.currentRoute.value.fullPath, expectedPath)
   }
+  events.length = 0
+  enableGranted = false
+  await assert.rejects(navigate({ deviceId: 'denied' }), /unavailable/)
+  assert.deepEqual(events, [])
 })
 
-test('guided batch import waits for the dialog and selected product before advancing', async () => {
-  const actionsSource = await readFile(new URL('../views/device/list/unified/useUnifiedDeviceActions.ts', import.meta.url), 'utf8')
+test('guided batch import waits for the dialog and selected product before advancing', async t => {
   const listSource = await readFile(new URL('../views/device/list/unified/index.vue', import.meta.url), 'utf8')
-  const importModalSource = await readFile(new URL('../views/device/Instance/Import/modal.vue', import.meta.url), 'utf8')
-  const importHookSource = await readFile(new URL('../views/device/Instance/Import/hooks/useInitialDeviceImportProduct.ts', import.meta.url), 'utf8')
-
-  assert.match(actionsSource, /await new Promise<void>\(\(resolve\) => window\.setTimeout\(resolve, 350\)\)/)
-  assert.match(actionsSource, /productOnboardingDeviceImport\.value = onboarding === 'product-created'/)
   assert.match(listSource, /:auto-advance-initial-product="productOnboardingDeviceImport"/)
-  assert.match(importModalSource, /function advanceInitialProduct\(\)[\s\S]*props\.autoAdvanceInitialProduct[\s\S]*next\(\)/)
-  assert.match(importHookSource, /window\.setTimeout\(resolve, 250\)/)
-  assert.match(importHookSource, /watch\(initialProductId, \(productId\) => \{[\s\S]*void load\(productId\)[\s\S]*immediate: true/)
-  assert.match(importHookSource, /window\.setTimeout\(resolve, 450\)[\s\S]*advance\(\)/)
+  assert.match(listSource, /:initial-product-id="deviceImportProductId"/)
+  const vue = await import('vue')
+  const { runtimeModules } = await import('./helpers/runtimeModules.mjs')
+  const { createComponentRenderer, flush } = await import('../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs')
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const previous = globalThis.window
+  globalThis.window = { setTimeout }
+  t.after(() => { if (previous === undefined) delete globalThis.window; else globalThis.window = previous })
+
+  for (const [isSaaS, allowed, guided] of [[true, true, true], [false, false, true], [false, true, true], [false, true, false]]) {
+    const replacements = [], requests = []
+    const route = vue.reactive({
+      name: 'list', path: '/resources/devices/list',
+      query: { action: 'import', productId: 'A', type: 'device', onboarding: guided ? 'product-created' : undefined },
+    })
+    const { load } = runtimeModules({
+      vue, 'vue-router': { useRoute: () => route, useRouter: () => ({ replace: value => replacements.push(value) }) },
+      'ant-design-vue': {}, '@jetlinks-web-core/store': { useMenuStore: () => ({}), useAuthStore: () => ({}) },
+      '@jetlinks-web/utils': { onlyMessage() {} }, '@jetlinks-web-core/utils/consts': { isSaaS },
+      '../../../../api/device': {}, '../../../../api/deviceGroup': {}, '../hooks/iotDeviceAreaGroupBindings': {},
+      '../hooks/useDeviceBatchOperation': { useDeviceBatchOperation: () => ({}) }, '../hooks/useIotDeviceRouting': {},
+      '../../../../assets': { device: {} }, '../../../../api/instance': {},
+      '../../../../../api/product': { detail: async id => { requests.push(id); return { result: { id } } } },
+    })
+    const { useUnifiedDeviceActions } = load('views/device/list/unified/useUnifiedDeviceActions.ts')
+    const { useDeviceImportWizard } = load('views/device/Instance/Import/useDeviceImportWizard.ts')
+    const { renderer, root } = createComponentRenderer()
+    let actions, wizard
+    const Wizard = { setup() {
+      wizard = useDeviceImportWizard({
+        initialProductId: actions.deviceImportProductId.value,
+        autoAdvanceInitialProduct: actions.productOnboardingDeviceImport.value,
+      }, () => {})
+      return () => vue.h('div')
+    } }
+    const app = renderer.createApp({ setup() {
+      actions = useUnifiedDeviceActions(vue.ref([]), vue.ref([]), () => {}, () => {}, () => {}, vue.ref(),
+        action => allowed && action === 'import', { deviceMenuCode: vue.ref('list'), batchMode: vue.ref(false) })
+      return () => actions.deviceImportOpen.value ? vue.h(Wizard) : null
+    } })
+    app.mount(root)
+    try {
+      if (guided) {
+        t.mock.timers.tick(349)
+        await flush()
+        assert.equal(actions.deviceImportOpen.value, false)
+        t.mock.timers.tick(1)
+      }
+      await flush()
+      if (isSaaS || !allowed) {
+        assert.equal(actions.deviceImportOpen.value, false)
+        assert.deepEqual(replacements, [])
+        continue
+      }
+      assert.deepEqual(replacements, [{ query: { type: 'device' } }])
+      assert.equal(actions.productOnboardingDeviceImport.value, guided)
+      t.mock.timers.tick(249)
+      await flush()
+      assert.deepEqual(requests, [])
+      t.mock.timers.tick(1)
+      await flush()
+      assert.deepEqual(requests, ['A'])
+      assert.equal(wizard.importData.productId, 'A')
+      t.mock.timers.tick(449)
+      await flush()
+      assert.equal(wizard.steps.value, 0)
+      t.mock.timers.tick(1)
+      await flush()
+      assert.equal(wizard.steps.value, guided ? 2 : 0)
+      wizard.prev()
+      t.mock.timers.tick(700)
+      await flush()
+      assert.equal(wizard.steps.value, 0)
+    } finally { app.unmount() }
+  }
 })

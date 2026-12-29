@@ -9,6 +9,12 @@ import { useInstanceStore } from '../../../../../../store/instance'
 import { isDeviceMessageResponseSuccessful } from '../../../../../../utils/deviceMessageResult'
 import { nowText, extractTraceparent, traceIdFromTraceparent, findTraceIdDeep, safePayloadText } from '../traceDebugResponse'
 
+/**
+ * 调试面板拥有当前设备的本地草稿、校验后的命令输入和结果反馈，TraceLog 仅接收成功命令的 trace-match。
+ * 元数据或设备切换时重建可选项并保存当前设备草稿；命令在点击时捕获设备身份和请求代次，旧设备、
+ * 重复命令或卸载后的响应不能写入新设备结果，也不能提前清除新命令的 loading。localStorage 只由
+ * 当前组件作用域读写，组件卸载由 Vue 停止 watch，设备切换由会话代次使迟到响应失效。
+ */
 export function useTraceDebugPanel(emit: (event: 'trace-match', traceId: string) => void) {
   const { t: $t } = useI18n()
   const instanceStore = useInstanceStore()
@@ -30,6 +36,7 @@ export function useTraceDebugPanel(emit: (event: 'trace-match', traceId: string)
     payload?: string
   } | null>(null)
   const TRACE_DEBUG_MEMORY_KEY = 'jetlinks:device-trace-debug-memory:v1'
+  let commandSequence = 0
 
   const metadata = computed(() => {
     try {
@@ -378,6 +385,12 @@ export function useTraceDebugPanel(emit: (event: 'trace-match', traceId: string)
     { immediate: true },
   )
 
+  watch(currentDeviceId, () => {
+    commandSequence += 1
+    loading.value = false
+    invokeResult.value = null
+  }, { flush: 'sync' })
+
   watch(
     invokeInputMode,
     (v, prev) => {
@@ -406,48 +419,58 @@ export function useTraceDebugPanel(emit: (event: 'trace-match', traceId: string)
     { deep: true },
   )
 
-  const deviceId = () => instanceStore.current?.id || ''
-
   async function onRead() {
     if (!readPropertyIds.value.length) return
+    const requestDeviceId = currentDeviceId.value
+    if (!requestDeviceId) return
+    const requestSequence = ++commandSequence
+    const isCurrent = () => requestSequence === commandSequence && currentDeviceId.value === requestDeviceId
     loading.value = true
     try {
-      const resp: any = await sendDeviceMessage(deviceId(), {
-        deviceId: deviceId(),
+      const resp: any = await sendDeviceMessage(requestDeviceId, {
+        deviceId: requestDeviceId,
         messageType: 'READ_PROPERTY',
         properties: [...readPropertyIds.value],
       })
+      if (!isCurrent()) return
       if (isDeviceMessageResponseSuccessful(resp)) {
         onlyMessage($t('InstanceDeviceAccess.traceDebug.success'))
       }
       setInvokeResult(resp)
     } finally {
-      loading.value = false
+      if (isCurrent()) loading.value = false
     }
   }
 
   async function onWrite() {
     if (!writePropertyId.value) return
+    const requestDeviceId = currentDeviceId.value
+    if (!requestDeviceId) return
+    const requestSequence = ++commandSequence
+    const isCurrent = () => requestSequence === commandSequence && currentDeviceId.value === requestDeviceId
     loading.value = true
     try {
-      const resp: any = await sendDeviceMessage(deviceId(), {
-        deviceId: deviceId(),
+      const resp: any = await sendDeviceMessage(requestDeviceId, {
+        deviceId: requestDeviceId,
         messageType: 'WRITE_PROPERTY',
         properties: {
           [writePropertyId.value]: toRaw(writeValue.value),
         },
       })
+      if (!isCurrent()) return
       if (isDeviceMessageResponseSuccessful(resp)) {
         onlyMessage($t('InstanceDeviceAccess.traceDebug.success'))
       }
       setInvokeResult(resp)
     } finally {
-      loading.value = false
+      if (isCurrent()) loading.value = false
     }
   }
 
   async function onInvoke() {
     if (!functionId.value) return
+    const requestDeviceId = currentDeviceId.value
+    if (!requestDeviceId) return
     let obj: Record<string, any> = {}
     if (invokeInputMode.value === 'json') {
       const text = (invokeJsonText.value || '').trim()
@@ -474,20 +497,23 @@ export function useTraceDebugPanel(emit: (event: 'trace-match', traceId: string)
       }
       obj = buildInvokePayloadFromForm(false)
     }
+    const requestSequence = ++commandSequence
+    const isCurrent = () => requestSequence === commandSequence && currentDeviceId.value === requestDeviceId
     loading.value = true
     try {
-      const resp: any = await sendDeviceMessage(deviceId(), {
-        deviceId: deviceId(),
+      const resp: any = await sendDeviceMessage(requestDeviceId, {
+        deviceId: requestDeviceId,
         messageType: 'INVOKE_FUNCTION',
         functionId: functionId.value,
         inputs: { ...obj },
       })
+      if (!isCurrent()) return
       if (isDeviceMessageResponseSuccessful(resp)) {
         onlyMessage($t('InstanceDeviceAccess.traceDebug.success'))
       }
       setInvokeResult(resp)
     } finally {
-      loading.value = false
+      if (isCurrent()) loading.value = false
     }
   }
 

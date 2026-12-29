@@ -35,126 +35,13 @@
     </a-card>
 </template>
 
-<script lang="ts" setup>
-import { useInstanceStore } from '../../../../../../../store/instance';
+<script setup lang="ts">
 import Save from './Save.vue';
+import { useDeviceInstanceTags } from './useDeviceInstanceTags'
 
-const instanceStore = useInstanceStore();
 
-const dataSource = ref<Record<any, any>[]>([]);
-const visible = ref<boolean>(false);
+const { dataSource, visible, saveBtn, findName } = useDeviceInstanceTags()
 
-watchEffect(() => {
-    const arr = instanceStore.current?.tags || [];
-    dataSource.value = arr as Record<any, any>[];
-});
-
-const saveBtn = () => {
-    visible.value = false;
-    if (instanceStore.current.id) {
-        instanceStore.refresh(instanceStore.current.id);
-    }
-};
-
-const findName = (item: any) => {
-  let name = undefined
-  if (item.dataType) {
-    let arr = item.dataType?.elements || []
-    if(item.dataType?.type === 'boolean'){
-      arr = [
-        {
-          text: item.dataType.trueText,
-          value: item.dataType.trueValue,
-        },
-        {
-          text: item.dataType.falseText,
-          value: item.dataType.falseValue,
-        }
-      ]
-    }
-    const _element = arr?.find((a: any) => a.value === item.value)
-    name = _element?.text
-  }
-  return name || item.formatValue || item.value
-}
 </script>
 
-<style lang="less" scoped>
-.tags-card {
-    border-radius: 8px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
-    transition: all 0.3s ease;
-    border: 1px solid #f0f0f0;
-    margin-top: 16px;
-    margin-bottom: 16px;
-
-    &:hover {
-        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
-        border-color: #d9d9d9;
-    }
-
-    :deep(.ant-card-head) {
-        border-bottom: 1px solid #f0f0f0;
-        padding: 12px 24px;
-        min-height: 48px;
-    }
-
-    :deep(.ant-card-body) {
-        padding: 16px 20px;
-    }
-}
-
-.compact-descriptions {
-    :deep(.ant-descriptions-item-label) {
-        font-size: 13px;
-        padding: 8px 12px;
-    }
-
-    :deep(.ant-descriptions-item-content) {
-        font-size: 13px;
-        padding: 8px 12px;
-    }
-
-    :deep(.ant-descriptions-row) {
-        > td {
-            padding-bottom: 8px;
-        }
-    }
-}
-
-.card-title {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-    font-size: 15px;
-    font-weight: 500;
-    color: rgba(0, 0, 0, 0.85);
-
-    &.has-title-before {
-        position: relative;
-        padding-left: 10px;
-
-        > .title-before {
-            position: absolute;
-            left: 0;
-            top: 50%;
-            transform: translateY(-50%);
-            width: 4px;
-            height: 16px;
-            background-color: @primary-color;
-            border-radius: 0 3px 3px 0;
-        }
-
-        .card-title__actions {
-            flex-shrink: 0;
-        }
-    }
-}
-
-.edit-button {
-    padding: 0;
-    height: auto;
-    font-size: 14px;
-}
-</style>
+<style lang="less" scoped src="./DeviceInstanceTags.less"></style>

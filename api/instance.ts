@@ -1,10 +1,11 @@
+import { fileReadPath, isPlatformFileUrl } from '@jetlinks-web-core/utils/file-url';
 import { parseJsonResponseWithPrecision } from '@jetlinks-web-core/utils/json'
 import { request, ndJson } from '@jetlinks-web/core'
 import {getToken} from '@jetlinks-web/utils'
 import {TOKEN_KEY_URL} from '@jetlinks-web/constants'
 import type { DeviceInstance } from '../views/device/Instance/typings'
 import type { DeviceMetadata, UnitType } from '../views/device/Product/typings';
-import {getBaseApi} from "@jetlinks-web-core/utils";
+import { getBaseApi } from '@jetlinks-web-core/utils/comm'
 
 /**
  * 重置设备继承产品的物模型规则
@@ -391,6 +392,8 @@ export const addDevice = (params: any) => request.post("/device-instance", param
  * @param deviceId 设备ID
  * @returns
  */
+export const queryDeviceAccessProviders = () => request.get(`/device/instance/access/providers`)
+
 export const queryDeviceAccessDetail = (deviceId: string) => request.get(
   `/device/instance/${encodeURIComponent(deviceId)}/access/detail`,
 )
@@ -476,8 +479,12 @@ export const executeFunctions = (deviceId: string, functionId: string, data: any
 export const sendDeviceMessage = (deviceId: string, data: Record<string, any>) =>
   request.post(`/device/instance/${deviceId}/message`, data)
 
-export const getDebugLogConfig = (deviceId: string) =>
-  request.get(`/device/debug/log/${deviceId}/config`)
+export interface DebugLogRequestOptions { signal?: AbortSignal; proxyNodeId?: string; hiddenError?: boolean }
+const debugLogPath = (deviceId: string, options: DebugLogRequestOptions) =>
+  `${options.proxyNodeId ? `/edge/device/${encodeURIComponent(options.proxyNodeId)}/_` : ''}/device/debug/log/${encodeURIComponent(deviceId)}`
+
+export const getDebugLogConfig = (deviceId: string, options: DebugLogRequestOptions = {}) =>
+  request.get(`${debugLogPath(deviceId, options)}/config`, {}, { signal: options.signal, hiddenError: options.hiddenError })
 
 export const enableDebugLog = (deviceId: string) =>
   request.post(`/device/debug/log/${deviceId}/_enable`)
@@ -485,8 +492,8 @@ export const enableDebugLog = (deviceId: string) =>
 export const disableDebugLog = (deviceId: string) =>
   request.post(`/device/debug/log/${deviceId}/_disable`)
 
-export const queryDebugLogList = (deviceId: string, data: Record<string, any>) =>
-  request.post(`/device/debug/log/${deviceId}/_query`, data)
+export const queryDebugLogList = (deviceId: string, data: Record<string, any>, options: DebugLogRequestOptions = {}) =>
+  request.post(`${debugLogPath(deviceId, options)}/_query`, data, { signal: options.signal, hiddenError: options.hiddenError })
 
 export const existsDeviceDebugLogSupport = () =>
   request.get<boolean>(`/command-supports/service/deviceService:debug-log/exists`)
@@ -767,7 +774,11 @@ export const getDeviceShadow = (id: string) => request.get(`/device/shadow/${id}
 /**
  * 物模型事件图片地址代理
  */
-export const proxyUrl = (deviceId: string, url: string) => request.get(`/edge/device/${deviceId}/_proxy?url=${url}`, {}, { responseType: 'blob' })
+export const proxyUrl = (deviceId: string, url: string) => {
+  const base = `/edge/device/${encodeURIComponent(deviceId)}`
+  const path = isPlatformFileUrl(url) ? '/_' + fileReadPath(url) : '/_proxy?url=' + encodeURIComponent(url)
+  return request.get(base + path, {}, { responseType: 'blob' })
+}
 
 export const tagsList = () => request.get('/device-instance/tags/key')
 

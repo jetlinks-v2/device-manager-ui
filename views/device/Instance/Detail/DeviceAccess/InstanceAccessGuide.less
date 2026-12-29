@@ -1,0 +1,163 @@
+.access-guide {
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  overflow-x: hidden;
+}
+
+.access-guide-layout {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+}
+
+.access-guide-main {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 有协议说明时：左右等宽，说明区与接入配置列对齐，不横向挤占身份等表单项 */
+.access-guide-layout--with-doc .access-guide-main {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.access-guide-doc {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: none;
+}
+
+.access-guide-doc__sticky {
+  position: sticky;
+  top: 0;
+  max-height: calc(100vh - 220px);
+  overflow: auto;
+  padding: 12px 14px;
+  border: 1px solid #f0f0f0;
+  border-radius: 8px;
+  background: #fafafa;
+}
+
+.access-guide-doc__title {
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #f0f0f0;
+  color: rgba(0, 0, 0, 0.85);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.access-guide-doc__body { min-width: 0; }
+
+@media (max-width: 992px) {
+  .access-guide-layout--with-doc {
+    flex-direction: column;
+  }
+
+  .access-guide-doc {
+    flex: 1 1 auto;
+    max-width: 100%;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .access-guide-doc__sticky {
+    max-height: none;
+  }
+}
+
+.access-item-list {
+  margin-bottom: 8px;
+
+  :deep(.ant-list-item) {
+    padding-inline: 0;
+    padding-block: 8px;
+  }
+
+  :deep(.ant-list-item-meta-title) {
+    margin-bottom: 4px;
+  }
+
+  :deep(.ant-list-item-meta-description) {
+    max-width: 100%;
+    color: rgba(0, 0, 0, 0.88);
+  }
+}
+
+/* 与 Product/Detail/Title 一致的 title-before */
+.access-meta-title {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding-left: 10px;
+  min-height: 22px;
+  color: rgba(0, 0, 0, 0.85);
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 1.4;
+
+  .title-before {
+    position: absolute;
+    top: 2px;
+    left: 0;
+    width: 4px;
+    height: calc(100% - 4px);
+    min-height: 14px;
+    background-color: @primary-color;
+    border-radius: 0 3px 3px 0;
+  }
+
+  &--sub {
+    font-size: 14px;
+    margin-bottom: 4px;
+
+    .title-before {
+      top: 1px;
+    }
+  }
+}
+
+.access-list-item {
+  padding-block: 8px !important;
+}
+
+.access-guide__col {
+  min-width: 0;
+}
+
+.routes-panel-title {
+  margin-bottom: 8px;
+}
+
+.routes-table-shell {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.cell-clip {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item-style {
+  margin-bottom: 8px;
+}
+
+.jump-product {
+  margin-top: 16px;
+}
+
+:deep(.routes-table .ant-table) {
+  font-size: 12px;
+}
+
+:deep(.routes-table .ant-table-cell) {
+  word-break: break-word;
+}

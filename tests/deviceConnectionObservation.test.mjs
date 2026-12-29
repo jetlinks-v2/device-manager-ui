@@ -24,7 +24,7 @@ function fixture(t, query = async () => ({ status: 200, result: session() }), st
     'vue-i18n': { useI18n: () => ({ t: key => key }) }, 'vue-router': { useRoute: () => ({ path: '/resources/devices/list' }) },
     '@jetlinks-web-core/store': { useAuthStore: () => ({ hasPermission: () => permission.value }), useMenuStore: () => ({ hasMenu: () => false }) },
     '@jetlinks-web-core/components/RuntimeDiagnostics': { ...observations, defaultDiagnosticSamplingInterval: 2 },
-    '../../api/deviceConnection': { queryDeviceConnectionSessions_api: async id => { calls.push(id); return query(id) } },
+    '../../api/deviceConnection': { queryDeviceConnectionSnapshot_api: async id => { calls.push(id); return query(id) } },
     '../../views/device/list/hooks/useIotDeviceRouting': { getIotDeviceListMenuCode: () => 'devices' },
   }, { setTimeout: (fn, delay) => { timers.set(++timerId, fn); delays.set(timerId, delay); return timerId }, clearTimeout: id => { timers.delete(id); delays.delete(id) }, Date: { now: () => now } })
   const props = subject ?? vue.reactive({ deviceId: 'a', projectId: 'p', status }), scope = vue.effectScope()
@@ -33,7 +33,43 @@ function fixture(t, query = async () => ({ status: 200, result: session() }), st
   return { state, props, permission, visibility, scope, calls, timers, delays, deactivate: () => deactivate(), tick: async () => { const [id, fn] = [...timers][0] || []; assert.ok(fn, 'one scheduled sample'); timers.delete(id); now += delays.get(id); delays.delete(id); fn(); await settle() } }
 }
 
-test('opening starts one sample and a second valid sample computes rates and preserves a real zero', async t => {
+test('server rates are available after the immediate first read without advancing the timer', async t => {
+  const result = session()
+  result[0].connections[0].rates = { receive: 120, send: 0, messages: 4, sampledAt: 10000, windowMillis: 1000 }
+  const f = fixture(t, async () => ({ status: 200, result }), 'online')
+  await settle()
+  assert.equal(f.calls.length, 1)
+  assert.equal(observations.deviceObservationCurrentPoint(f.state.history.value).receive, 120)
+  assert.equal(observations.deviceObservationCurrentPoint(f.state.history.value).send, 0)
+  assert.equal([...f.delays.values()][0], 2000)
+})
+
+test('formal observation counter captures provide rates and pending counts instead of legacy refresh-time counters', async t => {
+  let sequence = 0
+  const f = fixture(t, async () => {
+    const index = sequence++
+    return { status: 200, result: session(), observation: { complete: true, online: true, sampledAt: 10000 + index * 2000,
+      pending: 7, connections: [{ key: 'projection', physicalKey: 'connection-generation', sampledAt: 10000 + index * 2000,
+        receive: String(100 + index * 4096), send: '0', messages: String(10 + index * 4) }] } }
+  }, 'online')
+  await settle()
+  assert.equal(observations.deviceObservationCurrentPoint(f.state.history.value).receive, undefined)
+  await f.tick()
+  const point = observations.deviceObservationCurrentPoint(f.state.history.value)
+  assert.equal(point.receive, 2048)
+  assert.equal(point.send, 0)
+  assert.equal(point.messages, 2)
+  assert.equal(point.pending, 7)
+})
+
+test('incomplete formal observation breaks the rate baseline and never borrows legacy pending zeroes', async t => {
+  const f = fixture(t, async () => ({ status: 200, result: session(), observation: { complete: false, sampledAt: 10000 } }), 'online')
+  await settle()
+  assert.equal(f.state.history.value[0].interrupted, true)
+  assert.equal(observations.deviceObservationCurrentPoint(f.state.history.value), undefined)
+})
+
+test('legacy session counters without captured timestamps do not infer rates from the refresh clock', async t => {
   let count = 0
   const f = fixture(t, async () => ({ status: 200, result: session(count++ ? '4196' : '100') }))
   assert.deepEqual(f.calls, [])
@@ -42,7 +78,7 @@ test('opening starts one sample and a second valid sample computes rates and pre
   assert.equal(observations.deviceObservationCurrentPoint(f.state.history.value).receive, undefined)
   await f.tick()
   const point = observations.deviceObservationCurrentPoint(f.state.history.value)
-  assert.equal(point.receive, 4096); assert.equal(point.send, 0); assert.equal(point.pending, 0)
+  assert.equal(point.receive, undefined); assert.equal(point.send, undefined); assert.equal(point.pending, 0)
 })
 
 test('closing, pausing, hidden document and deactivation stop sampling and break the rate baseline', async t => {
@@ -100,7 +136,7 @@ test('online summary samples immediately and opening or closing details keeps on
   const f = fixture(t, undefined, 'online')
   await settle()
   assert.deepEqual(f.calls, ['a']); assert.equal(f.timers.size, 1)
-  assert.equal([...f.delays.values()][0], 1000, 'the first valid rate uses a short baseline interval')
+  assert.equal([...f.delays.values()][0], 2000, 'the first read is immediate and interval only schedules subsequent reads')
   f.state.open.value = true; await settle()
   f.state.open.value = false; await settle()
   assert.deepEqual(f.calls, ['a']); assert.equal(f.timers.size, 1)
@@ -108,6 +144,20 @@ test('online summary samples immediately and opening or closing details keeps on
   assert.equal([...f.delays.values()][0], 2000, 'subsequent samples respect the normal interval')
   f.props.status = 'offline'
   assert.equal(f.timers.size, 0)
+})
+
+test('an explicitly observed overview samples offline devices without opening details and stops when hidden', async t => {
+  const f = fixture(t, undefined, 'offline', vue.reactive({ deviceId: 'a', projectId: 'p', scope: 'p', status: 'offline', observe: true }))
+  await settle()
+  assert.deepEqual(f.calls, ['a'])
+  assert.equal(f.timers.size, 1)
+  f.props.scope = 'next'
+  await settle()
+  assert.deepEqual(f.calls, ['a', 'a'])
+  assert.equal(f.state.history.value.length, 1)
+  f.props.observe = false
+  assert.equal(f.timers.size, 0)
+  assert.equal(f.state.open.value, false)
 })
 
 test('online device and project changes start one new request and reject the old response', async t => {

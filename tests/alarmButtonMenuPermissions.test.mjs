@@ -18,8 +18,12 @@ const { default: initializeMenu } = await import(`data:text/javascript;base64,${
 const flatten = menus => menus.flatMap(menu => [menu, ...flatten(menu.children ?? [])])
 const menus = flatten(initializeMenu()).filter(menu => menu.code === 'iot-user/device/alarm')
 
-test('both alarm entries retain query access and expose a view grant and five independently assignable actions', () => {
-  assert.deepEqual(menus.map(menu => menu.owner).sort(), ['app', 'iot'])
+test('the unified iot alarm entry retains query access and exposes a view grant and five independently assignable actions', () => {
+  const entries = initializeMenu().filter(root => flatten([root]).some(menu => menu.code === 'iot-user/device/alarm'))
+  assert.deepEqual(entries.map(root => root.code), ['alarm-center'])
+  assert.ok(entries.every(root => root.owner === 'iot'))
+  assert.equal(menus.length, 1)
+  assert.ok(menus.every(menu => menu.owner === 'iot'))
   for (const menu of menus) {
     assert.ok(menu.permissions.every(permission => permission.actions.every(action => action === 'query')))
     assert.deepEqual(menu.buttons.map(button => button.id), ['view', 'add', 'update', 'delete', 'manageScope', 'handle'])
@@ -29,18 +33,11 @@ test('both alarm entries retain query access and expose a view grant and five in
       assert.deepEqual(button.permissions, resources.map(permission => ({ permission, actions: ['save'] })))
     }
     assert.ok(menu.assetTypes.includes('user'))
+    assert.ok(menu.assetTypes.includes('alarmConfig'))
   }
 })
 
-test('alarm workspace and device detail pass the same explicit handle grant to shared cards', () => {
-  for (const path of ['views/device/alarm/DeviceAlarmWorkspace.vue', 'views/device/list/components/device-detail/IotDeviceAlarmWorkspace.vue']) {
-    const source = readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
-    assert.match(source, /:can-handle="canHandle"/)
-    assert.match(source, /<DeviceAlarmHandleModal v-if="canHandle"/)
-  }
-})
-
-
+// 告警工作区的卡片、处理弹窗与响应式授权联动由 alarmWorkspaceView 的挂载测试核验。
 // 使用运行时初始化页面的真实过滤函数，确认按钮不会在生成初始化请求时丢失。
 const initPage = readFileSync(new URL('../../../jetlinks-web-core/src/views/init-home/Menu/index.vue', import.meta.url), 'utf8')
 const { descriptor } = parse(initPage)
@@ -55,6 +52,6 @@ test('runtime menu initialization retains view and the five alarm actions for su
   const resources = [...new Set(menus.flatMap(menu => menu.permissions.map(permission => permission.permission)))]
   const result = flatten(filterMenuByPermission(resources, initializeMenu(), true))
     .filter(menu => menu.code === 'iot-user/device/alarm')
-  assert.equal(result.length, 2)
+  assert.equal(result.length, 1)
   for (const menu of result) assert.deepEqual(menu.buttons.map(button => button.id), ['view', 'add', 'update', 'delete', 'manageScope', 'handle'])
 })

@@ -12,7 +12,7 @@
           <div class="product-codec__actions">
             <span v-if="isDirty" class="product-codec__unsaved">{{ $t('deviceDetailOptimization.unsaved') }}</span>
             <a-button type="text" :loading="codecLoading" :disabled="saving" @click="reload"><AIcon type="ReloadOutlined" aria-hidden="true" />{{ $t('IotDeviceDetail.parsing.reload') }}</a-button>
-            <a-button v-if="canUpdate && codec?.provider" type="primary" :loading="saving" :disabled="saveDisabled" @click="save"><AIcon type="SaveOutlined" aria-hidden="true" />{{ $t('IotDeviceDetail.parsing.saveConfig') }}</a-button>
+            <j-permission-button v-if="codec?.provider" type="primary" has-permission="device/Product:update" :loading="saving" :disabled="saveDisabled" @click="save"><AIcon type="SaveOutlined" aria-hidden="true" />{{ $t('IotDeviceDetail.parsing.saveConfig') }}</j-permission-button>
           </div>
         </div>
         <a-skeleton v-if="codecLoading" active :paragraph="{ rows: 8 }" />

@@ -3,6 +3,7 @@ import { normalizeMessageTypeKey } from './messageTypeLabels'
 import { compareTraceEvents, eventMaxComparableMs } from './traceOperationLabels'
 import { normalizeLogLevel } from './traceLogLevel'
 import { traceObservationStepLabel } from '../../../../../utils/deviceTraceObservation'
+import * as traceUtils from '../../../../../utils/deviceTraceLog'
 
 export type TraceFlowKind = 'uplink' | 'downlink' | 'unknown'
 
@@ -346,26 +347,15 @@ export function sortedEvents(group: TraceGroup): TraceGroup['events'] {
 }
 
 /** WebSocket 推送上限；列表已做窗口化渲染，这里可以保留更多历史链路。 */
-export const MAX_TRACE_GROUPS = 200
-export const MAX_EVENTS_PER_TRACE_GROUP = 300
+export const MAX_TRACE_GROUPS = traceUtils.MAX_TRACE_GROUPS
+export const MAX_EVENTS_PER_TRACE_GROUP = traceUtils.MAX_EVENTS_PER_TRACE_GROUP
 
 /** 单 trace 内仅保留时间轴上最近一段事件（去掉最早一批） */
 export function trimGroupEventsToLimit(g: TraceGroup): void {
-  if (g.events.length <= MAX_EVENTS_PER_TRACE_GROUP) return
-  g.events.sort(compareTraceEvents)
-  const remove = g.events.length - MAX_EVENTS_PER_TRACE_GROUP
-  if (remove > 0) g.events.splice(0, remove)
-}
-
-function groupLastActivityMs(g: TraceGroup): number {
-  if (!g.events.length) return 0
-  return Math.max(...g.events.map((e) => eventMaxComparableMs(e)))
+  g.events = traceUtils.trimTraceGroupEvents(g.events)
 }
 
 /** 仅保留最近活跃的若干条 trace（按组内最后一条事件时间） */
 export function trimTraceGroupsToLimit(groups: TraceGroup[]): TraceGroup[] {
-  if (groups.length <= MAX_TRACE_GROUPS) return groups
-  const scored = groups.map((g) => ({ g, last: groupLastActivityMs(g) }))
-  scored.sort((a, b) => b.last - a.last)
-  return scored.slice(0, MAX_TRACE_GROUPS).map((x) => x.g)
+  return traceUtils.trimTraceGroups(groups)
 }

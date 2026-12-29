@@ -1,9 +1,11 @@
 <template>
   <a-modal
-    :open="open"
+    :open="active && open"
     :width="isEditMode ? 640 : 960"
     :class="{ 'jl-modal--plain': isEditMode }"
     :mask-closable="false"
+    :closable="!activePrimaryBusy"
+    :keyboard="!activePrimaryBusy"
     :body-style="!isEditMode && currentStep === 0 && creationSource === 'library'
       ? { maxHeight: 'calc(100dvh - 11rem)', overflowY: 'auto' }
       : undefined"
@@ -11,11 +13,18 @@
     @cancel="onActiveClose"
   >
     <template #title>
-      <IotAddDeviceModalTitle :edit-mode="isEditMode" :title-text="isEditMode ? $t('IotDeviceDetail.header.deviceInfo') : ''" :current-step="currentStep" :creating="isCreating" :creation-source="creationSource" />
+      <IotAddDeviceModalTitle :edit-mode="isEditMode" :title-text="isEditMode ? $t('IotDeviceDetail.header.deviceInfo') : ''" :current-step="currentStep" :creating="showInstallProgress" :creation-source="creationSource" />
     </template>
     <section class="add-device">
-      <a-alert v-if="activeErrorMessage && !isCreating" type="error" show-icon :message="activeErrorMessage" />
-      <template v-if="creationExtension && selectedProduct">
+      <a-alert v-if="!isEditMode && currentStep === 0 && creationSource === 'product' && categoryFailed" type="warning" show-icon :message="$t('IotDeviceList.add.productLoadFailed')">
+        <template #action><a-button size="small" @click="loadProductCategories">{{ $t('UnifiedDeviceList.retry') }}</a-button></template>
+      </a-alert>
+      <a-alert v-if="optionsFailed" type="error" show-icon :message="$t('UnifiedDeviceList.scopeLoadFailed')">
+        <template #action><a-button size="small" @click="retryOptions">{{ $t('UnifiedDeviceList.retry') }}</a-button></template>
+      </a-alert>
+      <a-alert v-if="activeErrorMessage && !showInstallProgress" type="error" show-icon :message="activeErrorMessage" />
+      <a-skeleton v-if="initialTemplateLoading" active :paragraph="{ rows: 3 }" />
+      <template v-else-if="creationExtension && selectedProduct">
         <IotAddDeviceSelectedTemplate :template="selectedProduct" @change="backToSource" />
         <component
           ref="creationExtensionRef"
@@ -71,7 +80,7 @@
           </template>
         </component>
       </template>
-      <a-form v-else :ref="setActiveFormRef" class="add-device__form" layout="vertical" :model="activeForm" :rules="activeFormRules">
+      <a-form v-else :ref="setActiveFormRef" class="add-device__form" layout="vertical" :disabled="activePrimaryBusy || (isEditMode && editOptionsLoading)" :model="activeForm" :rules="activeFormRules">
         <IotDeviceBasicFields
           v-if="isEditMode"
           class="add-device__edit-fields"
@@ -133,11 +142,15 @@
             @query-change="loadProductCandidates(true, $event)"
           />
         </template>
-        <template v-else-if="isCreating">
-          <IotAddDeviceInstallProgress :state="installProgressState" :device-name="form.name" />
+        <template v-else-if="showInstallProgress">
+          <IotAddDeviceInstallProgress :state="installProgressState" :device-name="form.name" :recovering="Boolean(installRecovery)" :unconfirmed="installUnconfirmed" />
         </template>
         <template v-else>
-          <IotAddDeviceSelectedTemplate :template="selectedSource as any" @change="backToSource" />
+          <IotAddDeviceSelectedTemplate
+            :template="selectedSource"
+            :image-source="creationSource === 'library' ? 'external' : 'platform'"
+            @change="backToSource"
+          />
           <RegistryComponent
             v-if="creationSource === 'product'"
             page-code="device/Instance"
@@ -163,8 +176,9 @@
     </section>
     <template v-if="isEditMode || !isCreating || installProgressState.hasError" #footer>
       <IotAddDeviceModalFooter
-        :show-close="isEditMode || isCreating || currentStep === 0"
-        :show-previous="!isEditMode && !isCreating && currentStep > 0"
+        :show-close="isEditMode || showInstallProgress || currentStep === 0"
+        :show-previous="!isEditMode && !showInstallProgress && currentStep > 0"
+        :allowed="allowed"
         :busy="activePrimaryBusy"
         :submit-disabled="activeSubmitDisabled"
         :submit-text="activeSubmitText"
@@ -177,10 +191,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch, type ComponentPublicInstance } from 'vue'
-import { useI18n } from 'vue-i18n'
-import DocumentHelp from '@jetlinks-web-core/components/DocumentHelp'
+import { onActivated, onDeactivated, ref } from 'vue'
 import type { DeviceCreationSource } from '@device-manager-ui/api/device'
+import DocumentHelp from '@jetlinks-web-core/components/DocumentHelp'
 import IotAddDeviceProductStep from './IotAddDeviceProductStep.vue'
 import IotAddDeviceLibraryStep from './IotAddDeviceLibraryStep.vue'
 import IotAddDeviceModalFooter from './IotAddDeviceModalFooter.vue'
@@ -188,214 +201,14 @@ import IotAddDeviceModalTitle from './IotAddDeviceModalTitle.vue'
 import IotAddDeviceInstallProgress from './IotAddDeviceInstallProgress.vue'
 import IotAddDeviceSelectedTemplate from './IotAddDeviceSelectedTemplate.vue'
 import IotDeviceBasicFields from './IotDeviceBasicFields.vue'
-import { useIotAddDeviceDrawer, type IotAddDeviceCreatedPayload } from '../hooks/useIotAddDeviceDrawer'
-import { useIotEditDeviceDrawer } from '../hooks/useIotEditDeviceDrawer'
-import type { IotDevice } from '../types'
-import type { DeviceCreationExtension } from '@device-manager-ui/deviceCreationExtension'
-import type { DeviceCreateDrawerOptions } from '@device-manager-ui/deviceListProvider'
-import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
-
-const props = withDefaults(defineProps<{
-  open: boolean
-  projectId: string
-  deviceType?: string
-  parentId?: string
-  device?: IotDevice | null
-  initialProductId?: string
-  productFilter?: DeviceCreateDrawerOptions
-}>(), { device: null })
-const emit = defineEmits<{
-  (event: 'update:open', value: boolean): void
-  (event: 'created', payload: IotAddDeviceCreatedPayload): void
-  (event: 'saved', deviceId: string): void
-}>()
-
-const { t: $t } = useI18n()
-const isEditMode = computed(() => Boolean(props.device))
-const currentStep = ref(0)
-const creationExtension = ref<DeviceCreationExtension>()
-const preserveFormOnSourceSelection = ref(false)
-const pendingInitialGuideAdvance = ref(false)
-let guidedProductAdvanceVersion = 0
-const addDrawerProps = {
-  get open() { return props.open && !isEditMode.value },
-  get projectId() { return props.projectId },
-  get deviceType() { return props.deviceType },
-  get parentId() { return props.parentId },
-  get initialProductId() { return props.initialProductId },
-  get productFilter() { return props.productFilter },
-}
-const editDrawerProps = {
-  get open() { return props.open && isEditMode.value },
-  get projectId() { return props.projectId },
-  get device() { return props.device },
-}
-const {
-  creationSource, creationMode, isLibraryAvailable, selectedProductKey, selectedProduct, selectedTemplateKey, selectedSource,
-  productMenuAvailable,
-  productMessage, productLoading, productFilterTerms, libraryLoading, libraryTagLoading, busy, submitAction, errorMessage,
-  formRef, form, formRules, installProgressState,
-  areaTreeData, groupTreeData, spaceAreaSupported, configOptionsLoading,
-  categoryTree, categoryLoading, totalProductCount, unclassifiedProductCount, selectedCategoryId, productCandidates, productTotal, productPageIndex, productPageSize,
-  libraryProducts, libraryTagGroups, libraryPageIndex, libraryPageSize, libraryTotal,
-  selectSource, selectProduct, selectTemplate, selectProductCategory, selectUnclassifiedProductCategory,
-  loadProductCandidates, loadDeviceLibraryTemplates, loadConfigOptions, onClose, onSubmit, bindCreatedDevice,
-  onAreaChange,
-} = useIotAddDeviceDrawer(addDrawerProps, {
-  updateOpen: (value) => emit('update:open', value),
-  created: (payload) => emit('created', payload),
-})
-const {
-  busy: editBusy, errorMessage: editErrorMessage,
-  formRef: editFormRef, form: editForm, formRules: editFormRules, areaTreeData: editAreaTreeData, groupTreeData: editGroupTreeData,
-  spaceAreaSupported: editSpaceAreaSupported,
-  onAreaChange: onEditAreaChange,
-  onUpdateOpen: onEditUpdateOpen, onSubmit: onEditSubmit,
-} = useIotEditDeviceDrawer(editDrawerProps, {
-  updateOpen: (value) => emit('update:open', value),
-  saved: (deviceId) => emit('saved', deviceId),
-})
-
-const sourceOptions = computed(() => [
-  { value: 'library', title: $t('IotDeviceList.add.librarySource') },
-  ...(productMenuAvailable.value ? [{ value: 'product', title: $t('IotDeviceList.add.productSource') }] : []),
-])
-const activePrimaryBusy = computed(() => isEditMode.value ? editBusy.value : busy.value)
-const activeSubmitDisabled = computed(() => isEditMode.value
-  ? !props.device
-  : busy.value || configOptionsLoading.value || (currentStep.value === 0 && !selectedSource.value) || Boolean(creationExtension.value && !selectedProduct.value),
-)
-const activeErrorMessage = computed(() => isEditMode.value ? editErrorMessage.value : errorMessage.value)
-const activeForm = computed(() => isEditMode.value ? editForm : form)
-const activeFormRules = computed(() => isEditMode.value ? editFormRules : formRules)
-const activeAreaTreeData = computed(() => isEditMode.value ? editAreaTreeData.value : areaTreeData.value)
-const activeGroupTreeData = computed(() => isEditMode.value ? editGroupTreeData.value : groupTreeData.value)
-const activeOnAreaChange = computed(() => isEditMode.value ? onEditAreaChange : onAreaChange)
-const isCreating = computed(() => !isEditMode.value && busy.value && submitAction.value === 'install')
-type CreationExtensionExpose = { submit?: () => Promise<void> | void }
-const creationExtensionRef = ref<CreationExtensionExpose | null>(null)
-const activeSubmitText = computed(() => {
-  if (isEditMode.value) return editBusy.value ? $t('IotDeviceList.add.saving') : $t('IotDeviceList.add.save')
-  if (currentStep.value === 0) return $t('IotDeviceList.add.next')
-  return busy.value ? $t('IotDeviceList.add.creating') : $t('IotDeviceList.add.confirm')
-})
-
-type FormExpose = { validate?: () => Promise<unknown>; clearValidate?: () => void }
-function setActiveFormRef(value: Element | ComponentPublicInstance | null) {
-  if (isEditMode.value) editFormRef.value = value as FormExpose | null
-  else formRef.value = value as FormExpose | null
-}
-function onActiveClose() {
-  if (isEditMode.value) onEditUpdateOpen(false)
-  else onClose()
-}
-
-// 返回选择来源不清空本次新增已填内容，避免更换设备后重复录入。
-function backToSource() {
-  guidedProductAdvanceVersion++
-  creationExtension.value = undefined
-  currentStep.value = 0
-  preserveFormOnSourceSelection.value = true
-  // 返回后保留选中的产品/模板，用户可看见当前选择并手动确认“下一步”。
-  pendingInitialGuideAdvance.value = false
-}
-
-/** 确认来源后进入设备基础信息，并按产品接入方式启用专属创建表单。 */
-function enterConfigurationStep() {
-  const product = selectedProduct.value
-  creationExtension.value = creationSource.value === 'product' && product
-    ? findCreationExtension(product.accessProvider)
-    : undefined
-  currentStep.value = 1
-  void loadConfigOptions()
-}
-
-function handleProductSelect(productId: string) {
-  selectProduct(productId, preserveFormOnSourceSelection.value)
-  preserveFormOnSourceSelection.value = false
-  creationExtension.value = undefined
-}
-
-function handleTemplateSelect(templateId: string) {
-  selectTemplate(templateId, preserveFormOnSourceSelection.value)
-  preserveFormOnSourceSelection.value = false
-  creationExtension.value = undefined
-}
-
-watch(selectedProduct, async (product) => {
-  // 仅首次异步预选的引导产品自动进入基础信息；返回选择页后与普通入口一致，必须手动点击“下一步”。
-  if (
-    props.open
-    && !isEditMode.value
-    && pendingInitialGuideAdvance.value
-    && creationSource.value === 'product'
-    && product?.id === props.initialProductId
-    && currentStep.value === 0
-  ) {
-    pendingInitialGuideAdvance.value = false
-    const advanceVersion = ++guidedProductAdvanceVersion
-    // 预选状态需先可见，再进入基础信息，避免用户误以为产品选择被跳过。
-    await new Promise<void>((resolve) => window.setTimeout(resolve, 450))
-    if (
-      advanceVersion !== guidedProductAdvanceVersion
-      || !props.open
-      || selectedProduct.value?.id !== product.id
-      || currentStep.value !== 0
-    ) return
-    enterConfigurationStep()
-  }
-})
-
-function onActiveSubmit() {
-  if (isEditMode.value) {
-    void onEditSubmit()
-    return
-  }
-  if (currentStep.value === 0) {
-    // 普通选择由此确认进入下一步；引导预选会由 watcher 自动进入，不会落回默认“确定”。
-    if (selectedSource.value) enterConfigurationStep()
-    return
-  }
-  if (creationExtension.value) {
-    void submitExtension()
-    return
-  }
-  void onSubmit()
-}
-
-async function submitExtension() {
-  try {
-    await formRef.value?.validate?.()
-    await creationExtensionRef.value?.submit?.()
-  } catch {
-    // 基础字段与媒体专属字段各自负责呈现校验错误。
-  }
-}
-
-/** 业务模块按产品接入方式接管专属创建，不让通用抽屉知晓领域接口或配置字段。 */
-function findCreationExtension(accessProvider?: string) {
-  return moduleRegistry
-    .getAllModuleIds()
-    .flatMap((moduleId) => Object.values(
-      moduleRegistry.getResource(moduleId, 'deviceCreationExtensions') as Record<string, DeviceCreationExtension>,
-    ))
-    .find((extension) => extension.matches(accessProvider))
-}
-
-async function handleExtensionCreated(payload: IotAddDeviceCreatedPayload) {
-  if (selectedProduct.value) await bindCreatedDevice(payload.deviceId, selectedProduct.value)
-  emit('created', payload)
-  emit('update:open', false)
-}
-
-watch(() => props.open, (open) => {
-  guidedProductAdvanceVersion++
-  pendingInitialGuideAdvance.value = Boolean(open && !isEditMode.value && props.initialProductId)
-  if (!open || isEditMode.value) return
-  currentStep.value = 0
-  creationExtension.value = undefined
-  preserveFormOnSourceSelection.value = false
-})
+import { useIotDeviceCreationDialog, IotAddDeviceDrawerProps, type IotAddDeviceDrawerEvents } from './useIotDeviceCreationDialog'
+const props = withDefaults(defineProps<IotAddDeviceDrawerProps>(), { device: null, allowed: true })
+const emit = defineEmits<IotAddDeviceDrawerEvents>()
+// KeepAlive 停用只隐藏挂在 body 下的弹窗，恢复时沿用当前步骤和草稿。
+const active = ref(true)
+onActivated(() => { active.value = true })
+onDeactivated(() => { active.value = false })
+const { $t, isEditMode, currentStep, creationExtension, creationSource, creationMode, isLibraryAvailable, selectedProductKey, selectedProduct, selectedTemplateKey, selectedSource, productMessage, productLoading, productFilterTerms, libraryLoading, libraryTagLoading, initialTemplateLoading, busy, form, installProgressState, areaTreeData, groupTreeData, spaceAreaSupported, categoryTree, categoryLoading, categoryFailed, loadProductCategories, totalProductCount, unclassifiedProductCount, selectedCategoryId, productCandidates, productTotal, productPageIndex, productPageSize, libraryProducts, libraryTagGroups, libraryPageIndex, libraryPageSize, libraryTotal, selectSource, selectProductCategory, selectUnclassifiedProductCategory, loadProductCandidates, loadDeviceLibraryTemplates, onAreaChange, editSpaceAreaSupported, sourceOptions, activePrimaryBusy, optionsFailed, retryOptions, editOptionsLoading, activeSubmitDisabled, activeErrorMessage, activeForm, activeFormRules, activeAreaTreeData, activeGroupTreeData, activeOnAreaChange, isCreating, showInstallProgress, installRecovery, installUnconfirmed, creationExtensionRef, activeSubmitText, setActiveFormRef, onActiveClose, backToSource, handleProductSelect, handleTemplateSelect, onActiveSubmit, handleExtensionCreated } = useIotDeviceCreationDialog(props, emit)
 </script>
 
 <style scoped src="./IotAddDeviceDrawer.css"></style>

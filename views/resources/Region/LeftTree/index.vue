@@ -32,10 +32,24 @@
           <a-button type="text" size="small" :aria-label="$t('Region.layout.actions', { name: displayName(node) })" @click.stop @keydown.stop><AIcon type="MoreOutlined" /></a-button>
           <template #overlay>
             <a-menu @click="onNodeAction($event, node)">
-              <a-menu-item v-if="hasPerm" key="edit"><AIcon type="EditOutlined" />{{ $t('LeftTree.index.191696-2') }}</a-menu-item>
-              <a-menu-item v-if="canAdd" key="add" :disabled="node.state?.value === 'disabled'"><AIcon type="PlusOutlined" />{{ $t('LeftTree.index.191696-3') }}</a-menu-item>
-              <a-menu-item v-if="hasPerm && node.state" key="state" :disabled="changingStateId === node.id"><AIcon :type="node.state.value === 'disabled' ? 'CheckCircleOutlined' : 'StopOutlined'" />{{ $t(node.state.value === 'disabled' ? 'Region.state.enable' : 'Region.state.disable') }}</a-menu-item>
-              <a-menu-item v-if="canDelete" key="delete" danger><AIcon type="DeleteOutlined" />{{ $t('LeftTree.index.191696-4') }}</a-menu-item>
+              <a-menu-item v-if="hasPerm" key="edit">
+                <template #icon><AIcon type="EditOutlined" aria-hidden="true" /></template>
+                {{ $t('LeftTree.index.191696-2') }}
+              </a-menu-item>
+              <a-menu-item v-if="canAdd" key="add" :disabled="node.state?.value === 'disabled'">
+                <template #icon><AIcon type="PlusOutlined" aria-hidden="true" /></template>
+                {{ $t('LeftTree.index.191696-3') }}
+              </a-menu-item>
+              <a-menu-item v-if="hasPerm && node.state" key="state" :disabled="changingStateId === node.id">
+                <template #icon>
+                  <AIcon :type="node.state.value === 'disabled' ? 'CheckCircleOutlined' : 'StopOutlined'" aria-hidden="true" />
+                </template>
+                {{ $t(node.state.value === 'disabled' ? 'Region.state.enable' : 'Region.state.disable') }}
+              </a-menu-item>
+              <a-menu-item v-if="canDelete" key="delete" danger>
+                <template #icon><AIcon type="DeleteOutlined" aria-hidden="true" /></template>
+                {{ $t('LeftTree.index.191696-4') }}
+              </a-menu-item>
             </a-menu>
           </template>
         </a-dropdown>
@@ -44,7 +58,7 @@
     </AutoTree>
     </template>
   </SplitterPane>
-  <Save v-if="visible" :mode="mode" :data="current" :tree-data="treeData" :area-tree="areaTree" :builtin="builtin" @save="onSave" @close="onClose" />
+  <Save v-if="visible" :mode="mode" :data="current" :tree-data="treeData" :builtin="builtin" @save="onSave" @close="onClose" />
 </template>
 <script lang="ts" setup>
 import { AutoTree, SplitterPane } from '@jetlinks-web-core/components'
@@ -53,7 +67,7 @@ import { useRegionTree } from './useRegionTree'
 import { ref, nextTick } from 'vue'
 defineProps<{ compact?: boolean }>()
 const emit = defineEmits<{ (event: 'select', code?: string, node?: Record<string, any>): void; (event: 'close'): void; (event: 'loading', value: boolean): void }>()
-const { builtin, displayName, searchValue, filteredTreeData, treeExpandedKeys, detailFailed, retrySelection, reordering, changingStateId, onAdd, treeData, selectedKeys, onDrop, areaSelect, selectById, visible, mode, current, areaTree, onSave, onClose, openSave, hasPerm, canAdd, canDelete, onNodeAction, editSelected, treeLoading, treeFailed, handleSearch } = useRegionTree(emit)
+const { builtin, displayName, searchValue, filteredTreeData, treeExpandedKeys, detailFailed, retrySelection, reordering, changingStateId, onAdd, treeData, selectedKeys, onDrop, areaSelect, selectById, visible, mode, current, onSave, onClose, openSave, hasPerm, canAdd, canDelete, onNodeAction, editSelected, treeLoading, treeFailed, handleSearch } = useRegionTree(emit)
 const autoTreeRef = ref<{ scrollTo(options: { key: string }): void }>()
 const treeFields = { key: 'id', title: 'name' }
 const treeLines = { showLeafIcon: false }

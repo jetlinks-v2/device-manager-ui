@@ -3,7 +3,7 @@ export const testProperties = (data:any) =>{
 
 }
 
-export const testType = (data:any,index:number,isArray?:boolean,isObject?:boolean)=>{
+export const testType = (data:any,index:number,isArray?:boolean,isObject?:boolean): boolean=>{
     // if(data.type === 'boolean'){
     //     if(!data?.trueText || !data?.trueValue || !data?.falseText || !data?.falseValue){
     //         onlyMessage(`方法定义inputs第${index+1}个数组ValueType中缺失必填属性`,'error')
@@ -72,7 +72,7 @@ export const testObject = (data:any,index:number)=>{
     return check
 }
 
-export const testAliType = (data:any,index:number,isArray?:boolean,isObject?:boolean)=>{
+export const testAliType = (data:any,index:number,isArray?:boolean,isObject?:boolean): boolean=>{
     if(data.dataType.type === 'boolean'){
         if(!data?.dataType?.trueText || !data?.dataType?.trueValue || !data?.dataType?.falseText || !data?.dataType?.falseValue){
             onlyMessage(`方法定义inputs第${index+1}个数组dataType中缺失必填属性`,'error')

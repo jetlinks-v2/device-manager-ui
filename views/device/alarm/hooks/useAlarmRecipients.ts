@@ -1,12 +1,16 @@
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ConditionOptionPanelConfig } from '@jetlinks-web-core/components/ConditionFilter'
-import { queryDeviceAlarmNotifyUsers } from '../api'
+import { queryDeviceAlarmNotifyUsers } from '../service'
 import { alarmRecipientCacheKey, createAlarmRecipientCache, type AlarmRecipientOption } from './alarmRecipientCache'
 
 interface RecipientProps { value: string[]; scopeKey: string; open?: boolean; disabled?: boolean }
 
-/** Hydrate saved names immediately; search candidates only when the selector is open. */
+/**
+ * 本选择器写入选中回填、候选分页和重试状态，已存 ID 随作用域加载，候选目录只在打开时查询。
+ * 关闭只作废候选页，切作用域或卸载同时作废两路结果。自有缓存由本会话清空，共享缓存由提供者清理。
+ * 上层停用或关闭渠道时卸载选择器，保留的通知草稿中只存 ID。
+ */
 export function useAlarmRecipients(props: RecipientProps) {
   const { t } = useI18n()
   const shared = inject(alarmRecipientCacheKey, undefined)

@@ -1,0 +1,146 @@
+.tree-list {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+
+  .tree-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+
+    .header-left {
+      .view-controls {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+  }
+
+  .list-content {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+
+    .tree-view {
+      :deep(.ant-tree) {
+        background-color: transparent;
+        .ant-tree-switcher {
+          line-height: 40px;
+        }
+        .ant-tree-node-content-wrapper {
+          flex: 1;
+          display: flex !important;
+          align-items: center;
+          padding: 4px 0;
+
+          &:hover {
+            background: none;
+          }
+        }
+
+        .ant-tree-title {
+          flex: 1;
+          width: 100%;
+        }
+
+        .tree-node-content {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          width: 100%;
+          padding: 4px 8px;
+          min-height: 32px;
+          background-color: #F0F0F0;
+          border: 1px solid #F0F0F0;
+          &.bind {
+            border: 1px solid #BAE0FF;
+            background-color: #F1F7FF;
+          }
+          .node-name {
+            color: #333;
+            font-size: 14px;
+            flex: 1;
+          }
+
+          .node-actions {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+          }
+        }
+      }
+
+      // 特殊样式处理第三级节点
+      :deep(.ant-tree-treenode) {
+        &[data-level="2"] {
+          .tree-node-content {
+            background: #f0f8ff;
+            border-left: 3px solid #1890ff;
+            margin: 2px 0;
+            border-radius: 0 4px 4px 0;
+          }
+        }
+      }
+    }
+
+    .flat-view {
+      height: 100%;
+      overflow-y: auto;
+
+      .flat-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px;
+        min-height: 32px;
+        background-color: #F0F0F0;
+        margin-bottom: 8px;
+        &:last-child {
+          border-bottom: none;
+        }
+
+        &.sub-sub-item {
+          background-color: #F1F7FF;
+          border: 1px solid #BAE0FF;
+        }
+
+        .item-content {
+          display: flex;
+          align-items: center;
+          flex: 1;
+
+          .item-name {
+            color: #333;
+            font-size: 14px;
+          }
+        }
+
+        .item-actions {
+          display: flex;
+          align-items: center;
+          gap: 4px;
+        }
+      }
+    }
+
+    .empty-state {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100px;
+      color: #999;
+
+      .empty-text {
+        font-size: 14px;
+      }
+    }
+  }
+}

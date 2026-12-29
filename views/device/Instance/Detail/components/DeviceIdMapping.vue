@@ -40,10 +40,12 @@
 <script lang="ts" setup>
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import InkingModal from '../Info/components/InklingModal'
+import InkingModal from '../Info/components/InklingModal/index.vue'
 import { useDeviceIdMapping, type DeviceIdMappingProps } from './useDeviceIdMapping'
 import SkeletonText from '@jetlinks-web-core/components/SkeletonText'
 
+// 统一页头显式传 device 和编辑权限，传统页头与 Info 沿用 Store。只读仍显示状态。
+// 弹窗独占单选草稿，成功后 saved 携带平台 ID，由统一宿主或 Info 继续刷新各自内容。
 const props = withDefaults(defineProps<DeviceIdMappingProps & { buttonType?: 'link' | 'text'; iconOnly?: boolean }>(), { canUpdate: true, buttonType: 'link', iconOnly:false })
 const emit = defineEmits<{ saved: [deviceId: string] }>()
 const { t: $t } = useI18n()

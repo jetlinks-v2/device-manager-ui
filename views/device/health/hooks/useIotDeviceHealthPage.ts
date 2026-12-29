@@ -215,7 +215,7 @@ function buildEvents(item: ScoredDevice): HealthEventItem[] {
       title: alarm.payload.summary || $t('IotHealthPage.detail.event.alarm'),
       desc: alarm.payload.faultCode || $t('IotHealthPage.detail.event.alarmDesc'),
       meta: alarmLevelLabel(alarm.payload.level),
-      time: alarm.timestamp,
+      time: alarm.occurredAt,
       tone: alarm.payload.level === '紧急' ? 'danger' : 'warn' as HealthTone,
     })),
   ]
@@ -235,7 +235,7 @@ function buildAlarms(device: IotDevice): HealthAlarmItem[] {
     id: alarm.id,
     level: alarm.payload.level === '紧急' ? 'P1' : alarm.payload.level === '重要' ? 'P2' : 'P3',
     title: alarm.payload.summary,
-    time: alarm.timestamp,
+    time: alarm.occurredAt,
     status: index === 0 ? $t('IotHealthPage.detail.alarm.open') : $t('IotHealthPage.detail.alarm.acked'),
     tone: alarm.payload.level === '紧急' ? 'danger' : alarm.payload.level === '重要' ? 'warn' : 'brand',
   }))

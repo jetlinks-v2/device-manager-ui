@@ -8,22 +8,23 @@
       :meta-label="$t('Product.directory.productInfo')"
     >
       <template #icon
-        ><a-popover v-if="canUpdate" v-model:open="imageOpen" trigger="click" placement="bottomLeft"
+        ><a-popover v-if="canUpdate" :open="imageOpen" @open-change="changeImageOpen" trigger="click" placement="bottomLeft"
           ><button
             type="button"
             class="product-summary__image"
             :aria-label="$t('Product.directory.editImage')"
             :disabled="busy"
             :aria-expanded="imageOpen"
-            @click="imageDraft = product.photoUrl || ''"
           >
-            <a-avatar class="product-summary__avatar" shape="square" :src="product.photoUrl">
+            <a-avatar class="product-summary__avatar" shape="square" :src="photo.src.value || undefined"
+              :load-error="photo.handleError">
               <template #icon><ObjectTypeIcon type-id="product" /></template>
             </a-avatar><span class="product-summary__image-edit"><AIcon type="EditOutlined" /></span></button
           ><template #content
             ><div class="product-summary__image-editor">
               <pro-upload
                 v-model="imageDraft"
+                @crop-visible-change="cropping = $event"
                 accept="image/png,image/jpeg,image/webp,image/svg+xml"
               /><a-space
                 ><a-button size="small" :disabled="busy" @click="imageOpen = false">{{
@@ -39,7 +40,8 @@
           v-else
           class="product-summary__avatar"
           shape="square"
-          :src="product.photoUrl"
+          :src="photo.src.value || undefined"
+              :load-error="photo.handleError"
           :aria-label="name"
         ><template #icon><ObjectTypeIcon type-id="product" /></template></a-avatar
       ></template>
@@ -66,10 +68,16 @@
           :disabled="busy"
           :pop-confirm="stateConfirm"
           ><StatusTag
-            appearance="text"
+            appearance="tag"
+            :bordered="false"
             :status="product.state === 1 ? 'success' : 'disabled'"
             :text="stateText" /></j-permission-button
-        ><StatusTag v-else appearance="text" :status="product.state === 1 ? 'success' : 'disabled'" :text="stateText"
+        ><StatusTag
+          v-else
+          appearance="tag"
+          :bordered="false"
+          :status="product.state === 1 ? 'success' : 'disabled'"
+          :text="stateText"
       /></template>
       <template #meta="{ expanded }">
         <DetailMetaItem kind="category" :show-label="expanded" :label="$t('Product.index.660348-36')"
@@ -138,54 +146,37 @@
         ></DetailMetaItem>
       </template>
       <template #actions>
-        <a-button v-if="canViewDevices && hasDevices" type="text" :disabled="busy" :aria-label="$t('Product.directory.deviceCount', { count: new Intl.NumberFormat(locale).format(product.count || 0) })" @click="emit('view-devices')"
+        <a-button
+          v-if="canViewDevices && hasDevices"
+          type="text"
+          class="product-summary__devices tabular-nums"
+          :disabled="busy"
+          :aria-label="$t('Product.directory.deviceCount', { count: new Intl.NumberFormat(locale).format(product.count || 0) })"
+          @click="emit('view-devices')"
           ><AIcon type="ClusterOutlined" />{{
             $t('Product.directory.deviceCount', {
               count: new Intl.NumberFormat(locale).format(product.count || 0),
             })
           }}</a-button
         >
-        <a-dropdown v-if="canAction || canDelete || canExport" :trigger="['click']" placement="bottomRight"
-          ><a-button type="text" :disabled="busy" :aria-label="$t('Product.directory.manage')"
-            ><AIcon type="ControlOutlined" />{{ $t('Product.directory.manage') }}</a-button
-          ><template #overlay
-            ><div class="product-summary__menu">
-              <j-permission-button
-                v-if="canExport"
-                type="text"
-                has-permission="device/Product:export"
-                @click="emit('export')"
-                ><AIcon type="ExportOutlined" />{{ $t('Product.index.660348-14') }}</j-permission-button
-              ><j-permission-button
-                v-if="canAction"
-                type="text"
-                :has-permission="canAction"
-                :pop-confirm="stateConfirm"
-                ><AIcon :type="product.state === 1 ? 'StopOutlined' : 'CheckCircleOutlined'" />{{
-                  product.state === 1 ? $t('Detail.index.478940-3') : $t('Product.index.660348-16')
-                }}</j-permission-button
-              ><j-permission-button
-                v-if="canDelete"
-                type="text"
-                danger
-                :has-permission="canDelete"
-                :disabled="product.state !== 0"
-                :tooltip="{ title: product.state !== 0 ? $t('Product.index.660348-21') : undefined }"
-                :pop-confirm="{ title: $t('Product.index.660348-22'), onConfirm: () => emit('delete') }"
-                ><AIcon type="DeleteOutlined" />{{ $t('Product.index.660348-20') }}</j-permission-button
-              >
-            </div></template
-          ></a-dropdown
-        >
+        <DetailActionMenu
+          :items="manageMenuItems"
+          :trigger-label="$t('Product.directory.manage')"
+          :disabled="busy"
+          placement="bottomRight"
+          @select="handleManageAction"
+        />
       </template>
     </DetailHeader>
   </div>
 </template>
 <script setup lang="ts">
+import { useFileReadImage } from '@jetlinks-web-core/hooks/useFileReadImage'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import useClipboard from 'vue-clipboard3'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { onlyMessage } from '@jetlinks-web-core/utils'
+import { DetailActionMenu, type DetailActionMenuItem } from '@jetlinks-web-core/components'
 import type { ProductItem } from '../../typings'
 import { getI18nText } from '../../../../../utils/i18n'
 import { getIotDeviceTypeIcon } from '../../../../../hooks/useIotDeviceMeta'
@@ -195,17 +186,15 @@ import StatusTag from '@jetlinks-web-core/components/StatusTag/index.vue'
 import ObjectTypeIcon from '@jetlinks-web-core/components/IconValue/ObjectTypeIcon.vue'
 import { I18nTextEditable } from '@jetlinks-web-core/components/I18n'
 import ProductCategoryField from './ProductCategoryField.vue'
-export type ProductHeaderChange = {
-  value: unknown
-  i18nMessages?: Record<string, Record<string, string>>
-  classifiedName?: string
-}
+import type { ProductHeaderChange } from '../productHeader'
+export type { ProductHeaderChange } from '../productHeader'
 const props = defineProps<{
   product: Partial<ProductItem>
   canUpdate: boolean
-  canAction: boolean
-  canDelete: boolean
-  canExport: boolean
+  canAction?: boolean
+  canDelete?: boolean
+  canExport?: boolean
+  exportSupported?: boolean
   canViewDevices: boolean
   busy: boolean
   savingField?: string
@@ -224,6 +213,7 @@ const classification = computed(() => getI18nText(props.product, 'classifiedName
 const deviceType = computed(() => props.product.deviceType?.text || '')
 const typeIcon = computed(() => getIotDeviceTypeIcon(props.product.deviceType?.value))
 const hasDevices = computed(() => Number(props.product.count ?? 0) > 0)
+const exportEnabled = computed(() => props.exportSupported ?? props.canExport ?? false)
 const stateText = computed(() =>
   $t(props.product.state === 1 ? 'Product.directory.enabled' : 'Product.directory.disabled')
 )
@@ -231,6 +221,39 @@ const stateConfirm = computed(() => ({
   title: $t(props.product.state === 1 ? 'Detail.index.478940-0' : 'Detail.index.478940-1'),
   onConfirm: () => emit('toggle-state'),
 }))
+const manageMenuItems = computed<DetailActionMenuItem[]>(() => [
+  {
+    key: 'export',
+    label: $t('Product.index.660348-14'),
+    icon: 'ExportOutlined',
+    permission: 'device/Product:export',
+    hidden: !exportEnabled.value,
+  },
+  {
+    key: 'toggle-state',
+    label: props.product.state === 1 ? $t('Detail.index.478940-3') : $t('Product.index.660348-16'),
+    icon: props.product.state === 1 ? 'StopOutlined' : 'CheckCircleOutlined',
+    permission: 'device/Product:action',
+    popConfirm: stateConfirm.value,
+  },
+  {
+    key: 'delete',
+    label: $t('Product.index.660348-20'),
+    icon: 'DeleteOutlined',
+    permission: 'device/Product:delete',
+    danger: true,
+    separated: true,
+    disabled: props.product.state !== 0,
+    tooltip: props.product.state !== 0 ? $t('Product.index.660348-21') : undefined,
+    popConfirm: {
+      title: $t('Product.index.660348-22'),
+      onConfirm: () => emit('delete'),
+    },
+  },
+])
+function handleManageAction(key: string) {
+  if (key === 'export') emit('export')
+}
 const typeOptions = computed(() => [
   { value: 'device', label: $t('Save.index.912481-11') },
   { value: 'childrenDevice', label: $t('Save.index.912481-13') },
@@ -239,6 +262,13 @@ const typeOptions = computed(() => [
 const fieldDisabled = (field: string) => !props.canUpdate || (props.busy && props.savingField !== field)
 const imageOpen = ref(false),
   imageDraft = ref('')
+const cropping = ref(false)
+// 裁剪弹窗挂在 body 上，点击确定时不能让外层编辑框先关闭。
+function changeImageOpen(open: boolean) {
+  if (cropping.value) return
+  if (open) imageDraft.value = props.product.photoUrl || ''
+  imageOpen.value = open
+}
 async function saveImage() {
   if (await props.saveField('photoUrl', { value: imageDraft.value })) imageOpen.value = false
 }
@@ -250,88 +280,7 @@ async function copyProductId() {
   await toClipboard(props.product.id)
   onlyMessage($t('IotDeviceDetail.accessDetail.copied'))
 }
+
+const photo = useFileReadImage(() => props.product.photoUrl)
 </script>
-<style scoped>
-.product-summary {
-  padding: var(--space-3) var(--space-4);
-  min-width: 0;
-}
-.product-summary__image {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  border-radius: inherit;
-  background: none;
-  color: inherit;
-  font-size: inherit;
-  cursor: pointer;
-}
-.product-summary__image:focus-visible {
-  outline: 2px solid var(--jet-theme-primary);
-  outline-offset: -2px;
-}
-.product-summary__image:disabled {
-  cursor: default;
-}
-.product-summary__image-edit {
-  position: absolute;
-  inset-inline-end: 0;
-  bottom: 0;
-  width: 14px;
-  border-radius: var(--r-1);
-  background: var(--jet-theme-bg-container);
-  font-size: 10px;
-  line-height: 14px;
-  opacity: 0;
-}
-.product-summary__image:not(:disabled):is(:hover, :focus-visible, [aria-expanded="true"]) .product-summary__image-edit {
-  opacity: 1;
-}
-.product-summary__avatar {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 100%;
-  border-radius: inherit;
-  background: transparent;
-  color: inherit;
-  font-size: inherit;
-  line-height: 1;
-}
-.product-summary__image-editor {
-  width: 240px;
-  max-width: calc(100vw - 40px);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-3);
-}
-.product-summary__description {
-  width: 320px;
-  max-width: calc(100vw - 40px);
-}
-.product-summary__status {
-  height: auto;
-  padding: 0;
-}
-@media (hover: none) {
-  .product-summary__image:not(:disabled) .product-summary__image-edit {
-    opacity: 1;
-  }
-}
-.product-summary__menu {
-  display: flex;
-  flex-direction: column;
-  background: var(--bg-solid);
-  padding: var(--space-1);
-  border-radius: var(--r-2);
-  box-shadow: var(--shadow-2);
-}
-.product-summary__menu .ant-btn {
-  text-align: start;
-}
-</style>
+<style scoped src="./productDetailSummary.css"></style>
