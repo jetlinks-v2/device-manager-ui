@@ -257,6 +257,6 @@ export function useIotDeviceDetailRealtime(options: RealtimeOptions) {
   return {
     view: { realtimeProperties, overviewRealtimeProperties, realtimeEvents, mergeRealtimePropertyValue, propertySnapshotState, retryPropertySnapshot,
       setPropertyPageRealtimeKeys(keys: string[]) { propertyPageKeys.value = keys } },
-    values, realtimeActive, syncPendingSelection, resetRealtimeValues, refreshRealtime, clearRealtimeSubscriptions, pauseRealtime, resumeRealtime,
+    values, realtimeActive, syncPendingSelection, resetRealtimeValues, refreshRealtime, clearStatus, clearRealtimeSubscriptions, pauseRealtime, resumeRealtime,
   }
 }

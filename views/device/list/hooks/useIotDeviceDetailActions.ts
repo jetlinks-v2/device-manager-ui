@@ -29,7 +29,7 @@ interface ActionOptions {
   isActive: () => boolean
   markPendingFullReload: () => void
   recheckMember: () => void
-  loadAll: () => Promise<void>
+  reloadAfterStatusChange: () => Promise<void>
   loadWorkbench: (context: DetailLoad) => Promise<void>
   hasWorkbench?: () => boolean
 }
@@ -143,7 +143,7 @@ export function useIotDeviceDetailActions(options: ActionOptions) {
         : disabled ? 'IotDeviceDetail.detail.enabledMessage' : 'IotDeviceDetail.detail.disabledMessage'
       onlyMessage(t(message, { name: current.name }))
       if (deleting) backToDeviceList()
-      else await options.loadAll()
+      else await options.reloadAfterStatusChange()
     } catch (error) {
       if (!currentAction()) return
       if (!options.isActive()) return options.markPendingFullReload()
