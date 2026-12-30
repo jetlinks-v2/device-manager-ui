@@ -442,3 +442,49 @@ test('inline units preserve zero, custom values and clearing without mutating pi
   inline.value=false;await flush()
   assert.equal(picker().props.bordered,true)
 })
+
+test('readonly scalar properties omit duplicate definition and readwrite blocks while structured enum properties keep details', async t => {
+  const shell=passthrough('definition')
+  const load=createComponentLoader({
+    'vue-i18n':{useI18n:()=>({t:key=>key,locale:vue.ref('zh')})},
+    '../Metadata/components/Type/Parameters.vue':{default:passthrough('parameters'),__esModule:true},
+    '../Metadata':{TypeSelect:passthrough('type-select'),getMetadataTypeIcon:presentation.getMetadataTypeIcon,getMetadataTypeLabel:presentation.getMetadataTypeLabel},
+    './ModelDefinition.vue':{default:shell,__esModule:true},
+    '../Metadata/components/Object/InlineFields.vue':{default:passthrough('inline-fields'),__esModule:true},
+    './useReadonlyMetadata':{useReadonlyMetadata:()=>({readonlyValue:()=>'device'})},
+  })
+  const Fields=load(path('../../../jetlinks-web-core/src/components/Metadata/SectionEditor/ModelItemFields.vue')).default
+  const context=vue.reactive({kind:'properties',showAccessModes:true})
+  const record=vue.reactive({id:'cpu',valueType:{type:'double',scale:2},expands:{isProduct:true,source:'device',type:['report']}})
+  const view=createComponentRenderer()
+  const app=view.renderer.createApp({render:()=>vue.h(Fields,{context,record,index:0,editable:false,editing:{active:true,focus:'details',request:1},register:()=>()=>{}})})
+  for(const [name,tag] of Object.entries({AIcon:'icon','a-tooltip':'tooltip','a-checkbox-group':'modes'}))app.component(name,passthrough(tag))
+  app.mount(view.root);t.after(()=>app.unmount())
+  assert.equal(walk(view.root,node=>node.type==='definition').length,0,'readonly scalar property must not repeat its type definition')
+  assert.equal(walk(view.root,node=>node.text==='ThingModelEditor.readwrite').length,0,'readonly property must not repeat read/write summary')
+  record.valueType={type:'enum',elements:[{text:'Idle',value:'0'}]}
+  await flush()
+  assert.equal(walk(view.root,node=>node.type==='definition').length,1,'readonly enum property keeps structured choices')
+  assert.equal(walk(view.root,node=>node.type==='definition')[0].props['details-only'],true)
+})
+
+test('expanded readonly property controls prefer real parameter summary over synthetic example', async t => {
+  const shell=passthrough('field')
+  const Control=createComponentLoader({
+    'vue-i18n':{useI18n:()=>({t:key=>key})},
+    '@jetlinks-web-core/components/Editable/index.vue':{default:inlinePicker,__esModule:true},
+    '../Metadata':{...presentation,EditTableFormItem:shell,TypeSelect:shell,BooleanSelect:shell},
+    './model':{modelTypeSummary:(_v,_t,units,includeUnit)=>[...(includeUnit&&units?.length?[units[0].label]:[]),'scale:2']},
+    './useReadonlyMetadata':{useReadonlyMetadata:()=>({readonlyValue:(record,field)=>field==='valueType'?record.valueType.type:record.expands.source})},
+  })(path('../../../jetlinks-web-core/src/components/Metadata/SectionEditor/ModelItemControls.vue')).default
+  const record=vue.reactive({id:'cpu',name:'CPU',valueType:{type:'double',scale:2,unit:'percent'},expands:{source:'device',type:['report']}})
+  const editing=vue.reactive({active:false,focus:'details',request:0})
+  const view=createComponentRenderer()
+  const app=view.renderer.createApp({render:()=>vue.h(Control,{field:'type',record,index:0,context:{kind:'properties',unitOptions:[{value:'percent',label:'百分比(%)',symbol:'%'}]},editable:false,editing})})
+  for(const [name,tag] of Object.entries({AIcon:'icon','a-tooltip':'tooltip'}))app.component(name,passthrough(tag))
+  app.mount(view.root);t.after(()=>app.unmount())
+  assert.equal(walk(view.root,node=>String(node.props?.class||'').includes('model-example')).length,1,'collapsed card retains example')
+  editing.active=true;await flush()
+  assert.equal(walk(view.root,node=>String(node.props?.class||'').includes('model-example')).length,0,'expanded readonly card hides placeholder example when real summary exists')
+  assert.ok(walk(view.root,node=>String(node.props?.class||'').includes('model-cell-summary')&&node.text.includes('百分比(%)')).length)
+})

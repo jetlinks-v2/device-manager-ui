@@ -454,3 +454,102 @@ test('the save adapter retains failed drafts and edits made during a request, an
   const stale=adapter.save();await flush();product.current={id:'two',metadata:'{"properties":[]}'};resolveRequest({success:true})
   assert.equal(await stale,false);assert.equal(product.current.id,'two');assert.equal(updates.length,1)
 })
+
+test('property identifier column uses explicit required message instead of bare column title',async t=>{
+  const columns=compile('../views/device/components/Metadata/Base/columns.tsx',{
+    '../../../../../api/instance':{},'lodash-es':lodash,'@jetlinks-web-core/utils/comm':{onlyMessage(){}},
+    '../../../../../components/Metadata/consts':metadataConsts,'../../../../../components/Metadata/context':metadataContext,
+    '@jetlinks-web-core/locales':{global:{t:key=>key,locale:vue.ref('zh')}},
+  },{ref:vue.ref,watch:vue.watch,computed:vue.computed,provide:vue.provide,inject:vue.inject})
+  const fixture=mountEditor([{...row(''),name:''}]);t.after(fixture.dispose)
+  const scope=vue.effectScope();t.after(()=>scope.stop())
+  fixture.props.columns=scope.run(()=>columns.useColumns(vue.toRef(fixture.props,'dataSource'),'properties','product',vue.ref({}),vue.ref({}))).columns.value
+  await flush()
+  assert.equal(await fixture.editor.validate(),false)
+  assert.equal(fixture.editor.errors.value['0-id'],'Base.Base.640395-9')
+  assert.notEqual(fixture.editor.errors.value['0-id'],'Base.columns.448718-14')
+  assert.equal(fixture.editor.errors.value['0-name'],'Base.columns.448718-19')
+})
+
+test('save adapter tracks 5-state saveStatus, rejects HTTP 200 success:false, coordinates device metrics and supports discardAll',async t=>{
+  const previousWindow=globalThis.window
+  globalThis.window={addEventListener(){},removeEventListener(){}}
+  const prop=row('temp')
+  const metadata=vue.ref([prop]),initial={id:'dev-1',productId:'prod-1',metadata:JSON.stringify({properties:[prop]})}
+  const metricCalls=[],committed=[],accepted=[]
+  let discarded=0
+  const device=vue.reactive({current:initial,setCurrent(value){this.current=value;metadata.value=JSON.parse(value.metadata).properties}})
+  let metadataResp=async()=>({success:false,status:200,message:'Metadata write failed'})
+  let metricResp=async()=>({success:true})
+  const module=compile('../views/device/components/Metadata/Base/hooks/useModelEditor.ts',{
+    vue,'vue-router':{onBeforeRouteLeave(){},onBeforeRouteUpdate(){}},'ant-design-vue':{Modal:{confirm(){}}},
+    'vue-i18n':{useI18n:()=>({t:key=>key})},'lodash-es':lodash,
+    '@jetlinks-web/utils':{EventEmitter:{subscribe(){},unSubscribe(){},emit(){}},getToken:()=>false,onlyMessage(){}},
+    '@jetlinks-web-core/store':{useAuthStore:()=>({hasPermission:()=>true}),useMenuStore:()=>({})},
+    '../../../../../../store/instance':{useInstanceStore:()=>device},'../../../../../../store/product':{useProductStore:()=>({current:{}})},
+    '../../../../../../api/instance':{saveMetric:async(id,propId,metrics)=>{metricCalls.push({id,propId,metrics});return metricResp()},saveDeviceVirtualProperty:async()=>({success:true})},
+    '../../../../../../api/product':{saveProductVirtualProperty:async()=>({success:true})},
+    '../../metadata':{updateMetadata:(_kind,items,detail)=>({...detail,metadata:JSON.stringify({...JSON.parse(detail.metadata),properties:items})}),asyncUpdateMetadata:(_target,value)=>metadataResp(value)},
+    './index':{useMetadata:(_target,kind)=>({data:kind==='tags'?vue.ref([]):metadata,noEdit:vue.ref({}),productNoEdit:vue.ref({})}),useOperateLimits:()=>({hasOperate:()=>false})},
+    '../columns':{useColumns:()=>({columns:vue.ref([])}),useSaveUnit:()=>({unitOptions:vue.ref([])})},
+    '../utils':{sourceType:[{value:'device',label:'Device'},{value:'manual',label:'Manual'}]},
+    '@jetlinks-web-core/utils/utils':{isNoCommunity:true},
+  })
+  let adapter
+  const view=createComponentRenderer(),app=view.renderer.createApp({setup(){adapter=module.useModelEditor({target:'device',type:'properties',permission:true,readonly:false});return()=>vue.h('div')}})
+  app.mount(view.root)
+  t.after(()=>{app.unmount();globalThis.window=previousWindow})
+
+  adapter.editor.value={
+    validate:async()=>structuredClone(vue.toRaw(adapter.dataSource.value)),
+    accept:value=>accepted.push(value),
+    discard:()=>{discarded++},
+    dirty:true,
+    dirtyCount:1,
+  }
+  const metricsDraft=[{id:'hot',name:'Hot',value:60}]
+  adapter.dataSource.value[0].expands.metrics=metricsDraft
+  const unregister=adapter.registerDeviceMetrics({
+    record:adapter.dataSource.value[0],
+    isDirty:()=>true,
+    getMetrics:()=>metricsDraft,
+    onCommitted:saved=>committed.push(saved),
+  })
+  t.after(unregister)
+
+  assert.equal(adapter.saveStatus.value,'idle')
+  assert.equal(await adapter.save(),false,'HTTP 200 with success:false must fail')
+  assert.equal(adapter.saveStatus.value,'error')
+  assert.equal(adapter.saveError.value,'Metadata write failed')
+  assert.equal(metricCalls.length,0)
+  assert.equal(accepted.length,0)
+
+  // Metadata succeeds, but saveMetric fails -> must stay in error and skip accept/onCommitted
+  metadataResp=async()=>({success:true})
+  metricResp=async()=>({success:false,message:'Metric API failed'})
+  assert.equal(await adapter.save(),false)
+  assert.equal(adapter.saveStatus.value,'error')
+  assert.equal(adapter.saveError.value,'Metric API failed')
+  assert.equal(metricCalls.length,1)
+  assert.equal(committed.length,0)
+  assert.equal(accepted.length,0)
+
+  // Retry succeeds -> both metadata and metrics commit
+  metricResp=async()=>({success:true})
+  assert.equal(await adapter.save(),true)
+  assert.equal(adapter.saveStatus.value,'saved')
+  assert.equal(adapter.saveError.value,'')
+  assert.equal(metricCalls.length,2)
+  assert.deepEqual(committed,[metricsDraft])
+  assert.equal(accepted.length,1)
+
+  adapter.markEdited()
+  assert.equal(adapter.saveStatus.value,'idle')
+
+  adapter.saveError.value='Some error'
+  adapter.saveStatus.value='error'
+  adapter.discardAll()
+  assert.equal(discarded,1)
+  assert.equal(adapter.saveError.value,'')
+  assert.equal(adapter.saveStatus.value,'idle')
+})
