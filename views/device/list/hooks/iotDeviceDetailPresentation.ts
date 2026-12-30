@@ -119,11 +119,12 @@ export function serializeRealtimePropertyValue(value: unknown): string {
 
 /** 同设备、同产品的回读只合并可比较的实时字段，其他定义及权限始终取自新响应。 */
 export function mergeIncomingDeviceRealtime(incoming: IotDevice, previous: IotDevice | null,
-  latestValues: Readonly<Record<string, DevicePropertyValue>>): IotDevice {
+  latestValues: Readonly<Record<string, DevicePropertyValue>>, afterStatusChange = false): IotDevice {
   if (!previous || previous.id !== incoming.id || previous.productKey !== incoming.productKey) return incoming
   const merged = { ...incoming }
   const seen = previous.lastSeenTimestamp, received = incoming.lastSeenTimestamp
-  if (typeof seen === 'number' && Number.isFinite(seen) && typeof received === 'number' && Number.isFinite(received) && seen > received) {
+  // 启停的回读状态以设备管理接口为准，连接推送的时间更新不代表新的启停操作。
+  if (!afterStatusChange && typeof seen === 'number' && Number.isFinite(seen) && typeof received === 'number' && Number.isFinite(received) && seen > received) {
     const { status, connectionStatus, lastSeen, lastSeenTimestamp, onlineAt, offlineAt } = previous
     Object.assign(merged, { status, connectionStatus, lastSeen, lastSeenTimestamp, onlineAt, offlineAt })
   }

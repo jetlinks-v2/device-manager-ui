@@ -55,6 +55,7 @@ function selectTree(keys: (string | number)[]) { if (keys.length) state.select(S
 .metric-object-navigation { display:flex; flex-direction:column; gap:12px; min-width:0; min-height:0; height:100%; }
 .metric-object-navigation__body { flex:1; min-height:0; overflow:hidden; display:flex; flex-direction:column; }
 .metric-object-navigation__list { flex:1; min-height:0; }
+.metric-object-navigation__list :deep(.stream-list__viewport) { scrollbar-gutter:auto; }
 .metric-object-navigation__tree { flex:1; min-height:0; overflow:auto; }
 .metric-object-navigation__object { position:relative; display:flex; align-items:center; gap:10px; width:100%; min-height:60px; margin-bottom:4px; text-align:left; border:0; background:transparent; padding:9px 8px; border-radius:6px; cursor:pointer; color:var(--ink-1); font:inherit; }
 .metric-object-navigation__object :deep(.ant-avatar) { flex:none; background:var(--bg-hover); color:var(--ink-3) }

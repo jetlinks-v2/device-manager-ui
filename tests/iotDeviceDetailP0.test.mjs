@@ -59,7 +59,11 @@ export function createDetail(t, {
     './useIotDeviceParentLink': { useIotDeviceParentLink: () => parent },
     './useDeviceLibrary': { useDeviceLibrary: () => ({ devices: vue.ref([]) }) },
     './useIotDataAccessRefresh': { useIotDataAccessRefresh(_project, callback) { refresh = callback } },
-    './useIotDeviceRouting': { resolveIotProjectId: current => current.project, buildIotDeviceListPath: project => project + '/devices' },
+    './useIotDeviceRouting': {
+      ...runtimeModules({ '@jetlinks-web-core/utils/project-runtime': {} }).load('views/device/list/hooks/useIotDeviceRouting.ts'),
+      resolveIotProjectId: current => current.project,
+      buildIotDeviceListPath: project => project + '/devices',
+    },
     './useDeviceListProvider': { useDeviceListProvider: () => vue.shallowRef(custom ? { detailContent: {} } : undefined) },
     './useDeviceDetailTabs': { useDeviceDetailTabs: () => vue.ref(extensions) },
     './useDeviceDetailPermissions': { useDeviceDetailPermissions: () => allowed },

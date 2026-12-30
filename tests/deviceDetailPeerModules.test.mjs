@@ -1061,6 +1061,88 @@ test('R0 refresh generations reject same-reference handoffs and stay isolated ac
   assert.deepEqual([first.current.name, second.detail.name], [undefined, 'refreshed'])
 })
 
+test('device toggles accept the read-back even when the last realtime state is newer', async t => {
+  const writes = []
+  const f = await mountDetail(t, {
+    device: { status: 'online', connectionStatus: 'online', lastSeenTimestamp: 100 }, properties: ['x'],
+    deviceApi: {
+      undeployDevice_api: async id => { writes.push(['disable', id]); return { status: 200 } },
+      deployDevice_api: async id => { writes.push(['enable', id]); return { status: 200 } },
+    },
+  })
+  const oldStatus = f.statusCallbacks.at(-1)
+  const before = f.state.device.value
+  const disabledRead = Promise.withResolvers()
+  f.service.getDevice = () => disabledRead.promise
+  f.propertyCallbacks.at(-1)({ property: 'x', value: 42, timestamp: 250 })
+  oldStatus({ state: 'offline', timestamp: 200 })
+  const disabling = f.state.toggleDeviceEnabled()
+  await flush()
+  oldStatus({ state: 'offline', timestamp: 300 })
+  disabledRead.resolve({ ok: true, data: { ...before, status: 'disabled', connectionStatus: 'disabled' } })
+  await disabling
+  assert.equal(f.state.device.value.connectionStatus, 'disabled')
+  assert.equal(f.state.isDeviceDisabled.value, true)
+  assert.equal(f.state.realtimeProperties.value[0].value, '42')
+  oldStatus({ state: 'offline', timestamp: 400 })
+  assert.equal(f.state.isDeviceDisabled.value, true)
+  assert.equal(f.activeStatus(), 1)
+
+  f.statusCallbacks.at(-1)({ state: 'notActive', timestamp: 500 })
+  f.service.getDevice = async () => ({ ok: true, data: { ...before, status: 'offline', connectionStatus: 'offline' } })
+  await f.state.toggleDeviceEnabled()
+  assert.deepEqual(writes, [['disable', 'A'], ['enable', 'A']])
+  assert.equal(f.state.isDeviceDisabled.value, false)
+  assert.equal(f.state.device.value.connectionStatus, 'offline')
+  f.statusCallbacks.at(-1)({ state: 'online', timestamp: 600 })
+  assert.equal(f.state.device.value.connectionStatus, 'online')
+})
+
+test('enable accepts a new online push while the property snapshot is pending', async t => {
+  const f = await mountDetail(t, {
+    device: { status: 'disabled', connectionStatus: 'disabled' }, properties: ['x'],
+    deviceApi: { deployDevice_api: async () => ({ status: 200 }) },
+  })
+  const previous = f.statusCallbacks.at(-1)
+  const snapshot = Promise.withResolvers()
+  f.api.queryDashboard = () => snapshot.promise
+  f.service.getDevice = async () => ({ ok: true, data: { ...f.state.device.value, status: 'offline', connectionStatus: 'offline' } })
+  const enabling = f.state.toggleDeviceEnabled()
+  await flush()
+  assert.equal(f.state.device.value.connectionStatus, 'offline')
+  assert.equal(f.activeStatus(), 1)
+  const current = f.statusCallbacks.at(-1)
+  assert.notEqual(current, previous)
+  current({ state: 'online', timestamp: 500 })
+  previous({ state: 'notActive', timestamp: 600 })
+  assert.equal(f.state.device.value.connectionStatus, 'online')
+  snapshot.resolve({ result: [] })
+  await enabling
+  assert.equal(f.state.device.value.connectionStatus, 'online')
+  assert.equal(f.activeStatus(), 1)
+  assert.equal(f.statusCallbacks.at(-1), current)
+})
+
+test('a newer detail read still reconciles the completed disable without reusing an old status push', async t => {
+  const f = await mountDetail(t, {
+    device: { status: 'online', connectionStatus: 'online', lastSeenTimestamp: 100 },
+    deviceApi: { undeployDevice_api: async () => ({ status: 200 }) },
+  })
+  const old = { ...f.state.device.value }
+  f.statusCallbacks.at(-1)({ state: 'offline', timestamp: 200 })
+  const read = Promise.withResolvers()
+  f.service.getDevice = () => read.promise
+  const disabling = f.state.toggleDeviceEnabled()
+  await flush()
+  f.service.getDevice = async () => ({ ok: true, data: { ...old, status: 'disabled', connectionStatus: 'disabled' } })
+  await f.state.onDetailContentChanged('A')
+  read.resolve({ ok: true, data: old })
+  await disabling
+  assert.equal(f.state.device.value.connectionStatus, 'disabled')
+  assert.equal(f.state.isDeviceDisabled.value, true)
+  assert.equal(f.activeStatus(), 1)
+})
+
 test('R1 failed enable verification blocks deletion and exposes a retry', async t => {
   const deleted = [], messages = []
   const f = await mountDetail(t, { device: { status: 'disabled' }, onlyMessage: key => messages.push(key),
