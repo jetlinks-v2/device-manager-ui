@@ -13,14 +13,13 @@
       </a-avatar>
       <div class="product-results__identity">
         <div class="product-results__name-row">
-          <a-tooltip :title="productDisplayName(record)">
-            <a-button
-              type="link"
-              class="product-results__name"
-              data-translate
-              @click="emit('view', record.id)"
-            >{{ productDisplayName(record) }}</a-button>
-          </a-tooltip>
+          <EntityNameLink
+            class="product-results__name"
+            :text="productDisplayName(record)"
+            :tooltip="productDisplayName(record)"
+            data-translate
+            @click="emit('view', record.id)"
+          />
           <RegistryComponent page-code="device/Product" code="name-badges" :record="record" />
         </div>
         <a-tooltip :title="record.id"><small>{{ record.id }}</small></a-tooltip>
@@ -260,7 +259,7 @@ import { useRetainedScroll } from '@jetlinks-web-core/hooks/useRetainedScroll'
 import type { ThemeConfig } from 'ant-design-vue/es/config-provider/context'
 import { createReusableTemplate, useElementSize } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
-import { VirtualTable } from '@jetlinks-web-core/components'
+import { EntityNameLink, VirtualTable } from '@jetlinks-web-core/components'
 import VirtualScroll from '@jetlinks-web-core/components/VirtualScroll/index.vue'
 import TableActions, { TableActionsItem } from '@jetlinks-web-core/components/TableActions'
 import JPermissionButton from '@jetlinks-web-core/components/PermissionButton'
@@ -487,29 +486,6 @@ function actionTooltip(action: ProductListAction) {
 .product-results__name {
   min-width: 0;
   max-width: 100%;
-  height: auto;
-  padding: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 500;
-}
-.product-results__name :deep(> span) {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.product-results__name.ant-btn.ant-btn-link {
-  color: var(--jet-theme-text, var(--ink-1));
-  transition: color var(--duration-fast, 160ms) var(--ease-out, ease);
-}
-.product-results__name.ant-btn.ant-btn-link:not(:disabled):is(:hover, :focus-visible) {
-  color: var(--primary-color, var(--jet-theme-primary));
-}
-.product-results__name.ant-btn.ant-btn-link:not(:disabled):active {
-  color: var(--primary-color-active, var(--jet-theme-primary-active, var(--primary-color)));
 }
 .product-results__metadata {
   display: flex;

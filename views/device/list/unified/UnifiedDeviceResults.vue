@@ -2,7 +2,13 @@
   <DefineIdentity v-slot="{ record }">
     <div class="device-results__identity">
       <div class="device-results__name-row">
-        <a-tooltip :title="[record.name, deviceTime(record.createdAt) && t('UnifiedDeviceList.createdOn', { time: deviceTime(record.createdAt) })].filter(Boolean).join(' · ')"><a-button type="link" class="device-results__name" data-translate @click="openDetail(record)">{{ record.name }}</a-button></a-tooltip>
+        <EntityNameLink
+          class="device-results__name"
+          :text="record.name"
+          :tooltip="[record.name, deviceTime(record.createdAt) && t('UnifiedDeviceList.createdOn', { time: deviceTime(record.createdAt) })].filter(Boolean).join(' · ')"
+          data-translate
+          @click="openDetail(record)"
+        />
         <RegistryComponent page-code="device/Instance" code="name-badges" :record="record" />
         <a-tag v-if="model.showCategory && model.categoryLabels[record.category]" :title="model.categoryLabels[record.category]" :bordered="false">{{ model.categoryLabels[record.category] }}</a-tag>
       </div>
@@ -178,7 +184,7 @@ import type { ThemeConfig } from 'ant-design-vue/es/config-provider/context'
 import { createReusableTemplate, useNow } from '@vueuse/core'
 import { formatDeviceSessionDuration, formatDeviceSessionTimestamp } from '@jetlinks-web-core/components/RuntimeDiagnostics'
 import { useI18n } from 'vue-i18n'
-import { SplitterPane, VirtualScroll, VirtualTable } from '@jetlinks-web-core/components'
+import { EntityNameLink, SplitterPane, VirtualScroll, VirtualTable } from '@jetlinks-web-core/components'
 import type { UnifiedDevice } from '../../../../deviceListProvider'
 import { deviceAccess, deviceArea, deviceBrandModel, deviceConnectionTime, deviceGroup, deviceListColumns, deviceListSelectionWidth, deviceListTableWidth, deviceScopeIds, deviceTime, type UnifiedDeviceResultsModel } from './deviceListPresentation'
 import { useDeviceListViewport } from './useDeviceListViewport'
@@ -344,12 +350,8 @@ const [DefineEmpty, Empty] = createReusableTemplate()
 .device-results__card-actions :deep(.table-actions .ant-btn), .device-results__card .device-results__retry { width:44px; height:44px; }
 .device-results__identity { min-width:0; width:100%; }
 .device-results__name-row { display:flex; align-items:center; gap:6px; min-width:0; }
-.device-results__name { min-width:0; height:auto; padding:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:500; }
-.device-results__name :deep(> span) { display:block; min-width:0; overflow:hidden; text-overflow:ellipsis; }
-.device-results__name.ant-btn.ant-btn-link { color:var(--jet-theme-text); transition:color var(--duration-fast, 160ms) var(--ease-out, ease); }
-.device-results__name.ant-btn.ant-btn-link:not(:disabled):is(:hover, :focus-visible) { color:var(--primary-color, var(--jet-theme-primary)); }
-.device-results__name.ant-btn.ant-btn-link:not(:disabled):active { color:var(--primary-color-active, var(--jet-theme-primary-active, var(--primary-color))); }
-.device-results__name-row :deep(.ant-tag) { flex-shrink:0; max-width:45%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-inline-end:0; font-size:12px; border-radius:6px; background:var(--shell-control-bg, #f3f5f8); color:var(--shell-ink-2, var(--jet-theme-text-secondary)); }
+.device-results__name { min-width:0; }
+.device-results__name-row :deep(.ant-tag) { flex-shrink:0; max-width:45%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-inline-end:0; font-size:12px; border-radius:6px; background:var(--shell-control-bg, #f2f2f2); color:var(--shell-ink-2, var(--jet-theme-text-secondary)); }
 .device-results__metadata { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .device-results small { display:block; margin-top:3px; line-height:1.5; color:var(--jet-theme-text-secondary); font-size:12px; font-weight:400; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .device-results small.device-results__identifier {
@@ -410,9 +412,9 @@ const [DefineEmpty, Empty] = createReusableTemplate()
 .device-results small.device-results__duration { margin-top:0; }
 .device-results__activity-retry { display:flex; align-items:center; gap:4px; min-width:0; max-width:100%; height:20px; padding:0; overflow:hidden; font-size:12px; color:var(--jet-theme-text-secondary); }
 .device-results__activity-retry > .anticon { flex:none; }
-.device-results :deep(:is(.ant-btn, .ant-typography-copy):focus-visible) { outline:2px solid var(--shell-input-focus-border, #0284c7); outline-offset:2px; }
+.device-results :deep(:is(.ant-btn, .ant-typography-copy):focus-visible) { outline:2px solid var(--shell-input-focus-border, #111113); outline-offset:2px; }
 @media (prefers-reduced-motion:reduce) {
-  .device-results .device-results__name.ant-btn.ant-btn-link, .device-results__state-summary :deep(.device-results__state-trigger.ant-btn) { transition:none; }
+  .device-results__state-summary :deep(.device-results__state-trigger.ant-btn) { transition:none; }
 }
 .device-results__state small { font-variant-numeric:tabular-nums; }
 .device-results__card .device-results__activity-retry { margin-inline-start:auto; }
