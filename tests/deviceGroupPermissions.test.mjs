@@ -86,6 +86,16 @@ function createGroupManagementFixture(initialGrants = [], path = '/resources/dev
   return { grants, route, calls, state, stop: () => scope.stop() }
 }
 
+test('独立视频目录分组只认自身按钮授权', () => {
+  const f = createGroupManagementFixture(['iot-user-device-list:group-add'])
+  f.route.meta = { deviceList: { menuCode: 'video/devices', path: '/resources/video/devices', type: 'video' } }
+  assert.equal(f.state.canAddGroup.value, false)
+  f.grants.value = ['video/devices:group-add']
+  assert.equal(f.state.canAddGroup.value, true)
+  assert.equal(f.state.canDeleteGroup.value, false)
+  f.stop()
+})
+
 const initPage = read('../../../jetlinks-web-core/src/views/init-home/Menu/index.vue')
 const { descriptor: initDescriptor } = parse(initPage)
 const initScript = ts.createSourceFile('init-menu.ts', initDescriptor.scriptSetup.content, ts.ScriptTarget.Latest, true)

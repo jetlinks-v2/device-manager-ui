@@ -13,7 +13,27 @@ const { code } = await transform(source, { loader: 'ts', format: 'cjs' })
 const module = { exports: {} }
 vm.runInNewContext(code, { module, exports: module.exports, URLSearchParams })
 
-const { buildIotDeviceDetailPath, currentDeviceDocumentsTab } = module.exports
+const { buildIotDeviceDetailPath, buildIotDeviceListPath, getIotDeviceListMenuCode, getIotRouteDeviceId, currentDeviceDocumentsTab } = module.exports
+
+test('独立业务详情识别设备ID，离开到接入页或产品页立即清空', () => {
+  const route = { path: '/resources/video/devices/Detail/camera', params: { id: 'camera' },
+    meta: { deviceList: { menuCode: 'video/devices', path: '/resources/video/devices', type: 'video' } } }
+  assert.equal(getIotRouteDeviceId(route), 'camera')
+  for (const path of ['/resources/video/devices', '/resources/video/devices/save/camera', '/device/Product/Detail/camera']) {
+    assert.equal(getIotRouteDeviceId({ ...route, path }), '')
+  }
+  assert.equal(getIotRouteDeviceId({ params: { id: 'old-device' }, matched: [{ name: 'iot-user-device-list/Detail' }] }), 'old-device')
+})
+
+test('独立业务路由保留详情和返回上下文，查询参数不能更改菜单归属', () => {
+  const route = { path: '/resources/video/devices/Detail/camera',
+    meta: { deviceList: { menuCode: 'video/devices', path: '/resources/video/devices', type: 'video' } },
+    query: { type: 'device', menuCode: 'iot-user-device-list', path: '//elsewhere' } }
+  assert.equal(getIotDeviceListMenuCode(route), 'video/devices')
+  assert.equal(buildIotDeviceListPath('project', route), '/resources/video/devices')
+  assert.equal(buildIotDeviceDetailPath('project', 'camera/1', undefined, route), '/resources/video/devices/Detail/camera%2F1')
+  assert.equal(getIotDeviceListMenuCode({ meta: { deviceList: { menuCode: 'x', path: '//elsewhere' } } }), 'iot-user-device-list')
+})
 
 test('keeps the resource-center device-list entry when opening a detail page', () => {
   assert.equal(

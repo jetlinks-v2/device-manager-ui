@@ -10,10 +10,12 @@ const gatewayTerms = [{ column: 'productId$product-info', value: 'accessProvider
 const deviceTerms = [{ column: 'productId$product-info', value: 'accessProvider nin (agent-device-gateway,agent-media-device-gateway)' }]
 
 // 执行真实入口、能力检查与列表查询，仅用小型渲染器替换表格、网络及宿主依赖。
-function mount(t, { type, probe = async () => true, installed = true, privateMode = false } = {}) {
+function mount(t, { type, probe = async () => true, installed = true, privateMode = false, business = false } = {}) {
   const route = reactive(type === 'gateway'
     ? { name: 'edge', path: '/resources/devices/edge-nodes', query: {} }
     : { name: 'devices', path: '/resources/devices/list', query: type ? { type } : {} })
+  if (business) Object.assign(route, { path: '/resources/video/devices', query: {},
+    meta: { deviceList: { menuCode: 'video/devices', path: '/resources/video/devices', type: 'video' } } })
   const allowed = ref(true), view = ref(true), requests = [], sessions = [], guides = []
   const gateway = {
     id: 'gateway', order: 20, menuCode: 'iot-user-edge-node-list', terms: () => gatewayTerms,
@@ -79,6 +81,13 @@ function mount(t, { type, probe = async () => true, installed = true, privateMod
   t.after(() => app.unmount())
   return { route, requests, sessions, guides, allowed, view, find: tag => walk(root, node => node.type === tag)[0] }
 }
+
+test('独立视频入口不需要 type 参数即可只查询视频设备', async t => {
+  const f = mount(t, { business: true })
+  await flush()
+  assert.equal(f.sessions[0].list.activeType.value, 'video')
+  assert.deepEqual(f.requests.slice().sort(), [['rows', [{ column: 'kind', value: 'video' }]], ['status', [{ column: 'kind', value: 'video' }]]])
+})
 
 test('设备与边缘节点分别挂载，筛选保持实例，详情和批量子路由仍有出口', async t => {
   for (const privateMode of [true, false]) {

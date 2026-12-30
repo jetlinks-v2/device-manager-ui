@@ -4,6 +4,8 @@ import * as vue from 'vue'
 import { runtimeModules } from './helpers/runtimeModules.mjs'
 
 const hookPath = 'views/device/list/hooks/useIotDeviceDetailView.ts'
+const routing = runtimeModules({ '@jetlinks-web-core/utils/project-runtime': { getProjectIdFromLocation: () => '' } })
+  .load('views/device/list/hooks/useIotDeviceRouting.ts')
 const servicePath = 'views/device/list/services/iotDevice.service.ts'
 
 // 四组回归共用真实详情 Hook。组件内沿用 Vue 生命周期，单独执行时由 effectScope 释放侦听与订阅。
@@ -13,10 +15,10 @@ export function createDetail(t, {
   store = vue.reactive({ current: {}, setCurrent(value) { this.current = value } }),
   deviceApi = {}, onEmbeddedMetadataChanged, push = () => {}, onlyMessage = () => {},
   EventEmitter = { subscribe() {}, unSubscribe() {} },
-  service = {}, api = {}, observeRef, menu = {}, auth = {}, clipboard = {}, parent = {},
+  service = {}, api = {}, observeRef, menu = {}, auth = {}, clipboard = {}, parent = {}, routeEntry = {},
 } = {}) {
   const calls = [], statusCallbacks = [], propertyCallbacks = [], subscriptions = new Set()
-  const route = vue.reactive({ matched: [{ name: 'iot-user-device-list/Detail' }], params: { id }, query, project: 'P' })
+  const route = vue.reactive({ matched: [{ name: 'iot-user-device-list/Detail' }], params: { id }, query, project: 'P', ...routeEntry })
   const detail = {
     productKey: 'p', name: 'current', telemetry: [], rules: [], alarms: [],
     thingModelMetadata: { properties: properties.map(key => ({ id: key, expands: { isKeyMetric: true } })) },
@@ -59,7 +61,7 @@ export function createDetail(t, {
     './useIotDeviceParentLink': { useIotDeviceParentLink: () => parent },
     './useDeviceLibrary': { useDeviceLibrary: () => ({ devices: vue.ref([]) }) },
     './useIotDataAccessRefresh': { useIotDataAccessRefresh(_project, callback) { refresh = callback } },
-    './useIotDeviceRouting': { resolveIotProjectId: current => current.project, buildIotDeviceListPath: project => project + '/devices' },
+    './useIotDeviceRouting': { ...routing, resolveIotProjectId: current => current.project, buildIotDeviceListPath: project => project + '/devices' },
     './useDeviceListProvider': { useDeviceListProvider: () => vue.shallowRef(custom ? { detailContent: {} } : undefined) },
     './useDeviceDetailTabs': { useDeviceDetailTabs: () => vue.ref(extensions) },
     './useDeviceDetailPermissions': { useDeviceDetailPermissions: () => allowed },
@@ -94,6 +96,17 @@ export function createDetail(t, {
 
 // 作为其他测试的夹具导入时不重复注册本文件的用例。
 if (import.meta.main) {
+  test('独立业务详情读取目标设备，离开到接入页后不读取编辑ID', async t => {
+    const f = createDetail(t, { id: 'B', routeEntry: { path: '/resources/video/devices/Detail/B', matched: [],
+      meta: { deviceList: { menuCode: 'video/devices', path: '/resources/video/devices', type: 'video' } } } })
+    await f.state.ready
+    assert.equal(f.state.device.value.id, 'B')
+    f.route.path = '/resources/video/devices/save/C'
+    f.route.params.id = 'C'
+    await vue.nextTick()
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(f.state.device.value, null)
+  })
   for (const [handler, method, args, busy, idle] of [
     ['onCompleteTodo', 'completeTodo', ['todo', 'done'], 'todoBusyId', ''],
     ['onSnoozeTodo', 'snoozeTodo', ['todo', 'later'], 'todoBusyId', ''],
