@@ -43,7 +43,7 @@
                 :filter-option="filterOption"
                 :placeholder="$t('components.TagSearch.396210-2')"
                 style="width: 100%"
-                @change="(val) => handleChangeColumn(index, value)"
+                @change="handleChangeColumn(index)"
               />
             </div>
             <div class="value" style="flex: 1 1 0; min-width: 0">
@@ -175,7 +175,7 @@ const onDelete = (index) =>{
     formRef.value.validate()
 }
 
-const handleChangeColumn = (index, value) => {
+const handleChangeColumn = (index) => {
   formData.list[index].value = undefined
 }
 

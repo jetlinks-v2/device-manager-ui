@@ -33,6 +33,7 @@ test('null filters and configurations are treated as empty instead of crashing',
     { tagsFilter: [id('node-a')] },
   ], 1), ['node-a'])
   assert.deepEqual(nodeFilterOptions(options, 'id', null, null), options)
+  assert.deepEqual(nodeFilterOptions(null, 'id', null, null), [])
 })
 
 test('opening a previously saved duplicate retains the current group selection', () => {

@@ -37,6 +37,6 @@ export function nodeFilterOptions<T extends { value: string }>(
   // 标签和组合条件继续交给后端匹配，不把其中的 ID 当成独占绑定。
   const terms = validTerms(draft)
   const occupiedIds = Array.isArray(occupied) ? occupied.filter((id): id is string => typeof id === 'string') : []
-  if (column !== 'id' || terms.filter(term => term.column).length !== 1) return options
-  return options?.filter(option => option.value === currentId || !occupiedIds.includes(option.value))
+  if (column !== 'id' || terms.filter(term => term.column).length !== 1) return options ?? []
+  return (options ?? []).filter(option => option.value === currentId || !occupiedIds.includes(option.value))
 }
