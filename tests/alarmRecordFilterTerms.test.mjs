@@ -16,7 +16,7 @@ const fixtures = [
     scope: {
       type: 'and',
       terms: [
-        { column: 'sourceId$dev-instance', value: [{ column: 'productId', value: 'product-1', termType: 'eq' }] },
+        { column: 'targetId$dev-instance', value: [{ column: 'productId', value: 'product-1', termType: 'eq' }] },
         { column: 'targetType', value: 'device', termType: 'eq' },
       ],
     },
@@ -29,7 +29,7 @@ const fixtures = [
     scope: {
       type: 'and',
       terms: [
-        { column: 'sourceId', value: 'device-1', termType: 'eq' },
+        { column: 'targetId', value: 'device-1', termType: 'eq' },
         { column: 'targetType', value: 'device', termType: 'eq' },
       ],
     },

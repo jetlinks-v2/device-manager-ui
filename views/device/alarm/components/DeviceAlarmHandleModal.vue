@@ -7,7 +7,7 @@
     <template v-if="state.record">
       <a-descriptions :column="2" size="small">
         <a-descriptions-item :label="$t('DeviceAlarm.record.alarmName')">{{ state.record.alarmName || '—' }}</a-descriptions-item>
-        <a-descriptions-item :label="$t('DeviceAlarm.record.sourceDevice')">{{ state.record.sourceName || state.record.targetName || '—' }}</a-descriptions-item>
+        <a-descriptions-item :label="$t('DeviceAlarm.column.target')">{{ alarmObjectName(state.record) || '—' }}</a-descriptions-item>
         <a-descriptions-item :label="$t('DeviceAlarm.workspace.lastAlarmTime')">{{ formatApiTime(state.record.lastAlarmTime || state.record.alarmTime) }}</a-descriptions-item>
         <a-descriptions-item :label="$t('DeviceAlarm.record.reason')">{{ state.record.actualDesc || '—' }}</a-descriptions-item>
       </a-descriptions>
@@ -23,6 +23,7 @@
 </template>
 
 <script setup lang="ts">
+import { alarmObjectName } from '../workspaceUtils'
 import { useI18n } from 'vue-i18n'
 import { formatApiTime } from '../../list/services/iotDeviceDetailReal.service'
 import type { DeviceAlarmEvent } from '../workspaceTypes'

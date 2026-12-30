@@ -5631,7 +5631,7 @@
   "DeviceAlarm.scope.space": "空间",
   "DeviceAlarm.scope.deviceGroup": "分组",
   "DeviceAlarm.scope.add": "搜索并添加，可混选",
-  "DeviceAlarm.scope.common": "选择范围内共同的数值属性",
+  "DeviceAlarm.scope.common": "选择范围内的共同属性",
   "DeviceAlarm.scope.none": "没有可用的共同属性。请检查范围内是否有可见设备，且属性类型、单位和精度一致。",
   "DeviceAlarm.scope.trigger": "触发条件",
   "DeviceAlarm.scope.recovery": "恢复条件",

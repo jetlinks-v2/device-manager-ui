@@ -48,9 +48,9 @@
         class="alarm-record-table__device-link"
         @click="emit('device-alarm', record)"
       >
-        <j-ellipsis>{{ record.sourceName || record.targetName || '—' }}</j-ellipsis>
+        <j-ellipsis>{{ alarmObjectName(record) || '—' }}</j-ellipsis>
       </a-button>
-      <j-ellipsis v-else>{{ record.sourceName || record.targetName || '—' }}</j-ellipsis>
+      <j-ellipsis v-else>{{ alarmObjectName(record) || '—' }}</j-ellipsis>
     </template>
 
     <template #state="record">
@@ -116,7 +116,7 @@ import { formatApiTime } from '../../list/services/iotDeviceDetailReal.service'
 import { useDeviceDiagnosticsPanel } from '../../Instance/Detail/DeviceDocument/useDeviceDiagnosticsPanel'
 import { knowledgePreviewEnabled } from '../../Instance/Detail/DeviceDocument/useDeviceDocuments'
 import { enumText, enumValue } from '../utils'
-import { alarmDeviceId, alarmDuration, canHandleRecord } from '../workspaceUtils'
+import { alarmDeviceId, alarmDuration, alarmObjectName, canHandleRecord } from '../workspaceUtils'
 import type { AlarmLevelOption } from '../types'
 import type { DeviceAlarmEvent, HistoryTab } from '../workspaceTypes'
 
@@ -131,6 +131,7 @@ const props = defineProps<{
   error: boolean
   submittedTerms: ConditionFilterTerm[]
   deviceLink?: boolean
+  scoped?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -162,7 +163,7 @@ const columns = computed(() => [
     ellipsis: true,
   },
   {
-    title: $t('DeviceAlarm.workspace.alarmDevice'),
+    title: $t(props.scoped ? 'DeviceAlarm.column.target' : 'DeviceAlarm.workspace.alarmDevice'),
     dataIndex: 'sourceName',
     key: 'sourceName',
     scopedSlots: true,
@@ -208,7 +209,7 @@ function openDiagnostics(record: DeviceAlarmEvent) {
   openDiagnosticsPanel({
     kind: 'alarm',
     deviceId,
-    deviceName: record.sourceName || record.targetName,
+    deviceName: alarmObjectName(record),
     title: record.alarmName || record.alarmConfigName || $t('DeviceAlarm.title.page'),
     detail: record.actualDesc || record.triggerDesc,
     time: record.lastAlarmTime || record.alarmTime,

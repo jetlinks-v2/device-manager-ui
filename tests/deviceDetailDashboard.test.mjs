@@ -299,13 +299,13 @@ test('standalone properties load selected definitions, preserve zero and subscri
   view.stop(); assert.equal(context.subscriptions[0].disposed, true)
 })
 
-test('alarm query preserves source device and maps enum levels without duplicate initial requests', async () => {
+test('alarm query uses the device target and maps enum levels without duplicate initial requests', async () => {
   const context = await fixture()
   context.api.queryAlarmByDevice = async data => { context.calls.push(['alarms', data]); return { result: { data: [{ id: 'one', alarmName: 'Temperature', alarmTime: 1000, handleTime: 61000, level: { value: 1, text: 'Level one' }, state: { value: 'normal' } }] } } }
   const rows = await context.lib.loadAlarms('device-A', 4)
   assert.equal(rows[0].level, 'High'); assert.equal(rows[0].duration, '1.0 min')
   const query = context.calls.find(([kind]) => kind === 'alarms')[1]
-  assert.deepEqual(query.terms[0].terms, [{ column: 'sourceId', value: 'device-A', termType: 'eq' }, { column: 'targetType', value: 'device', termType: 'eq' }])
+  assert.deepEqual(query.terms[0].terms, [{ column: 'targetId', value: 'device-A', termType: 'eq' }, { column: 'targetType', value: 'device', termType: 'eq' }])
 })
 
 test('alarm overview makes only the warning query and keeps the total, empty result and failure distinct', async () => {
@@ -322,7 +322,7 @@ test('alarm overview makes only the warning query and keeps the total, empty res
   assert.equal(queries[0].pageSize, 4)
   assert.deepEqual(queries[0].sorts, [{ name: 'alarmTime', order: 'desc' }])
   assert.deepEqual(queries[0].terms[0].terms, [
-    { column: 'sourceId', value: 'device-A', termType: 'eq' },
+    { column: 'targetId', value: 'device-A', termType: 'eq' },
     { column: 'targetType', value: 'device', termType: 'eq' },
     { column: 'state', value: 'warning', termType: 'eq' },
   ])

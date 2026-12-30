@@ -3,6 +3,7 @@ import dayjs from 'dayjs'
 import { useI18n } from 'vue-i18n'
 import { queryByDevice } from '@device-manager-ui/api/rule-engine/log'
 import { useProductStore } from '@device-manager-ui/store/product'
+import { deviceAlarmTerms } from '../../../alarm/recordScope'
 import { buildQueryFilter, type ConditionFilterField, type ConditionFilterTerm } from '@jetlinks-web-core/components/ConditionFilter'
 
 interface ProductAlarmRecord {
@@ -45,18 +46,11 @@ export function useProductAlarmRecords() {
   ])
   const tableParams = computed(() => ({ terms: buildTerms() }))
 
-  /**
-   * 产品告警由产品下设备的阈值预处理器产生，必须同时锁定设备目标与关联产品。
-   * 使用设备告警专用接口，避免通用告警查询将其他目标类型混入结果。
-   */
   function buildTerms() {
     const filter = buildQueryFilter(submittedTerms.value, filterFields.value)
     const productId = productStore.current?.id
     if (!productId) return []
-    return [{ terms: [
-      { column: 'sourceId$dev-instance', value: [{ column: 'productId', value: productId, termType: 'eq' }] },
-      { column: 'targetType', value: 'device', termType: 'eq' },
-    ], type: 'and' }, ...(filter.terms || [])]
+    return [{ terms: deviceAlarmTerms(productId, 'productId'), type: 'and' }, ...(filter.terms || [])]
   }
   async function queryRecords(params: Record<string, unknown>, context?: { signal?: AbortSignal }) {
     // 产品摘要异步加载前不能发起无范围查询，避免短暂展示全量告警记录。

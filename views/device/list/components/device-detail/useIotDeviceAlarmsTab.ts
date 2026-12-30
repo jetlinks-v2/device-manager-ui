@@ -8,6 +8,7 @@ import {
   type ConditionFilterTerm,
 } from '@jetlinks-web-core/components/ConditionFilter'
 import { queryDefaultAlarmLevels } from '@device-manager-ui/views/device/alarm/service'
+import { deviceAlarmTerms } from '../../../alarm/recordScope'
 import type { AlarmLevelOption } from '@device-manager-ui/views/device/alarm/types'
 import { iotDeviceDetailRealApi } from '../../services/iotDeviceDetailReal.service'
 import { extractRows, formatApiTime } from '../../../../../utils/managementRecords'
@@ -178,14 +179,7 @@ export function useIotDeviceAlarmsTab(props: Readonly<IotDeviceAlarmsTabProps>) 
   function buildRecordTerms() {
     const filter = buildQueryFilter(submittedTerms.value, filterFields.value)
     return [
-      {
-        // 设备告警记录后端按 sourceId + targetType 限定设备范围，保持与标准版设备详情一致。
-        terms: [
-          { column: 'sourceId', value: props.device.id, termType: 'eq' },
-          { column: 'targetType', value: 'device', termType: 'eq' },
-        ],
-        type: 'and',
-      },
+      { terms: deviceAlarmTerms(props.device.id), type: 'and' },
       ...(Array.isArray(filter.terms) ? filter.terms : []),
     ]
   }

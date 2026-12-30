@@ -16,6 +16,7 @@
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'time'"><span class="alarm-history__tabular">{{ formatApiTime(state.tab === 'logs' ? record.alarmTime : record.handleTime) }}</span></template>
         <template v-else-if="column.key === 'type'">{{ enumText(record.handleType, '—') }}</template>
+        <template v-else-if="column.key === 'targetName'">{{ alarmObjectName(record) || '—' }}</template>
         <template v-else-if="column.key === 'description'">{{ record.description || record.describe || '—' }}</template>
         <template v-else-if="column.key === 'action'">
           <a-tooltip :title="$t('DeviceAlarm.record.detail')">
@@ -35,7 +36,7 @@
       <a-descriptions v-if="current" bordered :column="1" size="small">
         <a-descriptions-item :label="$t('DeviceAlarm.form.name')">{{ current.alarmConfigName || current.alarmName || '—' }}</a-descriptions-item>
         <a-descriptions-item :label="$t('DeviceAlarm.record.alarmTime')">{{ formatApiTime(current.alarmTime) }}</a-descriptions-item>
-        <a-descriptions-item :label="$t('DeviceAlarm.record.sourceDevice')">{{ current.sourceName || current.targetName || '—' }}</a-descriptions-item>
+        <a-descriptions-item :label="$t('DeviceAlarm.column.target')">{{ alarmObjectName(current) || '—' }}</a-descriptions-item>
         <a-descriptions-item :label="$t('DeviceAlarm.record.condition')">{{ current.triggerDesc || '—' }}</a-descriptions-item>
         <a-descriptions-item :label="$t('DeviceAlarm.record.reason')">{{ current.actualDesc || '—' }}</a-descriptions-item>
         <template v-if="state.tab === 'handles'">
@@ -54,6 +55,7 @@ import dayjs, { type Dayjs } from 'dayjs'
 import { useI18n } from 'vue-i18n'
 import { formatApiTime } from '../../list/services/iotDeviceDetailReal.service'
 import { enumText } from '../utils'
+import { alarmObjectName } from '../workspaceUtils'
 import type { AlarmHistoryState, DeviceAlarmEvent, HistoryTab } from '../workspaceTypes'
 const props = defineProps<{ state: AlarmHistoryState; range: [Dayjs, Dayjs] | null; ruleKey: string }>()
 const emit = defineEmits<{
@@ -72,7 +74,7 @@ function onRangeChange(value: [Dayjs, Dayjs] | [string, string] | null) {
 watch(() => [props.ruleKey, props.state.tab], () => { current.value = undefined })
 const columns = computed(() => props.state.tab === 'logs' ? [
   { title: $t('DeviceAlarm.record.alarmTime'), dataIndex: 'alarmTime', key: 'time', width: 180 },
-  { title: $t('DeviceAlarm.record.sourceDevice'), dataIndex: 'sourceName', key: 'sourceName', ellipsis: true },
+  { title: $t('DeviceAlarm.column.target'), dataIndex: 'targetName', key: 'targetName', ellipsis: true },
   { title: $t('DeviceAlarm.record.reason'), dataIndex: 'actualDesc', key: 'actualDesc', ellipsis: true },
   { title: $t('DeviceAlarm.column.action'), key: 'action', width: 60 },
 ] : [

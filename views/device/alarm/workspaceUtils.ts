@@ -16,14 +16,20 @@ export function canHandleRecord(record: DeviceAlarmEvent) {
     && Number.isFinite(record.alarmTime)
 }
 
-/** 优先使用设备来源 ID，兼容只保存了设备告警目标的旧记录。 */
+/** 范围告警可由外接设备触发，详情入口应跟随告警目标。 */
 export function alarmDeviceId(record: DeviceAlarmEvent) {
+  if (record.alarmConfigSource === 'alarmCenter') return record.targetType === 'device' ? record.targetId?.trim() || undefined : undefined
   const sourceId = record.sourceId?.trim()
   if (sourceId && (!record.sourceType || record.sourceType === 'device')) return sourceId
 
   const targetId = record.targetId?.trim()
   if (targetId && record.targetType === 'device') return targetId
   return undefined
+}
+
+export function alarmObjectName(record?: Partial<DeviceAlarmEvent>) {
+  if (record?.alarmConfigSource === 'alarmCenter') return record.targetName || record.targetId
+  return record?.sourceName || record?.targetName
 }
 
 export function alarmDuration(record: DeviceAlarmEvent, now: number) {

@@ -19,7 +19,7 @@ import { useDeviceAlarmDetail } from '../views/device/list/components/device-det
 import type { IotDevice } from '../views/device/list/types'
 import { useDeviceAlarmRecords } from '../views/device/alarm/hooks/useDeviceAlarmRecords'
 import { handleDeviceAlarm } from '../views/device/alarm/workspaceApi'
-import { alarmDeviceId, alarmDuration, canHandleRecord } from '../views/device/alarm/workspaceUtils'
+import { alarmDeviceId, alarmDuration, alarmObjectName, canHandleRecord } from '../views/device/alarm/workspaceUtils'
 import { useDeviceAlarmHistory } from '../views/device/alarm/hooks/useDeviceAlarmHistory'
 import {
   buildPreprocessPayload,
@@ -53,6 +53,29 @@ test('alarm record resolves a device id from source first and device target as a
   assert.equal(alarmDeviceId({ id: 'record-b', targetType: 'device', targetId: ' device-b ' }), 'device-b')
   assert.equal(alarmDeviceId({ id: 'record-c', sourceType: 'product', sourceId: 'product-a', targetType: 'product', targetId: 'product-b' }), undefined)
   assert.equal(alarmDeviceId({ id: 'record-d', targetType: 'device', targetId: '   ' }), undefined)
+})
+
+test('scope records use the target for display and navigation even with a different probe', () => {
+  const row = { id: 'r1', alarmConfigSource: 'alarmCenter', sourceType: 'device', sourceId: 'sensor',
+    sourceName: 'Probe', targetType: 'device', targetId: 'D1', targetName: 'Pump' }
+  assert.equal(alarmDeviceId(row), 'D1')
+  assert.equal(alarmObjectName(row), 'Pump')
+  const room = { ...row, targetType: 'space', targetId: 'R1', targetName: 'Room' }
+  assert.equal(alarmDeviceId(room), undefined)
+  assert.equal(alarmObjectName(room), 'Room')
+})
+
+test('scope filters search the target and discard the previous source name filter', async () => {
+  const scoped = ref(false)
+  const { state, unmount } = mount(() => useDeviceAlarmRecords(ref('r1'), key => key, undefined, { scoped }))
+  state.search({ terms: [], where: '', filter: { terms: [{ column: 'sourceName', termType: 'like', value: '%sensor%', type: 'and' }] } })
+  assert.ok(state.fields.value.some(field => field.dataIndex === 'sourceName'))
+  scoped.value = true
+  await flush()
+  assert.deepEqual(state.submitted.value, [])
+  assert.ok(state.fields.value.some(field => field.dataIndex === 'targetName'))
+  assert.ok(!state.fields.value.some(field => field.dataIndex === 'sourceName'))
+  unmount()
 })
 
 test('rule keyword search groups three existing conditions and clears only the rule query', () => {
@@ -839,7 +862,7 @@ test('device alarm records and rule counts always constrain the requested device
   })
   await queryRuleRecords(undefined, { pageIndex: 0, pageSize: 10, terms: [{ column: 'sourceId', termType: 'eq', value: 'other-device' }] }, 'device-a')
   assert.deepEqual(calls[0].body.terms.slice(0, 2), [
-    { column: 'sourceId', termType: 'eq', value: 'device-a' },
+    { column: 'targetId', termType: 'eq', value: 'device-a' },
     { column: 'targetType', termType: 'eq', value: 'device' },
   ])
   assert.deepEqual(calls[0].body.terms[2], { terms: [{ column: 'sourceId', termType: 'eq', value: 'other-device' }] })
@@ -848,6 +871,8 @@ test('device alarm records and rule counts always constrain the requested device
   assert.ok(calls[1].body.terms.some((term: any) => term.column === 'sourceId' && term.value === 'device-a'))
   await queryActiveRuleCounts(['inherited-rule'], 'device-a')
   assert.ok(calls[2].body.filter.terms.some((term: any) => term.column === 'sourceId' && term.value === 'device-a'))
+  await queryRuleRecords('scope-1', { pageIndex: 0, pageSize: 10 }, 'device-a', undefined, undefined, true)
+  assert.ok(calls[3].body.terms.some((term: any) => term.column === 'targetId' && term.value === 'device-a'))
 })
 
 test('changing the device rebuilds record pagination and discards an old device response', async () => {
@@ -861,7 +886,7 @@ test('changing the device rebuilds record pagination and discards an old device 
   await flush()
   assert.notEqual(state.table.value.key, key)
   const current = state.table.value.request({ pageIndex: 0, pageSize: 10 })
-  assert.ok(pending[1].body.terms.some((term: any) => term.column === 'sourceId' && term.value === 'device-b'))
+  assert.ok(pending[1].body.terms.some((term: any) => term.column === 'targetId' && term.value === 'device-b'))
   pending[1].resolve(response('device-b-record'))
   assert.equal((await current).result?.data[0].id, 'device-b-record')
   pending[0].resolve(response('device-a-record'))
@@ -1709,8 +1734,8 @@ test('混合范围自动生成单输入和成员路径，按设备告警，编�
     [['product','in'], ['members','out'], ['contains','out'], 'direct'])
   assert.deepEqual(Object.keys(data.evaluation).sort(), ['input', 'recovery', 'trigger'])
   assert.deepEqual(data.evaluation.input.source.configuration, { property: 'temperature', providerId: 'device-data' })
-  assert.equal(data.evaluation.trigger.root.left.id, data.evaluation.input.id)
-  assert.equal(data.evaluation.recovery.root.left.id, data.evaluation.input.id)
+  assert.equal(data.evaluation.trigger!.root.left.id, data.evaluation.input.id)
+  assert.equal(data.evaluation.recovery!.root.left.id, data.evaluation.input.id)
   const row: Rule = { ...data, id: 'a', revision: 7, state: 'enabled' }
   const read = editScopeAlarm(row)!
   assert.equal(read.revision, 7)
@@ -1721,11 +1746,27 @@ test('混合范围自动生成单输入和成员路径，按设备告警，编�
   for (const extra of [{ activePeriod: {} }, { actions: {} }, { facts: [{}] }, { applicableWhen: {} }]) {
     assert.equal(editScopeAlarm({ ...row, evaluation: { ...row.evaluation, ...extra } }), undefined)
   }
-  row.evaluation.trigger.root.left.path = ['reading']
+  row.evaluation.trigger!.root.left.path = ['reading']
   assert.equal(editScopeAlarm(row), undefined)
-  row.evaluation.trigger.root.left.path = []
-  row.evaluation.trigger.root.type = 'logical'
+  row.evaluation.trigger!.root.left.path = []
+  row.evaluation.trigger!.root.type = 'logical'
   assert.equal(editScopeAlarm(row), undefined)
+})
+
+test('状态属性以布尔值触发和恢复，回填保留来源且不附加阈值', () => {
+  const form = newScopeAlarm(1)
+  form.roots = [{ objectType: 'device', objectId: 'D1' }]
+  form.providerId = 'device-runtime'
+  form.property = 'offlineState'
+  form.stateInput = true
+  const data = scopePayload(form)
+  assert.deepEqual(data.evaluation.input.source.configuration, { providerId: 'device-runtime', property: 'offlineState' })
+  assert.deepEqual(Object.keys(JSON.parse(JSON.stringify(data.evaluation))), ['input'])
+  const row = { ...data, id: 'alarm', revision: 1, state: 'disabled' }
+  const read = editScopeAlarm(row)!
+  assert.equal(read.stateInput, true)
+  assert.deepEqual(scopePayload(read), { ...data, id: 'alarm', revision: 1 })
+  assert.equal(editScopeAlarm({ ...row, evaluation: { ...data.evaluation, actions: {} } }), undefined)
 })
 
 test('单设备外部来源、空间归属与简单阈值边界', () => {

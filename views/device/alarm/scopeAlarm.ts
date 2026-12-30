@@ -1,4 +1,6 @@
 import { request, type Request } from '@jetlinks-web/core'
+import { isNumberProperty } from './utils'
+import type { ThingModelValueType } from './types'
 import type { IotAlarmTargetSelectQuery as Query } from './components/IotAlarmTargetSelect.vue'
 
 export const rootTypes = ['product', 'device', 'deviceGroup', 'space'] as const
@@ -9,10 +11,11 @@ export type Operator = 'gt' | 'ge' | 'lt' | 'le'
 export type Threshold = { operator: Operator; value?: number }
 export type Form = {
   id?: string; revision?: number; description?: string; name: string; level?: number; roots: Root[]
+  providerId?: string; stateInput?: boolean
   property?: string; sourceId?: string; inputId?: string; targetMode: Target; targetId?: string; targetType: 'device' | 'space'
   trigger: Threshold; recovery: Threshold
 }
-export type Property = { id: string; name: string; unit?: string }
+export type Property = { id: string; name: string; unit?: string; valueType?: ThingModelValueType; providerId: string }
 const paths = {
   product: { relationId: 'product', direction: 'in' },
   deviceGroup: { relationId: 'members', direction: 'out' },
@@ -21,7 +24,8 @@ const paths = {
 const urls = { device: '/device-instance', product: '/device/product', deviceGroup: '/device/group', space: '/space' }
 const http: Pick<Request, 'post'> = request
 const base = '/alarm/config'
-const providerId = 'device-data'
+const providers = ['device-data', 'device-runtime']
+export const propertyKey = (providerId = providers[0], property?: string) => property ? JSON.stringify([providerId, property]) : undefined
 const subjectType = 'device'
 export const operators = { gt: '>', ge: '≥', lt: '<', le: '≤' }
 export const complements = { gt: 'le', ge: 'lt', lt: 'ge', le: 'gt' } as const
@@ -52,8 +56,9 @@ export function scopePayload(form: Form) {
       { relationId: 'contains', direction: 'in', objectType: 'space' },
     ] } : undefined,
     evaluation: { input: { id: inputId, source: { provider: 'objects', sourceType: 'property',
-      configuration: { providerId, property }, subject: sourceId ? { type: subjectType, id: sourceId } : undefined } },
-      trigger: condition(inputId, form.trigger), recovery: condition(inputId, form.recovery) } }
+      configuration: { providerId: form.providerId ?? providers[0], property }, subject: sourceId ? { type: subjectType, id: sourceId } : undefined } },
+      trigger: form.stateInput ? undefined : condition(inputId, form.trigger),
+      recovery: form.stateInput ? undefined : condition(inputId, form.recovery) } }
 }
 
 export type Rule = ReturnType<typeof scopePayload> & {
@@ -71,7 +76,7 @@ export function editScopeAlarm(row: Rule): Form | undefined {
   if (row.detailReadable === false || !row.scopes?.length || !row.revision || row.subjectType !== subjectType ||
     !input?.id || e.activePeriod || e.actions || e.facts?.length || e.applicableWhen ||
     source?.provider !== 'objects' || source.sourceType !== 'property' ||
-    source.configuration?.providerId !== providerId || !source.configuration.property || 'parameters' in source.configuration ||
+    !providers.includes(source.configuration?.providerId) || !source.configuration.property || 'parameters' in source.configuration ||
     (source.subject && source.subject.type !== subjectType) ||
     (!singleDevice(row.scopes) && (source.subject || row.targetMode !== 'self')) ||
     !['self', 'fixed', 'resolved'].includes(row.targetMode) || !['device', 'space'].includes(row.targetType) ||
@@ -79,19 +84,19 @@ export function editScopeAlarm(row: Rule): Form | undefined {
       path[0].direction !== 'in' || path[0].objectType !== 'space')) ||
     !row.scopes.every(item => rootTypes.includes(item.objectType) &&
       Object.entries(scope(item)).every(([key, value]) => item[key as keyof typeof item] === value))) return
-  function parse(expr: ReturnType<typeof condition>): Threshold | undefined {
+  function parse(expr?: ReturnType<typeof condition>): Threshold | undefined {
     const node = expr?.root
     if (expr?.version !== 1 || node?.type !== 'binary' || !(node.operator in operators) || node.left?.type !== 'reference' ||
       node.left.id !== input.id || node.left.path?.length || node.right?.type !== 'literal' || !Number.isFinite(node.right.value) ||
       !['int', 'double'].includes(node.right.valueType)) return
     return { operator: node.operator, value: node.right.value }
   }
-  const trigger = parse(e.trigger)
-  const recovery = parse(e.recovery)
+  const stateInput = e.trigger == null && e.recovery == null
+  const { trigger, recovery } = stateInput ? newScopeAlarm() : { trigger: parse(e.trigger), recovery: parse(e.recovery) }
   if (!trigger || !recovery) return
   return { id: row.id, revision: row.revision, name: row.name, description: row.description, level: row.level,
     roots: row.scopes.map(({ objectType, objectId }) => ({ objectType, objectId })),
-    inputId: input.id, property: source.configuration.property, sourceId: source.subject?.id, targetMode: row.targetMode,
+    providerId: source.configuration.providerId, stateInput, inputId: input.id, property: source.configuration.property, sourceId: source.subject?.id, targetMode: row.targetMode,
     targetType: row.targetType === 'space' ? 'space' : 'device', targetId: row.targetId, trigger, recovery }
 }
 
@@ -116,8 +121,17 @@ export async function scopeOptions(type: RootType, { keyword, pageIndex, pageSiz
   return { data: page.data.map(item => ({ label: item.name || item.id, value: item.id })) }
 }
 
-export function commonProperties(roots: Root[]) {
-  return post<Property[]>(base + '/properties/_query', { subjectType, scopes: roots.map(scope), providerId })
+export async function commonProperties(roots: Root[]) {
+  const scopes = roots.map(scope)
+  const responses = await Promise.allSettled(providers.map(async providerId => {
+    const fields = await post<Property[]>(base + '/properties/_query', { subjectType, scopes, providerId })
+    return fields.filter(field => !field.valueType || isNumberProperty(field) || field.valueType.type === 'boolean')
+      .map(field => ({ ...field, providerId }))
+  }))
+  const options = responses.flatMap(result => result.status === 'fulfilled' ? result.value : [])
+  const failed = responses.find(result => result.status === 'rejected')
+  if (!options.length && failed) throw failed.reason
+  return options
 }
 export function scopeRules(pageIndex: number, keyword: string) {
   const terms = [{ column: 'subjectType', termType: 'eq', value: subjectType }]
@@ -129,5 +143,5 @@ export function scopeRules(pageIndex: number, keyword: string) {
 export const toggleRule = (row: Rule) => post<void>(base + '/' + encodeURIComponent(row.id) + (enabled(row) ? '/_disable' : '/_enable'), {})
 export const validate = (form: Form) => post(base + '/_validate', scopePayload(form))
 export const saveRule = (form: Form) => post<Rule>(base + '/detail/_save', scopePayload(form))
-export const simulate = (form: Form, value: number) =>
+export const simulate = (form: Form, value: number | boolean) =>
   post<'enter' | 'hold' | 'clear' | 'unknown'>(base + '/_simulate', { policy: scopePayload(form), value })

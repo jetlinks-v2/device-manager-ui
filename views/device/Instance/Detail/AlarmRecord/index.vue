@@ -33,12 +33,12 @@
               : $t('comm.table.empty-2')
         }}
       </template>
-      <template #sourceName="slotProps">
+      <template #targetName="slotProps">
         <div class="sourceName">
           <div class="name">{{ $t('Alarm.index.101383-0') }}</div>
-          <div class="deviceId" @click="() => gotoDevice(slotProps.sourceId)">
+          <div class="deviceId" @click="() => gotoDevice(slotProps.targetId || slotProps.sourceId)">
             <j-ellipsis>
-              {{ slotProps.sourceName }}
+              {{ slotProps.targetName || slotProps.sourceName }}
             </j-ellipsis>
           </div>
         </div>

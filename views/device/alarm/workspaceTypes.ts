@@ -4,6 +4,7 @@ import type { EnumLike } from './types'
 export interface DeviceAlarmEvent {
   id: string
   alarmConfigId?: string
+  alarmConfigSource?: string
   alarmRecordId?: string
   alarmName?: string
   alarmConfigName?: string

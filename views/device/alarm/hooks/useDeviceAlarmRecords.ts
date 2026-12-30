@@ -35,7 +35,8 @@ export function useDeviceAlarmRecords(
   const fields = computed<ConditionFilterField[]>(() => [
     { dataIndex: 'alarmName', title: t('DeviceAlarm.record.alarmName'), search: { type: 'string', defaultTermType: 'like' } },
     { dataIndex: 'id', title: t('DeviceAlarm.record.id'), search: { type: 'string', defaultTermType: 'eq' } },
-    { dataIndex: 'sourceName', title: t('DeviceAlarm.record.sourceDevice'), search: { type: 'string', defaultTermType: 'like' } },
+    { dataIndex: scoped?.value || deviceId ? 'targetName' : 'sourceName',
+      title: t(scoped?.value ? 'DeviceAlarm.column.target' : 'DeviceAlarm.record.sourceDevice'), search: { type: 'string', defaultTermType: 'like' } },
     { dataIndex: 'actualDesc', title: t('DeviceAlarm.record.reason'), search: { type: 'string', defaultTermType: 'like' } },
     { dataIndex: 'lastAlarmTime', title: t('DeviceAlarm.workspace.lastAlarmTime'), search: { type: 'date' } },
     ...(includeStatusField ? [{ dataIndex: 'state', title: t('DeviceAlarm.record.status'), search: { type: 'select' as const, options: [
@@ -44,6 +45,10 @@ export function useDeviceAlarmRecords(
     ] } }] : []),
   ])
   const revision = ref(0)
+  if (scoped) watch(scoped, () => {
+    terms.value = terms.value.filter(term => term.column !== 'sourceName' && term.column !== 'targetName')
+    submitted.value = submitted.value.filter(term => term.column !== 'sourceName' && term.column !== 'targetName')
+  })
   let disposed = false
   const effectiveTerms = computed<ConditionFilterTerm[]>(() => [
     ...(status.value !== 'all' ? [{ column: 'state', termType: 'eq', value: status.value }] : []),

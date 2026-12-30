@@ -4767,7 +4767,7 @@
   "DeviceAlarm.scope.space": "空間",
   "DeviceAlarm.scope.deviceGroup": "グループ",
   "DeviceAlarm.scope.add": "検索して追加（複数可）",
-  "DeviceAlarm.scope.common": "共通の数値プロパティを選択",
+  "DeviceAlarm.scope.common": "共通のプロパティを選択",
   "DeviceAlarm.scope.none": "共通の属性がありません。デバイスの権限、型、単位、精度を確認してください。",
   "DeviceAlarm.scope.trigger": "発生条件",
   "DeviceAlarm.scope.recovery": "復旧条件",

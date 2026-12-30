@@ -9,6 +9,7 @@ import { langKey } from "@jetlinks-web-core/utils/consts"
 import { ref, computed, onScopeDispose } from 'vue'
 import dayjs from 'dayjs'
 import { alarmRecordColumns } from './alarmRecordColumns'
+import { deviceAlarmTerms } from '../../../alarm/recordScope'
 import type { DeviceAlarmRecord } from '../../../list/components/device-detail/deviceDetailRecords'
 interface AlarmLevel { level: number | string; title?: string; i18nMessages?: Record<string, string> }
 interface AlarmAction { key: string; text: string; tooltip: { title: string }; onClick: () => unknown; popConfirm?: { title: string } }
@@ -43,55 +44,10 @@ export function useDeviceAlarmRecords(props: Readonly<DeviceAlarmRecordsProps>) 
   const currentAlarm = ref<DeviceAlarmRecord>({});
   const visibleDrawer = ref(false);
   const levelList = ref<AlarmLevel[]>([]);
-  const defaultParams = computed(() => {
-    return props.type === 'device'
-        ? {
-          sorts: [{name: 'alarmTime', order: 'desc'}],
-          "terms": [
-            {
-              "terms": [
-                {
-                  "column": "sourceId",
-                  "value": current.value.id,
-                  "termType": "eq"
-                },
-                {
-                  "column": "targetType",
-                  "value": "device",
-                  "termType": "eq"
-                }
-              ],
-              "type": "and"
-            }
-          ]
-        }
-        : {
-          sorts: [{name: 'alarmTime', order: 'desc'}],
-
-          "terms": [
-            {
-              "terms": [
-                {
-                  "column": "sourceId$dev-instance",
-                  "value": [
-                    {
-                      "column": "productId",
-                      "value": current.value.id,
-                      "termType": "eq"
-                    }
-                  ]
-                },
-                {
-                  "column": "targetType",
-                  "value": "device",
-                  "termType": "eq"
-                }
-              ],
-              "type": "and"
-            }
-          ]
-        };
-  })
+  const defaultParams = computed(() => ({
+    sorts: [{ name: 'alarmTime', order: 'desc' }],
+    terms: [{ type: 'and', terms: deviceAlarmTerms(current.value.id, props.type === 'device' ? 'targetId' : 'productId') }],
+  }))
   const handleSearch = (e: object) => {
     params.value = e;
   };

@@ -5630,7 +5630,7 @@
   "DeviceAlarm.scope.space": "Space",
   "DeviceAlarm.scope.deviceGroup": "Group",
   "DeviceAlarm.scope.add": "Search and add objects",
-  "DeviceAlarm.scope.common": "Choose a shared numeric property",
+  "DeviceAlarm.scope.common": "Choose a shared property",
   "DeviceAlarm.scope.none": "No common property. Check device visibility, types, units and precision.",
   "DeviceAlarm.scope.trigger": "Trigger when",
   "DeviceAlarm.scope.recovery": "Clear when",

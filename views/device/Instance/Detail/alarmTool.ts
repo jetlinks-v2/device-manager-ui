@@ -3,6 +3,7 @@ import {
   queryHistoryCount,
   queryLogList
 } from '../../../../api/rule-engine/log'
+import { deviceAlarmTerms } from '../../alarm/recordScope'
 import type {
   AiClientToolCall,
   AiClientToolDefinition
@@ -157,13 +158,7 @@ const buildDeviceAlarmRecordTerms = (
   const state = normalizeAlarmState(args.state || (toBoolean(args.onlyActive) ? 'warning' : undefined))
   const keyword = String(args.keyword || '').trim()
   const terms: any[] = [
-    {
-      terms: [
-        { column: 'sourceId', value: deviceId, termType: 'eq' },
-        { column: 'targetType', value: 'device', termType: 'eq' }
-      ],
-      type: 'and'
-    },
+    { terms: deviceAlarmTerms(deviceId), type: 'and' },
     ...buildTimeTerms(timeRange, timeColumn)
   ]
 
@@ -183,7 +178,7 @@ const buildDeviceAlarmRecordTerms = (
         { column: 'alarmName', termType: 'like', value: keyword },
         { column: 'triggerDesc', termType: 'like', value: keyword },
         { column: 'actualDesc', termType: 'like', value: keyword },
-        { column: 'sourceName', termType: 'like', value: keyword }
+        { column: 'targetName', termType: 'like', value: keyword }
       ]
     })
   }
@@ -208,6 +203,7 @@ const normalizeAlarmRecord = (item: Record<string, any>) => ({
   sourceId: item.sourceId,
   sourceName: item.sourceName,
   targetId: item.targetId,
+  targetName: item.targetName,
   targetType: item.targetType,
   handleTime: item.handleTime,
   handleType: item.handleType

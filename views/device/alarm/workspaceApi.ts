@@ -2,6 +2,7 @@
 import { deviceAlarmApi } from '../../../api/deviceAlarm'
 import { handlePreconditioning, query as queryRecords, queryByDevice, queryLogList, queryPreHandleHistory } from '../../../api/rule-engine/log'
 import { METRIC_ALARM_SOURCE } from './metricAlarm'
+import { deviceAlarmTerms } from './recordScope'
 import type { DeviceAlarmEvent, HistoryTab } from './workspaceTypes'
 
 export interface AlarmQuery {
@@ -49,10 +50,8 @@ export async function queryRuleRecords(
   const search = scoped && !deviceId ? queryRecords : queryByDevice
   const payload = { ...query, terms: [
     ...(ruleId ? [{ column: 'alarmConfigId', termType: 'eq', value: ruleId }] : []),
-    ...(deviceId ? [
-      { column: 'sourceId', termType: 'eq', value: deviceId },
-      { column: 'targetType', termType: 'eq', value: 'device' },
-    ] : scoped ? [{ column: 'alarmConfigSource', termType: 'eq', value: 'alarmCenter' }] : [iotRuleSource()]),
+    ...(deviceId ? deviceAlarmTerms(deviceId, ruleId && !scoped ? 'sourceId' : 'targetId')
+      : scoped ? [{ column: 'alarmConfigSource', termType: 'eq', value: 'alarmCenter' }] : [iotRuleSource()]),
     ...(state ? [{ column: 'state', termType: 'eq', value: state }] : []),
     { terms: query.terms || [] },
   ] }
@@ -74,7 +73,7 @@ export async function queryActiveRuleCounts(ruleIds: string[], deviceId?: string
     limit: ruleIds.length,
     filter: { terms: [
       { column: 'state', termType: 'eq', value: 'warning' },
-      ...(deviceId ? [{ column: 'sourceId', termType: 'eq', value: deviceId }, { column: 'targetType', termType: 'eq', value: 'device' }] : []),
+      ...(deviceId ? deviceAlarmTerms(deviceId, 'sourceId') : []),
       iotRuleSource(),
       { column: 'alarmConfigId', termType: 'in', value: ruleIds },
     ] },

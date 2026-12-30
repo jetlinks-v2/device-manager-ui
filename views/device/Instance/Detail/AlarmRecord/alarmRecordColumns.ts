@@ -132,8 +132,8 @@ export function alarmRecordColumns($t: (key: string) => string, type: string): C
             },
             {
               title: $t('Alarm.index.101383-13'),
-              dataIndex: 'sourceName',
-              key: 'sourceName',
+              dataIndex: 'targetName',
+              key: 'targetName',
               scopedSlots: true,
               width: 250,
               search: {

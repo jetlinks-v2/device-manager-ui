@@ -187,6 +187,7 @@
               v-else
               ref="recordTableRef"
               device-link
+              :scoped="showScope"
               :table-key="recordTable.key"
               :request="recordTable.request"
               :levels="levelOptions"
@@ -210,7 +211,7 @@
       destroy-on-close
       @cancel="history.close"
     >
-      <p class="alarm-history-caption">{{ history.selectedRecord?.alarmName }} · {{ history.selectedRecord?.sourceName || history.selectedRecord?.targetName }}</p>
+      <p class="alarm-history-caption">{{ history.selectedRecord?.alarmName }} · {{ alarmObjectName(history.selectedRecord) }}</p>
       <DeviceAlarmHistory
         :state="history.history"
         :range="history.range"
@@ -289,7 +290,7 @@ import { useDeviceAlarmHandling } from './hooks/useDeviceAlarmHandling'
 import { defaultCondition } from './conditions'
 import { useMetricAlarmEditor } from './hooks/useMetricAlarmEditor'
 import { metricAlarmRow, metricAlarmProperty, metricRuleSummary, type MetricAlarmRule } from './metricAlarm'
-import { alarmDeviceId } from './workspaceUtils'
+import { alarmDeviceId, alarmObjectName } from './workspaceUtils'
 import { buildIotDeviceDetailPath, resolveIotProjectId } from '../list/hooks/useIotDeviceRouting'
 import type { DeviceAlarmRow } from './types'
 import type { DeviceAlarmEvent } from './workspaceTypes'

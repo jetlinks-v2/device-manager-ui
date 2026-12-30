@@ -1,14 +1,14 @@
 // 看板沿用告警领域级别与设备记录权限，只查询当前设备的展示数据，不加载规则编辑资源。
 import dayjs from 'dayjs'
 import { queryDefaultAlarmLevels } from '../../../views/device/alarm/service'
+import { deviceAlarmTerms } from '../../../views/device/alarm/recordScope'
 import { iotDeviceDetailRealApi, formatApiTime } from '../../../views/device/list/services/iotDeviceDetailReal.service'
 import { recordOf, resultOf, textOf } from './summary'
 import type { AlarmOverview, RecentAlarmRecord } from '../shared'
 
 export function buildAlarmQuery(deviceId: string, limit: number) {
   return { pageIndex: 0, pageSize: limit, sorts: [{ name: 'alarmTime', order: 'desc' }],
-    terms: [{ terms: [{ column: 'sourceId', value: deviceId, termType: 'eq' },
-      { column: 'targetType', value: 'device', termType: 'eq' }], type: 'and' }] }
+    terms: [{ terms: deviceAlarmTerms(deviceId), type: 'and' }] }
 }
 
 export function buildCurrentAlarmQuery(deviceId: string, limit: number) {

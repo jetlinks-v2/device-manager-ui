@@ -22,14 +22,14 @@
         </div>
       </a-form-item>
       <a-form-item required :label="t('DeviceAlarm.form.property')">
-        <a-select v-model:value="form.property" show-search option-filter-prop="label"
+        <a-select :value="selectedKey" show-search option-filter-prop="label" @change="chooseProperty"
           :loading="loading" :options="options" :placeholder="text('common')" :disabled="loading || !options.length" />
         <a-alert v-if="!loading && form.roots.length && !options.length" show-icon type="warning"
           :message="error ? t('DeviceAlarm.workspace.listError') : text('none')">
           <template #action><a-button size="small" @click="loadProperties">{{ t('DeviceAlarm.workspace.retry') }}</a-button></template>
         </a-alert>
       </a-form-item>
-      <div class="pair">
+      <div v-if="!form.stateInput" class="pair">
         <a-form-item v-for="field in fields" :key="field" required :label="text(field)">
           <a-input-group compact>
             <a-select class="operator" :value="form[field].operator" :options="comparisons"
@@ -57,7 +57,8 @@
       </details>
       <a-alert v-if="valid" type="info" show-icon :message="summary" />
       <div class="trial">
-        <a-input-number v-model:value="sample" :addon-after="unit || undefined" :placeholder="text('sample')" />
+        <a-radio-group v-if="form.stateInput" v-model:value="stateSample" :options="states" />
+        <a-input-number v-else v-model:value="numberSample" :addon-after="unit || undefined" :placeholder="text('sample')" />
         <a-button :loading="testing" :disabled="!valid || busy" @click="test">{{ text(sample == null ? 'check' : 'simulate') }}</a-button>
         <span v-if="result" role="status">{{ text(result) }}</span>
       </div>
@@ -75,7 +76,7 @@
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import IotAlarmTargetSelect, { type IotAlarmTargetSelectOption as Option, type IotAlarmTargetSelectQuery as Query } from './IotAlarmTargetSelect.vue'
-import { rootTypes, singleDevice, operators, complements, thresholdOverlap, scopeOptions, commonProperties, saveRule, simulate, validate,
+import { rootTypes, singleDevice, operators, complements, thresholdOverlap, scopeOptions, commonProperties, propertyKey, saveRule, simulate, validate,
   type Form, type Operator, type Property, type Root, type RootType, type Rule } from '../scopeAlarm'
 
 const props = defineProps<{ initial: Form; levels: { label: string; value: number }[] }>()
@@ -125,9 +126,20 @@ const single = computed(() => singleDevice(form.roots))
 const properties = ref<Property[]>([])
 const loading = ref(false)
 const error = ref(false)
-const property = computed(() => properties.value.find(p => p.id === form.property))
+const selectedKey = computed(() => propertyKey(form.providerId, form.property))
+const property = computed(() => properties.value.find(p => propertyKey(p.providerId, p.id) === selectedKey.value))
+function chooseProperty(value?: unknown) {
+  const selected = properties.value.find(p => propertyKey(p.providerId, p.id) === value)
+  form.providerId = selected?.providerId
+  form.property = selected?.id
+  form.stateInput = selected?.valueType?.type === 'boolean'
+}
+const states = computed(() => [
+  { value: true, label: property.value?.valueType?.trueText || t('IotDeviceDetail.common.yes') },
+  { value: false, label: property.value?.valueType?.falseText || t('IotDeviceDetail.common.no') },
+])
 const unit = computed(() => property.value?.unit)
-const options = computed(() => properties.value.map(p => ({ value: p.id,
+const options = computed(() => properties.value.map(p => ({ value: propertyKey(p.providerId, p.id),
   label: [p.name, p.id, p.unit].filter(Boolean).join(' · ') })))
 let generation = 0
 let disposed = false
@@ -136,14 +148,14 @@ async function loadProperties() {
   properties.value = []
   loading.value = false
   error.value = false
-  if (!form.roots.length) { form.property = undefined; return }
+  if (!form.roots.length) { chooseProperty(); return }
   loading.value = true
   try {
     const roots = form.sourceId ? [{ objectType: 'device' as const, objectId: form.sourceId }] : form.roots
     const response = await commonProperties(roots)
     if (current !== generation) return
     properties.value = response
-    if (!property.value) form.property = undefined
+    if (!property.value || Boolean(form.stateInput) !== (property.value.valueType?.type === 'boolean')) chooseProperty()
   } catch { if (current === generation) error.value = true }
   finally { if (current === generation) loading.value = false }
 }
@@ -164,15 +176,19 @@ function setOperator(field: typeof fields[number], op: unknown) {
   if (field === 'trigger' && form.recovery.operator === complements[form.trigger.operator]) form.recovery.operator = complements[operator]
   form[field].operator = operator
 }
-const overlap = computed(() => thresholdOverlap(form.trigger, form.recovery))
+const overlap = computed(() => !form.stateInput && thresholdOverlap(form.trigger, form.recovery))
 const valid = computed(() => !!(form.name.trim() && form.level != null && form.roots.length && property.value &&
-  Number.isFinite(form.trigger.value) && Number.isFinite(form.recovery.value) && !overlap.value &&
+  (form.stateInput || (Number.isFinite(form.trigger.value) && Number.isFinite(form.recovery.value) && !overlap.value)) &&
   (form.targetMode !== 'fixed' || form.targetId)))
 const summary = computed(() => t('DeviceAlarm.scope.summary', {
-  name: property.value?.name || form.property, trigger: operators[form.trigger.operator] + ' ' + form.trigger.value + (unit.value || ''),
-  recovery: operators[form.recovery.operator] + ' ' + form.recovery.value + (unit.value || ''),
+  name: property.value?.name || form.property,
+  trigger: form.stateInput ? states.value[0].label : operators[form.trigger.operator] + ' ' + form.trigger.value + (unit.value || ''),
+  recovery: form.stateInput ? states.value[1].label : operators[form.recovery.operator] + ' ' + form.recovery.value + (unit.value || ''),
 }))
-const sample = ref<number>()
+const stateSample = ref<boolean>()
+const numberSample = ref<number>()
+const sample = computed(() => form.stateInput ? stateSample.value : numberSample.value)
+watch(selectedKey, () => { stateSample.value = numberSample.value = undefined })
 const result = ref('')
 const testing = ref(false)
 const saving = ref(false)

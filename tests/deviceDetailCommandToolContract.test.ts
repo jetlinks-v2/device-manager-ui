@@ -317,7 +317,8 @@ test('alarm handle rejects missing describe, other devices, and already handled 
           alarmConfigId: 'cfg-2',
           alarmTime: 1,
           state: { value: 'warning', text: '告警中' },
-          sourceId: 'device-other',
+          targetId: 'device-other',
+          sourceId: 'device-1',
         }],
         total: 1,
       },
@@ -348,7 +349,8 @@ test('already handled and valid warning alarms only send _handle after prepare',
     alarmConfigId: 'cfg-1',
     alarmTime: 1700000000000,
     state: { value: 'warning', text: '告警中' },
-    sourceId: 'device-1',
+    targetId: 'device-1',
+    sourceId: 'external-probe',
   }
   const handled = { ...warning, id: 'alarm-closed', state: { value: 'normal', text: '已处理' } }
   try {
