@@ -11,7 +11,7 @@
 
     <div class="product-category-tree__content">
       <a-spin :spinning="loading">
-        <a-tree
+        <AutoTree
           v-if="filteredTree.length"
           :selected-keys="selectedKeys"
           :expanded-keys="expandedKeys"
@@ -74,7 +74,7 @@
               </template>
             </IotTreeNodeRow>
           </template>
-        </a-tree>
+        </AutoTree>
         <CloudEmpty v-else :description="$t('Product.index.660348-39')" />
       </a-spin>
     </div>

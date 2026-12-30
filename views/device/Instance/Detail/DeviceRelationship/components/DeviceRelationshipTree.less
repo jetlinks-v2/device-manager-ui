@@ -32,18 +32,9 @@
     .tree-view {
       :deep(.ant-tree) {
         background-color: transparent;
-        .ant-tree-switcher {
-          line-height: 40px;
-        }
         .ant-tree-node-content-wrapper {
           flex: 1;
-          display: flex !important;
-          align-items: center;
-          padding: 4px 0;
-
-          &:hover {
-            background: none;
-          }
+          min-width: 0;
         }
 
         .ant-tree-title {

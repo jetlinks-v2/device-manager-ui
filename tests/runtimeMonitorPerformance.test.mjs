@@ -64,10 +64,12 @@ test('300-node host isolates clock, Buffer and session updates and keeps tree id
   const app = renderer.createApp(module.exports.default)
   app.config.warnHandler = () => {}
   app.component('a-input-search', empty); app.component('a-spin', pass)
-  app.component('a-tree', vue.defineComponent({ props: ['treeData', 'selectedKeys'], setup: (props, context) => {
+  const treeStub = vue.defineComponent({ props: ['treeData', 'selectedKeys'], setup: (props, context) => {
     vue.watch(() => props.treeData, () => treeRebuilds++)
     return () => vue.h('div', props.treeData.map(dataRef => vue.h('div', { key: dataRef.key }, context.slots.title?.({ dataRef }))))
-  } }))
+  } })
+  app.component('a-tree', treeStub)
+  app.component('AutoTree', treeStub)
   app.mount(make('root'))
   try {
     await vue.nextTick(); updated.length = 0

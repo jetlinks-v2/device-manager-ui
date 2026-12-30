@@ -39,7 +39,7 @@
             </a-input>
           </div>
           <div class="tree-container">
-            <a-tree
+            <AutoTree
               v-if='organizationTree?.length > 0'
                 v-model:checkedKeys="checkedKeys"
                 :tree-data="organizationTree"
@@ -53,7 +53,7 @@
               <template #title="{ name }">
                 <span>{{ name }}</span>
               </template>
-            </a-tree>
+            </AutoTree>
             <div v-else style='margin-top: 100px'>
               <j-empty />
             </div>

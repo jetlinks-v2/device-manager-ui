@@ -7,9 +7,9 @@
     </a-alert>
     <div class="metric-object-navigation__body" :aria-busy="state.loading.value">
       <a-skeleton v-if="tree && state.loading.value && !state.visibleNodes.value.length" active :title="false" :paragraph="{ rows:8 }" />
-      <a-tree v-else-if="tree && state.treeNodes.value.length" class="metric-object-navigation__tree" :tree-data="state.treeNodes.value" :field-names="{ key: 'ownerId', title: 'label' }" :selected-keys="selectedId ? [selectedId] : []" block-node :show-line="{ showLeafIcon:false }" default-expand-all @select="selectTree">
+      <AutoTree v-else-if="tree && state.treeNodes.value.length" class="metric-object-navigation__tree" :tree-data="state.treeNodes.value" :field-names="{ key: 'ownerId', title: 'label' }" :selected-keys="selectedId ? [selectedId] : []" block-node :show-line="{ showLeafIcon: false }" default-expand-all @select="selectTree">
         <template #title="node"><IotTreeNodeRow><template #icon><AIcon type="FolderOutlined" /></template><template #label>{{ node.label }}</template></IotTreeNodeRow></template>
-      </a-tree>
+      </AutoTree>
       <StreamList v-else-if="!tree" class="metric-object-navigation__list" :data="listNodes" :item-height="64" :loading="state.loading.value" :error="state.listError.value" :has-more="state.hasMore.value" role="list" tabindex="0" @load-more="state.loadMore" @retry="state.retry">
         <template #renderItem="node">
           <div role="listitem"><button type="button" class="metric-object-navigation__object" :aria-pressed="selectedId === node.ownerId" :title="[node.label, node.productName, node.ownerId, stateLabel(node)].filter(Boolean).join('\n')" @click="state.select(node.ownerId)">

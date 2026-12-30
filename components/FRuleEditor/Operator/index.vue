@@ -9,11 +9,14 @@
             />
             <div class="tree">
                 <j-scrollbar>
-                    <a-tree
+                    <AutoTree
                         :field-names="{ title: 'name', key: 'id' }"
                         :tree-data="data"
-                        :showLine="{ showLeafIcon: false }"
+                        :show-line="{ showLeafIcon: false }"
                         :show-icon="true"
+                        :height="0"
+                        :virtual="false"
+                        density="compact"
                         v-model:expandedKeys="expandedKeys"
                         @select="selectTree"
                     >
@@ -106,7 +109,7 @@
                                 </div>
                             </div>
                         </template>
-                    </a-tree>
+                    </AutoTree>
                 </j-scrollbar>
             </div>
         </div>

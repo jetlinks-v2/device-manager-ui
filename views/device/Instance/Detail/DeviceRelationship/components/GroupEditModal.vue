@@ -28,7 +28,7 @@
             </a-input>
           </div>
           <div class="tree-container">
-            <a-tree
+            <AutoTree
                 v-model:checkedKeys="checkedKeys"
                 :tree-data="organizationTree"
                 :field-names="{ children: 'children', title: 'name', key: 'id' }"
@@ -38,7 +38,7 @@
               <template #title="{ name }">
                 <span>{{ name }}</span>
               </template>
-            </a-tree>
+            </AutoTree>
           </div>
         </div>
 
