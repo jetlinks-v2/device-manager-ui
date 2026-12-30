@@ -125,6 +125,10 @@ function mountAssistant(t, props, options = {}) {
   const host = 'views/device/list/agent/DeviceDetailAgentHost.vue'
   // 仅替换网关网络、授权与注册表边界，真实页面决定助手归属、设备来源及可见页签。
   if (options.gateway) Object.assign(dependencies, {
+    '@jetlinks-web-core/components': {
+      DetailWorkspace: (props, { slots }) => vue.h('DetailWorkspace', props, [slots.header?.(), slots.default?.(), slots.overlays?.()]),
+    },
+    '@jetlinks-web-core/components/DocumentHelp': { __esModule: true, default: () => null },
     '@jetlinks-web-core/locales': { __esModule: true, default: { global: { t: (key, params) => params?.links ?? key } } },
     '@jetlinks-web-core/store': {
       useMenuStore: () => ({}), useAuthStore: () => ({ hasPermission: () => false }), useSystemStore: () => ({ showThreshold: options.propertyRules }),
@@ -145,7 +149,8 @@ function mountAssistant(t, props, options = {}) {
     '../services/gatewayProjectRuntime.service': {}, '../services/gatewayProjectRuntimeRealtime.service': {},
     '../services/runtimeQueryClient': {},
     './useGatewayBackendSupport': { useGatewayBackendSupport: () => ({ remoteModes: [], ...options.backendSupport }) },
-    './useRuntimeScope': { useRuntimeScope: () => ({ active: vue.ref(false), key: vue.ref('limited') }) },
+    './useGatewayDetailStatus': { useGatewayDetailStatus: () => ({ revision: () => 0, mergeSnapshot: gateway => gateway }) },
+    './useRuntimeScope': { useRuntimeScope: () => ({ active: vue.ref(false), pageActive: vue.ref(true), key: vue.ref('limited'), read: () => 'limited', sync() {} }) },
   })
   const f = detailComponents(t, dependencies)
   let unmount
@@ -516,8 +521,8 @@ test('KeepAlive 旧页停用不能取消同客户端新宿主的在途查询', a
 test('网关在 runtime 挂载页面助手，切页保持会话，切设备只交接本页资源，离页释放', async t => {
   const f = mountAssistant(t, {}, { gateway: true })
   await flush()
-  const panel = () => f.all('GatewayDetailTabs')[0].props
-  assert.equal(panel()['active-key'], 'runtime')
+  const panel = () => f.all('DetailWorkspace')[0].props
+  assert.equal(panel()['active-tab'], 'runtime')
   assert.deepEqual(panel().tabs.map(tab => tab.key), [
     'runtime', 'access', 'thing-model', 'data', 'alarm', 'documents', 'messages', 'firmwareTasks',
   ])
@@ -527,10 +532,10 @@ test('网关在 runtime 挂载页面助手，切页保持会话，切设备只�
   assert.deepEqual(f.queries.map(p => p.deviceId), ['device-route-only'])
   assert.equal(f.link('#tab=access'), true)
   await flush()
-  assert.equal(panel()['active-key'], 'access')
+  assert.equal(panel()['active-tab'], 'access')
   f.route.query = { tab: 'thing-model' }
   await flush()
-  assert.equal(panel()['active-key'], 'thing-model')
+  assert.equal(panel()['active-tab'], 'thing-model')
   assert.equal(f.queries.length, 1)
   assert.equal(f.runtimes[0].disposed, false)
   f.route.params.gatewayId = 'next'
@@ -545,7 +550,7 @@ test('从旧视频通道链接进入时，助手链接和工具均通过网关�
   const query = { tab: 'subDevices', edgeType: 'media', keep: 1 }
   const route = vue.reactive({ params: { gatewayId: 'edge', projectId: 'P' }, query })
   const f = mountAssistant(t, {}, { gateway: true, route, backendSupport: { media: true, subDevices: true } })
-  const active = () => f.all('GatewayDetailTabs')[0].props['active-key']
+  const active = () => f.all('DetailWorkspace')[0].props['active-tab']
   for (const navigate of [() => assert.ok(f.link('#tab=subDevices')), () => f.services.at(-1).tabSurface.navigate('subDevices')]) {
     route.query = { ...query }
     await flush()
@@ -564,7 +569,7 @@ test('网关助手只导航到可访问的数据处理子页，不能使用分�
   assert.equal(f.link('#tab=metrics'), false)
   assert.equal(f.link('#tab=property-rules'), true)
   await flush()
-  assert.equal(f.all('GatewayDetailTabs')[0].props['active-key'], 'data-processing')
+  assert.equal(f.all('DetailWorkspace')[0].props['active-tab'], 'data-processing')
   assert.ok(f.queries.at(-1).systemPrompt.includes('[PropertyRules.title](#tab=property-rules)'))
 })
 

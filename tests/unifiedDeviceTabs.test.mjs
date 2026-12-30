@@ -68,6 +68,12 @@ function mount(t, { type, probe = async () => true, installed = true, privateMod
       }))
     },
   })
+  stubs['./UnifiedDeviceListSkeleton.vue'] = defineComponent({
+    props: ['edgeNodes'],
+    setup(props) {
+      return () => h('list-skeleton', { edgeNodes: props.edgeNodes })
+    },
+  })
   stubs['./EdgeNodeListPage.vue'] = load(file('EdgeNodeListPage.vue'))
   stubs['./ListEntry.vue'] = load(file('ListEntry.vue'))
   const { renderer, root } = createComponentRenderer()
@@ -128,7 +134,8 @@ test('边缘直链等待探测，失败、撤权、未装配时不会退回设�
   let resolve
   const f = mount(t, { type: 'gateway', probe: () => new Promise(done => { resolve = done }) })
   await flush()
-  assert.ok(f.find('a-spin'))
+  assert.ok(f.find('list-skeleton'))
+  assert.equal(f.find('a-spin'), undefined)
   assert.deepEqual(f.requests, [])
   resolve(false)
   await flush()

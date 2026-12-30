@@ -238,9 +238,10 @@ async function saveDeviceScope(device: UnifiedDevice, kind: DeviceScopeKind, ids
   }
 }
 const resultsModel = computed<UnifiedDeviceResultsModel>(() => ({
-  rows: rows.value, total: list.hasLoaded.value ? total.value : undefined,
+  rows: rows.value, total: list.hasLoaded.value ? total.value : undefined, totalLoading: list.statusCountsLoading.value,
   selectedIds: selectedIds.value, loading: loading.value, loadingMore: list.loadingMore.value,
   error: error.value, appendError: list.appendError.value, hasMore: list.hasMore.value, hasSearch: hasSearch.value,
+  hasDetailEnrich: Boolean(activeProvider.value.enrich),
   details: list.details.value, runtime: list.runtime.value, revision: list.revision.value, readingIndex: list.readingIndex.value, readingOffset: list.readingOffset.value,
   activeType: activeType.value, showCategory: activeType.value === 'device' && providers.value.some(provider => provider.id === 'video'),
   categoryLabels: Object.fromEntries(providers.value.map(provider => [provider.id, provider.label()])),

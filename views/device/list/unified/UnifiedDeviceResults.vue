@@ -51,7 +51,7 @@
         </j-permission-button>
         <a-tooltip v-if="connectionTime(record)" :title="connectionHint(record)"><small class="device-results__duration">{{ duration(record) || deviceTime(connectionTime(record), 'MM-DD HH:mm') }}</small></a-tooltip>
       </div>
-      <SkeletonText v-if="!model.runtime[record.id] || model.runtime[record.id].state === 'loading'" :width="112" />
+      <span v-if="!model.runtime[record.id] || model.runtime[record.id].state === 'loading'" class="device-results__activity-skeleton"><SkeletonText :width="112" :height="12" /></span>
       <a-button v-else-if="model.runtime[record.id].state === 'error'" class="device-results__activity-retry" type="link" size="small" :title="t('UnifiedDeviceList.retryActivity')" @click="$emit('retry-details', [record.id])"><AIcon type="ReloadOutlined" />{{ t('UnifiedDeviceList.activityUnavailable') }}</a-button>
       <a-tooltip v-else :title="activityHint(record)"><small class="device-results__activity"><AIcon type="HistoryOutlined" /><span>{{ activityText(record) }}</span></small></a-tooltip>
     </div>
@@ -104,7 +104,7 @@
     </TableActions>
   </DefineRowActions>
   <DefineChannel v-slot="{ record }">
-    <SkeletonText v-if="model.details[record.id] === 'loading'" :width="40" />
+    <SkeletonText v-if="model.details[record.id] === 'loading' || (model.hasDetailEnrich && !model.details[record.id])" :width="40" :height="14" />
     <a-tooltip v-else-if="model.details[record.id] === 'error'" :title="t('UnifiedDeviceList.retry')">
       <a-button class="device-results__retry" type="link" size="small" :aria-label="t('UnifiedDeviceList.retry')" @click="$emit('retry-details', [record.id])"><AIcon type="ReloadOutlined" /></a-button>
     </a-tooltip>
@@ -112,9 +112,8 @@
   </DefineChannel>
   <DefineEmpty>
     <div class="device-results__empty">
-      <a-skeleton v-if="model.loading" active :title="false" :paragraph="{ rows: 6 }" />
-      <a-result v-else-if="model.error" status="error" :title="t(model.activeType === 'gateway' ? 'UnifiedDeviceList.gatewayLoadFailed' : 'UnifiedDeviceList.loadFailed')" :sub-title="model.error"><template #extra><a-button @click="$emit('refresh')">{{ t('UnifiedDeviceList.refresh') }}</a-button></template></a-result>
-      <CloudEmpty v-else :search="model.hasSearch" :search-name="model.categoryLabels[model.activeType] || t('UnifiedDeviceList.device')"><template #default><slot name="empty-actions" /></template></CloudEmpty>
+      <a-result v-if="model.error" status="error" :title="t(model.activeType === 'gateway' ? 'UnifiedDeviceList.gatewayLoadFailed' : 'UnifiedDeviceList.loadFailed')" :sub-title="model.error"><template #extra><a-button @click="$emit('refresh')">{{ t('UnifiedDeviceList.refresh') }}</a-button></template></a-result>
+      <CloudEmpty v-else-if="!model.loading" :search="model.hasSearch" :search-name="model.categoryLabels[model.activeType] || t('UnifiedDeviceList.device')"><template #default><slot name="empty-actions" /></template></CloudEmpty>
     </div>
   </DefineEmpty>
   <SplitterPane class="device-results" :scroll="false" :padding="0">
@@ -135,8 +134,26 @@
             </article>
           </template>
         </VirtualScroll>
+        <UnifiedDeviceResultsSkeleton
+          v-else-if="model.loading"
+          compact
+          :columns="columns"
+          :card-height="cardHeight"
+          :header-height="headerHeight"
+          :show-monitor="model.activeType === 'gateway' && Boolean(model.monitorCell)"
+          :show-area="model.showArea"
+        />
         <Empty v-else />
       </div>
+      <UnifiedDeviceResultsSkeleton
+        v-else-if="model.loading && !model.rows.length"
+        :columns="columns"
+        :row-height="tableRowHeight"
+        :header-height="headerHeight"
+        :selection-width="deviceListSelectionWidth"
+        :show-monitor="model.activeType === 'gateway' && Boolean(model.monitorCell)"
+        :show-area="model.showArea"
+      />
       <a-config-provider v-else :theme="tableTheme">
         <VirtualTable :key="tableRowHeight" ref="table" size="middle" row-key="id" :columns="columns" :data-source="model.rows" :pagination="false" :row-selection="rowSelection" :scroll="{ x: tableWidth, y: bodyHeight }" :virtual="{ itemHeight: tableRowHeight, overscan: 3, threshold: 1 }" :custom-row="() => ({ style: { height: `${tableRowHeight}px` } })" :custom-header-row="() => ({ style: { height: headerHeight + 'px' } })">
           <template #headerCell="{ column }">
@@ -166,7 +183,7 @@
     </div>
     <template #footer>
       <div class="device-results__footer" aria-live="polite">
-        <span v-if="model.total !== undefined">{{ t('UnifiedDeviceList.loadedCount', { loaded: model.rows.length, total: model.total }) }}</span><SkeletonText v-else-if="model.loading" :width="104" /><span v-else />
+        <span v-if="model.total !== undefined">{{ t('UnifiedDeviceList.loadedCount', { loaded: model.rows.length, total: model.total }) }}</span><SkeletonText v-else-if="model.loading || model.totalLoading" :width="104" /><span v-else />
         <div class="device-results__load-action"><span v-if="model.appendError" role="alert" class="device-results__append-error">{{ t(model.activeType === 'gateway' ? 'UnifiedDeviceList.gatewayLoadFailed' : 'UnifiedDeviceList.loadFailed') }}</span><span v-else-if="model.selectedIds.length" class="device-results__loaded-hint">{{ t('UnifiedDeviceList.loadedOnly') }}</span><span v-else-if="model.total !== undefined && !model.hasMore">{{ t('UnifiedDeviceList.allLoaded') }}</span>
           <a-button v-if="model.hasMore && !model.error" type="link" :loading="model.loadingMore" :disabled="model.loading" @click="$emit('load-more')">{{ t(model.appendError ? 'UnifiedDeviceList.retry' : 'UnifiedDeviceList.loadMore') }}</a-button>
         </div>
@@ -190,6 +207,7 @@ import { deviceAccess, deviceArea, deviceBrandModel, deviceConnectionTime, devic
 import { useDeviceListViewport } from './useDeviceListViewport'
 import IotDeviceScopeCell from '../../../../components/IotDeviceScopeCell.vue'
 import DeviceLatestValues from '../components/DeviceLatestValues.vue'
+import UnifiedDeviceResultsSkeleton from './UnifiedDeviceResultsSkeleton.vue'
 import SkeletonText from '@jetlinks-web-core/components/SkeletonText'
 import StatusTag, { type StatusTagStatus } from '@jetlinks-web-core/components/StatusTag/index.vue'
 import type { DeviceScopeKind } from './deviceListPresentation'
@@ -382,6 +400,8 @@ const [DefineEmpty, Empty] = createReusableTemplate()
 .device-results__field { min-width:0; max-width:100%; white-space:normal; }
 .device-results__field.is-unconfigured { color:var(--jet-theme-text-secondary); }
 .device-results small.device-results__access, .device-results small.device-results__activity { display:flex; align-items:center; gap:5px; }
+.device-results__activity-skeleton { display:flex; align-items:center; height:18px; margin-top:3px; }
+.device-results__card .device-results__activity-skeleton { justify-content:flex-end; }
 .device-results__access > .anticon, .device-results__activity > .anticon { flex:none; }
 .device-results__access > span:last-child, .device-results__activity > span:last-child { min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .device-results__card-product { display:flex; align-items:center; gap:8px; min-width:0; color:var(--jet-theme-text); }

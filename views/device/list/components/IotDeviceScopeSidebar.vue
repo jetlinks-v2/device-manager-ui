@@ -23,7 +23,20 @@
       <a-alert v-if="loadError && hasData" type="error" :message="$t('UnifiedDeviceList.scopeLoadFailed')">
         <template #action><a-button size="small" @click="$emit('retry')">{{ $t('UnifiedDeviceList.retry') }}</a-button></template>
       </a-alert>
-        <a-skeleton v-if="loading && !hasData" class="iot-device-scope__skeleton" active :title="false" :paragraph="{ rows: 6 }" />
+        <div v-if="loading && !hasData" class="iot-device-scope__skeleton" role="status" aria-busy="true" :aria-label="$t('IotDeviceDetail.common.loading')">
+          <span class="iot-device-scope__skeleton-block iot-device-scope__skeleton-search" aria-hidden="true" />
+          <div class="iot-device-scope__skeleton-tree" aria-hidden="true">
+            <div
+              v-for="(node, index) in scopeSkeletonRows"
+              :key="index"
+              class="iot-device-scope__skeleton-row"
+              :style="{ paddingInlineStart: `${node.indent}px` }"
+            >
+              <span class="iot-device-scope__skeleton-block iot-device-scope__skeleton-label" :style="{ width: `${node.width}%` }" />
+              <span class="iot-device-scope__skeleton-block iot-device-scope__skeleton-count" />
+            </div>
+          </div>
+        </div>
         <a-result v-else-if="loadError && !hasData" status="error" :title="$t('UnifiedDeviceList.loadFailed')"><template #extra><a-button @click="$emit('retry')">{{ $t('UnifiedDeviceList.retry') }}</a-button></template></a-result>
         <NavigationTree
           v-else-if="hasData"
@@ -141,6 +154,13 @@ const emit = defineEmits<{
 }>()
 const { scopeType, scopeOptions, searchPlaceholder, rootId, hasData, quickScopes, treeData, expandedKeys, onExpand, selectedKeys, chooseScope, onSelect, countValue } =
   useIotDeviceScopeSidebar(props, (scope) => emit('change', scope))
+const scopeSkeletonRows = [
+  { indent: 0, width: 58 },
+  { indent: 14, width: 66 },
+  { indent: 14, width: 52 },
+  { indent: 28, width: 60 },
+  { indent: 14, width: 64 },
+]
 const route = useRoute()
 const menu = useMenuStore()
 const auth = useAuthStore()
@@ -244,7 +264,47 @@ function openAreaManagement() { if (areaManagementCode.value) void menu.jumpPage
 .iot-device-scope__count { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .iot-device-scope__shortcut.is-zero :deep(.iot-tree-node-row__count),
 .iot-device-scope__count.is-zero { color: var(--shell-btn-disabled-ink, #c9cdd4); }
-.iot-device-scope__skeleton { padding-inline: var(--iot-device-scope-pad-start) var(--iot-device-scope-pad-end); }
+.iot-device-scope__skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-inline: var(--iot-device-scope-pad-start) var(--iot-device-scope-pad-end);
+}
+.iot-device-scope__skeleton-block {
+  display: block;
+  flex: none;
+  border-radius: var(--r-2);
+  background: linear-gradient(90deg, var(--shell-control-bg) 25%, var(--bg-sunken) 50%, var(--shell-control-bg) 75%);
+  background-size: 200% 100%;
+  animation: iot-device-scope-skeleton-shimmer 1.4s ease-in-out infinite;
+}
+.iot-device-scope__skeleton-search {
+  width: 100%;
+  height: 32px;
+  border-radius: var(--r-pill);
+}
+.iot-device-scope__skeleton-tree {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.iot-device-scope__skeleton-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  height: var(--iot-device-scope-row-height);
+  padding-inline: var(--space-2);
+  box-sizing: border-box;
+}
+.iot-device-scope__skeleton-label { height: 13px; }
+.iot-device-scope__skeleton-count { width: 24px; height: 12px; }
+@keyframes iot-device-scope-skeleton-shimmer {
+  to { background-position: -200% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .iot-device-scope__skeleton-block { animation: none; }
+}
 .iot-device-scope__count-label { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .iot-device-scope__action { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; }
 

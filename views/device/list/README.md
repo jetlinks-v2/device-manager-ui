@@ -448,3 +448,23 @@ DeviceOverviewObservation.vue 在通信面板中单列“当前通信”，使�
 `services/alarms.ts#loadAlarmOverview` 只查询 `state=warning` 的未恢复告警。推荐布局和个人布局共用告警摘要：默认显示最近触发的一条；预览有更多记录时可展开全部预览，没有当前告警时提示“当前无告警”。标题统计只使用可信服务端分页 total，未知总数不以列表长度代替，失败不显示为零。完整列表及已恢复记录从“全部告警”进入，不再在概览中重复展示。告警缺少显式属性关系和窗口完整性时不贴到属性曲线上。
 
 统计口径分别表达：推荐页消息与流量使用统一的所选范围，原个人七卡未显式传入范围时仍为当天自然日；当前观测独立标注采样时间。活跃总时长由后端 `DeviceSummaryService.queryOverview()` 的 `applyLifetimeActiveDuration()` 使用生命周期汇总加当前会话时长覆写，不随查询窗变化。
+
+## 边缘节点列表与详情骨架屏加载优化
+
+- **目标与范围**：优化 `/resources/devices/edge-nodes` 列表页从入口能力探测到首屏表格/卡片、侧栏范围树及行内异步字段（监控、活跃度、通道数）的全链路骨架屏加载，并将 `/resources/devices/edge-nodes/detail/:gatewayId` 详情页与设备详情（`/resources/devices/list/Detail/:id`）的 `DetailWorkspace` + `DetailWorkspaceSkeleton` 加载体验统一对齐。
+- **Owning modules 与关键落点**：
+  - `runtime-ui/modules/device-manager-ui`：
+    - 新增 `views/device/list/unified/UnifiedDeviceListSkeleton.vue` 与 `UnifiedDeviceResultsSkeleton.vue`，替换 `EdgeNodeListPage.vue`（能力探测 `pending` 期间）与 `ListEntry.vue`（旧链接重定向态）中的裸 `<a-spin>`，并保留探测前置守卫（不提前挂载列表或发起查询）。
+    - `UnifiedDeviceResults.vue`、`deviceListPresentation.ts`、`useUnifiedDeviceWorkspace.ts`：桌面表格首载改为按当前 `columns` 与 `tableRowHeight`（边缘节点 88px 含 3 行监控条占位 / 普通设备 72px）对齐的列骨架，紧凑视口改为对齐 `.device-results__card` 的卡片骨架；新增 `totalLoading` 与 `hasDetailEnrich` 修复底栏总数骨架提前消失及通道列 `— → 骨架 → 数值` 闪烁，对齐状态列次行活跃时间骨架间距。
+    - `views/device/list/components/IotDeviceScopeSidebar.vue`：将 `loading && !hasData` 加载态升级为含搜索框、缩进树行与定宽计数占位的树形骨架。
+  - `runtime-ui/modules/edge-master-ui`：
+    - `index.ts` 为 `GatewayDetail` 补齐 `routeLoadingComponent: DetailWorkspaceSkeleton` 与 `routeLoadingOnQueryChange: false`；`views/workbench/GatewayDetail.vue` 补齐按 `gatewayId` 键控的 `<Suspense>` 与 `DetailWorkspaceSkeleton` fallback。
+    - `views/workbench/gateway/hooks/useGatewayDetailPage.ts`、`GatewayDetailPage.vue`、`GatewayDetailPage.less` 接入共享 `DetailWorkspace`，区分 `loading / ready / error / not-found` 四态（消除首载 `<a-spin>` 下闪现 `CloudEmpty`、补齐加载失败重试），保留 `firmwareTasks` 帮助、数据处理二级胶囊页签及视觉/算法满高面板；`components/GatewayDeviceDetailPanel.vue` 改用嵌入式 `DetailWorkspaceSkeleton`，`components/GatewayRuntimeOverview.vue` 首载数值使用 `SkeletonText`。
+    - `hooks/useGatewayRuntimeMetricsLoader.ts` 在可见窗口滚动时保留身份未变的已加载快照、60 秒后台刷新不闪回骨架、拉取改为上限 4 的有界并发并用 `onScopeDispose` 清理定时器；`components/GatewayDeviceMonitorCell.vue` 进度条骨架高度调为 `6px`。
+- **验证结果**：
+  - `device-manager-ui` 定向单测：`node --test tests/edgeNodeSkeletonLoading.test.mjs tests/unifiedDeviceTabs.test.mjs tests/unifiedDeviceStatusFilter.test.mjs tests/unifiedDeviceRows.test.mjs tests/deviceScopeSidebarView.test.mjs tests/deviceListBackendSupport.test.mjs tests/deviceDetailAgentLifecycle.test.mjs` 67/67 通过，`git diff --check` 通过。
+  - `edge-master-ui` 定向单测：`node --test tests/gatewayDetailSkeleton.test.mjs tests/gatewayDetailSummary.test.mjs tests/gatewayVisionDirectEntry.test.mjs tests/gatewayVisionDetailTab.test.mjs tests/gatewayBackendSupport.test.mjs tests/deviceListRouteOwnership.test.mjs tests/gatewayConfigurationGuide.test.mjs` 85/85 通过，`git diff --check` 通过。
+  - 样式门禁：`node ../ui/scripts/check-ui-style.mjs` 检查全部 12 个新增/修改样式文件通过。
+  - 联合生产构建：`cd runtime-ui/jetlinks-web-core && node --max_old_space_size=8192 --max-semi-space-size=64 ../node_modules/vite/bin/vite.js build --outDir /tmp/edge-node-skeleton-build -- --module-name edge-master-ui,device-manager-ui,authentication-manager-ui` 通过（18.33s，临时目录已清理）。
+  - 验证限制：工作区无独立 lint 脚本；完整模块 `vue-tsc` 存在既有基线诊断，本次改动文件类型核验见下述记录；尚未在登录态浏览器实机验证真实网络慢速加载动画与交互。
+- **Commit / PR**：pending
