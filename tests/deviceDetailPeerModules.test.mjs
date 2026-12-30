@@ -1098,6 +1098,31 @@ test('device toggles accept the read-back even when the last realtime state is n
   assert.equal(f.state.device.value.connectionStatus, 'online')
 })
 
+test('enable accepts a new online push while the property snapshot is pending', async t => {
+  const f = await mountDetail(t, {
+    device: { status: 'disabled', connectionStatus: 'disabled' }, properties: ['x'],
+    deviceApi: { deployDevice_api: async () => ({ status: 200 }) },
+  })
+  const previous = f.statusCallbacks.at(-1)
+  const snapshot = Promise.withResolvers()
+  f.api.queryDashboard = () => snapshot.promise
+  f.service.getDevice = async () => ({ ok: true, data: { ...f.state.device.value, status: 'offline', connectionStatus: 'offline' } })
+  const enabling = f.state.toggleDeviceEnabled()
+  await flush()
+  assert.equal(f.state.device.value.connectionStatus, 'offline')
+  assert.equal(f.activeStatus(), 1)
+  const current = f.statusCallbacks.at(-1)
+  assert.notEqual(current, previous)
+  current({ state: 'online', timestamp: 500 })
+  previous({ state: 'notActive', timestamp: 600 })
+  assert.equal(f.state.device.value.connectionStatus, 'online')
+  snapshot.resolve({ result: [] })
+  await enabling
+  assert.equal(f.state.device.value.connectionStatus, 'online')
+  assert.equal(f.activeStatus(), 1)
+  assert.equal(f.statusCallbacks.at(-1), current)
+})
+
 test('a newer detail read still reconciles the completed disable without reusing an old status push', async t => {
   const f = await mountDetail(t, {
     device: { status: 'online', connectionStatus: 'online', lastSeenTimestamp: 100 },

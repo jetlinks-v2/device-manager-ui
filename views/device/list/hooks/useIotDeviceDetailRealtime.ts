@@ -157,21 +157,25 @@ export function useIotDeviceDetailRealtime(options: RealtimeOptions) {
   const canSubscribe = () => !disposed && realtimeActive.value && options.isSameAcceptedIdentity()
     && (!props.embedded || props.embedded.panel === 'data')
 
-  function startRealtimeSubscriptions(context: DetailLoad) {
+  function isCurrentDevice(context: DetailLoad) {
+    return canSubscribe() && device.value?.id === context.deviceId && currentLoad().projectId === context.projectId
+  }
+
+  function startStatus(context: DetailLoad) {
+    if (statusKey === context.deviceId) return
+    clearStatus()
+    statusKey = context.deviceId
+    const generation = statusGeneration
+    statusSubscription = subscribeDeviceStatus(context.deviceId, payload => {
+      if (generation === statusGeneration && isCurrentDevice(context) && device.value) device.value = statusUpdate(device.value, payload)
+    })
+  }
+
+  function startProperties(context: DetailLoad) {
     const current = device.value
-    if (!canSubscribe() || !isCurrentLoad(context) || current?.id !== context.deviceId) return
+    if (!current || !isCurrentDevice(context) || !isCurrentLoad(context)) return
     const properties = hasCustomContent() ? [] : activeKeys.value
     const productId = current.productKey || ''
-    const isCurrentDevice = () => canSubscribe() && device.value?.id === current.id
-      && currentLoad().projectId === context.projectId
-    if (statusKey !== current.id) {
-      clearStatus()
-      statusKey = current.id
-      const generation = statusGeneration
-      statusSubscription = subscribeDeviceStatus(current.id, payload => {
-        if (generation === statusGeneration && isCurrentDevice() && device.value) device.value = statusUpdate(device.value, payload)
-      })
-    }
     const key = JSON.stringify([current.id, productId, properties])
     if (propertyKey === key) return
     clearProperties()
@@ -179,7 +183,7 @@ export function useIotDeviceDetailRealtime(options: RealtimeOptions) {
     if (properties.length && productId) {
       const generation = propertyGeneration
       propertySubscription = subscribeDeviceProperties(current.id, productId, properties, value => {
-        if (generation === propertyGeneration && isCurrentDevice()) mergeRealtimePropertyValue(value)
+        if (generation === propertyGeneration && isCurrentDevice(context)) mergeRealtimePropertyValue(value)
       })
     }
   }
@@ -189,6 +193,8 @@ export function useIotDeviceDetailRealtime(options: RealtimeOptions) {
     if (!isCurrentLoad(context) || !realtimeActive.value || disposed) return
     const current = device.value
     if (!canSubscribe() || !current || current.id !== context.deviceId) return clearRealtimeSubscriptions()
+    // 设备回读已验收，立即接收连接变化，属性快照仅约束属性订阅。
+    startStatus(context)
     const capturedSelection = signature.value
     requestedSelection = capturedSelection
     const version = ++snapshotVersion, properties = activeKeys.value
@@ -208,13 +214,13 @@ export function useIotDeviceDetailRealtime(options: RealtimeOptions) {
       if (response?.success === false || !Array.isArray(response?.result)) {
         for (const key of properties) snapshotStates.value.set(key, 'error')
         requestedSelection = appliedSelection = undefined
-        return startRealtimeSubscriptions(context)
+        return startProperties(context)
       }
       values.value = mergeSnapshot(response.result, values.value, before, keyRevisions)
       for (const key of properties) snapshotStates.value.set(key, 'ready')
     }
     appliedSelection = capturedSelection
-    startRealtimeSubscriptions(context)
+    startProperties(context)
   }
 
   function retryPropertySnapshot(identifier: string) {
