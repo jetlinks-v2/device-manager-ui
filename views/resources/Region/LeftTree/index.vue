@@ -1,5 +1,5 @@
 <template>
-  <SplitterPane :padding="0" :scroll="false">
+  <SplitterPane padding="var(--space-1, 4px) var(--space-4, 16px) var(--space-3, 12px)" :scroll="false">
     <template #header>
       <span v-if="!compact" class="directory-title">{{ $t('Region.layout.directory') }}</span>
       <j-permission-button type="text" hasPermission="system/Region:add" :tooltip="{ title: $t('LeftTree.index.191696-1') }" :aria-label="$t('LeftTree.index.191696-1')" @click="onAdd()"><AIcon type="PlusOutlined" /></j-permission-button>
@@ -14,10 +14,10 @@
       <template #extra><a-button @click="handleSearch">{{ $t('Region.weather.retry') }}</a-button></template>
     </a-result>
     <template v-else>
-      <a-alert v-if="treeFailed" type="warning" :message="$t('Region.weather.regionsUnavailable')">
+      <a-alert v-if="treeFailed" class="directory-alert" type="warning" :message="$t('Region.weather.regionsUnavailable')">
         <template #action><a-button type="link" @click="handleSearch">{{ $t('Region.weather.retry') }}</a-button></template>
       </a-alert>
-      <a-alert v-if="detailFailed" type="warning" :message="$t('Region.layout.detailUnavailable')">
+      <a-alert v-if="detailFailed" class="directory-alert" type="warning" :message="$t('Region.layout.detailUnavailable')">
         <template #action><a-button type="link" @click="retrySelection">{{ $t('Region.weather.retry') }}</a-button></template>
       </a-alert>
       <AutoTree ref="autoTreeRef" v-model:expanded-keys="treeExpandedKeys" class="region-tree" :aria-busy="treeLoading" :virtual="true" block-node :show-line="treeLines"
@@ -29,7 +29,7 @@
             <span class="directory-code">{{ node.code }}</span>
             <StatusTag v-if="node.state?.value === 'disabled'" status="disabled" appearance="text" :text="node.state.text" />
             <a-dropdown :trigger="['click']">
-              <a-button type="text" size="small" :aria-label="$t('Region.layout.actions', { name: displayName(node) })" @click.stop @keydown.stop><AIcon type="MoreOutlined" /></a-button>
+              <a-button class="directory-action" type="text" size="small" :aria-label="$t('Region.layout.actions', { name: displayName(node) })" @click.stop @keydown.stop><AIcon type="MoreOutlined" /></a-button>
               <template #overlay>
                 <a-menu @click="onNodeAction($event, node)">
                   <a-menu-item key="edit" :disabled="!hasPerm" :title="hasPerm ? undefined : $t('SystemActions.noPermission')">
@@ -118,12 +118,20 @@ defineExpose({ handleSearch, retrySelection, openSave, editSelected, selectById:
 }
 
 .directory-state {
-  padding: var(--space-4);
+  padding: var(--space-2, 8px) 0;
+}
+
+.directory-alert {
+  flex: none;
+  margin-bottom: var(--space-2, 8px);
 }
 
 .directory-code {
+  flex: none;
+  margin-inline-start: var(--space-1, 4px);
   color: var(--text-color-secondary);
   font-size: var(--fs-12);
+  font-variant-numeric: tabular-nums;
 }
 
 .region-tree {
@@ -145,5 +153,16 @@ defineExpose({ handleSearch, retrySelection, openSave, editSelected, selectById:
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.directory-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  padding: 0;
 }
 </style>
