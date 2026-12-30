@@ -221,17 +221,29 @@ export function useUnifiedDeviceActions(
       void router.push(provider.detailPath(device))
       return
     }
-    if (provider.detailRoute) menu.jumpPage(provider.detailRoute, {
-      params: { [provider.detailParam || 'id']: device.id },
-      query: provider.id === 'gateway' ? { ...route.query, type: undefined } : { ...route.query, type: route.query.type || device.category },
-    })
+    if (provider.detailRoute) {
+      const crossList = provider.id === 'gateway' && context.deviceMenuCode.value !== provider.menuCode
+      menu.jumpPage(provider.detailRoute, {
+        params: { [provider.detailParam || 'id']: device.id },
+        query: {
+          ...route.query,
+          ...(provider.id === 'gateway' ? { type: undefined } : {}),
+          ...(crossList ? { from: context.deviceMenuCode.value } : {}),
+        },
+      })
+    }
   }
   function edit(device: UnifiedDevice) {
     if (rowDisabled.value || !canEdit(device)) return
     const provider = providerOf(device)
     if (provider?.editRoute) {
       context.rememberList()
-      menu.jumpPage(provider.editRoute, { params: { id: device.id }, query: { id: device.id } })
+      const { id: _id, from: _from, ...query } = route.query
+      const from = route.query.type === 'video' ? undefined : context.deviceMenuCode.value
+      menu.jumpPage(provider.editRoute, {
+        params: { id: device.id },
+        query: { ...query, id: device.id, ...(from ? { from } : {}) },
+      })
       return
     }
     editing.value = device

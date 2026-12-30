@@ -2,10 +2,12 @@
 
 ## 页面入口与数据范围
 
-- `/resources/devices/list` 打开设备页。旧链接 `type=all` 和 `type=device` 进入同一页。列表排除两种边缘节点接入方式，保留普通网关、子设备和视频设备。视频设备仍可通过 `type=video` 直达。
+- `/resources/devices/list` 打开设备页。旧链接 `type=all` 和 `type=device` 进入同一页。列表默认不附加接入方式排除条件，展示当前用户有资产权限的全部设备（含普通设备、视频设备及边缘网关/边缘媒体网关），并在授权且后端支持对应扩展分类时展示分类标签、进入对应详情及校验对应编辑/删除权限。视频设备仍可通过 `type=video` 直达。
 - `/resources/devices/edge-nodes` 打开边缘节点页，菜单编码为 `iot-user-edge-node-list`。需要独立的查看权限和边缘服务支持。详情、批量和插件下发分别使用该路径下的 `/detail/:gatewayId`、`/batch`、`/plugin-distribution`。
 - 设备页与边缘节点页独立注册，共用列表布局，均不展示分类页签。旧设备列表的网关收藏链接只做授权后的地址替换，移除类型参数并保留搜索、状态、分组和接入动作。旧设备角色不会自动获得节点权限。
+- 详情与视频编辑页按来源入口返回：从设备列表进入网关详情或视频编辑页时携带受白名单校验的 `from` 来源菜单编码，普通/视频详情透传列表原 `query` 不强加 `type`；返回时剥离详情内部参数（`tab`/`sub`/`from`/`edgeType`），保留原列表筛选与范围条件并按返回目标切换返回文案，未授权或无来源时回退各自默认列表。
 - 列表、状态计数、空间与分组计数、按筛选范围批量操作共用当前页面的固定条件。产品列表和详情按接入方式选择目标页，继续携带产品 ID 筛选。
+- 变更记录（归属 `device-manager-ui`、`edge-master-ui`、`jetlinks-media-ui`）：关键落点为 `deviceListProvider.ts`、`views/device/list/unified/{useUnifiedDeviceList,useUnifiedDeviceWorkspace,useUnifiedDeviceActions}.ts`、`views/device/list/hooks/{useIotDeviceRouting,useIotDeviceDetailActions}.ts`、`views/device/list/components/IotDeviceDetailView.vue`、`edge-master-ui/views/workbench/gateway/{GatewayDetailPage.vue,hooks/gatewayDetailBackTarget.ts}` 与 `jetlinks-media-ui/views/Device/Save/index.vue`。验证：三模块单元测试分别 137/137、9/9、26/26 通过，三模块生产构建通过，修改文件 `vue-tsc` 0 新增诊断，`git diff --check` 通过；无独立 lint 脚本，真实浏览器联调待部署环境复验。
 
 ## 当前状态与持续时长
 

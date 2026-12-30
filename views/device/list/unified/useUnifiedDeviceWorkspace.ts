@@ -243,7 +243,7 @@ const resultsModel = computed<UnifiedDeviceResultsModel>(() => ({
   error: error.value, appendError: list.appendError.value, hasMore: list.hasMore.value, hasSearch: hasSearch.value,
   hasDetailEnrich: Boolean(activeProvider.value.enrich),
   details: list.details.value, runtime: list.runtime.value, revision: list.revision.value, readingIndex: list.readingIndex.value, readingOffset: list.readingOffset.value,
-  activeType: activeType.value, showCategory: activeType.value === 'device' && providers.value.some(provider => provider.id === 'video'),
+  activeType: activeType.value, showCategory: activeType.value === 'device' && providers.value.length > 1,
   categoryLabels: Object.fromEntries(providers.value.map(provider => [provider.id, provider.label()])),
   showArea: spaceAreaSupported.value !== false, showChannel: channelSupported.value === true,
   monitorCell: gatewayMonitorCell, monitorMetrics: gatewayMetrics?.metricsMap || {},

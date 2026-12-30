@@ -5606,6 +5606,7 @@
   "IotDeviceDetail.common.close": "閉じる",
   "IotDeviceDetail.common.back": "戻る",
   "IotDeviceDetail.common.backToDeviceList": "デバイス一覧に戻る",
+  "IotDeviceDetail.common.backToVideoList": "動画一覧に戻る",
   "IotDeviceDetail.common.action": "操作",
   "IotDeviceDetail.common.pageTotal": "{start}-{end} / {total} 件",
   "IotDeviceDetail.common.zeroItems": "0 件",

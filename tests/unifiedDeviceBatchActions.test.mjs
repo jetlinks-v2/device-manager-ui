@@ -61,13 +61,13 @@ async function actionFixture(initialGrants = [], query = {}, provider) {
   const deviceMenuCode = vue.ref(provider?.id === 'gateway' ? 'iot-user-edge-node-list' : 'iot-user-device-list'), batchMode = vue.ref(false), legacyVisible = vue.ref(false)
   const providers = {
     device: { id: 'device', get menuCode() { return deviceMenuCode.value } },
-    gateway: { id: 'gateway', menuCode: 'iot-user-edge-node-list', editComponent: {} },
-    video: { id: 'video', menuCode: 'video/resources', editRoute: 'video/resources/Save',
+    gateway: { id: 'gateway', menuCode: 'iot-user-edge-node-list', detailRoute: 'iot-user-edge-node-list/GatewayDetail', detailParam: 'gatewayId', editComponent: {} },
+    video: { id: 'video', menuCode: 'video/resources', detailRoute: 'iot-user-device-list/Detail', detailParam: 'id', editRoute: 'video/resources/Save',
       canDelete: device => device.connectionStatus === 'disabled', remove: async device => calls.push(['media-delete', device.id]) },
   }
   const imports = {
     vue,
-    'vue-router': {useRoute: () => ({query, path: '/resources/devices/list'}), useRouter: () => ({ replace: target => calls.push(['replace', target]) })},
+    'vue-router': {useRoute: () => ({query, path: '/resources/devices/list'}), useRouter: () => ({ replace: target => calls.push(['replace', target]), push: target => calls.push(['push', target]) })},
     'vue-i18n': {useI18n: () => ({t: key => key})},
     'ant-design-vue': {Modal: {confirm: options => confirmations.push(options)}},
     '@jetlinks-web-core/store': {
@@ -211,8 +211,39 @@ test('普通设备和网关编辑抽屉关闭后清空目标，视频路由跳�
   assert.equal(f.state.rowActions.value.canEdit(gateway), false)
   assert.equal(f.state.rowActions.value.canDeletePermission(video), false)
   f.state.edit(video)
-  assert.deepEqual(f.calls, [['remember'], ['jump', 'video/resources/Save', {params: {id: 'v'}, query: {id: 'v'}}]])
+  assert.deepEqual(f.calls, [['remember'], ['jump', 'video/resources/Save', {params: {id: 'v'}, query: {id: 'v', from: 'iot-user-device-list'}}]])
   assert.equal(f.state.editOpen.value, false)
+})
+
+test('详情与视频编辑跳转携带真实列表来源，不污染全量列表的视频类型参数', async t => {
+  const fromDeviceList = await actionFixture([...writeGrants, 'video/resources:update'], { q: 'kw', status: 'online' })
+  t.after(fromDeviceList.stop)
+  fromDeviceList.state.openDetail(gateway)
+  fromDeviceList.state.openDetail(video)
+  fromDeviceList.state.edit(video)
+  assert.deepEqual(fromDeviceList.calls, [
+    ['jump', 'iot-user-edge-node-list/GatewayDetail', { params: { gatewayId: 'g' }, query: { q: 'kw', status: 'online', type: undefined, from: 'iot-user-device-list' } }],
+    ['jump', 'iot-user-device-list/Detail', { params: { id: 'v' }, query: { q: 'kw', status: 'online' } }],
+    ['remember'],
+    ['jump', 'video/resources/Save', { params: { id: 'v' }, query: { q: 'kw', status: 'online', id: 'v', from: 'iot-user-device-list' } }],
+  ])
+
+  const fromEdgeList = await actionFixture(['iot-user-edge-node-list:update'], { q: 'edge' }, { id: 'gateway', menuCode: 'iot-user-edge-node-list' })
+  t.after(fromEdgeList.stop)
+  fromEdgeList.state.openDetail(gateway)
+  assert.deepEqual(fromEdgeList.calls, [
+    ['jump', 'iot-user-edge-node-list/GatewayDetail', { params: { gatewayId: 'g' }, query: { q: 'edge', type: undefined } }],
+  ])
+
+  const fromVideoList = await actionFixture([...writeGrants, 'video/resources:update'], { type: 'video', q: 'cam' })
+  t.after(fromVideoList.stop)
+  fromVideoList.state.openDetail(video)
+  fromVideoList.state.edit(video)
+  assert.deepEqual(fromVideoList.calls, [
+    ['jump', 'iot-user-device-list/Detail', { params: { id: 'v' }, query: { type: 'video', q: 'cam' } }],
+    ['remember'],
+    ['jump', 'video/resources/Save', { params: { id: 'v' }, query: { type: 'video', q: 'cam', id: 'v' } }],
+  ])
 })
 
 test('无权限、忙碌和批量模式均阻止直接调用，弹窗确认前重新校验操作', async t => {

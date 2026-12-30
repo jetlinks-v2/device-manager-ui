@@ -7,7 +7,7 @@ import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
 import { isPrivateDeployment } from '@jetlinks-web-core/utils/deployment'
 import { aggregateDevices_api, type DeviceLibraryProductFilterOption, type DeviceQueryTerm } from '../../../../api/device'
 import { queryDeviceLibraryProductFilterOptions_api } from '../../../../api/device-library'
-import { buildIotDeviceDetailPath, getIotDeviceListMenuCode, isIotDeviceListEntry, resolveIotProjectId } from '../hooks/useIotDeviceRouting'
+import { buildIotDeviceDetailPath, getIotDeviceListMenuCode, resolveIotProjectId } from '../hooks/useIotDeviceRouting'
 import { getDeviceListScopeTerms, type DeviceListProvider, type UnifiedDevice } from '../../../../deviceListProvider'
 import { useDeviceScope } from '../../../../deviceScope'
 import { decodeConditionFilterQuery, encodeConditionFilterQuery, type ConditionFilterTerm } from '@jetlinks-web-core/components/ConditionFilter'
@@ -27,25 +27,22 @@ export function useUnifiedDeviceList(gateway?: DeviceListProvider, video = false
   const menu = useMenuStore()
   const { t } = useI18n()
   const refreshKey = ref(0)
-  const isIotEntry = isIotDeviceListEntry(route)
   const deviceProvider: DeviceListProvider = {
     id: 'device', label: () => t('UnifiedDeviceList.device'), order: 10, menuCode: getIotDeviceListMenuCode(route),
-    terms: isIotEntry ? () => [] : getDeviceListScopeTerms, matches: () => true,
-    // 详情继承当前物联或资源中心入口，不能再通过另一个入口的菜单 code 查找。
+    terms: getDeviceListScopeTerms, matches: () => true,
+    // 详情继承当前物联或资源中心入口，保留列表原 query 以便返回同一列表视角。
     detailPath: device => ({
       path: buildIotDeviceDetailPath(resolveIotProjectId(route), device.id, undefined, route),
-      query: { ...route.query, type: route.query.type || device.category },
+      query: { ...route.query },
     }),
   }
   // 边缘节点页仅可使用已通过服务与菜单检查的 Provider，不回退到设备范围。
   const extensions = gateway ? [gateway] : moduleRegistry.getAllModuleIds().flatMap(id => Object.values(
     moduleRegistry.getResource(id, 'deviceListProviders') || {},
   ) as DeviceListProvider[])
-  // 只有历史物联入口和产品创建引导仍需要在设备页解析边缘节点详情。
-  const needsGateway = isIotEntry || route.query.onboarding === 'product-created'
   const authorizedProviders = computed(() => gateway ? [gateway] : [
     deviceProvider,
-    ...extensions.filter(provider => (provider.id !== 'gateway' || needsGateway) && menu.hasMenu(provider.menuCode)),
+    ...extensions.filter(provider => menu.hasMenu(provider.menuCode)),
   ].sort((a, b) => a.order - b.order))
   const providersPending = ref(false)
   const providers = gateway ? authorizedProviders : useSupportedDeviceListProviders(authorizedProviders, providersPending)

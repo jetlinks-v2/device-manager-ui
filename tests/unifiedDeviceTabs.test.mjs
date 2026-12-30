@@ -7,20 +7,20 @@ import { createComponentLoader, createComponentRenderer, flush, walk } from '../
 
 const file = name => fileURLToPath(new URL('../views/device/list/unified/' + name, import.meta.url))
 const gatewayTerms = [{ column: 'productId$product-info', value: 'accessProvider in (agent-device-gateway,agent-media-device-gateway)' }]
-const deviceTerms = [{ column: 'productId$product-info', value: 'accessProvider nin (agent-device-gateway,agent-media-device-gateway)' }]
+const deviceTerms = []
 
 // 执行真实入口、能力检查与列表查询，仅用小型渲染器替换表格、网络及宿主依赖。
-function mount(t, { type, probe = async () => true, installed = true, privateMode = false } = {}) {
+function mount(t, { type, probe = async () => true, installed = true, privateMode = false, rows = [] } = {}) {
   const route = reactive(type === 'gateway'
     ? { name: 'edge', path: '/resources/devices/edge-nodes', query: {} }
     : { name: 'devices', path: '/resources/devices/list', query: type ? { type } : {} })
   const allowed = ref(true), view = ref(true), requests = [], sessions = [], guides = []
   const gateway = {
-    id: 'gateway', order: 20, menuCode: 'iot-user-edge-node-list', terms: () => gatewayTerms,
-    isSupported: probe, matches: row => row.accessProvider === 'agent-device-gateway',
+    id: 'gateway', label: () => 'gateway', order: 20, menuCode: 'iot-user-edge-node-list', terms: () => gatewayTerms,
+    isSupported: probe, matches: row => ['agent-device-gateway', 'agent-media-device-gateway'].includes(row.accessProvider),
     listGuide: props => { guides.push(props); return h('guide') },
   }
-  const video = { id: 'video', order: 30, menuCode: 'video/resources', matches: row => row.accessProvider === 'onvif',
+  const video = { id: 'video', label: () => 'video', order: 30, menuCode: 'video/resources', matches: row => row.accessProvider === 'onvif',
     terms: () => [{ column: 'kind', value: 'video' }] }
   const menu = { hasMenu: () => allowed.value, getMenu: code => code === 'iot-user-edge-node-list' ? (allowed.value ? { routeName: 'edge' } : undefined) : { routeName: 'devices' } }
   const stubs = {
@@ -43,7 +43,7 @@ function mount(t, { type, probe = async () => true, installed = true, privateMod
       getResource: id => id === 'media' ? { video } : { gateway },
     } },
     '../../../../api/device': {
-      queryDeviceRows_api: async (_, terms) => { requests.push(['rows', terms]); return [] },
+      queryDeviceRows_api: async (_, terms) => { requests.push(['rows', terms]); return rows },
       aggregateDevices_api: async (_, terms) => { requests.push(['status', terms]); return [] },
     },
     '../../../../api/device-library': { queryDeviceLibraryProductFilterOptions_api: async () => [] },
@@ -197,4 +197,33 @@ test('旧收藏只重定向到授权的节点路由，保留筛选和接入动�
       assert.deepEqual(f.requests, [])
     }
   }
+})
+
+test('设备列表同时查询并识别普通设备、视频设备与边缘网关，未授权或无边缘服务时不暴露网关入口', async t => {
+  const sample = [
+    { id: 'd1', accessProvider: 'mqtt-server-gateway' },
+    { id: 'v1', accessProvider: 'onvif' },
+    { id: 'g1', accessProvider: 'agent-device-gateway' },
+    { id: 'gm1', accessProvider: 'agent-media-device-gateway' },
+  ]
+  const full = mount(t, { rows: sample })
+  await flush()
+  const list = full.sessions[0].list
+  assert.deepEqual(list.baseTerms.value, [])
+  assert.deepEqual(list.providers.value.map(provider => provider.id), ['device', 'gateway', 'video'])
+  assert.deepEqual(list.rows.value.map(row => [row.id, row.category, list.providerOf(row)?.id]), [
+    ['d1', 'device', 'device'],
+    ['v1', 'video', 'video'],
+    ['g1', 'gateway', 'gateway'],
+    ['gm1', 'gateway', 'gateway'],
+  ])
+
+  const unsupported = mount(t, { rows: sample, probe: async () => false })
+  await flush()
+  const limited = unsupported.sessions[0].list
+  assert.deepEqual(limited.providers.value.map(provider => provider.id), ['device', 'video'])
+  assert.equal(limited.providerOf(limited.rows.value[2]), undefined)
+  assert.equal(limited.providerOf(limited.rows.value[3]), undefined)
+  assert.equal(limited.providerOf(limited.rows.value[1])?.id, 'video')
+  assert.equal(limited.providerOf(limited.rows.value[0])?.id, 'device')
 })

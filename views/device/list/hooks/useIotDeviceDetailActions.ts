@@ -13,7 +13,7 @@ import { onlyMessage } from '@jetlinks-web-core/utils'
 import { deleteDevice_api, deployDevice_api, undeployDevice_api } from '@device-manager-ui/api/device'
 import type { IotDevice, IotDeviceCommandExecution, IotDeviceTodo } from '../types'
 import { iotDeviceService } from '../services/iotDevice.service'
-import { buildIotDeviceListPath } from './useIotDeviceRouting'
+import { buildIotDeviceListPath, getIotDeviceListMenuCode, resolveDeviceDetailBackMenuCode, stripDeviceDetailQuery } from './useIotDeviceRouting'
 import { isRuleNeedsAdjust } from './iotDeviceDetailPresentation'
 import type { DetailLoad } from './useIotDeviceDetailSession'
 
@@ -78,11 +78,30 @@ export function useIotDeviceDetailActions(options: ActionOptions) {
     if (!canWrite() || !canDeviceAction('update')) return
     actionError.value = ''
     const editRoute = options.getEditRoute(), id = device.value?.id
-    // 媒体等业务设备沿用 Provider 的编辑页，保留其专有接入配置。
-    if (editRoute && id) deviceMenu.jumpPage(editRoute, { params: { id }, query: { id } })
+    // 媒体等业务设备沿用 Provider 的编辑页，保留其专有接入配置与列表来源。
+    if (editRoute && id) {
+      const query = stripDeviceDetailQuery(route.query)
+      const from = resolveDeviceDetailBackMenuCode(route)
+        ?? (route.query.type === 'video' ? undefined : getIotDeviceListMenuCode(route))
+      deviceMenu.jumpPage(editRoute, { params: { id }, query: { ...query, id, ...(from ? { from } : {}) } })
+    }
   }
+  const resolvedBackMenu = computed(() => {
+    const from = resolveDeviceDetailBackMenuCode(route)
+    return from && deviceMenu.hasMenu?.(from) ? from : undefined
+  })
+  const backLabel = computed(() => {
+    const toVideo = resolvedBackMenu.value === 'video/resources'
+      || (!resolvedBackMenu.value && route.query.type === 'video')
+    return t(toVideo ? 'IotDeviceDetail.common.backToVideoList' : 'IotDeviceDetail.common.backToDeviceList')
+  })
   function backToDeviceList() {
-    void router.push({ path: buildIotDeviceListPath(currentLoad().projectId, route), query: route.query })
+    const query = stripDeviceDetailQuery(route.query)
+    if (resolvedBackMenu.value) {
+      deviceMenu.jumpPage(resolvedBackMenu.value, { query })
+      return
+    }
+    void router.push({ path: buildIotDeviceListPath(currentLoad().projectId, route), query })
   }
   const canOpenProductDetail = computed(() => Boolean(device.value?.productId || device.value?.productKey)
     && auth.hasPermission('device/Product:view'))
@@ -199,7 +218,7 @@ export function useIotDeviceDetailActions(options: ActionOptions) {
   return {
     invalidateActions, resetOnIdentityChange,
     view: {
-      actionBusyId, actionKind, canOpenProductDetail, openEditDrawer, openProductDetail, backToDeviceList, copyDeviceId,
+      actionBusyId, actionKind, canOpenProductDetail, openEditDrawer, openProductDetail, backLabel, backToDeviceList, copyDeviceId,
       toggleDeviceEnabled: () => submitHeader('toggle'), confirmDeleteDevice: () => submitHeader('delete'),
       todoHandlerOpen, handlingTodo, todoBusyId, ruleInfoOpen, activeRuleTodo, activeRuleRows,
       ruleInfoTitle, ruleInfoSub, openRelatedRules, openTodoHandler, commandExecution, commandBusy, onExecuteDeviceCommand,

@@ -52,6 +52,25 @@ export function getIotDeviceListMenuCode(route?: IotRouteLike) {
     : 'iot-user-device-list'
 }
 
+const allowedDetailBackMenus = new Set([
+  'iot-user-device-list',
+  'iot-user/device/list',
+  'iot-user-edge-node-list',
+  'video/resources',
+])
+
+/** 仅允许回到受控的已知列表菜单，防止详情链接透传任意目标。 */
+export function resolveDeviceDetailBackMenuCode(route?: IotRouteLike): string | undefined {
+  const raw = firstRouteValue(route?.query?.from)
+  return typeof raw === 'string' && allowedDetailBackMenus.has(raw) ? raw : undefined
+}
+
+/** 清理详情页内部参数，返回来源列表时保留筛选与范围条件。 */
+export function stripDeviceDetailQuery(query: Record<string, unknown> = {}): Record<string, unknown> {
+  const { tab: _tab, sub: _sub, from: _from, ...rest } = query
+  return rest
+}
+
 export function buildIotDeviceDetailPath(
   projectId: string,
   deviceId: string,

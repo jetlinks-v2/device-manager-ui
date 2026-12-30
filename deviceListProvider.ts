@@ -65,9 +65,9 @@ const edgeAccessProviders = ['agent-device-gateway', 'agent-media-device-gateway
 export const getProductDeviceListMenuCode = (accessProvider?: string) =>
   accessProvider && edgeAccessProviders.includes(accessProvider) ? 'iot-user-edge-node-list' : 'iot-user-device-list'
 
-/** 资源中心设备保留视频设备和普通网关，只排除边缘节点。 */
+/** 资源中心设备列表展示全部有权限设备（含普通设备、视频设备与边缘网关），不再按接入方式排除。 */
 export function getDeviceListScopeTerms(): DeviceQueryTerm[] {
-  return [{ column: 'productId$product-info', value: `accessProvider nin (${edgeAccessProviders.join(',')})` }]
+  return []
 }
 
 /** 物联设备范围排除边缘及视频接入，与概览物联统计使用同一产品查询契约。 */
