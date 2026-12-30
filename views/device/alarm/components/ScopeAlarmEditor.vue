@@ -1,5 +1,5 @@
 <template>
-  <a-modal centered :open="true" :width="700" :title="t(form.id ? 'DeviceAlarm.action.edit' : 'DeviceAlarm.scope.create')"
+  <a-modal centered :open="true" :width="790" :body-style="{ maxHeight: '72vh', overflowY: 'auto' }" :title="t(form.id ? 'DeviceAlarm.action.edit' : 'DeviceAlarm.scope.create')"
     :mask-closable="false" :closable="!busy" :keyboard="!busy" @cancel="close">
     <a-form layout="vertical" :disabled="busy" class="scope-editor">
       <div class="pair">
@@ -21,6 +21,11 @@
           </a-tag>
         </div>
       </a-form-item>
+      <details v-if="single" :open="!!form.sourceId">
+        <summary>{{ text('external') }}</summary>
+        <IotAlarmTargetSelect v-model="form.sourceId" :request="q => scopeOptions('device', q)" :selected-option="sourceOption"
+          :placeholder="text('own')" @change="rememberSource" />
+      </details>
       <a-form-item required :label="t('DeviceAlarm.form.property')">
         <a-select :value="selectedKey" show-search option-filter-prop="label" @change="chooseProperty"
           :loading="loading" :options="options" :placeholder="text('common')" :disabled="loading || !options.length" />
@@ -39,6 +44,8 @@
         </a-form-item>
       </div>
       <a-alert v-if="overlap" type="error" show-icon :message="text('overlap')" />
+      <ScopeAlarmConditions ref="conditions" v-model="form.conditions" :roots="form.roots"
+        :properties="form.sourceId ? undefined : properties" :disabled="busy" />
       <a-form-item :label="text('target')">
         <a-radio-group v-model:value="form.targetMode">
           <a-radio v-for="mode in modes" :key="mode" :value="mode" :disabled="mode !== 'self' && !single">{{ text(mode) }}</a-radio>
@@ -50,22 +57,21 @@
         </div>
         <div v-if="!single" class="hint">{{ text('singleTarget') }}</div>
       </a-form-item>
-      <details v-if="single" :open="!!form.sourceId">
-        <summary>{{ text('external') }}</summary>
-        <IotAlarmTargetSelect v-model="form.sourceId" :request="q => scopeOptions('device', q)" :selected-option="sourceOption"
-          :placeholder="text('own')" @change="rememberSource" />
-      </details>
-      <a-alert v-if="valid" type="info" show-icon :message="summary" />
+      <ScopeAlarmProcesses ref="processes" v-model="form.actions" :target-type="alarmTargetType(form)"
+        :reading="reading" :disabled="busy" />
+      <a-alert v-if="valid && !form.conditions.length" type="info" show-icon :message="summary" />
       <div class="trial">
         <a-radio-group v-if="form.stateInput" v-model:value="stateSample" :options="states" />
         <a-input-number v-else v-model:value="numberSample" :addon-after="unit || undefined" :placeholder="text('sample')" />
-        <a-button :loading="testing" :disabled="!valid || busy" @click="test">{{ text(sample == null ? 'check' : 'simulate') }}</a-button>
+        <IotAlarmTargetSelect v-if="needsDevice" v-model="sampleDevice" class="trial-device"
+          :request="q => scopeOptions('device', q)" :placeholder="text('sampleDevice')" />
+        <a-button :loading="pending === 'test'" :disabled="!valid || busy || (needsDevice && !sampleDevice)" @click="submit('test')">{{ text(sample == null ? 'check' : 'simulate') }}</a-button>
         <span v-if="result" role="status">{{ text(result) }}</span>
       </div>
     </a-form>
     <template #footer>
       <a-button :disabled="busy" @click="close">{{ t('DeviceAlarm.action.cancel') }}</a-button>
-      <a-button type="primary" :loading="saving" :disabled="!valid || busy" @click="save">
+      <a-button type="primary" :loading="pending === 'save'" :disabled="!valid || busy" @click="submit('save')">
         {{ form.id ? t('DeviceAlarm.action.save') : text('saveDisabled') }}
       </a-button>
     </template>
@@ -76,7 +82,10 @@
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import IotAlarmTargetSelect, { type IotAlarmTargetSelectOption as Option, type IotAlarmTargetSelectQuery as Query } from './IotAlarmTargetSelect.vue'
-import { rootTypes, singleDevice, operators, complements, thresholdOverlap, scopeOptions, commonProperties, propertyKey, saveRule, simulate, validate,
+import { integerSource, type Reading } from '@jetlinks-web-core/components/ProcessEditor/model'
+import ScopeAlarmConditions from './ScopeAlarmConditions.vue'
+import ScopeAlarmProcesses from './ScopeAlarmProcesses.vue'
+import { rootTypes, alarmTargetType, singleDevice, operators, complements, thresholdOverlap, scopeOptions, commonProperties, propertyKey, saveRule, simulate, validate,
   type Form, type Operator, type Property, type Root, type RootType, type Rule } from '../scopeAlarm'
 
 const props = defineProps<{ initial: Form; levels: { label: string; value: number }[] }>()
@@ -84,6 +93,9 @@ const emit = defineEmits<{ close: []; saved: [row: Rule] }>()
 const { t } = useI18n()
 const text = (id: string) => t('DeviceAlarm.scope.' + id)
 const form = reactive(props.initial)
+const conditions = ref<InstanceType<typeof ScopeAlarmConditions>>()
+const processes = ref<InstanceType<typeof ScopeAlarmProcesses>>()
+const sampleDevice = ref<string>()
 const type = ref<RootType>('product')
 const fields = ['trigger', 'recovery'] as const
 const modes = ['self', 'fixed', 'resolved'] as const
@@ -160,6 +172,7 @@ async function loadProperties() {
   finally { if (current === generation) loading.value = false }
 }
 watch(() => [form.roots.map(key), form.sourceId], () => {
+  sampleDevice.value = undefined
   if (!single.value) {
     form.targetMode = 'self'
     form.targetId = undefined
@@ -177,7 +190,14 @@ function setOperator(field: typeof fields[number], op: unknown) {
   form[field].operator = operator
 }
 const overlap = computed(() => !form.stateInput && thresholdOverlap(form.trigger, form.recovery))
-const valid = computed(() => !!(form.name.trim() && form.level != null && form.roots.length && property.value &&
+const reading = computed<Reading | undefined>(() => {
+  const field = property.value
+  if (!field || form.targetMode !== 'self' || form.sourceId) return
+  return { id: form.inputId || 'value', origin: [field.providerId, field.id], name: field.name, path: ['triggerValue'],
+    type: form.stateInput ? 'boolean' : 'number', unit: field.valueType?.unit || field.unit,
+    ...(integerSource({ type: field.valueType?.type }) && { integer: true }) }
+})
+const valid = computed(() => !!(conditions.value?.valid && form.name.trim() && form.level != null && form.roots.length && property.value &&
   (form.stateInput || (Number.isFinite(form.trigger.value) && Number.isFinite(form.recovery.value) && !overlap.value)) &&
   (form.targetMode !== 'fixed' || form.targetId)))
 const summary = computed(() => t('DeviceAlarm.scope.summary', {
@@ -190,33 +210,29 @@ const numberSample = ref<number>()
 const sample = computed(() => form.stateInput ? stateSample.value : numberSample.value)
 watch(selectedKey, () => { stateSample.value = numberSample.value = undefined })
 const result = ref('')
-const testing = ref(false)
-const saving = ref(false)
-const busy = computed(() => testing.value || saving.value)
-watch([form, sample], () => { result.value = '' }, { deep: true })
+const needsDevice = computed(() => sample.value != null && !!form.conditions.length && !single.value)
+const pending = ref<'save' | 'test'>()
+const busy = computed(() => !!pending.value)
+watch([form, sample, sampleDevice], () => { result.value = '' }, { deep: true })
 function close() { if (!busy.value) emit('close') }
-async function test() {
+async function submit(action: 'save' | 'test') {
   if (!valid.value || busy.value) return
-  testing.value = true
+  pending.value = action
   result.value = ''
   try {
-    if (sample.value == null) { await validate(form); result.value = 'valid' }
-    else result.value = await simulate(form, sample.value)
+    if (!await processes.value?.prepare()) { result.value = 'failed'; return }
+    if (action === 'save') emit('saved', await saveRule(form))
+    else if (sample.value == null) { await validate(form); result.value = 'valid' }
+    else result.value = await simulate(form, sample.value, needsDevice.value ? sampleDevice.value : undefined)
   } catch { result.value = 'failed' }
-  finally { testing.value = false }
-}
-async function save() {
-  if (!valid.value || busy.value) return
-  saving.value = true
-  try { emit('saved', await saveRule(form)) }
-  catch { result.value = 'failed' }
-  finally { saving.value = false }
+  finally { pending.value = undefined }
 }
 </script>
 
 <style scoped>
-.scope-editor { display: grid; gap: var(--space-4); }
+.scope-editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); padding-inline-end: var(--space-2); }
 .scope-editor :deep(.ant-form-item) { margin-bottom: 0; min-width: 0; }
+.trial-device { min-width: 180px; }
 .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-3); }
 .tags, .trial { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
 .tags :deep(.ant-tag) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }

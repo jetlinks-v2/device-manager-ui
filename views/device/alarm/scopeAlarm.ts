@@ -1,5 +1,8 @@
 import { request, type Request } from '@jetlinks-web/core'
 import { isNumberProperty } from './utils'
+import { comparison, decodeConditions, encodeConditions, providers, type Condition } from './scopeConditions'
+import { canEditActions, type ScopeActions } from './scopeProcesses'
+import type { StructuredExpression } from '@jetlinks-web-core/components/Expression/types'
 import type { ThingModelValueType } from './types'
 import type { IotAlarmTargetSelectQuery as Query } from './components/IotAlarmTargetSelect.vue'
 
@@ -14,6 +17,7 @@ export type Form = {
   providerId?: string; stateInput?: boolean
   property?: string; sourceId?: string; inputId?: string; targetMode: Target; targetId?: string; targetType: 'device' | 'space'
   trigger: Threshold; recovery: Threshold
+  conditions: Condition[]; actions?: ScopeActions
 }
 export type Property = { id: string; name: string; unit?: string; valueType?: ThingModelValueType; providerId: string }
 const paths = {
@@ -24,14 +28,13 @@ const paths = {
 const urls = { device: '/device-instance', product: '/device/product', deviceGroup: '/device/group', space: '/space' }
 const http: Pick<Request, 'post'> = request
 const base = '/alarm/config'
-const providers = ['device-data', 'device-runtime']
 export const propertyKey = (providerId = providers[0], property?: string) => property ? JSON.stringify([providerId, property]) : undefined
 const subjectType = 'device'
 export const operators = { gt: '>', ge: '≥', lt: '<', le: '≤' }
 export const complements = { gt: 'le', ge: 'lt', lt: 'ge', le: 'gt' } as const
 
 export function newScopeAlarm(level?: number): Form {
-  return { name: '', level, roots: [], targetMode: 'self', targetType: 'device',
+  return { name: '', level, roots: [], conditions: [], targetMode: 'self', targetType: 'device',
     trigger: { operator: 'gt' }, recovery: { operator: 'le' } }
 }
 
@@ -42,23 +45,23 @@ function scope({ objectType, objectId }: Root) {
     : { objectType, objectId, kind: 'members', ...paths[objectType] }
 }
 
-function condition(id: string, { operator, value }: Threshold) {
-  return { version: 1, root: { type: 'binary', operator, left: { type: 'reference', id, path: [] as string[] },
-    right: { type: 'literal', valueType: 'double', value } } }
-}
+export const alarmTargetType = (form: Form) =>
+  form.targetMode === 'fixed' ? form.targetType : form.targetMode === 'resolved' ? 'space' : 'device'
 
 export function scopePayload(form: Form) {
   const { id, revision, name, description, level, targetMode, sourceId, property, inputId = 'value' } = form
+  const condition = ({ operator, value }: Threshold): StructuredExpression | undefined =>
+    form.stateInput ? undefined : { version: 1, root: comparison(inputId, operator, value) }
   return { id, revision, name: name.trim(), description, level, subjectType, scopes: form.roots.map(scope), targetMode,
-    targetType: targetMode === 'self' ? subjectType : targetMode === 'resolved' ? 'space' : form.targetType,
+    targetType: alarmTargetType(form),
     targetId: targetMode === 'fixed' ? form.targetId : undefined,
     targetBinding: targetMode === 'resolved' ? { from: 'subject', path: [
       { relationId: 'contains', direction: 'in', objectType: 'space' },
     ] } : undefined,
     evaluation: { input: { id: inputId, source: { provider: 'objects', sourceType: 'property',
       configuration: { providerId: form.providerId ?? providers[0], property }, subject: sourceId ? { type: subjectType, id: sourceId } : undefined } },
-      trigger: form.stateInput ? undefined : condition(inputId, form.trigger),
-      recovery: form.stateInput ? undefined : condition(inputId, form.recovery) } }
+      ...encodeConditions(inputId, form.conditions, condition(form.trigger), condition(form.recovery)),
+      ...(form.actions && { actions: form.actions }) } }
 }
 
 export type Rule = ReturnType<typeof scopePayload> & {
@@ -74,7 +77,7 @@ export function editScopeAlarm(row: Rule): Form | undefined {
   const source = input?.source
   const path = row.targetBinding?.path
   if (row.detailReadable === false || !row.scopes?.length || !row.revision || row.subjectType !== subjectType ||
-    !input?.id || e.activePeriod || e.actions || e.facts?.length || e.applicableWhen ||
+    !input?.id || e.activePeriod || !canEditActions(e.actions) || e.applicableWhen ||
     source?.provider !== 'objects' || source.sourceType !== 'property' ||
     !providers.includes(source.configuration?.providerId) || !source.configuration.property || 'parameters' in source.configuration ||
     (source.subject && source.subject.type !== subjectType) ||
@@ -84,18 +87,21 @@ export function editScopeAlarm(row: Rule): Form | undefined {
       path[0].direction !== 'in' || path[0].objectType !== 'space')) ||
     !row.scopes.every(item => rootTypes.includes(item.objectType) &&
       Object.entries(scope(item)).every(([key, value]) => item[key as keyof typeof item] === value))) return
-  function parse(expr?: ReturnType<typeof condition>): Threshold | undefined {
+  function parse(expr?: StructuredExpression): Threshold | undefined {
     const node = expr?.root
-    if (expr?.version !== 1 || node?.type !== 'binary' || !(node.operator in operators) || node.left?.type !== 'reference' ||
+    if (expr?.version !== 1 || node?.type !== 'binary' || !Object.hasOwn(operators, node.operator) || node.left?.type !== 'reference' ||
       node.left.id !== input.id || node.left.path?.length || node.right?.type !== 'literal' || !Number.isFinite(node.right.value) ||
-      !['int', 'double'].includes(node.right.valueType)) return
-    return { operator: node.operator, value: node.right.value }
+      typeof node.right.value !== 'number' || !['int', 'double'].includes(node.right.valueType)) return
+    return { operator: node.operator as Operator, value: node.right.value }
   }
-  const stateInput = e.trigger == null && e.recovery == null
-  const { trigger, recovery } = stateInput ? newScopeAlarm() : { trigger: parse(e.trigger), recovery: parse(e.recovery) }
+  const decoded = e.facts?.length ? decodeConditions(e) : { rows: [], trigger: e.trigger, recovery: e.recovery }
+  if (!decoded) return
+  const stateInput = decoded.trigger == null && decoded.recovery == null
+  const { trigger, recovery } = stateInput ? newScopeAlarm() : { trigger: parse(decoded.trigger), recovery: parse(decoded.recovery) }
   if (!trigger || !recovery) return
   return { id: row.id, revision: row.revision, name: row.name, description: row.description, level: row.level,
     roots: row.scopes.map(({ objectType, objectId }) => ({ objectType, objectId })),
+    conditions: decoded.rows, actions: e.actions ?? undefined,
     providerId: source.configuration.providerId, stateInput, inputId: input.id, property: source.configuration.property, sourceId: source.subject?.id, targetMode: row.targetMode,
     targetType: row.targetType === 'space' ? 'space' : 'device', targetId: row.targetId, trigger, recovery }
 }
@@ -143,5 +149,6 @@ export function scopeRules(pageIndex: number, keyword: string) {
 export const toggleRule = (row: Rule) => post<void>(base + '/' + encodeURIComponent(row.id) + (enabled(row) ? '/_disable' : '/_enable'), {})
 export const validate = (form: Form) => post(base + '/_validate', scopePayload(form))
 export const saveRule = (form: Form) => post<Rule>(base + '/detail/_save', scopePayload(form))
-export const simulate = (form: Form, value: number | boolean) =>
-  post<'enter' | 'hold' | 'clear' | 'unknown'>(base + '/_simulate', { policy: scopePayload(form), value })
+export const simulate = (form: Form, value: number | boolean, deviceId?: string) =>
+  post<'enter' | 'hold' | 'clear' | 'unknown'>(base + '/_simulate', { policy: scopePayload(form), value,
+    ...(deviceId && { subject: { type: subjectType, id: deviceId } }) })
