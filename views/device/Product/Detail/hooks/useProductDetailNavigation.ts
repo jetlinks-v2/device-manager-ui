@@ -1,6 +1,7 @@
-import { computed, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, onScopeDispose, ref, type Ref } from 'vue'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { Modal } from 'ant-design-vue'
 import { useAuthStore, useSystemStore } from '@jetlinks-web-core/store'
 import { isNoCommunity } from '@jetlinks-web-core/utils/utils'
 import { isApplyDashboard } from '../../../../../utils/dashboardProject'
@@ -48,19 +49,58 @@ export function useProductDetailNavigation(support?: ProductCodecSupport) {
 
 const modelSections = ['properties', 'functions', 'events', 'tags']
 
+/** 预设只在编辑器显式保存。离开确认只放行导航，不提前清草稿或发起提交。 */
+export function useProductFacilityLeave(dirty: Ref<boolean>, saving: Ref<boolean>) {
+  const { t } = useI18n()
+  let pending: Promise<boolean> | undefined
+  let dispose: (() => void) | undefined
+  function confirmLeave() {
+    if (pending) return pending
+    if (saving.value || !dirty.value) return Promise.resolve(!saving.value)
+    pending = new Promise<boolean>(resolve => {
+      const dialog = Modal.confirm({
+        title: t('Product.facilityMapping.discardTitle'),
+        okText: t('Product.facilityMapping.discard'),
+        cancelText: t('Product.facilityMapping.keep'),
+        autoFocusButton: 'cancel',
+        okType: 'default',
+        okButtonProps: { danger: true },
+        cancelButtonProps: { type: 'primary' },
+        onOk: () => resolve(true),
+        onCancel: () => resolve(false),
+        afterClose: () => resolve(false),
+      })
+      dispose = () => { resolve(false); dialog.destroy() }
+    }).finally(() => { pending = undefined; dispose = undefined })
+    return pending
+  }
+  onBeforeRouteLeave(confirmLeave)
+  onBeforeRouteUpdate(confirmLeave)
+  onScopeDispose(() => dispose?.())
+  return confirmLeave
+}
+
 /** 将映射与模型定义共用同一排页签，受控切换统一交给已有路由守卫。 */
-export function useProductModelNavigation() {
-  const route = useRoute(), router = useRouter(), store = useProductStore()
+export function useProductModelNavigation(updatePermission?: () => string | string[] | boolean | undefined) {
+  const route = useRoute(), router = useRouter(), store = useProductStore(), auth = useAuthStore()
   const canMap = computed(() => store.current.features?.some(feature => feature.id === 'diffMetadataSameProduct') || false)
-  const activeKey = computed(() => route.query.tab === 'MetadataMap' && canMap.value
-    ? 'mapping' : modelSections.includes(String(route.query.modelTab)) ? String(route.query.modelTab) : 'properties')
+  const canMapFacility = computed(() => {
+    const code = updatePermission?.() ?? 'device/Product:update'
+    return (typeof code === 'boolean' ? code : auth.hasPermission(code))
+      && auth.hasPermission(['space/Situation:registerFacility', 'project/space/Situation:registerFacility', 'ontology/settings:bindings'])
+  })
+  const allowedSection = (key: string) => key === 'facilityMapping' ? canMapFacility.value : modelSections.includes(key)
+  const activeKey = computed(() => {
+    if (route.query.tab === 'MetadataMap' && canMap.value) return 'mapping'
+    const section = String(route.query.modelTab)
+    return allowedSection(section) ? section : 'properties'
+  })
   function change(key: string) {
-    if (key !== 'mapping' && !modelSections.includes(key)) return
-    if (key === 'mapping' && !canMap.value) return
+    if (key === 'mapping' ? !canMap.value : !allowedSection(key)) return
     return router.replace({ query: {
       ...route.query, tab: key === 'mapping' ? 'MetadataMap' : 'Metadata',
       modelTab: key === 'mapping' ? undefined : key, ruleProperty: undefined,
     } })
   }
-  return { activeKey, canMap, change }
+  return { activeKey, canMap, canMapFacility, change }
 }
