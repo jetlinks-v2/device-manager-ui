@@ -64,7 +64,8 @@ export function useColumns(dataSource: Ref<MetadataItem[]>, kind?: MetadataType,
     const t = i18n.global.t, isZh = i18n.global.locale.value === 'zh'
     const base: MetadataColumn[] = [
       { title: t('Base.columns.448718-14'), dataIndex: 'id', filter: true, form: { required: true, rules: [
-        { asyncValidator: (_rule, value: string) => (idCounts.value.get(value) || 0) > 1 ? Promise.reject(t('Base.columns.448718-15')) : Promise.resolve() },
+        { required: true, message: t('Base.Base.640395-9') },
+        { asyncValidator: (_rule, value: string) => value && (idCounts.value.get(value) || 0) > 1 ? Promise.reject(t('Base.columns.448718-15')) : Promise.resolve() },
         { max: 64, message: t('Base.columns.448718-16') }, { pattern: /^[a-zA-Z0-9_]+$/, message: t('Base.columns.448718-17') },
       ] } },
       { title: t('Base.columns.448718-18'), dataIndex: 'name', filter: true, form: { required: true, rules: [

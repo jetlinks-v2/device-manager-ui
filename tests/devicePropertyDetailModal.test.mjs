@@ -111,8 +111,8 @@ for (const [name, change] of Object.entries({
   clear: f => f.view.onTimeRangeChange(null),
   custom: f => f.view.onTimeRangeChange(range()),
   chart: f => { f.view.detailMode.value = 'chart' },
-  page: f => f.view.onPageChange(2, 8),
-  size: f => f.view.onPageChange(1, 12),
+  page: f => f.view.onPageChange(2, 12),
+  size: f => f.view.onPageChange(1, 24),
   filter: f => f.view.searchListRows(filter),
   close: f => { f.props.open = false },
   confirm: f => f.find('a-button').at(-1).props.onClick(),
@@ -243,20 +243,22 @@ test('single selection follows current rows, ignores live reports and never quer
 })
 
 test('shared property pagination preserves page sizes and requests the first page once when resizing', async t => {
-  const { calls, find } = mount(t)
+  const { calls, find, view } = mount(t)
   const pager = () => find('pager')[0]?.props
   const queries = () => calls.map(({ args: [, , query] }) => [query.pageIndex, query.pageSize])
   assert.equal(pager(), undefined)
+  assert.equal(view.pageSize.value, 12)
   calls[0].resolve(page(0))
   await settle()
-  assert.deepEqual(pager()['page-size-options'], ['8', '12', '24', '48'])
-  assert.deepEqual(queries(), [[0, 8]])
-  pager().onChange(2, 8)
-  await settle()
-  assert.equal(pager()['page-index'], 1)
+  assert.deepEqual(pager()['page-size-options'], ['12', '24', '48', '96'])
+  assert.deepEqual(queries(), [[0, 12]])
   pager().onChange(2, 12)
   await settle()
-  assert.deepEqual(queries(), [[0, 8], [1, 8], [0, 12]])
+  assert.deepEqual(queries(), [[0, 12], [1, 12]])
+  assert.equal(pager()['page-index'], 1)
+  pager().onChange(2, 24)
+  await settle()
+  assert.deepEqual(queries(), [[0, 12], [1, 12], [0, 24]])
   assert.equal(pager()['page-index'], 0)
   calls.at(-1).resolve({ result: { total: 0, data: [] } })
   await settle()
@@ -272,12 +274,12 @@ test('query snapshots survive pagination and reset once on reopen or replacement
   view.searchListRows(filter)
   await settle()
   view.filterTerms.value[0].value = 9
-  view.onPageChange(2, 12)
-  view.onPageChange(2, 12)
+  view.onPageChange(2, 24)
+  view.onPageChange(2, 24)
   await settle()
   assert.equal(calls.length, 4)
   const query = calls.at(-1).args[2]
-  assert.equal(query.pageSize, 12)
+  assert.equal(query.pageSize, 24)
   assert.equal(query.pageIndex, 1)
   assert.deepEqual(query.sorts, [{ name: 'timestamp', order: 'desc' }])
   assert.deepEqual(query.terms[1], { type: 'and', terms: filter.filter.terms })
@@ -291,6 +293,7 @@ test('query snapshots survive pagination and reset once on reopen or replacement
   await settle()
   assert.equal(calls.length, 5)
   assert.deepEqual(view.filterTerms.value, [])
+  assert.equal(view.pageSize.value, 12)
   assert.equal(view.detailRange.value, 'today')
   assert.equal(calls[4].args[2].terms.length, 1)
   assert.equal(calls[4].args[2].pageIndex, 0)

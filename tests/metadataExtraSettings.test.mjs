@@ -249,3 +249,103 @@ test('the production Base host forwards identifier editing to dynamic settings',
   assert.equal(walk(view.root,node=>node.type==='settings')[0].props.typing,true)
   assert.deepEqual(record.expands,{custom:false},'UI editing state is not serialized into expands')
 })
+
+test('unified inline mode syncs storage and metrics into the host draft, registers validation and restores on external revert',async t=>{
+  let registeredValidator
+  const f=setup({
+    inline:true,
+    target:'product',
+    type:'double',
+    value:{source:'device',isKeyMetric:false,storageType:'direct',metrics:[]},
+    register:fn=>{registeredValidator=fn;return()=>{registeredValidator=undefined}},
+  })
+  t.after(f.dispose)
+  await flush()
+
+  assert.equal(f.settings.unifiedInline.value,true)
+  assert.equal(f.settings.showLocalFooter.value,false)
+  assert.equal(typeof registeredValidator,'function')
+
+  f.settings.updateSetting('storageType','ignore')
+  const storageUpdate=f.calls.filter(c=>Array.isArray(c)&&c[0]==='update:value').at(-1)[1]
+  assert.equal(storageUpdate.storageType,'ignore')
+  assert.equal(storageUpdate.source,'device')
+  Object.assign(f.props.value,storageUpdate)
+  await flush()
+
+  const nextMetric=[{id:'high',name:'High',range:false,value:80}]
+  f.settings.updateMetricsDraft(nextMetric)
+  const metricUpdate=f.calls.filter(c=>Array.isArray(c)&&c[0]==='update:value').at(-1)[1]
+  assert.deepEqual(metricUpdate.metrics,nextMetric)
+  f.props.value={...f.props.value,...metricUpdate}
+  await flush()
+  assert.deepEqual(f.settings.metricsDisplay.value,nextMetric)
+
+  // Simulate restoreItem / discardAll reverting props.value back to baseline.
+  f.props.value={source:'device',isKeyMetric:false,storageType:'direct',metrics:[]}
+  await flush()
+  assert.equal(f.settings.configValue.value.storageType,'direct')
+  assert.deepEqual(f.settings.metricsDisplay.value,[])
+
+  f.settings.metricsRef.value={getData:async()=>{throw {errorFields:[{errors:['Invalid metric range']}]}}}
+  await assert.rejects(
+    ()=>registeredValidator(),
+    err=>err.field==='metrics' && err.message==='Invalid metric range' && err.focus==='details'
+  )
+})
+
+test('OtherSetting suppresses local Teleport apply footer in unified inline mode but keeps it for inherited readonly device references',async t=>{
+  const renderOtherSetting=async(options,setupHooks)=>{
+    const f=setup(options);t.after(f.dispose)
+    const targetEl=vue.ref(null)
+    const Teleport=vue.defineComponent({props:['to','disabled'],setup:(p,{slots})=>()=>vue.h('portal',{to:p.to,disabled:p.disabled},slots.default?.())})
+    const load=createComponentLoader({
+      vue:{...vue,Teleport},
+      'vue-i18n':{useI18n:()=>({t:key=>key})},'ant-design-vue':{Modal:passthrough('modal')},
+      '@jetlinks-web-core/components/Editable/index.vue':{default:passthrough('choice'),__esModule:true},
+      '../../../../../../../../../jetlinks-web-core/src/components/Metadata/components/BooleanSelect/index.vue':{default:passthrough('boolean-choice'),__esModule:true},
+      './usePropertyOtherSettings':{usePropertyOtherSettings:()=>f.settings},
+      './Metrics/Metrics.vue':{default:passthrough('metrics'),__esModule:true},
+      './components/CardItem.vue':{default:passthrough('overview'),__esModule:true},
+      '@jetlinks-web-core/components/DocumentHelp':{default:passthrough('help'),__esModule:true},
+    })
+    const Component=load(path(folder+'OtherSetting.vue')).default,view=createComponentRenderer()
+    const app=view.renderer.createApp({render:()=>vue.h(Component,{...f.props,actionsTarget:targetEl.value})})
+    for(const [name,tag] of Object.entries({'j-permission-button':'button','a-button':'button','a-spin':'spin','a-alert':'alert','a-collapse':'collapse','a-collapse-panel':'panel','a-tooltip':'tooltip','a-select':'select','j-value-item':'value','j-empty':'empty',AIcon:'icon'}))app.component(name,passthrough(tag))
+    app.mount(view.root);t.after(()=>app.unmount())
+    await flush()
+    if(setupHooks)await setupHooks(f)
+    await flush()
+    return {f,view}
+  }
+
+  const editable=await renderOtherSetting({inline:true,target:'product',type:'double',definitionReadonly:false})
+  assert.equal(editable.f.settings.showLocalFooter.value,false)
+  assert.equal(walk(editable.view.root,node=>node.type==='portal').length,0,'normal inline mode must not teleport a conflicting local apply button')
+
+  const inherited=await renderOtherSetting(
+    {inline:true,target:'device',type:'double',isProduct:true,definitionReadonly:true},
+    async f=>{f.settings.editReferences()}
+  )
+  assert.equal(inherited.f.settings.showLocalFooter.value,true)
+  assert.equal(walk(inherited.view.root,node=>node.type==='portal').length,1,'inherited readonly device references keep local save footer')
+  assert.ok(walk(inherited.view.root,node=>node.text==='ThingModelEditor.saveDeviceReferences').length)
+})
+
+test('inherited readonly device reference editing reports extension editing state and local saved feedback',async t=>{
+  const editingEvents=[]
+  const f=setup({
+    inline:true,target:'device',type:'double',isProduct:true,definitionReadonly:true,
+    onExtensionEditing:active=>editingEvents.push(active),
+  })
+  t.after(f.dispose)
+  await flush()
+  assert.equal(editingEvents.at(-1),false)
+  assert.equal(f.settings.justSavedReferences.value,false)
+  f.settings.metricsRef.value={dirty:true,getData:async()=>[{id:'max',name:'Max',value:80}],reset(){}}
+  f.settings.editReferences();await flush()
+  assert.equal(editingEvents.at(-1),true)
+  assert.equal(await f.settings.apply(),true);await flush()
+  assert.equal(editingEvents.at(-1),false)
+  assert.equal(f.settings.justSavedReferences.value,true)
+})

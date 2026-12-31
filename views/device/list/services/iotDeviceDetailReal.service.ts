@@ -111,6 +111,15 @@ function normalizePropertyPayload(payload: any, properties: string[]): DevicePro
     .flatMap((row) => {
       if (Array.isArray(row?.data)) return row.data
       if (Array.isArray(row?.result)) return row.result
+      // DevicePropertiesMeasurement sends a single-property envelope whose
+      // `property` field must win over any subscribed property named `value`,
+      // `timestamp`, or another measurement field.
+      if (
+        isSinglePropertyEnvelope(row?.data?.value)
+        || isSinglePropertyEnvelope(row?.value)
+        || isSinglePropertyEnvelope(row?.data)
+        || isSinglePropertyEnvelope(row)
+      ) return [row]
       const valueMapRows = expandPropertyValueMap(row?.data?.value, propertySet, row)
       if (valueMapRows.length) return valueMapRows
       const valueRows = expandPropertyValueMap(row?.value, propertySet, row)
@@ -120,7 +129,8 @@ function normalizePropertyPayload(payload: any, properties: string[]): DevicePro
       return [row]
     })
     .map((row) => {
-      const value = row?.data?.value || row?.value || row
+      const rawValue = row?.data?.value ?? row?.value
+      const value = rawValue === undefined ? row : parsePayload(rawValue)
       const property = value?.property || value?.id || value?.key || row?.data?.property || row?.property || row?.id || row?.key
       if (!property) return undefined
       const valueObject = value && typeof value === 'object' ? value : { value }
@@ -134,6 +144,13 @@ function normalizePropertyPayload(payload: any, properties: string[]): DevicePro
       } as DevicePropertyValue
     })
     .filter((item): item is DevicePropertyValue => Boolean(item))
+}
+
+function isSinglePropertyEnvelope(value: any): boolean {
+  const parsed = parsePayload(value)
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false
+  if (typeof parsed.property !== 'string' || !parsed.property.trim()) return false
+  return ['value', 'formatValue', 'timestamp', 'state', 'unit'].some(key => Object.hasOwn(parsed, key))
 }
 
 function parsePayload(payload: any) {
