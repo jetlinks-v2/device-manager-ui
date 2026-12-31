@@ -162,6 +162,8 @@ const getContentPanelOverrides = () => ({
   'iot-user-device-list/Detail': { padding: 0, bordered: true },
   'iot-user/device/list/Detail': { padding: 0, bordered: true },
   'device/list/Detail': { padding: 0, bordered: true },
+  'link/Type': { padding: 0 },
+  'link/Type/Detail': { padding: 0 },
   'link/DashBoard': false,
 })
 
