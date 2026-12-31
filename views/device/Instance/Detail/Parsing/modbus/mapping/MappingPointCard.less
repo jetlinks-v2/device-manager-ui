@@ -1,0 +1,580 @@
+.mm-point-card,
+.mm-point-editor {
+  min-width: 0;
+  color: var(--text-color);
+  font-size: var(--fs-14);
+}
+
+/* ==================== 收起态点位卡片 ==================== */
+.mm-point-card {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-5);
+  background: var(--bg);
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.mm-point-card:hover {
+  border-color: var(--line-strong);
+  background: var(--bg-subtle);
+  box-shadow: var(--shadow-1);
+}
+
+.mm-point-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.mm-point-select {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+
+.mm-point-select:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+  border-radius: var(--r-2);
+}
+
+.mm-point-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--r-3);
+  background: var(--bg-control);
+  color: var(--text-color-secondary);
+}
+
+.mm-point-icon {
+  font-size: var(--fs-14);
+}
+
+.mm-point-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.mm-point-identity strong {
+  display: block;
+  line-height: 1.35;
+  font-size: var(--fs-14);
+  font-weight: 600;
+  color: var(--text-color);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mm-point-identity small {
+  display: block;
+  line-height: 1.4;
+  font-size: var(--fs-12);
+  font-weight: 400;
+  color: var(--text-color-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mm-point-card-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  margin-top: 2px;
+}
+
+.mm-point-setting {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--r-pill);
+  color: var(--text-color-muted);
+  font-size: var(--fs-13);
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+.mm-point-card:hover .mm-point-setting {
+  color: var(--text-color-secondary);
+}
+
+.mm-point-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+.mm-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: var(--r-pill);
+  color: var(--text-color-secondary);
+  font-size: var(--fs-13);
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.mm-icon-btn:hover:not(:disabled) {
+  background: var(--bg-control);
+  color: var(--text-color);
+}
+
+.mm-icon-btn--danger:hover:not(:disabled) {
+  background: var(--error-bg);
+  color: var(--error);
+}
+
+.mm-icon-btn--collapse {
+  background: var(--bg-subtle);
+  color: var(--text-color-secondary);
+}
+
+.mm-icon-btn--collapse:hover:not(:disabled) {
+  background: var(--bg-selected);
+  color: var(--text-color);
+}
+
+.mm-point-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.mm-meta-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+  background: var(--bg-subtle);
+  color: var(--text-color);
+  font-size: var(--fs-12);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.mm-meta-chip .anticon {
+  color: var(--text-color-muted);
+  font-size: var(--fs-12);
+}
+
+.mm-meta-chip.is-empty {
+  border-style: dashed;
+  background: transparent;
+  color: var(--text-color-muted);
+}
+
+.mm-point-reading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin-top: var(--space-2);
+  font-size: var(--fs-12);
+  color: var(--text-color-secondary);
+}
+
+.mm-access-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mm-access-tag .anticon {
+  color: var(--text-color-muted);
+}
+
+.is-mono {
+  font-family: var(--font-mono);
+}
+
+.is-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.mm-point-identity small.has-conflict,
+.mm-point-editor__sub.has-conflict,
+.mm-point-access :deep(.ant-checkbox-wrapper.has-conflict),
+.has-conflict,
+.has-conflict .anticon {
+  color: var(--warning);
+}
+
+@media (hover: hover) {
+  .mm-point-card .mm-point-actions {
+    opacity: 0;
+    transition: opacity var(--duration-fast) var(--ease-out);
+  }
+
+  .mm-point-card:is(:hover, :focus-within) .mm-point-actions {
+    opacity: 1;
+  }
+}
+
+/* ==================== 展开编辑卡片 ==================== */
+.mm-point-editor {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.mm-point-editor__header {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.mm-point-editor__identity {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.mm-point-editor__property {
+  min-width: 0;
+  font-size: var(--fs-14);
+  font-weight: 500;
+}
+
+.mm-point-editor__sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding-inline: 2px;
+  font-size: var(--fs-12);
+  line-height: 1.4;
+  color: var(--text-color-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mm-point-editor__tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  margin-top: 3px;
+}
+
+.mm-point-editor__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.mm-config-row {
+  display: grid;
+  grid-template-columns: minmax(5.25rem, 6.25rem) minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-3);
+  min-width: 0;
+}
+
+.mm-register-row {
+  align-items: start;
+}
+
+.mm-register-row > .mm-config-label {
+  min-height: 32px;
+}
+
+.mm-config-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: var(--fs-12);
+  font-weight: 500;
+  color: var(--text-color-secondary);
+  line-height: 1.4;
+}
+
+.mm-config-control {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mm-register-control :deep(.ant-input),
+.mm-register-control :deep(.mm-mapping-value__text:not(.is-empty)) {
+  font-family: var(--font-mono);
+}
+
+.mm-editor-editable {
+  width: 100%;
+}
+
+/* 统一卡片内 Editable 控件为标准圆角边框输入框，替代行内下划线样式 */
+.mm-point-editor :deep(.editable-field) {
+  --editable-field-height: 32px;
+  width: 100%;
+  font-size: var(--fs-13);
+}
+
+.mm-point-editor__property :deep(.editable-field) {
+  font-size: var(--fs-14);
+}
+
+.mm-point-editor :deep(.inline-edit-trigger),
+.mm-point-editor :deep(.inline-edit-surface) {
+  border-radius: var(--r-3);
+  background: var(--bg-subtle);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.mm-point-editor__property :deep(.inline-edit-trigger),
+.mm-point-editor__property :deep(.inline-edit-surface) {
+  background: var(--bg);
+}
+
+.mm-point-editor :deep(.inline-edit-trigger) {
+  padding-inline: 10px;
+}
+
+.mm-point-editor :deep(.editable-field--adorned .inline-edit-trigger) {
+  padding-inline-end: 28px;
+}
+
+.mm-point-editor :deep(.inline-edit-trigger:is(:hover, :focus-visible):not(:disabled):not([aria-disabled='true'])),
+.mm-point-editor :deep(.inline-edit-surface:hover:not([aria-disabled='true'])) {
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--shell-control-border-hover);
+}
+
+.mm-point-editor :deep(.inline-edit-surface:focus-within:not([aria-disabled='true'])) {
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--primary-color), var(--shell-input-focus-ring);
+}
+
+.mm-point-editor :deep(.inline-edit-surface[aria-disabled='true']),
+.mm-point-editor :deep(.inline-edit-trigger.disabled) {
+  background: var(--bg-control);
+  color: var(--text-color-disabled);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.mm-point-editor :deep(.inline-edit-surface[aria-invalid='true']),
+.mm-point-editor :deep(.inline-edit-surface[aria-invalid='true']:is(:hover, :focus-within)) {
+  background: var(--error-bg);
+  box-shadow: inset 0 0 0 1px var(--error);
+}
+
+.mm-point-editor :deep(.editable-field__control .ant-input-affix-wrapper) {
+  padding-inline: 10px;
+  border-radius: var(--r-3);
+  background: transparent;
+}
+
+.mm-point-editor :deep(.editable-field__control .ant-input),
+.mm-point-editor :deep(.editable-field__control .ant-input-number-input) {
+  padding-inline: 10px;
+  border-radius: var(--r-3);
+  background: transparent;
+}
+
+.mm-point-editor :deep(.editable-field__control .ant-input-affix-wrapper > .ant-input) {
+  padding-inline: 0;
+}
+
+.mm-point-editor :deep(.editable-field__control .ant-select.ant-select-single .ant-select-selector) {
+  padding-inline: 10px;
+  background: transparent;
+}
+
+.mm-point-editor :deep(.editable-field__control .ant-select-single .ant-select-selection-search) {
+  inset-inline-start: 10px;
+}
+
+.mm-point-editor :deep(.editable-field__control .ant-select-arrow),
+.mm-point-editor :deep(.editable-field__arrow) {
+  inset-inline-end: 10px;
+  color: var(--text-color-muted);
+}
+
+.mm-point-editor :deep(.editable-field__control .ant-select-clear) {
+  inset-inline-end: 4px;
+  color: var(--text-color-muted);
+}
+
+.mm-point-editor :deep(.ant-input::placeholder),
+.mm-point-editor :deep(.ant-select-selection-placeholder),
+.mm-point-editor :deep(.mm-mapping-value__text.is-empty) {
+  color: var(--text-color-placeholder);
+  font-weight: 400;
+}
+
+.mm-register-hint {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  font-size: var(--fs-12);
+  line-height: 1.45;
+  color: var(--text-color-muted);
+  overflow-wrap: anywhere;
+}
+
+.mm-register-hint--parsed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 6px 10px;
+  border-radius: var(--r-2);
+  background: var(--bg-subtle);
+  color: var(--text-color-secondary);
+}
+
+.mm-register-hint__zone {
+  font-weight: 500;
+  color: var(--text-color);
+}
+
+.mm-register-hint__meta {
+  color: var(--text-color-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.mm-register-hint.has-conflict {
+  padding: 5px 10px;
+  border-radius: var(--r-2);
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.mm-mask-checkbox {
+  margin: 0;
+  font-size: var(--fs-12);
+  color: var(--text-color-secondary);
+}
+
+.mm-address-help-anchor {
+  display: inline-flex;
+  align-items: center;
+}
+
+.mm-address-help-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--text-color-muted);
+  font-size: var(--fs-12);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.mm-address-help-trigger:hover {
+  background: var(--bg-control);
+  color: var(--text-color);
+}
+
+.mm-address-help-trigger:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 1px;
+}
+
+.mm-address-help {
+  width: min(430px, calc(100vw - 64px));
+  max-height: 60vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.mm-access-row {
+  min-height: 28px;
+}
+
+.mm-point-access {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.mm-point-access :deep(.ant-checkbox-wrapper) {
+  margin: 0;
+  font-size: var(--fs-13);
+  color: var(--text-color);
+}
+
+.mm-layout-reason {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: var(--r-3);
+  background: var(--bg-subtle);
+  color: var(--text-color-muted);
+  font-size: var(--fs-12);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.mm-point-editor-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--line);
+  background: var(--bg-subtle);
+  color: var(--text-color-muted);
+  font-size: var(--fs-12);
+  line-height: 1.4;
+}

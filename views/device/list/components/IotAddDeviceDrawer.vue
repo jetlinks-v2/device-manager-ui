@@ -6,7 +6,7 @@
     :mask-closable="false"
     :closable="!activePrimaryBusy"
     :keyboard="!activePrimaryBusy"
-    :body-style="!isEditMode && currentStep === 0 && creationSource === 'library'
+    :body-style="!isEditMode && currentStep === 0
       ? { maxHeight: 'calc(100dvh - 11rem)', overflowY: 'auto' }
       : undefined"
     centered
@@ -93,54 +93,63 @@
           :on-area-change="activeOnAreaChange"
         />
         <template v-else-if="currentStep === 0">
-          <a-segmented
-            v-if="isLibraryAvailable"
-            :value="creationSource"
-            class="add-device__source-switch"
-            :options="sourceOptions"
-            @change="selectSource($event as DeviceCreationSource)"
+          <div
+            class="add-device__step-zero"
+            :class="{
+              'is-library': creationSource === 'library',
+              'has-source-switch': isLibraryAvailable,
+            }"
           >
-            <template #label="{ value, title }">
-              {{ title }}
-              <span v-if="value === 'library'" @click.capture.prevent @click.stop>
-                <DocumentHelp code="iot-user-device-list" help-key="onboarding.libraryTemplate" />
-              </span>
-            </template>
-          </a-segmented>
-          <IotAddDeviceLibraryStep
-            v-if="creationSource === 'library'"
-            :templates="libraryProducts"
-            :selected-template-key="selectedTemplateKey"
-            :selectable-device-type="props.deviceType"
-            :tag-filter-groups="libraryTagGroups"
-            :total="libraryTotal"
-            :page-index="libraryPageIndex"
-            :page-size="libraryPageSize"
-            :loading="libraryLoading"
-            :tag-loading="libraryTagLoading"
-            @select-template="handleTemplateSelect"
-            @query-change="loadDeviceLibraryTemplates(true, $event)"
-          />
-          <IotAddDeviceProductStep
-            v-else
-            :category-tree="categoryTree"
-            :category-loading="categoryLoading"
-            :total-product-count="totalProductCount"
-            :unclassified-product-count="unclassifiedProductCount"
-            :selected-category-id="selectedCategoryId"
-            :products="productCandidates"
-            :selected-product-key="selectedProductKey"
-            :filter-terms="productFilterTerms"
-            :total="productTotal"
-            :page-index="productPageIndex"
-            :page-size="productPageSize"
-            :loading="productLoading"
-            :message="productMessage"
-            @select-product="handleProductSelect"
-            @select-category="selectProductCategory"
-            @select-unclassified="selectUnclassifiedProductCategory"
-            @query-change="loadProductCandidates(true, $event)"
-          />
+            <a-segmented
+              v-if="isLibraryAvailable"
+              :value="creationSource"
+              class="add-device__source-switch"
+              :options="sourceOptions"
+              @change="selectSource($event as DeviceCreationSource)"
+            >
+              <template #label="{ value, title }">
+                {{ title }}
+                <span v-if="value === 'library'" @click.capture.prevent @click.stop>
+                  <DocumentHelp code="iot-user-device-list" help-key="onboarding.libraryTemplate" />
+                </span>
+              </template>
+            </a-segmented>
+            <IotAddDeviceLibraryStep
+              v-if="creationSource === 'library'"
+              :templates="libraryProducts"
+              :selected-template-key="selectedTemplateKey"
+              :selectable-device-type="props.deviceType"
+              :tag-filter-groups="libraryTagGroups"
+              :total="libraryTotal"
+              :page-index="libraryPageIndex"
+              :page-size="libraryPageSize"
+              :loading="libraryLoading"
+              :tag-loading="libraryTagLoading"
+              @select-template="handleTemplateSelect"
+              @query-change="loadDeviceLibraryTemplates(true, $event)"
+            />
+            <IotAddDeviceProductStep
+              :show-description="false"
+              v-else
+              :category-tree="categoryTree"
+              :category-loading="categoryLoading"
+              :total-product-count="totalProductCount"
+              :unclassified-product-count="unclassifiedProductCount"
+              :selected-category-id="selectedCategoryId"
+              :products="productCandidates"
+              :selected-product-key="selectedProductKey"
+              :filter-terms="productFilterTerms"
+              :total="productTotal"
+              :page-index="productPageIndex"
+              :page-size="productPageSize"
+              :loading="productLoading"
+              :message="productMessage"
+              @select-product="handleProductSelect"
+              @select-category="selectProductCategory"
+              @select-unclassified="selectUnclassifiedProductCategory"
+              @query-change="loadProductCandidates(true, $event)"
+            />
+          </div>
         </template>
         <template v-else-if="showInstallProgress">
           <IotAddDeviceInstallProgress :state="installProgressState" :device-name="form.name" :recovering="Boolean(installRecovery)" :unconfirmed="installUnconfirmed" />

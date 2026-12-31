@@ -148,7 +148,7 @@ function dialogs(t, entries, inklingApi) {
     '../../../../services/inklingDevice': { loadInklingDevices: inklingApi },
   }).component('views/device/components/InklingDevice/index.vue') : shell('inkling')
   const { component } = detailComponents(t, {
-    '@jetlinks-web-core/components': { CardSummary: shell('card') },
+    '@jetlinks-web-core/components': { CardSummary: shell('card'), CorePagination: shell('a-pagination') },
     '@jetlinks-web-core/components/ConditionFilter': shell('filter'),
     '@jetlinks-web-core/components/DocumentHelp': shell('help'),
     '@jetlinks-web-core/store': { useMenuStore: () => ({ siderMenus: [] }) },
@@ -474,7 +474,7 @@ test('a card click cancels a matching automatic selection and the file branch pr
   assert.deepEqual(events, ['cancel', 'save'])
 })
 
-test('registered picker retains its three events and add drawer keeps one restricted four-row query', async t => {
+test('registered picker retains its three events and add drawer keeps one restricted eight-row query', async t => {
   const updates = []
   const { hosts: [picker, drawer], pages, trees } = dialogs(t, [
     ['components/DeviceProductPicker.vue', {
@@ -485,7 +485,7 @@ test('registered picker retains its three events and add drawer keeps one restri
     }],
   ])
   assert.equal(trees.length, 2)
-  assert.deepEqual(pages.map(task => task.input.pageSize), [6, 4])
+  assert.deepEqual(pages.map(task => task.input.pageSize), [6, 8])
   assert.equal(pages[1].input.deviceType, 'gateway')
   assert.deepEqual(pages[1].input.accessProviders, ['plugin_gateway'])
   const row = plugin('shared')

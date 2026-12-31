@@ -2,13 +2,15 @@
 <template>
     <a-modal
         :maskClosable="false"
+        centered
         destroy-on-close
         v-model:open="visible"
+        wrap-class-name="product-save-modal"
         @ok="submitData"
         @cancel="close"
         :okText="$t('Save.index.912481-0')"
         :cancelText="$t('Save.index.912481-1')"
-        width="960px"
+        width="min(960px, calc(100vw - 48px))"
         :confirmLoading="loading || draftLoading"
         :ok-button-props="{ disabled: !canSave || draftLoading || !detailReady }"
     >
@@ -31,9 +33,9 @@
                 ref="formRef"
             >
                 <section class="product-save__identity">
-                    <a-row :gutter="24">
-                        <a-col :xs="24" :sm="6">
-                            <a-form-item name="photoUrl">
+                    <div class="product-save__identity-grid">
+                        <div class="product-save__photo">
+                            <a-form-item class="product-save__photo-item" name="photoUrl">
                                 <pro-upload
                                     v-model="form.photoUrl"
                                     :accept="
@@ -43,8 +45,8 @@
                                     "
                                 />
                             </a-form-item>
-                        </a-col>
-                        <a-col :xs="24" :sm="18">
+                        </div>
+                        <div class="product-save__identity-fields">
                             <a-form-item :label="$t('Save.index.912481-4')" name="name">
                                 <I18nTextField
                                     v-model:value="form.name"
@@ -75,8 +77,8 @@
                                     <template> </template>
                                 </a-tree-select>
                             </a-form-item>
-                        </a-col>
-                    </a-row>
+                        </div>
+                    </div>
                 </section>
 
                 <section class="product-save__fields">

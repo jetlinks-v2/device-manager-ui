@@ -227,6 +227,104 @@ test('product configuration binds current product metadata and leaves product gr
   assert.deepEqual(panel().properties, [])
 })
 
+test('sidebar keeps loaded rules and counts during search, including a confirmed zero', async t => {
+  const f = alarmFixture(t)
+  let query = Promise.withResolvers()
+  f.response.route = url => url.endsWith('/device-alarm/_query') ? query.promise : undefined
+  f.mount('alarm/index.vue')
+  await flush()
+  const heading = () => f.byClass('alarm-rule-heading__content')[0]
+  assert.equal(heading().children[0].type, 'strong')
+  assert.equal(f.byClass('alarm-total-placeholder').length, 1)
+  assert.equal(f.byClass('alarm-rule-skeleton').length, 6)
+  const { buildPreprocessPayload } = f.load('alarm/utils')
+  const { model } = notificationFixture(f)
+  const rule = { ...buildPreprocessPayload(model), id: 'a1', property: 'temperature', thingId: 'd1', templateId: 'p1' }
+  query.resolve({ result: { data: [rule], total: 1 } })
+  await flush()
+  const search = f.all('a-input').find(node => node.props.placeholder === 'DeviceAlarm.workspace.keywordSearch')
+  for (const [keyword, count] of [['empty', 1], ['next', 0]]) {
+    query = Promise.withResolvers()
+    search.props['onUpdate:value'](keyword)
+    search.props.onPressEnter()
+    await flush()
+    assert.equal(textContent(heading().children[1]), String(count))
+    assert.equal(f.byClass('alarm-rule').length, count)
+    assert.equal(f.byClass('alarm-rule-skeleton').length, count ? 0 : 6)
+    query.resolve({ result: { data: [], total: 0 } })
+    await flush()
+    assert.equal(textContent(heading().children[1]), '0')
+    assert.equal(f.byClass('alarm-rule-skeleton').length, 0)
+  }
+})
+
+test('first rule query failure keeps total unknown until retry succeeds', async t => {
+  const f = alarmFixture(t)
+  let failed = true
+  f.response.route = url => {
+    if (url.endsWith('/device-alarm/_query') && failed) return Promise.reject(new Error('offline'))
+  }
+  f.mount('alarm/index.vue')
+  await flush()
+  const heading = () => f.byClass('alarm-rule-heading__content')[0]
+  assert.equal(f.byClass('alarm-total-placeholder').length, 1)
+  assert.doesNotMatch(textContent(heading()), /0/)
+  failed = false
+  f.button('DeviceAlarm.workspace.retry').props.onClick()
+  await flush()
+  assert.equal(f.byClass('alarm-total-placeholder').length, 0)
+  assert.equal(textContent(heading().children[1]), '0')
+})
+
+test('failed metric search keeps the last total and blocks paging until the new first page succeeds', async t => {
+  const f = alarmFixture(t, { metricCapability: true })
+  const pages = []
+  const { buildPreprocessPayload } = f.load('alarm/utils')
+  const { model } = notificationFixture(f)
+  const property = { ...buildPreprocessPayload(model), id: 'a1', property: 'temperature', thingId: 'd1', templateId: 'p1' }
+  let activeKeyword
+  let failed = true
+  f.response.route = (url, body) => {
+    if (url === '/metric/alarms/capabilities') return { result: { available: true, writable: false } }
+    if (url.endsWith('/device-alarm/_query') && activeKeyword === 'A') {
+      return { result: { data: [property], total: 1 } }
+    }
+    if (url !== '/metric/alarms/_query') return
+    const keyword = body.terms.find(term => term.column === 'name')?.value
+    if (!keyword) return
+    pages.push([keyword, body.pageIndex])
+    if (keyword === '%B%' && failed) return Promise.reject(new Error('offline'))
+    const id = keyword + body.pageIndex
+    return { result: { data: [{ id, name: id }], total: 2 } }
+  }
+  f.mount('alarm/index.vue')
+  await flush()
+  const search = f.all('a-input').find(node => node.props.placeholder === 'DeviceAlarm.workspace.keywordSearch')
+  const count = () => textContent(f.byClass('alarm-rule-heading__content')[0].children[1])
+  const scroll = () => f.byClass('alarm-scroll')[0].props.onScrollPassive({
+    currentTarget: { scrollHeight: 100, scrollTop: 60, clientHeight: 40 },
+  })
+  for (const keyword of ['A', 'B']) {
+    activeKeyword = keyword
+    search.props['onUpdate:value'](keyword)
+    search.props.onPressEnter()
+    await flush()
+    assert.equal(count(), '3')
+  }
+  scroll()
+  await flush()
+  assert.deepEqual(pages, [['%A%', 0], ['%B%', 0]])
+  assert.equal(f.byClass('alarm-rule').length, 1)
+  failed = false
+  f.button('DeviceAlarm.workspace.retry').props.onClick()
+  await flush()
+  assert.equal(count(), '2')
+  scroll()
+  await flush()
+  assert.deepEqual(pages.slice(2), [['%B%', 0], ['%B%', 1]])
+  assert.equal(f.byClass('alarm-rule').length, 2)
+})
+
 test('global route opens the shared editor, drills into device records, and forwards live handle permission', async t => {
   const f = alarmFixture(t)
   f.mount('alarm/index.vue')

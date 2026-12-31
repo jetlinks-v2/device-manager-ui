@@ -9,7 +9,10 @@
         <j-ellipsis :line-clamp="1" class="iot-tree-node-row__ellipsis"><slot name="label" /></j-ellipsis>
       </span>
     </span>
-    <span class="iot-tree-node-row__count">
+    <span
+      class="iot-tree-node-row__count"
+      :class="{ 'iot-tree-node-row__count--zero': isZeroCount }"
+    >
       <SkeletonText v-if="props.countLoading" :width="20" />
       <AIcon v-else-if="props.countError" type="ExclamationCircleOutlined" />
       <a-tooltip v-else-if="props.countTooltip" :title="props.countTooltip">
@@ -37,6 +40,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import SkeletonText from '@jetlinks-web-core/components/SkeletonText'
 interface IotTreeNodeRowProps {
   count?: string | number
@@ -56,6 +60,8 @@ const props = withDefaults(defineProps<IotTreeNodeRowProps>(), {
   reserveActionSpace: false,
   actionAriaLabel: '',
 })
+
+const isZeroCount = computed(() => props.count !== '' && Number(props.count) === 0)
 </script>
 
 <style scoped>
@@ -117,10 +123,15 @@ const props = withDefaults(defineProps<IotTreeNodeRowProps>(), {
 }
 
 .iot-tree-node-row__count {
-  color: var(--jet-theme-text-secondary);
-  font-size: var(--fs-14);
+  color: var(--text-color-muted);
+  font-size: var(--fs-12);
   font-style: normal;
+  font-variant-numeric: tabular-nums;
   text-align: right;
+}
+
+.iot-tree-node-row__count--zero {
+  color: var(--text-color-disabled);
 }
 
 .iot-tree-node-row__count-value {

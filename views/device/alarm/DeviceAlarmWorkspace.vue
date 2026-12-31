@@ -16,8 +16,11 @@
             <header class="alarm-rule-heading">
               <div class="alarm-rule-heading__content">
                 <strong v-if="!compact">{{ $t('DeviceAlarm.workspace.rules') }}</strong>
-                <span class="alarm-tabular" :title="$t('DeviceAlarm.workspace.total', { total: total + metricTotal })">
-                  {{ compact ? $t('DeviceAlarm.workspace.total', { total: total + metricTotal }) : total + metricTotal }}
+                <span v-if="ruleTotal === undefined" class="alarm-total-placeholder" aria-hidden="true">
+                  <SkeletonText :active="false" width="1.5rem" height="0.75rem" />
+                </span>
+                <span v-else class="alarm-tabular" :title="$t('DeviceAlarm.workspace.total', { total: ruleTotal })">
+                  {{ compact ? $t('DeviceAlarm.workspace.total', { total: ruleTotal }) : ruleTotal }}
                 </span>
               </div>
               <PanelCollapseButton
@@ -55,7 +58,19 @@
               <template #action><a-button @click="load()">{{ $t('DeviceAlarm.workspace.retry') }}</a-button></template>
             </a-alert>
             <div class="alarm-scroll" @scroll.passive="onRuleScroll">
-              <a-spin :spinning="loading">
+              <div v-if="loading && !rows.length && !metricRows.length" role="status" aria-busy="true">
+                <div v-for="n in 6" :key="n" class="alarm-rule-skeleton" aria-hidden="true">
+                  <div class="alarm-rule-skeleton__top">
+                    <SkeletonText :active="false" width="62%" height="0.8125rem" />
+                    <SkeletonText :active="false" width="1rem" height="0.75rem" />
+                  </div>
+                  <div class="alarm-rule-skeleton__bottom">
+                    <SkeletonText :active="false" width="52%" height="0.75rem" />
+                    <span class="alarm-rule-skeleton__tag" />
+                  </div>
+                </div>
+              </div>
+              <template v-else>
                 <DeviceAlarmRuleCard
                   v-for="{ rule, row } in metricRows"
                   :key="row.key"
@@ -100,7 +115,7 @@
                   </template>
                   <span v-else-if="!hasMore">{{ $t('DeviceAlarm.workspace.loadedAll') }}</span>
                 </div>
-              </a-spin>
+              </template>
             </div>
             <footer class="alarm-rule-footer">
               <!-- 操作互斥由 create 内的 run 保证，避免编辑时联动禁用样式导致闪烁。 -->
@@ -265,6 +280,7 @@ import { message, Modal } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { PanelCollapseButton, ResponsiveSplitter } from '@jetlinks-web-core/components'
+import SkeletonText from '@jetlinks-web-core/components/SkeletonText'
 import ResponsiveToolbar from '@jetlinks-web-core/components/ResponsiveToolbar'
 import ConditionFilter, { type ConditionFilterTerm } from '@jetlinks-web-core/components/ConditionFilter'
 import DeviceAlarmEditorModal from './components/DeviceAlarmEditorModal.vue'
@@ -311,6 +327,13 @@ const metric = reactive(useMetricAlarmEditor({
   validateNotification,
 }))
 const metricRows = computed(() => metricRules.value.map(rule => ({ rule, row: metricAlarmRow(rule, $t) })))
+// 两类规则都查询成功才更新总数，首次失败保持未知，后续失败保留上次结果。
+const ruleTotal = ref<number>()
+watch([loading, loadingMore], ([pending, appending]) => {
+  if (!pending && !appending && !listError.value && !loadMoreError.value) {
+    ruleTotal.value = total.value + metricTotal.value
+  }
+})
 const metricPropertyOptions = computed(() => metric.output ? [metricAlarmProperty(metric.output)] : [])
 const metricTargetDetails = computed(() => metric.active ? ({
   valid: Boolean(metric.output),

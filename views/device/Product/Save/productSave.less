@@ -1,4 +1,28 @@
 
+:global(.product-save-modal .ant-modal) {
+    max-width: calc(100vw - 48px);
+    padding-bottom: 0;
+}
+
+:global(.product-save-modal .ant-modal-content) {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 48px);
+    overflow: hidden;
+}
+
+:global(.product-save-modal .ant-modal-header),
+:global(.product-save-modal .ant-modal-footer) {
+    flex: none;
+}
+
+:global(.product-save-modal .ant-modal-body) {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
 .product-save {
     &__title {
         display: flex;
@@ -7,7 +31,7 @@
 
         h3 {
             margin: 0;
-            color: var(--jet-theme-text);
+            color: var(--text-color);
             font-size: var(--fs-h3);
             font-weight: 700;
         }
@@ -18,9 +42,9 @@
         place-items: center;
         width: 2rem;
         height: 2rem;
-        border-radius: var(--jet-theme-radius);
-        background: var(--jet-theme-primary-soft);
-        color: var(--jet-theme-primary);
+        border-radius: var(--r-5);
+        background: var(--primary-color-soft);
+        color: var(--primary-color);
 
         :deep(svg) {
             width: 1rem;
@@ -33,9 +57,30 @@
         gap: var(--space-4);
     }
 
-    &__identity {
+    &__identity-grid {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: var(--space-5);
+        align-items: start;
+    }
+
+    &__photo {
+        min-width: 0;
+    }
+
+    &__photo-item {
+        margin-bottom: 0;
+    }
+
+    &__identity-fields {
+        min-width: 0;
+
         :deep(.ant-form-item) {
             margin-bottom: var(--space-3);
+        }
+
+        :deep(.ant-form-item:last-child) {
+            margin-bottom: 0;
         }
     }
 
@@ -57,13 +102,18 @@
     &__device-type {
         :deep(.j-card-select .j-card-select-item) {
             min-height: 4.75rem;
-            border-radius: var(--radius-jet-md);
+            border-radius: var(--r-5);
         }
+    }
+
+    &__description {
+        padding-bottom: var(--space-1);
     }
 }
 
 @media (width <= 33.75rem) {
     .product-save {
+        &__identity-grid,
         &__fields {
             grid-template-columns: 1fr;
         }

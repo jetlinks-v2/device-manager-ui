@@ -425,7 +425,7 @@ const toProductTemplate = (item: ProductDetailResponse): IotDeviceProductTemplat
     masterProductId: item.masterProductId,
     edgeMasterId: item.edgeMasterId,
     name: item.name || item.id || '--',
-    summary: item.describe || item.description || item.classifiedName || '--',
+    summary: item.describe || item.description || item.classifiedName || '',
     category: template?.category || resolveProductCategory(item),
     accessName,
     sourceProduct: template?.sourceProduct || item.classifiedName || item.messageProtocol || '',

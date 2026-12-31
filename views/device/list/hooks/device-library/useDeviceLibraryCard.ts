@@ -11,6 +11,7 @@ interface DeviceLibraryCardProps {
   selected: boolean
   disabled: boolean
   compactMeta: boolean
+  showDescription?: boolean
 }
 
 const categoryIcons: Record<string, string> = {
@@ -42,7 +43,7 @@ export function useDeviceLibraryCard(props: DeviceLibraryCardProps) {
     return {
       title: props.template.name,
       subtitle: props.compactMeta ? [deviceType, accessMode].filter(Boolean).join(' · ') : deviceType,
-      description: props.template.summary || t('IotDeviceList.add.noTemplateDesc'),
+      description: props.showDescription === false ? '' : (props.template.summary || ''),
       avatar: {
         src: props.template.photoUrl?.trim() || undefined,
         imageSource: props.imageSource,

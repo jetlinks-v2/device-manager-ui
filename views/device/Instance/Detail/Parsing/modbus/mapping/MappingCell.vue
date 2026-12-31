@@ -26,7 +26,10 @@ const props = defineProps<{ model: ModbusMappingView; record: Readonly<ModbusSim
 const { t } = useI18n()
 const label = computed(() => t(props.field === 'property' ? 'ModbusMapping.field.property' : props.field === 'register' ? 'ModbusMapping.field.registerAddress' : 'ModbusMapping.workspace.dataType'))
 const placeholder = computed(() => t(props.field === 'property' ? 'ModbusMapping.workspace.noProperty' : props.field === 'register' ? 'ModbusMapping.ui.addressPlaceholder' : 'ModbusMapping.workspace.noCodec'))
-const value = computed(() => props.field === 'property' ? props.record.property : props.field === 'register' ? props.record.registerStr : props.record.codec)
+const value = computed(() => {
+  const raw = props.field === 'property' ? props.record.property : props.field === 'register' ? props.record.registerStr : props.record.codec
+  return props.field === 'register' ? raw : raw || undefined
+})
 const display = computed(() => props.field === 'property' ? props.model.getPropNameById(value.value) || value.value : props.field === 'codec' && value.value ? props.model.shortCodecLabel(value.value) : value.value)
 const options = computed(() => props.field === 'property'
   ? props.model.propertyOptions.map(option => ({ value: option.value, label: option.label || option.value, description: option.description ? `${option.value} · ${option.description}` : option.value }))
