@@ -1,4 +1,4 @@
-.work-surface {
+:where(.iot-device-page, .iot-device-detail-page) .work-surface {
   min-width: 0;
   overflow: hidden;
   background: var(--jet-theme-bg-container);
@@ -7,7 +7,7 @@
   box-shadow: var(--jet-theme-shadow-secondary);
 }
 
-.work-surface__head {
+:where(.iot-device-page, .iot-device-detail-page) .work-surface__head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -16,11 +16,11 @@
   border-bottom: var(--jet-theme-stroke-width) solid var(--jet-theme-border);
 }
 
-.work-surface__body {
+:where(.iot-device-page, .iot-device-detail-page) .work-surface__body {
   padding: var(--space-10);
 }
 
-.btn {
+:where(.iot-device-page, .iot-device-detail-page) .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -42,43 +42,43 @@
   transition: background 0.12s, border-color 0.12s, transform 0.04s;
 }
 
-.btn:hover {
+:where(.iot-device-page, .iot-device-detail-page) .btn:hover {
   color: var(--jet-theme-text);
   background: var(--jet-theme-primary-soft);
 }
 
-.btn:active {
+:where(.iot-device-page, .iot-device-detail-page) .btn:active {
   transform: translateY(0.03125rem);
 }
 
-.btn:disabled,
-.btn[aria-disabled='true'] {
+:where(.iot-device-page, .iot-device-detail-page) .btn:disabled,
+:where(.iot-device-page, .iot-device-detail-page) .btn[aria-disabled='true'] {
   cursor: not-allowed;
   opacity: 0.52;
   transform: none;
 }
 
-.btn--primary {
+:where(.iot-device-page, .iot-device-detail-page) .btn--primary {
   color: var(--accent-ink);
   background: var(--jet-theme-primary);
   border-color: var(--jet-theme-primary);
   box-shadow: var(--jet-theme-shadow-secondary);
 }
 
-.btn--primary:hover {
+:where(.iot-device-page, .iot-device-detail-page) .btn--primary:hover {
   color: var(--accent-ink);
   background: var(--jet-theme-primary);
   filter: brightness(0.92);
   transform: translateY(-0.0625rem);
 }
 
-.btn--sm {
+:where(.iot-device-page, .iot-device-detail-page) .btn--sm {
   height: 1.5rem;
   padding: 0 var(--space-3);
   font-size: var(--fs-14);
 }
 
-.empty-state {
+:where(.iot-device-page, .iot-device-detail-page) .empty-state {
   display: grid;
   place-items: center;
   gap: var(--space-3);
@@ -90,19 +90,19 @@
   border-radius: var(--jet-theme-radius-lg);
 }
 
-.empty-state svg,
-.empty-state .anticon {
+:where(.iot-device-page, .iot-device-detail-page) .empty-state svg,
+:where(.iot-device-page, .iot-device-detail-page) .empty-state .anticon {
   color: var(--jet-theme-text-disabled);
   font-size: var(--fs-28);
 }
 
-.empty-state__title {
+:where(.iot-device-page, .iot-device-detail-page) .empty-state__title {
   color: var(--jet-theme-text);
   font-size: var(--fs-body);
   font-weight: 600;
 }
 
-.list-stack {
+:where(.iot-device-page, .iot-device-detail-page) .list-stack {
   display: grid;
   border: var(--jet-theme-stroke-width) solid var(--jet-theme-border);
   border-radius: var(--jet-theme-radius-lg);
@@ -110,7 +110,7 @@
   background: var(--jet-theme-bg-container);
 }
 
-.list-row {
+:where(.iot-device-page, .iot-device-detail-page) .list-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: var(--space-5);
@@ -120,20 +120,20 @@
   background: var(--jet-theme-bg-container);
 }
 
-.list-row:last-child {
+:where(.iot-device-page, .iot-device-detail-page) .list-row:last-child {
   border-bottom: 0;
 }
 
-.list-row--interactive {
+:where(.iot-device-page, .iot-device-detail-page) .list-row--interactive {
   cursor: pointer;
   transition: background 0.12s, box-shadow 0.12s;
 }
 
-.list-row--interactive:hover {
+:where(.iot-device-page, .iot-device-detail-page) .list-row--interactive:hover {
   background: var(--jet-theme-primary-soft);
 }
 
-.list-row__icon {
+:where(.iot-device-page, .iot-device-detail-page) .list-row__icon {
   display: grid;
   place-items: center;
   width: 1.75rem;
@@ -143,34 +143,34 @@
   border-radius: var(--jet-theme-radius);
 }
 
-.list-row__title {
+:where(.iot-device-page, .iot-device-detail-page) .list-row__title {
   min-width: 0;
   color: var(--jet-theme-text);
   font-size: var(--fs-body);
   font-weight: 600;
 }
 
-.list-row__meta {
+:where(.iot-device-page, .iot-device-detail-page) .list-row__meta {
   color: var(--jet-theme-text-disabled);
   font-size: var(--fs-14);
 }
 
-.list-row__side {
+:where(.iot-device-page, .iot-device-detail-page) .list-row__side {
   display: inline-flex;
   justify-content: flex-end;
 }
 
 @media (max-width: 48rem) {
-  .work-surface__head {
+  :where(.iot-device-page, .iot-device-detail-page) .work-surface__head {
     display: grid;
     gap: var(--space-4);
   }
 
-  .list-row {
+  :where(.iot-device-page, .iot-device-detail-page) .list-row {
     grid-template-columns: auto minmax(0, 1fr);
   }
 
-  .list-row__side {
+  :where(.iot-device-page, .iot-device-detail-page) .list-row__side {
     grid-column: 1 / -1;
     justify-content: flex-start;
   }
