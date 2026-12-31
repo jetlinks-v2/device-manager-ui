@@ -3,7 +3,7 @@
     :entity-id="device?.id"
     :status="detailStatus"
     :embedded="Boolean(embedded)"
-    :back-label="embedded ? '' : $t('IotDeviceDetail.common.backToDeviceList')"
+    :back-label="embedded ? '' : backLabel"
     :error-message="loadError || $t('UnifiedDeviceList.loadFailed')"
     skeleton-preset="dashboard"
     :skeleton-tab-count="6"
@@ -234,7 +234,7 @@ const emit = defineEmits<{ 'metadata-changed': [] }>()
 const session = useIotDeviceDetailView(props, () => emit('metadata-changed'))
 const {
   $t, projectId, device, loadError, detailStatus, retryLoad, deviceUpdatePermission, detailContent, detailContentRef, onDetailContentChanged,
-  backToDeviceList, primaryActiveTab, setPrimaryTab, tabOptions, subTabOptions, activeTab, setActiveTab,
+  backLabel, backToDeviceList, primaryActiveTab, setPrimaryTab, tabOptions, subTabOptions, activeTab, setActiveTab,
   deviceCommands, commandExecution, commandBusy, productTemplate, realtimeProperties, overviewRealtimeProperties,
   realtimeEvents, mergeRealtimePropertyValue, onExecuteDeviceCommand, setPropertyPageRealtimeKeys, propertySnapshotState, retryPropertySnapshot, dataInnerTab, activeExtension,
   workbench, todoHandlerOpen, handlingTodo, todoBusyId, onCompleteTodo, onSnoozeTodo, ruleInfoOpen,

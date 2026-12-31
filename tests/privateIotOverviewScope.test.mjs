@@ -17,12 +17,13 @@ test('private list scope equals overview counting scope and does not share mutab
  terms[0].value='mutated';assert.notEqual(mod.exports.getIotDeviceScopeTerms()[0].value,'mutated')
 })
 
-test('产品数量下钻与设备列表排除的边缘接入方式一致，普通网关和视频设备仍可访问', () => {
+test('资源中心设备列表展示全量设备，产品数量下钻仍按接入方式区分边缘节点入口', () => {
   const { getDeviceListScopeTerms, getProductDeviceListMenuCode } = mod.exports
   const edge = ['agent-device-gateway', 'agent-media-device-gateway']
-  assert.deepEqual(getDeviceListScopeTerms(), [
-    { column: 'productId$product-info', value: `accessProvider nin (${edge.join(',')})` },
-  ])
+  const scope = getDeviceListScopeTerms()
+  assert.deepEqual(scope, [])
+  scope.push({ column: 'mutated', value: 'x' })
+  assert.deepEqual(getDeviceListScopeTerms(), [])
   for (const id of edge) assert.equal(getProductDeviceListMenuCode(id), 'iot-user-edge-node-list')
   for (const id of ['mqtt', 'fixed-media', 'onvif', 'official-edge-gateway', undefined]) {
     assert.equal(getProductDeviceListMenuCode(id), 'iot-user-device-list')

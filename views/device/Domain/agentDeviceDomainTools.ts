@@ -1,21 +1,32 @@
 /**
- * 首页 Domain 在工具执行时按设备或产品菜单授权，先确定主体再读详情。设备缺少独立模型时
+ * 首页 Domain 在工具执行时按设备或产品菜单授权，先确定主体再读已存物模型。设备缺少独立模型时
  * 沿用派生或产品模型，产品只用自身声明。分隔符输入和产品文案留在此处，聚合与引用复用纯解析。
  */
-import i18n from '@jetlinks-web-core/locales';
-import type { AiClientToolDefinition } from '@jetlinks-web-core/layout/components/AiChat/clientTools';
-import type { ClientToolInput } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi';
-import type { HomeAgentCapabilityContext } from '@jetlinks-web-core/layout/components/AiChat/homeAgentCapabilities';
 import {
-  detail as getDeviceDetail,
-  getProperty,
-  getPropertyData,
-} from '../../../api/instance';
+  createDomainAgentInputError,
+  createDomainAgentTimeScopeContract,
+  domainAgentEnumValueType,
+  domainAgentIntegerValueType,
+  resolveDomainAgentEnum,
+  resolveDomainAgentTimeRange,
+} from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools';
+import i18n from '@jetlinks-web-core/locales';
+import type { AiClientToolCall, AiClientToolDefinition } from '@jetlinks-web-core/layout/components/AiChat/clientTools';
+import { clientToolOutput, clientToolResult, defineClientTool, type ClientToolInput, type ClientToolInputAlternative } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi';
+import type { HomeAgentCapabilityContext } from '@jetlinks-web-core/layout/components/AiChat/homeAgentCapabilities';
+import { getRawDevice } from '../../../agentCapabilities/deviceAnalysis/deviceAnalysis.shared';
 import { detail as getProductDetail } from '../../../api/product';
+import { iotDeviceDetailRealApi } from '../../../api/deviceDetail';
+import { logPageQuery } from '../agentTools/deviceLogFilters';
+import { readLogPage } from '../agentTools/deviceLogRecords';
+import { propertyHistoryPage, propertyHistoryQuery } from '../agentTools/propertyHistoryRead';
+import { createPropertyReadTools } from '../agentTools/latestPropertyRead';
 import {
   dataTypeText,
-  fuzzySearchMetadata,
+  searchMetadataPage,
   metadataCounts,
+  metadataFields,
+  metadataItemId,
   metadataMarkdownTables,
   normalizeMetadataSection,
   normalizeMetadataTypes,
@@ -26,12 +37,12 @@ import {
 } from '../agentTools/deviceMetadata';
 import { createDevicePropertyAggregateTool } from '../agentTools/propertyAggregateTool';
 import {
-  createDeviceLatestPropertiesTool,
   createDeviceMetadataSearchTool,
   createDeviceModelGetTool,
   createDevicePropertyHistorySummaryTool,
   createDevicePropertyHistoryTool,
   devicePropertyAnalysisResult,
+  metadataPageEvidence,
   DEVICE_PROPERTY_ANALYSIS_TOOL_IDS,
 } from '../agentTools/devicePropertyAnalysisTools';
 import {
@@ -40,16 +51,13 @@ import {
 } from '../agentTools/timeRangeSupport';
 import { createDeviceSubjectRequiredError } from '../agentTools/deviceSubjectContract';
 import { findDeviceAgentMenu } from '../../../agentCapabilities/deviceMenus';
+import { formatDeviceInstant } from '../../../agentCapabilities/deviceStateFields';
+import { normalizePropertyAccessTypes } from '../../../agentCapabilities/deviceAnalysis/deviceModel.service';
 
 const DEVICE_INSTANCE_MENU_CODE = 'device/Instance';
 const DEVICE_PRODUCT_MENU_CODE = 'device/Product';
 
 type DeviceDomainSubjectType = 'device' | 'product';
-
-interface ResolvedTimeRange {
-  start?: number;
-  end?: number;
-}
 
 interface DeviceDomainSubject {
   type: DeviceDomainSubjectType;
@@ -62,13 +70,18 @@ interface DeviceDomainSubject {
   raw: Record<string, any>;
 }
 
-export const DEVICE_DOMAIN_TOOL_IDS = DEVICE_PROPERTY_ANALYSIS_TOOL_IDS;
+export const DEVICE_DOMAIN_TOOL_IDS = {
+  ...DEVICE_PROPERTY_ANALYSIS_TOOL_IDS,
+  onlineOfflineSummary: 'device_online_offline_summary',
+} as const;
 
 const DEVICE_ONLY_TOOL_IDS = new Set<string>([
   DEVICE_DOMAIN_TOOL_IDS.latestProperties,
+  DEVICE_DOMAIN_TOOL_IDS.propertySnapshot,
   DEVICE_DOMAIN_TOOL_IDS.propertyHistorySummary,
   DEVICE_DOMAIN_TOOL_IDS.propertyHistory,
   DEVICE_DOMAIN_TOOL_IDS.propertyAggregate,
+  DEVICE_DOMAIN_TOOL_IDS.onlineOfflineSummary,
 ]);
 
 interface CreateDeviceDomainToolsOptions {
@@ -206,303 +219,6 @@ const buildMetadataMarkdown = (
   return [...lines, ...tables].join('\n');
 };
 
-const normalizePagedList = (response: any) => {
-  const result = responseResult(response) || {};
-  const list = result.data || result.records || result.result || (Array.isArray(result) ? result : []);
-  const hasTotal = result.total !== undefined || result.count !== undefined;
-  return {
-    data: Array.isArray(list) ? list : [],
-    total: Number(result.total ?? result.count ?? (Array.isArray(list) ? list.length : 0)),
-    hasTotal,
-  };
-};
-
-const parseLocalDateTime = (value: string) => {
-  const matched = value.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2})(?::(\d{1,2})(?::(\d{1,2})(?:\.(\d{1,3}))?)?)?)?$/);
-  if (!matched) return undefined;
-
-  const [, year, month, day, hour = '0', minute = '0', second = '0', millisecond = '0'] = matched;
-  const date = new Date(
-    Number(year),
-    Number(month) - 1,
-    Number(day),
-    Number(hour),
-    Number(minute),
-    Number(second),
-    Number(millisecond.padEnd(3, '0')),
-  );
-  const timestamp = date.getTime();
-  return Number.isFinite(timestamp) ? timestamp : undefined;
-};
-
-const parsePlainTimeValue = (value: unknown) => {
-  if (value === undefined || value === null || value === '') return undefined;
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (value instanceof Date) {
-    const timestamp = value.getTime();
-    return Number.isFinite(timestamp) ? timestamp : undefined;
-  }
-
-  const raw = String(value).trim();
-  if (!raw) return undefined;
-  if (/^-?\d+(?:\.\d+)?$/.test(raw)) {
-    const timestamp = Number(raw);
-    return Number.isFinite(timestamp) ? timestamp : undefined;
-  }
-
-  const localDateTime = parseLocalDateTime(raw);
-  if (localDateTime !== undefined) return localDateTime;
-
-  const timestamp = new Date(raw).getTime();
-  return Number.isFinite(timestamp) ? timestamp : undefined;
-};
-
-const startOfDay = (date = new Date()) => {
-  const value = new Date(date);
-  value.setHours(0, 0, 0, 0);
-  return value.getTime();
-};
-
-const startOfWeek = (date = new Date()) => {
-  const value = new Date(startOfDay(date));
-  const day = value.getDay() || 7;
-  value.setDate(value.getDate() - day + 1);
-  return value.getTime();
-};
-
-const startOfMonth = (date = new Date()) => {
-  const value = new Date(date);
-  value.setDate(1);
-  value.setHours(0, 0, 0, 0);
-  return value.getTime();
-};
-
-const addDays = (timestamp: number, days: number) => {
-  const value = new Date(timestamp);
-  value.setDate(value.getDate() + days);
-  return value.getTime();
-};
-
-const addMonths = (timestamp: number, months: number) => {
-  const value = new Date(timestamp);
-  value.setMonth(value.getMonth() + months);
-  return value.getTime();
-};
-
-const endOfPreviousMillisecond = (timestamp: number) => Math.max(0, timestamp - 1);
-
-const applyDateMath = (mathString: string, baseTime: number) => {
-  let value = new Date(baseTime);
-  for (let index = 0; index < mathString.length;) {
-    const operator = mathString.charAt(index++);
-    const round = operator === '/';
-    const sign = operator === '-' ? -1 : 1;
-    if (!round && operator !== '+' && operator !== '-') return undefined;
-    if (index >= mathString.length) return undefined;
-
-    const numberStart = index;
-    while (index < mathString.length && /\d/.test(mathString.charAt(index))) {
-      index += 1;
-    }
-    const amount = numberStart === index ? 1 : Number(mathString.slice(numberStart, index));
-    if (!Number.isFinite(amount) || amount <= 0 || index >= mathString.length) return undefined;
-
-    const unit = mathString.charAt(index++);
-    if (round && amount !== 1) return undefined;
-
-    if (round) {
-      if (unit === 'y') value = new Date(value.getFullYear(), 0, 1);
-      else if (unit === 'M') value = new Date(value.getFullYear(), value.getMonth(), 1);
-      else if (unit === 'w') {
-        const day = value.getDay() || 7;
-        value = new Date(value.getFullYear(), value.getMonth(), value.getDate() - day + 1);
-      } else if (unit === 'd') value = new Date(value.getFullYear(), value.getMonth(), value.getDate());
-      else if (unit === 'h' || unit === 'H') value = new Date(value.getFullYear(), value.getMonth(), value.getDate(), value.getHours());
-      else if (unit === 'm') value = new Date(value.getFullYear(), value.getMonth(), value.getDate(), value.getHours(), value.getMinutes());
-      else if (unit === 's') value = new Date(value.getFullYear(), value.getMonth(), value.getDate(), value.getHours(), value.getMinutes(), value.getSeconds());
-      else return undefined;
-      continue;
-    }
-
-    const next = new Date(value);
-    if (unit === 'y') next.setFullYear(next.getFullYear() + sign * amount);
-    else if (unit === 'M') next.setMonth(next.getMonth() + sign * amount);
-    else if (unit === 'w') next.setDate(next.getDate() + sign * amount * 7);
-    else if (unit === 'd') next.setDate(next.getDate() + sign * amount);
-    else if (unit === 'h' || unit === 'H') next.setHours(next.getHours() + sign * amount);
-    else if (unit === 'm') next.setMinutes(next.getMinutes() + sign * amount);
-    else if (unit === 's') next.setSeconds(next.getSeconds() + sign * amount);
-    else return undefined;
-    value = next;
-  }
-
-  const timestamp = value.getTime();
-  return Number.isFinite(timestamp) ? timestamp : undefined;
-};
-
-const parseDateMathValue = (value: unknown) => {
-  if (value === undefined || value === null || value === '' || typeof value === 'object') return undefined;
-
-  const raw = String(value).trim();
-  if (!raw) return undefined;
-
-  const compact = raw.replace(/\s+/g, '');
-  const nowMatched = compact.match(/^now(?:\(\))?(.*)$/i);
-  if (nowMatched) {
-    return applyDateMath(nowMatched[1] || '', Date.now());
-  }
-
-  const separatorIndex = raw.indexOf('||');
-  if (separatorIndex < 0) return undefined;
-
-  const base = parsePlainTimeValue(raw.slice(0, separatorIndex).trim());
-  if (base === undefined) return undefined;
-  return applyDateMath(raw.slice(separatorIndex + 2).replace(/\s+/g, ''), base);
-};
-
-const toTimeValue = (value: unknown) => parseDateMathValue(value) ?? parsePlainTimeValue(value);
-
-const normalizeRelativeTimeRange = (value: unknown): ResolvedTimeRange | undefined => {
-  if (value === undefined || value === null || value === '' || typeof value === 'object') return undefined;
-
-  const raw = String(value).trim();
-  if (!raw) return undefined;
-
-  const normalized = raw.toLowerCase().replace(/\s+/g, '');
-  const now = Date.now();
-  const todayStart = startOfDay();
-  const weekStart = startOfWeek();
-  const monthStart = startOfMonth();
-
-  if (['today', '今日', '今天', '本日', '当天'].includes(normalized)) {
-    return { start: todayStart, end: now };
-  }
-  if (['yesterday', '昨日', '昨天'].includes(normalized)) {
-    return { start: addDays(todayStart, -1), end: endOfPreviousMillisecond(todayStart) };
-  }
-  if (['thisweek', '本周', '这周', '当前周'].includes(normalized)) {
-    return { start: weekStart, end: now };
-  }
-  if (['thismonth', '本月', '这个月', '当前月'].includes(normalized)) {
-    return { start: monthStart, end: now };
-  }
-  if (['lastmonth', '上月'].includes(normalized)) {
-    return { start: addMonths(monthStart, -1), end: endOfPreviousMillisecond(monthStart) };
-  }
-  if (['lastweek', '上周'].includes(normalized)) {
-    return { start: addDays(weekStart, -7), end: endOfPreviousMillisecond(weekStart) };
-  }
-
-  const relativeMatched = normalized.match(/^(?:last|past|recent|最近|近|过去)?(\d+)(ms|毫秒|s|秒|min|minute|minutes|分钟|m|h|hour|hours|小时|d|day|days|天|w|week|weeks|周|month|months|个月)$/);
-  if (!relativeMatched) return undefined;
-
-  const amount = Number(relativeMatched[1]);
-  if (!Number.isFinite(amount) || amount <= 0) return undefined;
-
-  const unit = relativeMatched[2];
-  const unitMs = ({
-    ms: 1,
-    '毫秒': 1,
-    s: 1000,
-    '秒': 1000,
-    min: 60 * 1000,
-    minute: 60 * 1000,
-    minutes: 60 * 1000,
-    '分钟': 60 * 1000,
-    m: 60 * 1000,
-    h: 60 * 60 * 1000,
-    hour: 60 * 60 * 1000,
-    hours: 60 * 60 * 1000,
-    '小时': 60 * 60 * 1000,
-    d: 24 * 60 * 60 * 1000,
-    day: 24 * 60 * 60 * 1000,
-    days: 24 * 60 * 60 * 1000,
-    '天': 24 * 60 * 60 * 1000,
-    w: 7 * 24 * 60 * 60 * 1000,
-    week: 7 * 24 * 60 * 60 * 1000,
-    weeks: 7 * 24 * 60 * 60 * 1000,
-    '周': 7 * 24 * 60 * 60 * 1000,
-    month: 30 * 24 * 60 * 60 * 1000,
-    months: 30 * 24 * 60 * 60 * 1000,
-    '个月': 30 * 24 * 60 * 60 * 1000,
-  } as Record<string, number>)[unit];
-
-  return unitMs ? { start: now - amount * unitMs, end: now } : undefined;
-};
-
-const resolveTimePoint = (value: unknown, boundary: 'start' | 'end') => {
-  const timestamp = toTimeValue(value);
-  if (timestamp !== undefined) return timestamp;
-  const range = normalizeRelativeTimeRange(value);
-  return boundary === 'end' ? range?.end : range?.start;
-};
-
-const toTimeRangeValue = (value: unknown): ResolvedTimeRange | undefined => {
-  const relative = normalizeRelativeTimeRange(value);
-  if (relative) return relative;
-
-  if (Array.isArray(value)) {
-    const start = resolveTimePoint(value[0], 'start');
-    const end = resolveTimePoint(value[1], 'end');
-    return start === undefined && end === undefined ? undefined : { start, end };
-  }
-
-  if (value && typeof value === 'object') {
-    const record = value as Record<string, any>;
-    const startValue = record.start ?? record.from ?? record.startTime ?? record.begin ?? record.beginTime;
-    const endValue = record.end ?? record.to ?? record.endTime ?? record.finish ?? record.finishTime;
-    const start = resolveTimePoint(startValue, 'start');
-    const end = resolveTimePoint(endValue, 'end');
-    if (start !== undefined || end !== undefined) return { start, end };
-  }
-
-  const timestamp = toTimeValue(value);
-  return timestamp === undefined ? undefined : { start: timestamp };
-};
-
-const getTimeRangeArg = (args: Record<string, any>) => (
-  ['timeRange', 'range', 'date', 'period']
-    .map((key) => args[key])
-    .find((value) => value !== undefined && value !== null && value !== '')
-);
-
-const resolveTimeRange = (args: Record<string, any>): ResolvedTimeRange => {
-  const range = toTimeRangeValue(getTimeRangeArg(args));
-  const startRange = normalizeRelativeTimeRange(args.startTime);
-  const endRange = normalizeRelativeTimeRange(args.endTime);
-  const start = resolveTimePoint(args.startTime, 'start') ?? range?.start ?? (!args.startTime ? endRange?.start : undefined);
-  const end = resolveTimePoint(args.endTime, 'end') ?? startRange?.end ?? range?.end;
-  if (start !== undefined && end !== undefined && start > end) {
-    return { start: end, end: start };
-  }
-  return { start, end };
-};
-
-const describeResolvedTimeRange = (range: ResolvedTimeRange) => (
-  range.start === undefined && range.end === undefined
-    ? undefined
-    : {
-      startTime: range.start,
-      endTime: range.end,
-      startTimeText: range.start === undefined ? undefined : new Date(range.start).toLocaleString(),
-      endTimeText: range.end === undefined ? undefined : new Date(range.end).toLocaleString(),
-    }
-);
-
-const buildTimeTerms = (args: Record<string, any>, column = 'timestamp', resolved = resolveTimeRange(args)) => {
-  const { start, end } = resolved;
-  if (start === undefined && end === undefined) {
-    return [];
-  }
-  return [
-    {
-      column,
-      termType: 'btw',
-      value: [start ?? 0, end ?? Date.now()],
-    },
-  ];
-};
-
 const timeRangeInput = () => ({
   id: 'timeRange',
   name: 'timeRange',
@@ -527,10 +243,10 @@ const resolveDeviceMetadata = (record: Record<string, any>) => {
 };
 
 const fetchDeviceSubject = async (deviceId: string): Promise<DeviceDomainSubject> => {
-  const device = ensureSuccessResult(await getDeviceDetail(deviceId));
+  const device = await getRawDevice(deviceId);
   return {
     type: 'device',
-    id: normalizeText(device.id) || deviceId,
+    id: device.id,
     name: device.name,
     productId: device.productId,
     productName: device.productName,
@@ -538,6 +254,33 @@ const fetchDeviceSubject = async (deviceId: string): Promise<DeviceDomainSubject
     metadata: resolveDeviceMetadata(device),
     raw: device,
   };
+};
+
+const displayName = (name: unknown, id: string) => {
+  const text = typeof name === 'string' ? name.trim() : '';
+  return text && text !== id && text.length <= 120 ? text : undefined;
+};
+
+const connectionSummaryOutput = clientToolOutput.detail<Record<string, unknown>>({
+  name: 'connection-summary', shape: 'connection.summary',
+  resolveLabel: result => typeof result.deviceName === 'string' ? result.deviceName : undefined,
+});
+
+// Use elapsed hours, including whole days. Calendar boundaries and daylight saving do not change the interval.
+const elapsedClock = (ms: number) => {
+  const parts = [Math.floor(ms / 3600000), Math.floor(ms / 60000) % 60, Math.floor(ms / 1000) % 60];
+  return parts.map(n => String(n).padStart(2, '0')).join(':') + '.' + String(ms % 1000).padStart(3, '0');
+};
+
+const historySourceLabel = async (deviceId: string, propertyId: string) => {
+  const subject = await fetchDeviceSubject(deviceId);
+  const device = displayName(subject.name, deviceId);
+  if (!device) return;
+  const properties = metadataFields(subject.metadata.properties);
+  const matches = properties.filter(field => metadataItemId(field) === propertyId);
+  const property = matches.length === 1 && displayName(matches[0].name, propertyId);
+  if (!property || properties.some(field => field !== matches[0] && normalizeText(field.name) === property)) return;
+  return [device, property].join(' · ');
 };
 
 const fetchProductSubject = async (productId: string): Promise<DeviceDomainSubject> => {
@@ -585,36 +328,25 @@ const resolveModelSubject = async (
   throw createDeviceSubjectRequiredError('subject', i18n.global.t('Domain.homeAgent.tool.common.subjectIdRequired'));
 };
 
-const extractPropertyValue = (record: Record<string, any>, propertyId: string) => {
-  const formatKey = `${propertyId}_format`;
-  return record?.value
-    ?? record?.propertyValue
-    ?? record?.[formatKey]
-    ?? record?.[propertyId]
-    ?? record?.data
-    ?? record?.result
-    ?? record;
+// The two existing outputs share an authorized first page. Only the record set promises row delivery.
+const readPropertyHistory = async (
+  args: Record<string, unknown>,
+  context: HomeAgentCapabilityContext,
+  pageSize: number,
+  environment?: AiClientToolCall['environment'],
+) => {
+  ensureDevicePermission(context);
+  const deviceId = firstTextArg(args, 'deviceId');
+  const propertyId = firstTextArg(args, 'propertyId', 'property');
+  if (!deviceId) throw createDeviceSubjectRequiredError('deviceId', i18n.global.t('Domain.homeAgent.tool.common.deviceIdMissing'));
+  if (!propertyId) throw new Error(i18n.global.t('Domain.homeAgent.tool.common.propertyIdMissing'));
+  const query = propertyHistoryQuery(
+    deviceId, propertyId, args, environment, i18n.global.t('DeviceDetail.agentTools.common.errors.timeRangeInvalid'),
+  );
+  const response = await query.fetchPage(0, Math.max(1, pageSize));
+  ensureSuccessResult(response);
+  return propertyHistoryPage(query, response, compactInlineValue, pageSize);
 };
-
-const normalizeLatestPropertyRead = (item: Record<string, any>) => {
-  const result = item.result && typeof item.result === 'object' ? item.result : { value: item.result };
-  return {
-    propertyId: item.propertyId,
-    success: !!item.success,
-    source: item.source,
-    timestamp: result.timestamp ?? result.time ?? result.createTime,
-    value: compactInlineValue(extractPropertyValue(result, item.propertyId), 1600),
-    error: item.error,
-    readError: item.readError,
-  };
-};
-
-const normalizePropertyHistoryRecord = (item: Record<string, any>, propertyId: string) => ({
-  timestamp: item.timestamp ?? item.time ?? item.createTime,
-  value: compactInlineValue(extractPropertyValue(item, propertyId), 1600),
-  messageId: item.messageId,
-  formatValue: item[`${propertyId}_format`],
-});
 
 const normalizeToolError = (error: any) => ({
   message: error?.message || String(error),
@@ -622,43 +354,28 @@ const normalizeToolError = (error: any) => ({
   code: error?.code || error?.response?.data?.code,
 });
 
-const readLatestProperty = async (deviceId: string, propertyId: string) => {
-  try {
-    const resp = await getProperty(deviceId, propertyId);
-    return {
-      propertyId,
-      success: true,
-      source: 'read',
-      result: responseResult(resp),
-    };
-  } catch (error) {
-    try {
-      const historyResp = await getPropertyData(deviceId, propertyId, {
-        paging: true,
-        pageIndex: 0,
-        pageSize: 1,
-        sorts: [{ name: 'timestamp', order: 'desc' }],
-        terms: [],
-      });
-      const latest = normalizePagedList(historyResp).data[0];
-      return {
-        propertyId,
-        success: !!latest,
-        source: 'history',
-        result: latest,
-        readError: normalizeToolError(error),
-      };
-    } catch (historyError) {
-      return {
-        propertyId,
-        success: false,
-        source: 'none',
-        error: normalizeToolError(historyError),
-        readError: normalizeToolError(error),
-      };
-    }
+const propertyAccessModes = ['read', 'write', 'report'] as const;
+
+// The legacy snapshot reader accepts missing access metadata. An explicit membership filter cannot.
+const selectModelMembers = (metadata: MetadataItem, access: unknown, sections: MetadataSection[]) => {
+  if (access == null || (typeof access === 'string' && !access.trim())) return { metadata, access: undefined };
+  const mode = resolveDomainAgentEnum(access, propertyAccessModes, { name: 'access' });
+  if (!sections.includes('properties')) {
+    throw createDomainAgentInputError('ACCESS_REQUIRES_PROPERTIES', 'Domain.homeAgent.tool.common.accessRequiresProperties');
   }
+  const properties = metadataFields(metadata.properties).filter(item => {
+    const expands = item.expands;
+    return expands && typeof expands === 'object' && 'type' in expands
+      && normalizePropertyAccessTypes(expands.type).includes(mode);
+  });
+  return { metadata: { properties }, access: mode };
 };
+
+// 两个 ID 同时存在时仍由主体解析器按原优先级选择。第二分支只匹配单独的产品 ID。
+const subjectAlternatives: ClientToolInputAlternative[] = [
+  { required: ['deviceId'] },
+  { required: ['productId'], forbidden: ['deviceId'] },
+];
 
 const subjectInputs = (): ClientToolInput[] => [
   {
@@ -682,6 +399,13 @@ const subjectInputs = (): ClientToolInput[] => [
     required: false,
     valueType: 'string',
   },
+  {
+    id: 'access',
+    name: 'access',
+    description: i18n.global.t('Domain.homeAgent.tool.common.access'),
+    required: false,
+    valueType: domainAgentEnumValueType(propertyAccessModes),
+  },
 ];
 
 export const createDeviceDomainTools = (
@@ -690,6 +414,11 @@ export const createDeviceDomainTools = (
   const includeDeviceTools = options.includeDeviceTools !== false;
   const includeProductTools = options.includeProductTools !== false;
   const hasDomainTools = includeDeviceTools || includeProductTools;
+  const logTime = createDomainAgentTimeScopeContract({
+    timeRange: i18n.global.t('Domain.homeAgent.tool.common.timeRange'),
+    startTime: i18n.global.t('Domain.homeAgent.tool.common.startTime'),
+    endTime: i18n.global.t('Domain.homeAgent.tool.common.endTime'),
+  });
 
   return [
   createDeviceModelGetTool<HomeAgentCapabilityContext>({
@@ -699,6 +428,7 @@ export const createDeviceDomainTools = (
       description: i18n.global.t('Domain.homeAgent.tool.modelGet.description'),
       help: i18n.global.t('Domain.homeAgent.tool.modelGet.help'),
     },
+    inputAlternatives: subjectAlternatives,
     inputs: [
       ...subjectInputs(),
       {
@@ -720,15 +450,18 @@ export const createDeviceDomainTools = (
         name: 'limit',
         description: i18n.global.t('Domain.homeAgent.tool.modelGet.limit'),
         required: false,
-        valueType: 'int',
+        valueType: domainAgentIntegerValueType(1, 120),
       },
     ],
     execute: async (args, context) => {
       const subject = await resolveModelSubject(args, context);
-      const section = normalizeMetadataSection(args.section);
+      const requested = normalizeMetadataSection(args.section);
+      const { metadata, access } = selectModelMembers(subject.metadata, args.access, normalizeMetadataTypes([requested]));
+      const section = access ? 'properties' : requested;
       const limit = clampNumber(args.limit, 1, 120, 40);
       const format = normalizeText(args.format).toLowerCase() === 'json' ? 'json' : 'markdown';
-      const model = pickMetadataSections(subject.metadata, section, limit);
+      const model = pickMetadataSections(metadata, section, limit);
+      const counts = metadataCounts(metadata);
       return devicePropertyAnalysisResult({
         subject: {
           type: subject.type,
@@ -742,18 +475,20 @@ export const createDeviceDomainTools = (
           },
         },
         section,
-        counts: metadataCounts(subject.metadata),
+        counts,
         format,
-        markdown: format === 'markdown' ? buildMetadataMarkdown(subject, section, limit) : undefined,
+        markdown: format === 'markdown' ? buildMetadataMarkdown({ ...subject, metadata }, section, limit) : undefined,
         metadata: format === 'json' ? model : undefined,
         model,
       }, {
+        ...(section === 'all' ? {} : metadataPageEvidence(model[section], counts[section], limit)),
         summary: {
           reference: { type: subject.type, id: subject.id },
           subjectType: subject.type,
           subjectId: subject.id,
           section,
-          counts: metadataCounts(subject.metadata),
+          counts,
+          ...(access ? { access } : {}),
         },
       });
     },
@@ -765,6 +500,7 @@ export const createDeviceDomainTools = (
       description: i18n.global.t('Domain.homeAgent.tool.metadataSearch.description'),
       help: i18n.global.t('Domain.homeAgent.tool.metadataSearch.help'),
     },
+    inputAlternatives: subjectAlternatives,
     inputs: [
       ...subjectInputs(),
       {
@@ -786,15 +522,17 @@ export const createDeviceDomainTools = (
         name: 'limit',
         description: i18n.global.t('Domain.homeAgent.tool.metadataSearch.limit'),
         required: false,
-        valueType: 'int',
+        valueType: domainAgentIntegerValueType(1, 100),
       },
     ],
     execute: async (args, context) => {
       const subject = await resolveModelSubject(args, context);
       const keyword = String(args.keyword ?? '').trim();
-      const types = normalizeMetadataTypes(parseListArg(args.types));
+      const requested = normalizeMetadataTypes(parseListArg(args.types));
       const limit = clampNumber(args.limit, 1, 100, 20);
-      const matches = fuzzySearchMetadata(subject.metadata, keyword, types, limit, metadataTypeName);
+      const { metadata, access } = selectModelMembers(subject.metadata, args.access, requested);
+      const types: MetadataSection[] = access ? ['properties'] : requested;
+      const { matches, total } = searchMetadataPage(metadata, keyword, types, limit, metadataTypeName);
       return devicePropertyAnalysisResult({
         subject: {
           type: subject.type,
@@ -808,74 +546,124 @@ export const createDeviceDomainTools = (
         counts: metadataCounts(subject.metadata),
         matches,
       }, {
+        ...metadataPageEvidence(matches, total, limit),
         status: matches.length ? 'ok' : 'empty',
         summary: {
           reference: { type: subject.type, id: subject.id },
           subjectType: subject.type,
           subjectId: subject.id,
           keyword,
+          ...(access ? { access } : {}),
           returned: matches.length,
         },
       });
     },
   }),
-  createDeviceLatestPropertiesTool<HomeAgentCapabilityContext, Record<string, unknown>>({
-    copy: {
+  ...createPropertyReadTools<HomeAgentCapabilityContext>({
+    t: key => i18n.global.t(key),
+    legacyCopy: {
       displayName: i18n.global.t('Domain.homeAgent.tool.latestProperties.displayName'),
       progressText: i18n.global.t('Domain.homeAgent.tool.latestProperties.progressText'),
       description: i18n.global.t('Domain.homeAgent.tool.latestProperties.description'),
       help: i18n.global.t('Domain.homeAgent.tool.latestProperties.help'),
+      propertyIds: i18n.global.t('Domain.homeAgent.tool.latestProperties.propertyIds'),
+      limit: i18n.global.t('Domain.homeAgent.tool.latestProperties.limit'),
     },
-    inputs: [
-      {
-        id: 'deviceId',
-        name: 'deviceId',
-        description: i18n.global.t('Domain.homeAgent.tool.common.deviceIdRequired'),
-        required: true,
-        valueType: 'string',
-      },
-      {
-        id: 'propertyIds',
-        name: 'propertyIds',
-        description: i18n.global.t('Domain.homeAgent.tool.latestProperties.propertyIds'),
-        required: false,
-        valueType: { type: 'array', elementType: { type: 'string' } },
-      },
-      {
-        id: 'limit',
-        name: 'limit',
-        description: i18n.global.t('Domain.homeAgent.tool.latestProperties.limit'),
-        required: false,
-        valueType: 'int',
-      },
-    ],
-    execute: async (args, context) => {
+    subjectInputs: [{
+      id: 'deviceId', name: 'deviceId', valueType: 'string', required: true,
+      description: i18n.global.t('Domain.homeAgent.tool.common.deviceIdRequired'),
+    }],
+    resolve: async (args, context) => {
       ensureDevicePermission(context);
       const deviceId = firstTextArg(args, 'deviceId');
       if (!deviceId) throw createDeviceSubjectRequiredError('deviceId', i18n.global.t('Domain.homeAgent.tool.common.deviceIdMissing'));
-      const limit = clampNumber(args.limit, 1, 30, 15);
-      const providedPropertyIds = parseListArg(args.propertyIds);
-      const subject = providedPropertyIds.length ? undefined : await fetchDeviceSubject(deviceId);
-      const propertyIds = providedPropertyIds.length
-        ? providedPropertyIds
-        : asArray(subject?.metadata.properties).map((item: any) => item.id).filter(Boolean).slice(0, limit);
-      const data = await Promise.all(propertyIds.map((propertyId) => readLatestProperty(deviceId, propertyId)));
-      return devicePropertyAnalysisResult({
-        deviceId,
-        count: data.length,
-        successCount: data.filter((item) => item.success).length,
-        data: data.map(normalizeLatestPropertyRead),
-      }, {
-        status: data.length ? 'ok' : 'empty',
-        summary: {
-          deviceId,
-          count: data.length,
-          successCount: data.filter((item) => item.success).length,
-        },
+      const { metadata, name } = await fetchDeviceSubject(deviceId);
+      return { deviceId, deviceName: displayName(name, deviceId), properties: asArray(metadata.properties) };
+    },
+    legacyIds: parseListArg,
+    clampNumber,
+    normalizeToolError,
+    compactInlineValue,
+  }),
+  defineClientTool<Record<string, unknown>, HomeAgentCapabilityContext, Record<string, unknown>>({
+    id: DEVICE_DOMAIN_TOOL_IDS.onlineOfflineSummary,
+    description: {
+      text: i18n.global.t('DeviceConnectionAgent.eventSummary'),
+      capabilities: ['subject.connection.summary'],
+    },
+    presentation: {
+      displayName: i18n.global.t('IotDeviceDetailAgent.tools.device_online_offline_summary.name'),
+      progressText: i18n.global.t('IotDeviceDetailAgent.tools.device_online_offline_summary.progress'),
+    },
+    inputs: [
+      { id: 'deviceId', valueType: 'string', required: true, description: i18n.global.t('Domain.homeAgent.tool.common.deviceIdRequired') },
+      ...logTime.inputs,
+    ],
+    inputAlternatives: logTime.inputAlternatives,
+    temporal: logTime.temporal,
+    effect: { kind: 'READ' },
+    owner: { module: 'device-manager-ui', group: 'device-domain' },
+    output: connectionSummaryOutput,
+    execute: async (args, context, call) => {
+      ensureDevicePermission(context);
+      const deviceId = typeof args.deviceId === 'string' ? args.deviceId.trim() : '';
+      if (!deviceId) throw createDeviceSubjectRequiredError('deviceId', i18n.global.t('Domain.homeAgent.tool.common.deviceIdMissing'));
+      const range = resolveDomainAgentTimeRange(args, { now: call?.environment?.turnStartedAt });
+      const latest = async (type: 'online' | 'offline') => {
+        const response = await iotDeviceDetailRealApi.queryLog(deviceId, logPageQuery({}, range, 0, 1, [type]));
+        ensureSuccessResult(response);
+        const { total, data } = readLogPage(response);
+        if (!total) return { total };
+        const row = data[0];
+        const at = Number(row?.timestamp);
+        if (data.length !== 1 || !row || (row.deviceId != null && row.deviceId !== deviceId)
+          || (row.type?.value ?? row.type) !== type || !Number.isSafeInteger(at) || at < range.start || at > range.end) {
+          throw new Error(i18n.global.t('IotDeviceDetailAgent.errors.incompleteLogRecords'));
+        }
+        return { total, at };
+      };
+      const queriedAt = formatDeviceInstant(Date.now(), call?.environment?.timeZone);
+      const [device, online, offline] = await Promise.all([getRawDevice(deviceId), latest('online'), latest('offline')]);
+      const deviceName = displayName(device.name, device.id);
+      const state = enumValue(device.state);
+      const storedState = ['online', 'offline', 'notActive'].includes(state) ? state : undefined;
+      const lastStoredEvent = online.at === offline.at ? undefined : (online.at ?? -1) > (offline.at ?? -1) ? 'online' : 'offline';
+      const sinceOfflineMs = offline.at === undefined ? undefined : range.end - offline.at;
+      const summary = {
+        deviceId: device.id, deviceName, queriedAt, storedState, onlineCount: online.total, offlineCount: offline.total,
+        onlineAt: online.at, offlineAt: offline.at, lastStoredEvent, sinceOfflineMs,
+      };
+      const locale = call?.executionContext?.locale;
+      const time = new Intl.DateTimeFormat(locale, {
+        timeZone: call?.environment?.timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+        hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3,
+      });
+      const zoneId = time.resolvedOptions().timeZone;
+      const t = (key: string, values: (string | number)[] = []) => i18n.global.t(key, values, { locale });
+      const stamp = (at?: number) => at === undefined ? t('DeviceConnectionAgent.noStoredEvent') : time.format(at);
+      const label = deviceName ?? (deviceId.length <= 64 && call?.executionContext?.userMessage?.match(/[a-zA-Z0-9_-]+/g)?.includes(deviceId)
+        ? deviceId : undefined);
+      const description = label && [
+        t('DeviceConnectionAgent.eventFacts', [
+          label, stamp(range.start), stamp(range.end), zoneId, online.total, stamp(online.at), offline.total, stamp(offline.at),
+        ]),
+        lastStoredEvent
+          ? t('DeviceConnectionAgent.lastEvent', [t(`IotDeviceDetail.trace.messageType.${lastStoredEvent}`)])
+          : online.at !== undefined && t('DeviceConnectionAgent.simultaneous'),
+        sinceOfflineMs !== undefined && t('DeviceConnectionAgent.sinceOffline', [elapsedClock(sinceOfflineMs)]),
+        storedState && t('DeviceConnectionAgent.stateFact', [t(`DeviceDataCapability.state.${storedState}`), queriedAt]),
+      ].filter(Boolean).join(' ');
+      return clientToolResult.success(summary, {
+        summary: { ...summary, description }, requestedRange: { ...range, zoneId }, supportsAbsenceClaim: false,
+        claims: label && description ? [{
+          id: 'summary', role: 'summary', visibility: 'user', binding: connectionSummaryOutput.name, label, value: description,
+        }] : undefined,
+        warnings: [t('DeviceConnectionAgent.eventCoverage')],
       });
     },
   }),
   createDevicePropertyHistorySummaryTool<HomeAgentCapabilityContext, Record<string, unknown>>({
+    resolveCountLabel: historySourceLabel,
     copy: {
       displayName: i18n.global.t('Domain.homeAgent.tool.historySummary.displayName'),
       progressText: i18n.global.t('Domain.homeAgent.tool.historySummary.progressText'),
@@ -917,46 +705,12 @@ export const createDeviceDomainTools = (
         name: 'sampleLimit',
         description: i18n.global.t('Domain.homeAgent.tool.historySummary.sampleLimit'),
         required: false,
-        valueType: 'int',
+        valueType: domainAgentIntegerValueType(0, 10),
       },
     ],
-    execute: async (args, context) => {
-      ensureDevicePermission(context);
-      const deviceId = firstTextArg(args, 'deviceId');
-      const propertyId = firstTextArg(args, 'propertyId', 'property');
-      if (!deviceId) throw createDeviceSubjectRequiredError('deviceId', i18n.global.t('Domain.homeAgent.tool.common.deviceIdMissing'));
-      if (!propertyId) throw new Error(i18n.global.t('Domain.homeAgent.tool.common.propertyIdMissing'));
-      const sampleLimit = clampNumber(args.sampleLimit, 1, 10, 3);
-      const timeRange = resolveDeviceToolTimeRange(args, {
-        invalidInputMessage: i18n.global.t('DeviceDetail.agentTools.common.errors.timeRangeInvalid'),
-      });
-      const resp = await getPropertyData(deviceId, propertyId, {
-        paging: true,
-        pageIndex: 0,
-        pageSize: sampleLimit,
-        sorts: [{ name: 'timestamp', order: 'desc' }],
-        terms: buildTimeTerms(args, 'timestamp', timeRange),
-      });
-      const result = normalizePagedList(resp);
-      const resolvedRange = describeDeviceToolTimeRange(timeRange);
-      return devicePropertyAnalysisResult({
-        deviceId,
-        propertyId,
-        timeRange: resolvedRange,
-        total: result.total,
-        returned: result.data.length,
-        samples: result.data.map((item: Record<string, any>) => normalizePropertyHistoryRecord(item, propertyId)),
-      }, {
-        status: result.total ? 'ok' : 'empty',
-        requestedRange: resolvedRange,
-        summary: {
-          deviceId,
-          propertyId,
-          total: result.total,
-          returned: result.data.length,
-        },
-        facts: { deviceId, propertyId, total: result.total },
-      });
+    execute: async (args, context, call) => {
+      const page = await readPropertyHistory(args, context, args.sampleLimit === 0 ? 0 : clampNumber(args.sampleLimit, 1, 10, 3), call.environment);
+      return page.summary();
     },
   }),
   createDevicePropertyHistoryTool<HomeAgentCapabilityContext>({
@@ -1001,44 +755,12 @@ export const createDeviceDomainTools = (
         name: 'limit',
         description: i18n.global.t('Domain.homeAgent.tool.history.limit'),
         required: false,
-        valueType: 'int',
+        valueType: domainAgentIntegerValueType(1, 50),
       },
     ],
-    execute: async (args, context) => {
-      ensureDevicePermission(context);
-      const deviceId = firstTextArg(args, 'deviceId');
-      const propertyId = firstTextArg(args, 'propertyId', 'property');
-      if (!deviceId) throw createDeviceSubjectRequiredError('deviceId', i18n.global.t('Domain.homeAgent.tool.common.deviceIdMissing'));
-      if (!propertyId) throw new Error(i18n.global.t('Domain.homeAgent.tool.common.propertyIdMissing'));
-      const limit = clampNumber(args.limit, 1, 50, 20);
-      const timeRange = resolveDeviceToolTimeRange(args, {
-        invalidInputMessage: i18n.global.t('DeviceDetail.agentTools.common.errors.timeRangeInvalid'),
-      });
-      const resp = await getPropertyData(deviceId, propertyId, {
-        paging: true,
-        pageIndex: 0,
-        pageSize: limit,
-        sorts: [{ name: 'timestamp', order: 'desc' }],
-        terms: buildTimeTerms(args, 'timestamp', timeRange),
-      });
-      const result = normalizePagedList(resp);
-      const resolvedRange = describeDeviceToolTimeRange(timeRange);
-      const records = result.data.map((item: Record<string, any>) => normalizePropertyHistoryRecord(item, propertyId));
-      const truncated = result.total > records.length;
-      return devicePropertyAnalysisResult({ records }, {
-        status: result.total ? 'ok' : 'empty',
-        complete: !truncated,
-        truncated,
-        limitReason: truncated ? 'records' : undefined,
-        requestedRange: resolvedRange,
-        summary: {
-          deviceId,
-          propertyId,
-          total: result.total,
-          returned: records.length,
-        },
-        facts: { deviceId, propertyId, total: result.total },
-      });
+    execute: async (args, context, call) => {
+      const page = await readPropertyHistory(args, context, clampNumber(args.limit, 1, 50, 20), call.environment);
+      return page.detail(call.executionContext?.userMessage, historySourceLabel);
     },
   }),
   createDevicePropertyAggregateTool<HomeAgentCapabilityContext>({
@@ -1051,10 +773,9 @@ export const createDeviceDomainTools = (
       propertyIds: i18n.global.t('Domain.homeAgent.tool.aggregate.propertyIds'),
       aggregation: i18n.global.t('Domain.homeAgent.tool.aggregate.agg'),
       interval: i18n.global.t('Domain.homeAgent.tool.aggregate.interval'),
-      startTime: i18n.global.t('Domain.homeAgent.tool.common.startTime'),
-      endTime: i18n.global.t('Domain.homeAgent.tool.common.endTime'),
-      // 聚合声明自行构造时间参数与互斥约束，此处仅提供描述。
-      timeRange: i18n.global.t('Domain.homeAgent.tool.common.timeRange'),
+      startTime: i18n.global.t('DeviceDetail.agentTools.propertyAggregate.inputs.startTime'),
+      endTime: i18n.global.t('DeviceDetail.agentTools.propertyAggregate.inputs.endTime'),
+      timeRange: i18n.global.t('DeviceDetail.agentTools.propertyAggregate.inputs.timeRange'),
       limit: i18n.global.t('Domain.homeAgent.tool.aggregate.limit'),
       deviceIdMissing: i18n.global.t('Domain.homeAgent.tool.common.deviceIdMissing'),
       propertyIdMissing: i18n.global.t('Domain.homeAgent.tool.common.propertyIdMissing'),
@@ -1090,8 +811,8 @@ export const createDeviceDomainTools = (
       ensureDevicePermission(context);
       const deviceId = firstTextArg(args, 'deviceId');
       if (!deviceId) return { deviceId: '', metadata: {} };
-      const subject = await fetchDeviceSubject(deviceId);
-      return { deviceId, metadata: subject.metadata };
+      const { name, metadata } = await fetchDeviceSubject(deviceId);
+      return { deviceId, deviceName: displayName(name, deviceId), metadata };
     },
     resolveTimeRange: (args) => resolveDeviceToolTimeRange(args, {
       invalidInputMessage: i18n.global.t('DeviceDetail.agentTools.common.errors.timeRangeInvalid'),

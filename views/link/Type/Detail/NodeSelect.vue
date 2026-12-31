@@ -1,40 +1,52 @@
 <template>
-  <div class="node-select" @click="show">
-    <j-ellipsis>
+  <button
+    type="button"
+    class="node-select"
+    :class="{ 'is-placeholder': !hasConfiguredValue }"
+    :disabled="disabled"
+    @click="show"
+  >
+    <j-ellipsis class="node-select__text">
       {{ searchText }}
     </j-ellipsis>
-  </div>
+    <AIcon type="FilterOutlined" class="node-select__icon" />
+  </button>
+
   <a-modal
-    title="节点筛选"
-    :visible="visible"
+    :title="$t('Type.network.nodeFilterTitle')"
+    :open="visible"
     :mask-closable="false"
+    destroy-on-close
     width="600px"
     @cancel="handleCancel"
     @ok="handleOk"
   >
-    <div class="header">
-      <span>筛选项</span>
+    <div class="node-modal__header">
+      <span>{{ $t('Type.network.nodeFilterSubtitle') }}</span>
     </div>
     <div class="node-list">
       <a-form ref="formRef" :model="formData">
-        <a-form-item name="list" :rules="rules" validateStatus="success">
+        <a-form-item name="list" :rules="rules">
           <div
-            class="node-item"
             v-for="(item, index) in formData.list"
             :key="item.id"
+            class="node-item"
           >
             <div class="action">
-              <a-button
-                danger
-                @click="onDelete(index)"
-                :disabled="formData.list.length === 1"
-              >
-                <template #icon>
-                  <AIcon type="DeleteOutlined" />
-                </template>
-              </a-button>
+              <a-tooltip :title="$t('Detail.index.258513-10')">
+                <a-button
+                  danger
+                  :aria-label="$t('Detail.index.258513-10')"
+                  :disabled="formData.list.length === 1"
+                  @click="onDelete(index)"
+                >
+                  <template #icon>
+                    <AIcon type="DeleteOutlined" />
+                  </template>
+                </a-button>
+              </a-tooltip>
             </div>
-            <div style="width: 150px">
+            <div class="node-item__column">
               <a-select
                 v-model:value="item.column"
                 allow-clear
@@ -42,36 +54,34 @@
                 :options="tagList"
                 :filter-option="filterOption"
                 :placeholder="$t('components.TagSearch.396210-2')"
-                style="width: 100%"
-                @change="(val) => handleChangeColumn(index, value)"
+                @change="() => handleChangeColumn(index)"
               />
             </div>
-            <div class="value" style="flex: 1 1 0; min-width: 0">
+            <div class="node-item__value">
               <a-auto-complete
-                allow-clear
                 v-model:value="item.value"
+                allow-clear
                 :options="valueList(item.column)"
                 :placeholder="$t('components.TagSearch.396210-3')"
-                :maxLength="200"
+                :maxlength="200"
               />
             </div>
             <div class="type">
-              <a-button
-                v-if="index === formData.list.length - 1"
-                :disabled="formData.list.length >= 10"
-                @click="onAdd"
-              >
-                <template #icon>
-                  <AIcon type="PlusOutlined" />
-                </template>
-              </a-button>
+              <a-tooltip v-if="index === formData.list.length - 1" :title="$t('Type.network.addCondition')">
+                <a-button
+                  :aria-label="$t('Type.network.addCondition')"
+                  :disabled="formData.list.length >= 10"
+                  @click="onAdd"
+                >
+                  <template #icon>
+                    <AIcon type="PlusOutlined" />
+                  </template>
+                </a-button>
+              </a-tooltip>
               <a-select
                 v-else
                 v-model:value="item.type"
-                :options="[
-                  { label: $t('components.TagSearch.396210-4'), value: 'and' },
-                  { label: $t('components.TagSearch.396210-5'), value: 'or' },
-                ]"
+                :options="logicOptions"
               />
             </div>
           </div>
@@ -81,169 +91,259 @@
   </a-modal>
 </template>
 
-<script setup>
-import { onlyMessage, randomString } from "@jetlinks-web/utils";
-import { omit } from "lodash-es";
-import { useI18n } from "vue-i18n";
-import { explicitNodeId, nodeFilterOptions } from './nodeSelection';
+<script setup lang="ts">
+import { computed, reactive, ref, watch } from 'vue'
+import { omit } from 'lodash-es'
+import { useI18n } from 'vue-i18n'
+import { onlyMessage } from '@jetlinks-web-core/utils/comm'
+import { explicitNodeId, nodeFilterOptions } from './nodeSelection'
 
-const { t: $t } = useI18n();
+defineOptions({ name: 'NetworkNodeSelect' })
+
+interface NodeDraftItem {
+  id: string
+  column?: string
+  value?: string
+  type: 'and' | 'or'
+}
+
+const createRowId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+
+const { t: $t } = useI18n()
+
 const props = defineProps({
   tagList: {
-    type: Array,
-    default: () => ([])
+    type: Array as () => Array<{ label: string; value: string }>,
+    default: () => [],
   },
   tagValueObj: {
-    type: Object,
-    default: () => ({})
+    type: Object as () => Record<string, Array<{ value: string; label?: string }>>,
+    default: () => ({}),
   },
   occupiedNodeIds: {
-    type: Array,
-    default: () => ([])
+    type: Array as () => string[],
+    default: () => [],
   },
   value: {
-    type: Array,
-    default: () => ([])
-  }
+    type: Array as () => Array<Record<string, any>>,
+    default: () => [],
+  },
+  disabled: {
+    type: Boolean,
+    default: false,
+  },
 })
-const emit = defineEmits(["change"]);
-const searchText = ref($t("Detail.NodeSelect.141135-0"));
-const visible = ref(false);
-const show = () => {
-  visible.value = true;
-};
 
-const valueList = (column) => nodeFilterOptions(
-  props.tagValueObj?.[column], column, formData.list, props.occupiedNodeIds, explicitNodeId(props.value),
-)
-const formRef = ref();
+const emit = defineEmits<{
+  (e: 'change', value: Array<Record<string, any>>): void
+}>()
 
-const formData = reactive({
+const visible = ref(false)
+const formRef = ref<{ validate?: () => Promise<any> }>()
+
+const formData = reactive<{ list: NodeDraftItem[] }>({
   list: [
     {
-      id: randomString(8),
+      id: createRowId(),
       column: undefined,
       value: undefined,
-      type: "and",
-    },
-    {
-      id: randomString(8),
-      column: undefined,
-      value: undefined,
-      type: "and",
-    },
-    {
-      id: randomString(8),
-      column: undefined,
-      value: undefined,
-      type: "and",
+      type: 'and',
     },
   ],
-});
+})
 
-const rules = [{
-    validator: (_, value) => {
-        const error = []
+const configuredSummary = computed(() => {
+  const items = Array.isArray(props.value) ? props.value.filter((item) => item?.column && item?.value) : []
+  return items.map((item) => `${item.column}-${item.value}`).join(';')
+})
 
-        if (value.length) {
-            value.forEach((item) => {
-                if (item.column && !item.value) {
-                    error.push($t('components.TagSearch.396210-6', [item.column]))
-                }
-            })
-        }
+const hasConfiguredValue = computed(() => Boolean(configuredSummary.value))
+const searchText = computed(() => configuredSummary.value || $t('Detail.NodeSelect.141135-0'))
 
-        if (error.length) {
-            return Promise.reject(error.join(';'))
-        }
-        return Promise.resolve()
-    }
-}]
+const logicOptions = computed(() => [
+  { label: $t('components.TagSearch.396210-4'), value: 'and' },
+  { label: $t('components.TagSearch.396210-5'), value: 'or' },
+])
 
-const onAdd = () =>{
-    formData.list.push({
-        id: randomString(8),
-        column: undefined,
-        value: undefined,
-        type: 'and'
-    })
+const filterOption = (input: string, option: { label?: string; value?: string }) => {
+  const target = String(option?.label ?? option?.value ?? '').toLowerCase()
+  return target.includes(input.toLowerCase())
 }
 
-const onDelete = (index) =>{
-    formData.list.splice(index,1)
-
-    formRef.value.validate()
+const show = () => {
+  if (props.disabled) return
+  visible.value = true
 }
 
-const handleChangeColumn = (index, value) => {
-  formData.list[index].value = undefined
+const valueList = (column?: string) =>
+  nodeFilterOptions(
+    column ? props.tagValueObj?.[column] : undefined,
+    column,
+    formData.list,
+    props.occupiedNodeIds,
+    explicitNodeId(props.value),
+  )
+
+const rules = computed(() => [
+  {
+    validator: (_: unknown, value: NodeDraftItem[]) => {
+      const errors: string[] = []
+      if (Array.isArray(value) && value.length) {
+        value.forEach((item) => {
+          if (item.column && !item.value) {
+            errors.push($t('components.TagSearch.396210-6', [item.column]))
+          }
+        })
+      }
+      if (errors.length) {
+        return Promise.reject(errors.join('; '))
+      }
+      return Promise.resolve()
+    },
+  },
+])
+
+const onAdd = () => {
+  formData.list.push({
+    id: createRowId(),
+    column: undefined,
+    value: undefined,
+    type: 'and',
+  })
 }
 
-const syncFormList = (val) => {
+const onDelete = (index: number) => {
+  formData.list.splice(index, 1)
+  void formRef.value?.validate?.().catch(() => {})
+}
+
+const handleChangeColumn = (index: number) => {
+  if (formData.list[index]) {
+    formData.list[index].value = undefined
+  }
+}
+
+const syncFormList = (val: unknown) => {
   const items = Array.isArray(val) ? val.filter(Boolean) : []
   formData.list = items.length
-    ? items.map(item => ({ id: randomString(8), column: item.column, value: item.value, type: item.type }))
-    : [{ id: randomString(8), column: undefined, value: undefined, type: 'and' }]
-
-  const result = formData.list.filter(item => item.column)
-  searchText.value = result.length
-    ? result.map(item => `${item.column}-${item.value}`).join(';')
-    : $t('Detail.NodeSelect.141135-0')
+    ? items.map((item: any) => ({
+        id: createRowId(),
+        column: item.column,
+        value: item.value,
+        type: item.type === 'or' ? 'or' : 'and',
+      }))
+    : [{ id: createRowId(), column: undefined, value: undefined, type: 'and' }]
 }
 
 const handleCancel = () => {
-  visible.value = false;
+  visible.value = false
   syncFormList(props.value)
 }
-const handleOk = () => {
-  formRef.value.validate().then(() => {
-    const result = formData.list.filter(item => item.column && item.value)
-    if (!result.length) {
-      return onlyMessage($t('Detail.NodeSelect.141135-1'), 'warning')
-    }
-    searchText.value = result.map(item => {
-      return `${item.column}-${item.value}`
-    }).join(';')
-    visible.value = false;
-    emit('change', result.map(item => omit(item, 'id')))
-  })
+
+const handleOk = async () => {
+  try {
+    await formRef.value?.validate?.()
+  } catch {
+    return
+  }
+  const result = formData.list.filter((item) => item.column && item.value)
+  if (!result.length) {
+    onlyMessage($t('Detail.NodeSelect.141135-1'), 'warning')
+    return
+  }
+  visible.value = false
+  emit(
+    'change',
+    result.map((item) => omit(item, 'id')),
+  )
 }
 
 watch(() => props.value, syncFormList, { immediate: true })
 
-watch(() => visible.value, (val) => {
+watch(visible, () => {
   syncFormList(props.value)
 })
 </script>
+
 <style lang="less" scoped>
-.header {
-    padding-bottom: 8px;
+.node-modal__header {
+  padding-bottom: var(--space-3);
+  color: var(--text-color-secondary);
+  font-size: var(--fs-13);
 }
+
 .node-select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
   width: 100%;
-  border: 1px solid #d9d9d9;
+  min-height: 36px;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--r-5);
+  background-color: var(--bg-control);
+  color: var(--text-color);
+  font-size: var(--fs-13);
+  text-align: left;
   cursor: pointer;
-  padding: 4px 8px;
-  text-align: center;
-  background-color: #fff;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+
+  &:hover:not(:disabled) {
+    background-color: var(--bg-hover);
+  }
+
+  &:focus-visible {
+    outline: none;
+    border-color: var(--primary-color);
+    background-color: var(--bg);
+    box-shadow: var(--shell-input-focus-ring);
+  }
+
+  &:disabled {
+    color: var(--text-color-disabled);
+    cursor: not-allowed;
+  }
+
+  &.is-placeholder {
+    color: var(--text-color-placeholder);
+  }
 }
+
+.node-select__text {
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+.node-select__icon {
+  flex: none;
+  color: var(--text-color-muted);
+}
+
 .node-item {
-    display: flex;
-    gap: 16px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
 
-    &:not(:last-child) {
-        margin-bottom: 12px;
-    }
+  &:not(:last-child) {
+    margin-bottom: var(--space-3);
+  }
 
-    .type {
-        width: 72px;
-    }
-}
+  .node-item__column {
+    width: 150px;
+    flex: none;
+  }
 
-.node-list {
-    :deep(.ant-form-item-explain-success) {
-        color: @error-color;
-        margin-top: 8px;
-    }
+  .node-item__value {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .type {
+    width: 72px;
+    flex: none;
+  }
 }
 </style>

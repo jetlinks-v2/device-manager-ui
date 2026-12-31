@@ -82,13 +82,20 @@ export const VisibleData = {
     little: ['LENGTH_FIELD'],
 };
 
-export const ParserTypeOptions = [
-    { value: 'DIRECT', label: i18n.global.t('Type.data.652947-0') },
-    { value: 'DELIMITED', label: i18n.global.t('Type.data.652947-1') },
-    { value: 'SCRIPT', label: i18n.global.t('Type.data.652947-2') },
-    { value: 'FIXED_LENGTH', label: i18n.global.t('Type.data.652947-3') },
-    { value: 'LENGTH_FIELD', label: i18n.global.t('Type.data.652947-4') },
+type TranslateFn = (key: string, ...args: any[]) => string
+
+const defaultTranslate: TranslateFn = (key: string) => i18n.global.t(key)
+
+export const createParserTypeOptions = (t: TranslateFn = defaultTranslate) => [
+    { value: 'DIRECT', label: t('Type.data.652947-0') },
+    { value: 'DELIMITED', label: t('Type.data.652947-1') },
+    { value: 'SCRIPT', label: t('Type.data.652947-2') },
+    { value: 'FIXED_LENGTH', label: t('Type.data.652947-3') },
+    { value: 'LENGTH_FIELD', label: t('Type.data.652947-4') },
 ];
+
+export const ParserTypeOptions = createParserTypeOptions();
+
 export const LengthOptions = [
     { value: '1', label: '1' },
     { value: '2', label: '2' },
@@ -96,15 +103,18 @@ export const LengthOptions = [
     { value: '4', label: '4' },
     { value: '8', label: '8' },
 ];
-export const LittleOptions = [
-    { label: i18n.global.t('Type.data.652947-5'), value: 'false' },
-    { label: i18n.global.t('Type.data.652947-6'), value: 'true' },
+
+export const createLittleOptions = (t: TranslateFn = defaultTranslate) => [
+    { label: t('Type.data.652947-5'), value: 'false' },
+    { label: t('Type.data.652947-6'), value: 'true' },
 ];
+
+export const LittleOptions = createLittleOptions();
 
 export const isVisible = (
     LastName: string,
     dependencies: string | boolean | undefined,
-) => VisibleData[LastName].includes(dependencies);
+) => VisibleData[LastName as keyof typeof VisibleData]?.includes(String(dependencies ?? '')) ?? false;
 
 export const Validator = {
     regIpv4: new RegExp(
@@ -183,138 +193,143 @@ const validateAddress = (_rule: any, value: string): Promise<any> => {
     });
 };
 
-const sizeValidator = (_rule:any, value: number):Promise<any> =>{
-    return new Promise(async(resolve,reject)=>{
+const sizeValidator = (_rule:any, value: number | string | null | undefined):Promise<any> =>{
+    return new Promise((resolve,reject)=>{
+        if (value === undefined || value === null || value === '') {
+            return resolve('');
+        }
         const posReg = /^[0-9]\d*$/;
+        const num = Number(value);
         // 38819 可以输入0
-        if(posReg.test(value.toString()) && value >= 0 && value <=65535 ){
+        if(posReg.test(String(value)) && num >= 0 && num <=65535 ){
             return resolve('');
         }else {
             return reject(_rule.message);
         }
     })
 }
-export const Rules = {
+
+export const createNetworkRules = (t: TranslateFn = defaultTranslate) => ({
     name: [
         {
             required: true,
-            message: i18n.global.t('Type.data.652947-8'),
+            message: t('Type.data.652947-8'),
         },
         {
             max: 64,
-            message: i18n.global.t('Type.data.652947-9'),
+            message: t('Type.data.652947-9'),
         },
     ],
     type: [
         {
             required: true,
-            message: i18n.global.t('Type.data.652947-10'),
+            message: t('Type.data.652947-10'),
         },
     ],
     shareCluster: [
         {
             required: true,
-            message: i18n.global.t('Type.data.652947-11'),
+            message: t('Type.data.652947-11'),
         },
     ],
     serverId: [
         {
             required: true,
-            message: i18n.global.t('Type.data.652947-12'),
+            message: t('Type.data.652947-12'),
         },
     ],
     host: [
         {
             required: true,
-            message: i18n.global.t('Type.data.652947-13'),
+            message: t('Type.data.652947-13'),
         },
     ],
     port: [
         {
             required: true,
-            message: i18n.global.t('Type.data.652947-14'),
+            message: t('Type.data.652947-14'),
         },
     ],
     publicHost: [
         {
             required: true,
-            message: i18n.global.t('Type.data.652947-15'),
+            message: t('Type.data.652947-15'),
         },
         {
             validator: validateAddress,
-            message: i18n.global.t('Type.data.652947-7'),
+            message: t('Type.data.652947-7'),
         },
     ],
     publicPort: [
         {
             required: true,
-            message: i18n.global.t('Type.data.652947-16'),
+            message: t('Type.data.652947-16'),
         },
         {
             pattern: Validator.regOnlyNumber,
-            message: i18n.global.t('Type.data.652947-17'),
+            message: t('Type.data.652947-17'),
         },
     ],
     remoteHost: [
         {
             required: true,
-            message: i18n.global.t('Type.data.652947-18'),
+            message: t('Type.data.652947-18'),
         },
         {
             validator: validateAddress,
-            message: i18n.global.t('Type.data.652947-19'),
+            message: t('Type.data.652947-19'),
         },
     ],
     remotePort: [
         {
             required: true,
-            message: i18n.global.t('Type.data.652947-20'),
+            message: t('Type.data.652947-20'),
         },
         {
             pattern: Validator.regOnlyNumber,
-            message: i18n.global.t('Type.data.652947-17'),
+            message: t('Type.data.652947-17'),
         },
     ],
     clientId: [
         {
             required: true,
-            message: i18n.global.t('Type.data.652947-21'),
+            message: t('Type.data.652947-21'),
         },
         {
             max: 64,
-            message: i18n.global.t('Type.data.652947-9'),
+            message: t('Type.data.652947-9'),
         },
     ],
     username: [
         {
             required: true,
-            message: i18n.global.t('Type.data.652947-22'),
+            message: t('Type.data.652947-22'),
         },
         {
             max: 64,
-            message: i18n.global.t('Type.data.652947-9'),
+            message: t('Type.data.652947-9'),
         },
     ],
     password: [
         {
             required: true,
-            message: i18n.global.t('Type.data.652947-23'),
+            message: t('Type.data.652947-23'),
         },
         {
             max: 64,
-            message: i18n.global.t('Type.data.652947-9'),
+            message: t('Type.data.652947-9'),
         },
     ],
     topicPrefix: [
         {
             max: 64,
-            message: i18n.global.t('Type.data.652947-9'),
+            message: t('Type.data.652947-9'),
         },
     ],
     maxMessageSize: [
         {
             required: true,
-            message: i18n.global.t('Type.data.652947-24'),
+            message: t('Type.data.652947-24'),
         },
     ],
     secure: [
@@ -325,86 +340,88 @@ export const Rules = {
     certId: [
         {
             required: true,
-            message: i18n.global.t('Type.data.652947-25'),
+            message: t('Type.data.652947-25'),
         },
     ],
     privateKeyAlias: [
         {
             required: true,
-            message: i18n.global.t('Type.data.652947-26'),
+            message: t('Type.data.652947-26'),
         },
         {
             max: 64,
-            message: i18n.global.t('Type.data.652947-9'),
+            message: t('Type.data.652947-9'),
         },
     ],
     parserType: [
         {
             required: true,
-            message: i18n.global.t('Type.data.652947-27'),
+            message: t('Type.data.652947-27'),
         },
     ],
     delimited: [
         {
             required: true,
-            message: i18n.global.t('Type.data.652947-28'),
+            message: t('Type.data.652947-28'),
         },
         {
             max: 64,
-            message: i18n.global.t('Type.data.652947-9'),
+            message: t('Type.data.652947-9'),
         },
     ],
     lang: [
         {
             required: true,
-            message: i18n.global.t('Type.data.652947-29'),
+            message: t('Type.data.652947-29'),
         },
         {
             max: 64,
-            message: i18n.global.t('Type.data.652947-9'),
+            message: t('Type.data.652947-9'),
         },
     ],
     script: [
         {
             required: true,
-            message: i18n.global.t('Type.data.652947-30'),
+            message: t('Type.data.652947-30'),
         },
     ],
     size: [
         {
             required: true,
-            message: i18n.global.t('Type.data.652947-31'),
+            message: t('Type.data.652947-31'),
         },
         {
-            validator:sizeValidator,
-            message:i18n.global.t('Type.data.652947-32'),
-            trigger:'change'
-        }
+            validator: sizeValidator,
+            message: t('Type.data.652947-32'),
+            trigger: 'change',
+        },
     ],
     length: [
         {
             required: true,
-            message: i18n.global.t('Type.data.652947-33'),
+            message: t('Type.data.652947-33'),
         },
     ],
     offset: [
         {
             pattern: Validator.regOnlyNumber,
-            message: i18n.global.t('Type.data.652947-34'),
+            message: t('Type.data.652947-34'),
         },
     ],
     tagsFilter: [
         {
             required: true,
-            message: i18n.global.t('Type.data.652947-12'),
+            message: t('Type.data.652947-12'),
         },
         {
           validator: (_rule: any, value: any) => {
-            if (value?.length === 0) {
-              return Promise.reject(i18n.global.t('Type.data.652947-12'));
+            if (!Array.isArray(value) || value.length === 0) {
+              return Promise.reject(t('Type.data.652947-12'));
             }
             return Promise.resolve();
           },
-        }
-    ]
-};
+        },
+    ],
+});
+
+export const Rules = createNetworkRules();

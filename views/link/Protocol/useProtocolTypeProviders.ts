@@ -17,7 +17,9 @@ async function loadProtocolProviders() {
     await loadPromise
     return
   }
-  loadPromise = (async () => {
+  let pending: Promise<void> | null = null
+  pending = Promise.resolve().then(async () => {
+    let succeeded = false
     try {
       const res: any = await getProtocolProviders()
       if (res?.success === false) return
@@ -25,13 +27,25 @@ async function loadProtocolProviders() {
       if (parsed.length) {
         supportedTypes.value = parsed
       }
+      succeeded = true
     } catch {
       // 无法探测时保持本地创建方式；能力市场仅在接口明确返回时展示。
     } finally {
       loaded.value = true
+      if (!succeeded && loadPromise === pending) {
+        loadPromise = null
+      }
     }
-  })()
-  await loadPromise
+  })
+  loadPromise = pending
+  await pending
+}
+
+/** 仅用于单测重置模块级探测缓存 */
+export function resetProtocolProvidersCache() {
+  supportedTypes.value = [...DEFAULT_PROTOCOL_TYPES]
+  loaded.value = false
+  loadPromise = null
 }
 
 export function useProtocolTypeProviders() {

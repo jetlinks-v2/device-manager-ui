@@ -24,10 +24,11 @@
     <div class="list-content">
       <!-- 树形视图 -->
       <div v-if="currentView === 'tree'" class="tree-view">
-        <a-tree
+        <AutoTree
           :tree-data="treeNodeData"
           :expanded-keys="expandedKeys"
           :field-names="{ children: 'children', title: 'title', key: 'key' }"
+          :show-line="{ showLeafIcon: false }"
           @expand="handleExpand"
           block-node
           :height="400"
@@ -40,7 +41,7 @@
               </div>
             </div>
           </template>
-        </a-tree>
+        </AutoTree>
       </div>
 
       <!-- 平铺视图 -->

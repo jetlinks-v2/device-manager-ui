@@ -1,6 +1,6 @@
 <template>
     <div style="margin-top: 8px">
-        <a-tree
+        <AutoTree
             v-if="data.length"
             :fieldNames="{
                 title: 'name',
@@ -8,6 +8,8 @@
                 children: 'children',
             }"
             :tree-data="data"
+            :show-line="{ showLeafIcon: false }"
+            block-node
             v-model:selectedKeys="selectedKeys"
             v-model:expanded-keys="_expanedKeys"
             @select="select"
@@ -15,7 +17,7 @@
           <template #title="dt">
             <j-ellipsis>{{dt.name}}</j-ellipsis>
           </template>
-        </a-tree>
+        </AutoTree>
         <div  v-else style="margin-top: 20%">
           <j-empty />
         </div>

@@ -5,7 +5,7 @@ import {
   resolveDomainAgentMessage,
 } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools'
 import type { GeneralAgentContext } from '@jetlinks-web-core/layout/components/AiChat/generalAgentRuntime'
-import { getDeviceDetail_api } from '@device-manager-ui/api/device'
+import { queryDevicePage_api } from '@device-manager-ui/api/device'
 import { findDeviceAgentMenu } from '../deviceMenus'
 import { resolveDeviceAgentDetailNavigation } from '../deviceAgentNavigation'
 import { IOT_DEVICE_OPEN_DETAIL_TABS } from './constants'
@@ -24,8 +24,11 @@ const resolveDeviceDetailTarget = async (args: Record<string, unknown>, context:
   const deviceId = normalizeText(args.deviceId)
   if (!deviceId) throw inputError('DEVICE_ID_REQUIRED', 'deviceIdRequired')
   const tab = resolveDomainAgentEnum(args.tab, IOT_DEVICE_OPEN_DETAIL_TABS, { name: 'tab', defaultValue: 'overview' })
-  const device = await getDeviceDetail_api(deviceId)
-  if (!device) throw inputError('DEVICE_NOT_FOUND', 'deviceNotFound', { deviceId })
+  const { data } = await queryDevicePage_api({
+    pageIndex: 0, pageSize: 1, terms: [{ column: 'id', termType: 'eq', value: deviceId }],
+  }, [])
+  const device = data[0]
+  if (device?.id !== deviceId) throw inputError('DEVICE_NOT_FOUND', 'deviceNotFound', { deviceId })
   const handoff = isDeviceDetailHandoffRequested(args.handoff)
   const navigation = resolveDeviceAgentDetailNavigation(context, device)
   if (!navigation) throw Object.assign(new Error(resolveDomainAgentMessage('Instance.homeAgent.tool.search.noPermission')), { status: 403 })

@@ -79,21 +79,21 @@
                                                 _disabled(record.property),
                                         }"
                   >
-                    <BooleanSelect v-if="inline && record.type?.type === 'boolean'" inline allow-unset style="width:100%" v-model:value="configValue[record.property]" :placeholder="$t('ThingModelEditor.chooseSetting',{name:record.name || record.property})" :true-label="record.type.trueText" :false-label="record.type.falseText" :true-value="record.type.trueValue" :false-value="record.type.falseValue" :disabled="_disabled(record.property)" :aria-label="record.name || record.property" />
-                    <Editable v-else-if="inline && ['enum','string','int','long','float','double'].includes(record.type?.type)" mode="form" style="width:100%" :value="settingModelValue(item, index)" @update:value="configValue[record.property] = $event" :type="record.type?.type==='enum'?'select':['int','long','float','double'].includes(record.type?.type)?'number':'string'" :component-props="{id:`${settingId}-${record.property}`,'aria-label':record.name || record.property,options:getOptions(item,index).map(option=>({...option,value:record.property==='storageType'?String(option.value):option.value})),disabled:_disabled(record.property),...(['int','long'].includes(record.type?.type)?{precision:0}:{}),placeholder:$t(record.type?.type==='enum'?'ThingModelEditor.chooseSetting':'ThingModelEditor.enterSetting',{name:record.name || record.property})}">
+                    <BooleanSelect v-if="inline && record.type?.type === 'boolean'" inline allow-unset style="width:100%" :value="configValue[record.property]" @update:value="updateSetting(record.property, $event)" :placeholder="$t('ThingModelEditor.chooseSetting',{name:record.name || record.property})" :true-label="record.type.trueText" :false-label="record.type.falseText" :true-value="record.type.trueValue" :false-value="record.type.falseValue" :disabled="_disabled(record.property) || !!props.saving" :aria-label="record.name || record.property" />
+                    <Editable v-else-if="inline && ['enum','string','int','long','float','double'].includes(record.type?.type)" mode="form" style="width:100%" :value="settingModelValue(item, index)" @update:value="updateSetting(record.property, $event)" :type="record.type?.type==='enum'?'select':['int','long','float','double'].includes(record.type?.type)?'number':'string'" :component-props="{id:`${settingId}-${record.property}`,'aria-label':record.name || record.property,options:getOptions(item,index).map(option=>({...option,value:record.property==='storageType'?String(option.value):option.value})),disabled:_disabled(record.property) || !!props.saving,...(['int','long'].includes(record.type?.type)?{precision:0}:{}),placeholder:$t(record.type?.type==='enum'?'ThingModelEditor.chooseSetting':'ThingModelEditor.enterSetting',{name:record.name || record.property})}">
                       <template #option="{label,value:choice,description}"><span class="metadata-setting-option"><SelectOption :label="label" :description="description" /><span v-if="record.property==='storageType' && ['direct','ignore'].includes(choice)" @mousedown.prevent.stop><DocumentHelp code="device/Product" :help-key="`metadata.storage.${choice}`" /></span></span></template>
                     </Editable>
                     <a-select
                       v-else-if="record.property === 'storageType' && record.type?.type === 'enum'"
                       :value="settingModelValue(item, index)"
-                      @update:value="configValue[record.property] = $event"
+                      @update:value="updateSetting(record.property, $event)"
                       :id="`${settingId}-${record.property}`"
                       :aria-label="record.name || record.property"
                       :bordered="!inline"
                       :placeholder="$t('ThingModelEditor.chooseSetting',{name:record.name || record.property})"
                       style="width: 100%"
                       :options="getOptions(item, index).map(option => ({ ...option, value: String(option.value) }))"
-                      :disabled="_disabled(record.property)"
+                      :disabled="_disabled(record.property) || !!props.saving"
                       :dropdownStyle="{ zIndex: 1071 }"
                       :getPopupContainer="(node) => tableWrapperRef || node"
                     >
@@ -107,9 +107,8 @@
                     <j-value-item
                       v-else
                       style='width: 100%'
-                      v-model:modelValue='
-                                                configValue[record.property]
-                                            '
+                      :modelValue='configValue[record.property]'
+                      @update:modelValue='updateSetting(record.property, $event)'
                       :id="`${settingId}-${record.property}`"
                       :aria-label="record.name || record.property"
                       :itemType='
@@ -124,7 +123,7 @@
                                                 popupStyle: {
                                                     zIndex: 1071,
                                                 },
-                                                disabled: _disabled(record.property),
+                                                disabled: _disabled(record.property) || !!props.saving,
                                                 bordered: !inline,
                                                 placeholder: $t('ThingModelEditor.chooseSetting',{name:record.name || record.property}),
                                                 getPopupContainer: (node: HTMLElement) => tableWrapperRef || node
@@ -145,10 +144,13 @@
               ref='metricsRef'
               :options='booleanOptions'
               :type='props.type'
-              :value='metrics'
+              :value='metricsDisplay'
               :readonly='readonly'
+              :disabled='!!props.saving || saving'
+              @update:value='updateMetricsDraft'
             >
-              <template v-if="readonly && canEditReferences" #actions><a-tooltip :title="$t('ThingModelEditor.deviceReferencesHelp')"><a-button type="default" size="small" class="shell-compact-action" :disabled="loading || !ready" @click="editReferences"><template #icon><AIcon type="EditOutlined" /></template>{{ $t('ThingModelEditor.editDeviceReferences') }}</a-button></a-tooltip></template>
+              <template v-if="props.definitionReadonly && editingReferences && dirty" #badge><span class="metadata-ref-dirty-pill"><span class="metadata-ref-dirty-dot" aria-hidden="true" />{{ $t('ThingModelEditor.unsavedBadge') }}</span></template>
+              <template v-if="readonly && canEditReferences" #actions><a-tooltip :title="$t('ThingModelEditor.deviceReferencesHelp')"><a-button type="default" size="small" class="metadata-edit-ref-action shell-compact-action" :disabled="loading || !ready || !!props.saving" @click="editReferences"><template #icon><AIcon type="EditOutlined" /></template>{{ $t('ThingModelEditor.editDeviceReferences') }}</a-button></a-tooltip></template>
             </Metrics>
           </section>
           <section class="metadata-setting-section"
@@ -172,8 +174,13 @@
       </div>
       </a-spin>
 
-    <Teleport :to="actionsTarget || 'body'" :disabled="!actionsTarget">
-      <div v-if="inline && !disabled && !readonly && showContent && (editingReferences || dirty || saving)" class="metadata-settings-footer"><a-button type="default" size="small" class="shell-compact-action" :disabled="saving" @click="cancel"><template #icon><AIcon type="UndoOutlined" /></template>{{ $t('deviceDetailOptimization.restore') }}</a-button><a-button type="primary" size="small" class="metadata-apply-action shell-compact-action" :loading="saving" :disabled="loading || !ready || !dirty" :aria-label="$t('ThingModelEditor.applySettings')" @click="apply"><template #icon><AIcon type="CheckOutlined" /></template>{{ $t('ThingModelEditor.applySettings') }}</a-button></div>
+    <Teleport v-if="props.inline && props.definitionReadonly && statusTarget && (editingReferences || justSavedReferences)" :to="statusTarget">
+      <span class="metadata-ref-footer-status" :class="{ 'is-dirty': editingReferences && dirty, 'is-saved': !editingReferences && justSavedReferences }">
+        {{ editingReferences ? $t(dirty ? 'ThingModelEditor.deviceRefEditingDirty' : 'ThingModelEditor.deviceRefEditingHint') : $t('ThingModelEditor.deviceRefSavedHint') }}
+      </span>
+    </Teleport>
+    <Teleport v-if="showLocalFooter" :to="actionsTarget || 'body'" :disabled="!actionsTarget">
+      <div class="metadata-settings-footer"><a-button type="default" size="small" class="shell-compact-action" :disabled="saving" @click="cancel"><template #icon><AIcon type="UndoOutlined" /></template>{{ $t('deviceDetailOptimization.restore') }}</a-button><a-button type="primary" size="small" class="metadata-apply-action shell-compact-action" :loading="saving" :disabled="loading || !ready || !dirty" :aria-label="$t('ThingModelEditor.saveDeviceReferences')" @click="apply"><template #icon><AIcon type="CheckOutlined" /></template>{{ $t('ThingModelEditor.saveDeviceReferences') }}</a-button></div>
     </Teleport>
 
     <template v-if="readonly" #footer><a-button @click="cancel">{{ $t('IotDeviceDetail.common.close') }}</a-button></template>
@@ -186,7 +193,7 @@ import DocumentHelp from '@jetlinks-web-core/components/DocumentHelp'
 import Metrics from './Metrics/Metrics.vue'
 import { useI18n } from 'vue-i18n'
 import CardItem from './components/CardItem.vue'
-import { usePropertyOtherSettings } from './usePropertyOtherSettings'
+import { usePropertyOtherSettings, type DeviceMetricsRegistration } from './usePropertyOtherSettings'
 import { Modal } from 'ant-design-vue'
 import { useId } from 'vue'
 import Editable from '@jetlinks-web-core/components/Editable/index.vue'
@@ -202,6 +209,11 @@ interface PropertySettingsProps {
   inline?: boolean
   identifierEditing?: boolean
   actionsTarget?: HTMLElement
+  statusTarget?: HTMLElement
+  onExtensionEditing?: (editing: boolean) => void
+  saving?: boolean
+  register?: (validate: () => Promise<unknown>) => () => void
+  registerDeviceMetrics?: (entry: DeviceMetricsRegistration) => () => void
   value?: Record<string, unknown>
   type?: string
   disabled?: boolean
@@ -221,8 +233,8 @@ const props = withDefaults(defineProps<PropertySettingsProps>(), {
   value: () => ({}), record: () => ({}), metadataType: 'properties',
 })
 
-const { readonly, canEditReferences, editingReferences, editReferences, modalContainer, modalVisible, apply, cancel, load, loading, saving, dirty, ready, error, showContent, visible, config, _disabled, popContainer,
-  conflictData, configValue, tableWrapperRef, getOptions, settingModelValue, settingValue, showMetrics, metricsRef, booleanOptions, metrics, showKeyProperty } = usePropertyOtherSettings(props, emit)
+const { readonly, canEditReferences, editingReferences, justSavedReferences, editReferences, showLocalFooter, modalContainer, modalVisible, apply, cancel, load, loading, saving, dirty, ready, error, showContent, visible, config, _disabled, popContainer,
+  conflictData, configValue, tableWrapperRef, getOptions, settingModelValue, settingValue, showMetrics, metricsRef, booleanOptions, metricsDisplay, showKeyProperty, updateSetting, updateMetricsDraft } = usePropertyOtherSettings(props, emit)
 </script>
 
 <style scoped lang='less'>
@@ -242,7 +254,14 @@ const { readonly, canEditReferences, editingReferences, editReferences, modalCon
 .metadata-setting-option > :first-child {flex:1;min-width:0}
 .metadata-setting-help {flex:none;font-size:14px;color:var(--ink-3,#8c8c8c);margin-inline-start:2px}
 .metadata-settings-footer {display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px;min-width:0}
-.metadata-settings-footer :deep(.ant-btn) {height:28px}
+.metadata-settings-footer :deep(.ant-btn) {height:26px;padding-inline:10px;border-radius:var(--r-pill,999px);font-size:12px}
+.metadata-edit-ref-action {height:24px !important;padding-inline:9px !important;border:0 !important;border-radius:var(--r-pill,999px) !important;background:var(--bg-control,#f2f2f2) !important;color:var(--text-color,#0d0d0d) !important;font-size:11.5px !important;font-weight:500}
+.metadata-edit-ref-action:hover:not(:disabled) {background:var(--bg-control-hover,#e8e8e8) !important}
+.metadata-ref-dirty-pill {display:inline-flex;align-items:center;gap:4px;height:19px;padding:0 6px;border-radius:var(--r-tag,6px);background:var(--warning-bg,#fff7ed);color:var(--warning,#b54708);font-size:11px;font-weight:500;line-height:1}
+.metadata-ref-dirty-dot {width:5px;height:5px;border-radius:50%;background:#f79009;flex:none}
+.metadata-ref-footer-status {font-size:11.5px;line-height:1.4;color:var(--text-color-muted,#8f8f8f)}
+.metadata-ref-footer-status.is-dirty {color:var(--warning,#b54708);font-weight:500}
+.metadata-ref-footer-status.is-saved {color:var(--success,#067647);font-weight:500}
 .extra-tip {
   padding: 8px;
   background-color: rgba(#000, 0.05);

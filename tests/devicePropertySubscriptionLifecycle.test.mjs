@@ -130,6 +130,44 @@ test('shared property subscription uses the product topic and the device permiss
   assert.equal(stream.observed, false)
 })
 
+test('single-property websocket frames keep their property when another subscribed property is named value', () => {
+  const stream = new Subject()
+  const modules = runtimeModules({
+    '@jetlinks-web/core': { request: {}, wsClient: { getWebSocket() { return stream } } },
+    '@jetlinks-web/utils': { randomString: () => 'test' },
+  })
+  const { subscribeDeviceProperties } = modules.load('views/device/list/services/iotDeviceDetailReal.service.ts')
+  const values = []
+  const subscription = subscribeDeviceProperties('device', 'product', ['value', 'temperature'], value => values.push(value))
+
+  stream.next({ payload: {
+    timestamp: 123,
+    timeString: '2026-11-19 10:00:00',
+    value: { property: 'temperature', value: 21.5, formatValue: '21.5℃', state: 'normal', unit: '℃' },
+  } })
+  stream.next({ payload: {
+    timestamp: 124,
+    value: { property: 'value', value: 7, formatValue: '7', state: 'normal' },
+  } })
+  stream.next({ payload: {
+    timestamp: 125,
+    data: { value: { property: 'temperature', value: 22 } },
+  } })
+  stream.next({ payload: {
+    timestamp: 126,
+    value: { temperature: 23, value: 8 },
+  } })
+
+  assert.deepEqual(values.map(item => [item.property, item.value, item.timestamp]), [
+    ['temperature', 21.5, 123],
+    ['value', 7, 124],
+    ['temperature', 22, 125],
+    ['temperature', 23, 126],
+    ['value', 8, 126],
+  ])
+  subscription.unsubscribe()
+})
+
 test('only overview and property tabs consume realtime properties', async t => {
   const snapshots = []
   const f = createDetail(t, {

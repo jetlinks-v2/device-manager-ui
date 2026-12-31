@@ -200,6 +200,7 @@ function dialogs(t, entries, inklingApi) {
   for (const name of ['a-button', 'a-space', 'a-alert', 'a-spin', 'a-input', 'a-tree', 'a-pagination', 'a-radio-group',
     'a-radio-button', 'a-form', 'a-form-item', 'j-card-select', 'a-checkbox', 'a-upload-dragger', 'AIcon', 'CloudEmpty',
     'j-scrollbar', 'j-ellipsis', 'j-empty', 'a-segmented', 'a-skeleton', 'RegistryComponent', 'a-tooltip', 'a-tag', 'a-menu-item']) app.component(name, shell(name))
+  app.component('AutoTree', shell('a-tree'))
   app.mount(root)
   t.after(() => app.unmount())
   return { hosts: all(root, 'host'), active, modalStates: () => [...modals].map(m => m.open), pages, trees, details, events, submissions, urls, open }

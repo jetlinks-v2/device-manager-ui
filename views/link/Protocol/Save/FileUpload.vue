@@ -6,7 +6,7 @@
             accept=".jar,.zip"
             :size="Infinity"
             :multiple="false"
-            :disabled="loading"
+            :disabled="disabled || loading"
             :btn-text="$t('Save.FileUpload.dropPlaceholder')"
             :before-upload="beforeUpload"
             :custom-request="uploadRequest"
@@ -30,6 +30,10 @@ const props = defineProps({
     modelValue: {
         type: String,
         default: '',
+    },
+    disabled: {
+        type: Boolean,
+        default: false,
     },
 });
 

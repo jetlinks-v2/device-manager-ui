@@ -37,10 +37,12 @@
             @change="onTagCategoryChange"
           />
 
-          <a-tree
+          <AutoTree
             :tree-data="tagTree"
             :fieldNames="{ title: 'name', key: 'key', children: 'children' }"
             :selectedKeys="selectedTagId ? [selectedTagId] : []"
+            :show-line="{ showLeafIcon: false }"
+            density="compact"
             blockNode
             defaultExpandAll
             @select="onTagSelect"

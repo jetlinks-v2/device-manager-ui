@@ -72,6 +72,30 @@ export const logSorts = (args: Record<string, unknown>) => [
   { name: 'id', order: 'asc' },
 ]
 
+export const buildLogTerms = (
+  args: Record<string, unknown>,
+  range: { start: number; end: number },
+  types: string[],
+) => {
+  const terms: Array<Record<string, unknown>> = [
+    { column: 'timestamp', termType: 'btw', value: [range.start, range.end] },
+  ]
+  if (types.length) {
+    terms.push({ column: 'type', termType: types.length > 1 ? 'in' : 'eq', value: types.length > 1 ? types : types[0] })
+  }
+  const keyword = String(args.keyword || '').trim()
+  if (keyword) terms.push({ column: 'content', termType: 'like', value: keyword })
+  return terms
+}
+
+export const logPageQuery = (
+  args: Record<string, unknown>,
+  range: { start: number; end: number },
+  pageIndex: number,
+  pageSize: number,
+  types: string[],
+) => ({ paging: true, pageIndex, pageSize, sorts: logSorts(args), terms: buildLogTerms(args, range, types) })
+
 /** Resolve the dictionary once per directional read, including every page and boundary row. */
 export const resolveQueryLogTypes = async (
   args: Record<string, unknown>,

@@ -49,7 +49,7 @@ test('cached product states retain their cursor and only reload after invalidati
   const load = createComponentLoader({
     'vue-i18n': { useI18n: () => ({ t: key => key, locale: vue.ref('zh-CN') }) },
     '@vueuse/core': { createReusableTemplate, useElementSize: () => ({ width: vue.ref(1000), height: vue.ref(700) }) },
-    '@jetlinks-web-core/components': { VirtualTable: Scroll },
+    '@jetlinks-web-core/components': { EntityNameLink: PassThrough, VirtualTable: Scroll },
     '@jetlinks-web-core/services/file-address': { getFileReadUrl: value => value },
     '@jetlinks-web-core/components/VirtualScroll/index.vue': { default: Scroll, __esModule: true },
     '@jetlinks-web-core/components/TableActions': { default: PassThrough, TableActionsItem: PassThrough, __esModule: true },

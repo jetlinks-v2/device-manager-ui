@@ -38,9 +38,9 @@ import { createPluginDriverUpload, type PluginInstallProgress } from '../../../a
 import { pluginCheckResult } from '../../../api/link/pluginInstallProgress';
 import { usePluginFileUpload } from './usePluginFileUpload';
 import { progressLabel, progressAmount } from './installProgress';
-import { computed, onBeforeUnmount, ref } from 'vue';
-import { useI18n } from 'vue-i18n';
-import { theme, type UploadProps } from 'ant-design-vue';
+import { computed, onBeforeUnmount, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import type { UploadProps } from 'ant-design-vue'
 
 defineOptions({ name: 'PluginFileUpload' })
 
@@ -61,50 +61,95 @@ const props = defineProps({
         type: Boolean,
         default: false,
     },
-});
+})
 
-const emit = defineEmits(['update:modelValue', 'change', 'update:uploading']);
-const { t, locale } = useI18n();
-const { token } = theme.useToken();
-const progress = ref<PluginInstallProgress[]>([]);
-const latestProgress = ref<PluginInstallProgress>();
-const showNodes = ref(false);
-const nodeProgress = computed(() => progress.value.filter(event => event.attributes?.serverId));
-let abort: (() => void) | undefined;
+const emit = defineEmits(['update:modelValue', 'change', 'update:uploading'])
+const { t, locale } = useI18n()
+const progress = ref<PluginInstallProgress[]>([])
+const latestProgress = ref<PluginInstallProgress>()
+const showNodes = ref(false)
+const nodeProgress = computed(() => progress.value.filter(event => event.attributes?.serverId))
+let abort: (() => void) | undefined
 const uploadRequest: UploadProps['customRequest'] = options => {
-    abort?.();
-    progress.value = []; latestProgress.value = undefined; showNodes.value = false;
+    abort?.()
+    progress.value = []
+    latestProgress.value = undefined
+    showNodes.value = false
     const handle = createPluginDriverUpload(event => {
-        latestProgress.value = event;
-        if (pluginCheckResult(event)) progress.value = progress.value.map(previous =>
-            ['STARTED', 'PROGRESS'].includes(previous.status) ? { ...previous, status: 'CANCELLED' } : previous);
-        const id = event.attributes?.serverId;
-        if (id) progress.value = [...progress.value.filter(previous => previous.attributes?.serverId !== id), event];
-    })(options);
-    abort = handle.abort;
-    return handle;
-};
-onBeforeUnmount(() => abort?.());
+        latestProgress.value = event
+        if (pluginCheckResult(event)) {
+            progress.value = progress.value.map(previous =>
+                ['STARTED', 'PROGRESS'].includes(previous.status) ? { ...previous, status: 'CANCELLED' } : previous,
+            )
+        }
+        const id = event.attributes?.serverId
+        if (id) {
+            progress.value = [...progress.value.filter(previous => previous.attributes?.serverId !== id), event]
+        }
+    })(options)
+    abort = handle.abort
+    return handle
+}
+onBeforeUnmount(() => abort?.())
 const { fileList, uploading, error, beforeUpload, handleChange, handleRemove } =
     usePluginFileUpload(props.fileName, {
-        onChange: (result) => {
-            emit('update:modelValue', result?.version || '');
-            emit('change', result || {});
+        onChange: result => {
+            emit('update:modelValue', result?.version || '')
+            emit('change', result || {})
         },
-        onUploadingChange: (value) => emit('update:uploading', value),
-    });
+        onUploadingChange: value => emit('update:uploading', value),
+    })
 const removeFile = () => {
-    abort?.(); progress.value = []; latestProgress.value = undefined; showNodes.value = false;
-    handleRemove();
-};
+    abort?.()
+    progress.value = []
+    latestProgress.value = undefined
+    showNodes.value = false
+    handleRemove()
+}
 </script>
 
-<style scoped>
-.plugin-check-progress { margin-top:var(--space-2); font-size:var(--fs-12,12px); line-height:20px; }
-.plugin-check-progress__summary { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-2); }
-.plugin-check-progress__amount, .plugin-check-progress__hint { color:var(--ink-3); }
-.plugin-check-progress__nodes { max-height:180px; overflow:auto; margin-top:var(--space-2); padding:var(--space-2) 0; border-top:1px solid var(--line); }
-.plugin-check-progress__node { display:flex; flex-wrap:wrap; gap:var(--space-2); color:var(--ink-3); }
-.plugin-check-progress__identity { overflow-wrap:anywhere; }
-.plugin-check-progress__error { color:v-bind('token.colorError'); overflow-wrap:anywhere; }
+<style scoped lang="less">
+.plugin-check-progress {
+    margin-top: var(--space-2);
+    font-size: var(--fs-12);
+    line-height: 1.6;
+}
+
+.plugin-check-progress__summary {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.plugin-check-progress__amount,
+.plugin-check-progress__hint {
+    color: var(--text-color-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.plugin-check-progress__nodes {
+    max-height: 11.25rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+    margin-top: var(--space-2);
+    padding: var(--space-2) 0;
+    border-top: 1px solid var(--line);
+}
+
+.plugin-check-progress__node {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    color: var(--text-color-muted);
+}
+
+.plugin-check-progress__identity {
+    overflow-wrap: anywhere;
+}
+
+.plugin-check-progress__error {
+    color: var(--error);
+    overflow-wrap: anywhere;
+}
 </style>

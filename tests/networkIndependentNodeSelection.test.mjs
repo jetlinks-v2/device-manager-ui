@@ -69,14 +69,14 @@ function loadMountedNodeSelect() {
   const module = { exports: {} }
   const randomString = () => Math.random().toString(36).slice(2, 10)
   const vue = require('vue')
-  new Function('require', 'module', 'exports', 'ref', 'reactive', 'watch', 'filterOption', code)(id => {
+  new Function('require', 'module', 'exports', 'ref', 'reactive', 'watch', 'computed', code)(id => {
     if (id === 'vue') return require('vue')
-    if (id === '@jetlinks-web/utils') return { randomString, onlyMessage: () => {} }
+    if (id === '@jetlinks-web/utils' || id === '@jetlinks-web-core/utils/comm') return { randomString, onlyMessage: () => {} }
     if (id === 'lodash-es') return { omit: (value, key) => Object.fromEntries(Object.entries(value).filter(([name]) => name !== key)) }
     if (id === 'vue-i18n') return { useI18n: () => ({ t: key => key }) }
     if (id === './nodeSelection') return runtimeModules().load('views/link/Type/Detail/nodeSelection.ts')
     throw new Error(`Unexpected NodeSelect import: ${id}`)
-  }, module, module.exports, vue.ref, vue.reactive, vue.watch, () => true)
+  }, module, module.exports, vue.ref, vue.reactive, vue.watch, vue.computed)
   return module.exports.default
 }
 
@@ -133,7 +133,7 @@ async function mountNodeSelect(value) {
     inheritAttrs: false,
     setup: (props, { attrs, slots }) => () => h(name, { ...props, ...attrs }, slots.default?.()),
   })
-  for (const name of ['j-ellipsis', 'a-form-item', 'a-select', 'a-auto-complete', 'a-button', 'AIcon']) {
+  for (const name of ['j-ellipsis', 'a-form-item', 'a-select', 'a-auto-complete', 'a-button', 'a-tooltip', 'AIcon']) {
     app.component(name, stub(name))
   }
   app.component('a-form', defineComponent({
@@ -145,7 +145,7 @@ async function mountNodeSelect(value) {
   }))
   app.component('a-modal', defineComponent({
     inheritAttrs: false,
-    setup: (_props, { attrs, slots }) => () => h('a-modal', { ...attrs }, attrs.visible ? slots.default?.() : []),
+    setup: (_props, { attrs, slots }) => () => h('a-modal', { ...attrs }, (attrs.open ?? attrs.visible) ? slots.default?.() : []),
   }))
   const root = { type: 'root', props: {}, children: [], parent: null }
   app.mount(root)
@@ -157,7 +157,7 @@ test('mounted node selector safely cancels null and shortened drafts without sta
   const mounted = await mountNodeSelect(null)
   t.after(() => mounted.app.unmount())
 
-  const clickOpener = () => findNodes(mounted.root, node => node.type === 'div' && node.props.class === 'node-select')[0].props.onClick()
+  const clickOpener = () => findNodes(mounted.root, node => typeof node.props?.class === 'string' && node.props.class.split(' ').includes('node-select'))[0].props.onClick()
   const cancel = () => findNodes(mounted.root, node => node.type === 'a-modal')[0].props.onCancel()
 
   assert.doesNotThrow(clickOpener)

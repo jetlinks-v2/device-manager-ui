@@ -44,6 +44,25 @@ export const metadataFields = (value: unknown) => rawItems(value).filter(isRecor
 export const metadataItemId = (item: MetadataItem) => String(item.id ?? '').trim() || String(item.key ?? '').trim()
 export const metadataValueType = (item: MetadataItem) => item.valueType || item.dataType
 
+const NUMERIC_PROPERTY_VALUE_TYPES = new Set([
+  'int', 'float', 'double', 'long', 'number', 'integer', 'short', 'byte', 'decimal',
+])
+export const isNumericPropertyType = (type: unknown) =>
+  typeof type === 'string' && NUMERIC_PROPERTY_VALUE_TYPES.has(type.toLowerCase())
+
+/** The model owns both the canonical unit and its label, independently of the observed value. */
+export const propertyUnits = (property: MetadataItem) => {
+  const value = metadataValueType(property)
+  const valueType = isRecord(value) ? value : {}
+  const expands = isRecord(valueType.expands) ? valueType.expands : {}
+  const text = (input: unknown) => String(input ?? '').trim()
+  return {
+    unit: text(valueType.unit || expands.unit) || undefined,
+    unitLabel: [valueType.unitName, valueType.unitText, valueType.unitLabel,
+      expands.unitName, expands.unitText, expands.unitLabel].map(text).find(Boolean),
+  }
+}
+
 export const metadataSectionItems = (metadata: MetadataItem, section: string): MetadataItem[] => (
   isSection(section) ? metadataFields(metadata[section]) : METADATA_SECTIONS.flatMap(type =>
     metadataFields(metadata[type]).map(item => ({ ...item, __type: type })))
@@ -89,7 +108,21 @@ const searchValueType = (type: MetadataSection, item: MetadataItem) => dataTypeT
   || (type === 'events' && Array.isArray(item.properties) ? { properties: item.properties } : undefined),
 )
 
-export const fuzzySearchMetadata = (
+export const metadataMatch = (type: MetadataSection, item: MetadataItem, typeName: string) => ({
+  type,
+  typeName,
+  id: metadataItemId(item),
+  name: item.name,
+  description: item.description,
+  valueType: searchValueType(type, item),
+  ...(type === 'properties' ? propertyUnits(item) : {}),
+  access: type === 'properties' ? propertyAccessText(item) : undefined,
+  inputs: type === 'functions' ? metadataFields(item.inputs).map(input => ({
+    id: metadataItemId(input), name: input.name, valueType: dataTypeText(metadataValueType(input)),
+  })) : undefined,
+})
+
+export const searchMetadataPage = (
   metadata: MetadataItem,
   keyword: string,
   types: MetadataSection[],
@@ -98,25 +131,18 @@ export const fuzzySearchMetadata = (
 ) => {
   const lower = keyword.toLowerCase()
   // 名称可用于 @ 展示，但端口需要真实标识。先排除无法投影的项，避免占用命中配额和摘要计数。
-  return types.flatMap(type => metadataFields(metadata[type]).map(item => ({ type, item, id: metadataItemId(item) })))
-    .filter(({ id }) => !!id)
+  const found = types.flatMap(type => metadataFields(metadata[type]).map(item => ({ type, item })))
+    .filter(({ item }) => !!metadataItemId(item))
     .filter(({ type, item }) => !lower || [
       item.id, item.key, item.name, item.description, item.type, searchValueType(type, item),
     ].filter(value => value != null && value !== '').join(' ').toLowerCase().includes(lower))
-    .slice(0, limit)
-    .map(({ type, item, id }) => ({
-      type,
-      typeName: typeName(type),
-      id,
-      name: item.name,
-      description: item.description,
-      valueType: searchValueType(type, item),
-      access: type === 'properties' ? propertyAccessText(item) : undefined,
-      inputs: type === 'functions' ? metadataFields(item.inputs).map(input => ({
-        id: metadataItemId(input), name: input.name, valueType: dataTypeText(metadataValueType(input)),
-      })) : undefined,
-    }))
+  return {
+    total: found.length,
+    matches: found.slice(0, limit).map(({ type, item }) => metadataMatch(type, item, typeName(type))),
+  }
 }
+
+export const fuzzySearchMetadata = (...args: Parameters<typeof searchMetadataPage>) => searchMetadataPage(...args).matches
 
 const escapeCell = (value: unknown) => String(value ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>')
 const fieldText = (field: MetadataItem): string => `${metadataItemId(field) || '--'}:${dataTypeText(metadataValueType(field))}`

@@ -7,9 +7,9 @@
     </a-alert>
     <div class="metric-object-navigation__body" :aria-busy="state.loading.value">
       <a-skeleton v-if="tree && state.loading.value && !state.visibleNodes.value.length" active :title="false" :paragraph="{ rows:8 }" />
-      <a-tree v-else-if="tree && state.treeNodes.value.length" class="metric-object-navigation__tree" :tree-data="state.treeNodes.value" :field-names="{ key: 'ownerId', title: 'label' }" :selected-keys="selectedId ? [selectedId] : []" block-node :show-line="{ showLeafIcon:false }" default-expand-all @select="selectTree">
+      <AutoTree v-else-if="tree && state.treeNodes.value.length" class="metric-object-navigation__tree" :tree-data="state.treeNodes.value" :field-names="{ key: 'ownerId', title: 'label' }" :selected-keys="selectedId ? [selectedId] : []" block-node :show-line="{ showLeafIcon: false }" default-expand-all @select="selectTree">
         <template #title="node"><IotTreeNodeRow><template #icon><AIcon type="FolderOutlined" /></template><template #label>{{ node.label }}</template></IotTreeNodeRow></template>
-      </a-tree>
+      </AutoTree>
       <StreamList v-else-if="!tree" class="metric-object-navigation__list" :data="listNodes" :item-height="64" :loading="state.loading.value" :error="state.listError.value" :has-more="state.hasMore.value" role="list" tabindex="0" @load-more="state.loadMore" @retry="state.retry">
         <template #renderItem="node">
           <div role="listitem"><button type="button" class="metric-object-navigation__object" :aria-pressed="selectedId === node.ownerId" :title="[node.label, node.productName, node.ownerId, stateLabel(node)].filter(Boolean).join('\n')" @click="state.select(node.ownerId)">
@@ -55,6 +55,7 @@ function selectTree(keys: (string | number)[]) { if (keys.length) state.select(S
 .metric-object-navigation { display:flex; flex-direction:column; gap:12px; min-width:0; min-height:0; height:100%; }
 .metric-object-navigation__body { flex:1; min-height:0; overflow:hidden; display:flex; flex-direction:column; }
 .metric-object-navigation__list { flex:1; min-height:0; }
+.metric-object-navigation__list :deep(.stream-list__viewport) { scrollbar-gutter:auto; }
 .metric-object-navigation__tree { flex:1; min-height:0; overflow:auto; }
 .metric-object-navigation__object { position:relative; display:flex; align-items:center; gap:10px; width:100%; min-height:60px; margin-bottom:4px; text-align:left; border:0; background:transparent; padding:9px 8px; border-radius:6px; cursor:pointer; color:var(--ink-1); font:inherit; }
 .metric-object-navigation__object :deep(.ant-avatar) { flex:none; background:var(--bg-hover); color:var(--ink-3) }

@@ -2,7 +2,13 @@
   <DefineIdentity v-slot="{ record }">
     <div class="device-results__identity">
       <div class="device-results__name-row">
-        <a-tooltip :title="[record.name, deviceTime(record.createdAt) && t('UnifiedDeviceList.createdOn', { time: deviceTime(record.createdAt) })].filter(Boolean).join(' · ')"><a-button type="link" class="device-results__name" data-translate @click="openDetail(record)">{{ record.name }}</a-button></a-tooltip>
+        <EntityNameLink
+          class="device-results__name"
+          :text="record.name"
+          :tooltip="[record.name, deviceTime(record.createdAt) && t('UnifiedDeviceList.createdOn', { time: deviceTime(record.createdAt) })].filter(Boolean).join(' · ')"
+          data-translate
+          @click="openDetail(record)"
+        />
         <RegistryComponent page-code="device/Instance" code="name-badges" :record="record" />
         <a-tag v-if="model.showCategory && model.categoryLabels[record.category]" :title="model.categoryLabels[record.category]" :bordered="false">{{ model.categoryLabels[record.category] }}</a-tag>
       </div>
@@ -45,7 +51,7 @@
         </j-permission-button>
         <a-tooltip v-if="connectionTime(record)" :title="connectionHint(record)"><small class="device-results__duration">{{ duration(record) || deviceTime(connectionTime(record), 'MM-DD HH:mm') }}</small></a-tooltip>
       </div>
-      <SkeletonText v-if="!model.runtime[record.id] || model.runtime[record.id].state === 'loading'" :width="112" />
+      <span v-if="!model.runtime[record.id] || model.runtime[record.id].state === 'loading'" class="device-results__activity-skeleton"><SkeletonText :width="112" :height="12" /></span>
       <a-button v-else-if="model.runtime[record.id].state === 'error'" class="device-results__activity-retry" type="link" size="small" :title="t('UnifiedDeviceList.retryActivity')" @click="$emit('retry-details', [record.id])"><AIcon type="ReloadOutlined" />{{ t('UnifiedDeviceList.activityUnavailable') }}</a-button>
       <a-tooltip v-else :title="activityHint(record)"><small class="device-results__activity"><AIcon type="HistoryOutlined" /><span>{{ activityText(record) }}</span></small></a-tooltip>
     </div>
@@ -98,7 +104,7 @@
     </TableActions>
   </DefineRowActions>
   <DefineChannel v-slot="{ record }">
-    <SkeletonText v-if="model.details[record.id] === 'loading'" :width="40" />
+    <SkeletonText v-if="model.details[record.id] === 'loading' || (model.hasDetailEnrich && !model.details[record.id])" :width="40" :height="14" />
     <a-tooltip v-else-if="model.details[record.id] === 'error'" :title="t('UnifiedDeviceList.retry')">
       <a-button class="device-results__retry" type="link" size="small" :aria-label="t('UnifiedDeviceList.retry')" @click="$emit('retry-details', [record.id])"><AIcon type="ReloadOutlined" /></a-button>
     </a-tooltip>
@@ -106,15 +112,14 @@
   </DefineChannel>
   <DefineEmpty>
     <div class="device-results__empty">
-      <a-skeleton v-if="model.loading" active :title="false" :paragraph="{ rows: 6 }" />
-      <a-result v-else-if="model.error" status="error" :title="t(model.activeType === 'gateway' ? 'UnifiedDeviceList.gatewayLoadFailed' : 'UnifiedDeviceList.loadFailed')" :sub-title="model.error"><template #extra><a-button @click="$emit('refresh')">{{ t('UnifiedDeviceList.refresh') }}</a-button></template></a-result>
-      <CloudEmpty v-else :search="model.hasSearch" :search-name="model.categoryLabels[model.activeType] || t('UnifiedDeviceList.device')"><template #default><slot name="empty-actions" /></template></CloudEmpty>
+      <a-result v-if="model.error" status="error" :title="t(model.activeType === 'gateway' ? 'UnifiedDeviceList.gatewayLoadFailed' : 'UnifiedDeviceList.loadFailed')" :sub-title="model.error"><template #extra><a-button @click="$emit('refresh')">{{ t('UnifiedDeviceList.refresh') }}</a-button></template></a-result>
+      <CloudEmpty v-else-if="!model.loading" :search="model.hasSearch" :search-name="model.categoryLabels[model.activeType] || t('UnifiedDeviceList.device')"><template #default><slot name="empty-actions" /></template></CloudEmpty>
     </div>
   </DefineEmpty>
   <SplitterPane class="device-results" :scroll="false" :padding="0">
     <template #header><slot name="header" /></template>
     <a-alert v-if="model.error && model.rows.length" type="error" show-icon :message="model.error"><template #action><a-button type="link" @click="$emit('refresh')">{{ t('UnifiedDeviceList.refresh') }}</a-button></template></a-alert>
-    <div ref="viewport" class="device-results__viewport" @scroll.capture="tableScroll">
+    <div ref="viewport" class="device-results__viewport" :class="{ 'is-empty': !model.rows.length }" @scroll.capture="tableScroll">
       <div v-if="compact" class="device-results__cards">
         <div class="device-results__select-loaded" :style="{ height: headerHeight + 'px' }"><a-checkbox :checked="allLoaded" :indeterminate="partlyLoaded" :disabled="!model.rows.length || model.loading" @change="toggleLoaded">{{ t('UnifiedDeviceList.selectLoaded', { count: model.rows.length }) }}</a-checkbox></div>
         <VirtualScroll v-if="model.rows.length" ref="cards" class="device-results__card-scroll" :data="model.rows" :item-height="cardHeight" @range-change="cardRange" @reach-bottom="more">
@@ -129,10 +134,31 @@
             </article>
           </template>
         </VirtualScroll>
+        <UnifiedDeviceResultsSkeleton
+          v-else-if="model.loading"
+          compact
+          :columns="columns"
+          :card-height="cardHeight"
+          :header-height="headerHeight"
+          :show-monitor="model.activeType === 'gateway' && Boolean(model.monitorCell)"
+          :show-area="model.showArea"
+        />
         <Empty v-else />
       </div>
+      <UnifiedDeviceResultsSkeleton
+        v-else-if="model.loading && !model.rows.length"
+        :columns="columns"
+        :row-height="tableRowHeight"
+        :header-height="headerHeight"
+        :selection-width="deviceListSelectionWidth"
+        :show-monitor="model.activeType === 'gateway' && Boolean(model.monitorCell)"
+        :show-area="model.showArea"
+      />
       <a-config-provider v-else :theme="tableTheme">
-        <VirtualTable :key="tableRowHeight" ref="table" size="middle" row-key="id" :columns="columns" :data-source="model.rows" :pagination="false" :row-selection="rowSelection" :scroll="{ x: tableWidth, y: bodyHeight }" :virtual="{ itemHeight: tableRowHeight, overscan: 3, threshold: 1 }" :custom-row="() => ({ style: { height: `${tableRowHeight}px` } })" :custom-header-row="() => ({ style: { height: headerHeight + 'px' } })">
+        <VirtualTable
+          :key="tableScrollConfig ? tableRowHeight : 'empty'"
+          :style="tableScrollConfig ? undefined : { minWidth: `${tableWidth}px` }"
+          ref="table" size="middle" row-key="id" :columns="columns" :data-source="model.rows" :pagination="false" :row-selection="rowSelection" :scroll="tableScrollConfig" :virtual="{ itemHeight: tableRowHeight, overscan: 3, threshold: 1 }" :custom-row="() => ({ style: { height: `${tableRowHeight}px` } })" :custom-header-row="() => ({ style: { height: headerHeight + 'px' } })">
           <template #headerCell="{ column }">
             <div class="device-results__heading">
               <span :title="column.title">{{ column.title }}</span>
@@ -160,7 +186,7 @@
     </div>
     <template #footer>
       <div class="device-results__footer" aria-live="polite">
-        <span v-if="model.total !== undefined">{{ t('UnifiedDeviceList.loadedCount', { loaded: model.rows.length, total: model.total }) }}</span><SkeletonText v-else-if="model.loading" :width="104" /><span v-else />
+        <span v-if="model.total !== undefined">{{ t('UnifiedDeviceList.loadedCount', { loaded: model.rows.length, total: model.total }) }}</span><SkeletonText v-else-if="model.loading || model.totalLoading" :width="104" /><span v-else />
         <div class="device-results__load-action"><span v-if="model.appendError" role="alert" class="device-results__append-error">{{ t(model.activeType === 'gateway' ? 'UnifiedDeviceList.gatewayLoadFailed' : 'UnifiedDeviceList.loadFailed') }}</span><span v-else-if="model.selectedIds.length" class="device-results__loaded-hint">{{ t('UnifiedDeviceList.loadedOnly') }}</span><span v-else-if="model.total !== undefined && !model.hasMore">{{ t('UnifiedDeviceList.allLoaded') }}</span>
           <a-button v-if="model.hasMore && !model.error" type="link" :loading="model.loadingMore" :disabled="model.loading" @click="$emit('load-more')">{{ t(model.appendError ? 'UnifiedDeviceList.retry' : 'UnifiedDeviceList.loadMore') }}</a-button>
         </div>
@@ -178,12 +204,13 @@ import type { ThemeConfig } from 'ant-design-vue/es/config-provider/context'
 import { createReusableTemplate, useNow } from '@vueuse/core'
 import { formatDeviceSessionDuration, formatDeviceSessionTimestamp } from '@jetlinks-web-core/components/RuntimeDiagnostics'
 import { useI18n } from 'vue-i18n'
-import { SplitterPane, VirtualScroll, VirtualTable } from '@jetlinks-web-core/components'
+import { EntityNameLink, SplitterPane, VirtualScroll, VirtualTable } from '@jetlinks-web-core/components'
 import type { UnifiedDevice } from '../../../../deviceListProvider'
 import { deviceAccess, deviceArea, deviceBrandModel, deviceConnectionTime, deviceGroup, deviceListColumns, deviceListSelectionWidth, deviceListTableWidth, deviceScopeIds, deviceTime, type UnifiedDeviceResultsModel } from './deviceListPresentation'
 import { useDeviceListViewport } from './useDeviceListViewport'
 import IotDeviceScopeCell from '../../../../components/IotDeviceScopeCell.vue'
 import DeviceLatestValues from '../components/DeviceLatestValues.vue'
+import UnifiedDeviceResultsSkeleton from './UnifiedDeviceResultsSkeleton.vue'
 import SkeletonText from '@jetlinks-web-core/components/SkeletonText'
 import StatusTag, { type StatusTagStatus } from '@jetlinks-web-core/components/StatusTag/index.vue'
 import type { DeviceScopeKind } from './deviceListPresentation'
@@ -206,6 +233,7 @@ const productField: Record<string, keyof UnifiedDevice> = { manufacturer: 'produ
 const splitProduct = computed(() => columns.value.some(column => column.key === 'manufacturer'))
 const splitAccess = computed(() => !compact.value && columns.value.some(column => column.key === 'access'))
 const tableWidth = computed(() => deviceListTableWidth(columns.value))
+const tableScrollConfig = computed(() => (props.model.rows.length ? { x: tableWidth.value, y: bodyHeight.value } : undefined))
 const tableTheme: ThemeConfig = { components: { Table: { borderRadiusLG: 0, colorBorderSecondary: 'var(--line)' } } }
 const allLoaded = computed(() => !!props.model.rows.length && props.model.rows.every(row => props.model.selectedIds.includes(row.id)))
 const partlyLoaded = computed(() => !allLoaded.value && props.model.selectedIds.length > 0)
@@ -266,10 +294,8 @@ const [DefineEmpty, Empty] = createReusableTemplate()
   --splitter-pane-footer-padding: 12px 0 0 0;
 }
 .device-results__viewport { flex:1; min-width:0; min-height:0; overflow:hidden; }
+.device-results__viewport.is-empty { overflow:auto; overscroll-behavior:contain; }
 .device-results :deep(.ant-table-body), .device-results__card-scroll { overscroll-behavior:contain; }
-// 空态占位以表体实际可视宽度为上限，避免滚动条宽度估算造成假溢出。
-.device-results :deep(.ant-table-empty .ant-table-body) { container-type:inline-size; }
-.device-results :deep(.ant-table-placeholder .ant-table-expanded-row-fixed) { max-inline-size:100cqi; }
 .device-results :deep(.ant-table-wrapper .ant-table-thead > tr > :is(th, td)) {
   padding: 0 12px;
   background: var(--shell-table-head-bg, transparent);
@@ -344,12 +370,8 @@ const [DefineEmpty, Empty] = createReusableTemplate()
 .device-results__card-actions :deep(.table-actions .ant-btn), .device-results__card .device-results__retry { width:44px; height:44px; }
 .device-results__identity { min-width:0; width:100%; }
 .device-results__name-row { display:flex; align-items:center; gap:6px; min-width:0; }
-.device-results__name { min-width:0; height:auto; padding:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:500; }
-.device-results__name :deep(> span) { display:block; min-width:0; overflow:hidden; text-overflow:ellipsis; }
-.device-results__name.ant-btn.ant-btn-link { color:var(--jet-theme-text); transition:color var(--duration-fast, 160ms) var(--ease-out, ease); }
-.device-results__name.ant-btn.ant-btn-link:not(:disabled):is(:hover, :focus-visible) { color:var(--primary-color, var(--jet-theme-primary)); }
-.device-results__name.ant-btn.ant-btn-link:not(:disabled):active { color:var(--primary-color-active, var(--jet-theme-primary-active, var(--primary-color))); }
-.device-results__name-row :deep(.ant-tag) { flex-shrink:0; max-width:45%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-inline-end:0; font-size:12px; border-radius:6px; background:var(--shell-control-bg, #f3f5f8); color:var(--shell-ink-2, var(--jet-theme-text-secondary)); }
+.device-results__name { min-width:0; }
+.device-results__name-row :deep(.ant-tag) { flex-shrink:0; max-width:45%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-inline-end:0; font-size:12px; border-radius:6px; background:var(--shell-control-bg, #f2f2f2); color:var(--shell-ink-2, var(--jet-theme-text-secondary)); }
 .device-results__metadata { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .device-results small { display:block; margin-top:3px; line-height:1.5; color:var(--jet-theme-text-secondary); font-size:12px; font-weight:400; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .device-results small.device-results__identifier {
@@ -380,6 +402,8 @@ const [DefineEmpty, Empty] = createReusableTemplate()
 .device-results__field { min-width:0; max-width:100%; white-space:normal; }
 .device-results__field.is-unconfigured { color:var(--jet-theme-text-secondary); }
 .device-results small.device-results__access, .device-results small.device-results__activity { display:flex; align-items:center; gap:5px; }
+.device-results__activity-skeleton { display:flex; align-items:center; height:18px; margin-top:3px; }
+.device-results__card .device-results__activity-skeleton { justify-content:flex-end; }
 .device-results__access > .anticon, .device-results__activity > .anticon { flex:none; }
 .device-results__access > span:last-child, .device-results__activity > span:last-child { min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .device-results__card-product { display:flex; align-items:center; gap:8px; min-width:0; color:var(--jet-theme-text); }
@@ -410,9 +434,9 @@ const [DefineEmpty, Empty] = createReusableTemplate()
 .device-results small.device-results__duration { margin-top:0; }
 .device-results__activity-retry { display:flex; align-items:center; gap:4px; min-width:0; max-width:100%; height:20px; padding:0; overflow:hidden; font-size:12px; color:var(--jet-theme-text-secondary); }
 .device-results__activity-retry > .anticon { flex:none; }
-.device-results :deep(:is(.ant-btn, .ant-typography-copy):focus-visible) { outline:2px solid var(--shell-input-focus-border, #0284c7); outline-offset:2px; }
+.device-results :deep(:is(.ant-btn, .ant-typography-copy):focus-visible) { outline:2px solid var(--shell-input-focus-border, #111113); outline-offset:2px; }
 @media (prefers-reduced-motion:reduce) {
-  .device-results .device-results__name.ant-btn.ant-btn-link, .device-results__state-summary :deep(.device-results__state-trigger.ant-btn) { transition:none; }
+  .device-results__state-summary :deep(.device-results__state-trigger.ant-btn) { transition:none; }
 }
 .device-results__state small { font-variant-numeric:tabular-nums; }
 .device-results__card .device-results__activity-retry { margin-inline-start:auto; }

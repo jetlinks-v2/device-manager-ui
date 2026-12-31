@@ -1,4 +1,4 @@
-import { computed, inject, ref, watch } from 'vue'
+import { computed, inject, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { omit, cloneDeep, isEqual } from 'lodash-es'
 import { useProductStore } from '../../../../../../../store/product'
@@ -6,6 +6,7 @@ import { useInstanceStore } from '../../../../../../../store/instance'
 import { getMetadataConfig, getMetadataDeviceConfig } from '../../../../../../../api/product'
 import { useTableWrapper } from '../../../../../../../components/Metadata/context'
 import { useMetrics } from './hooks'
+import { normalizeConditionValues } from './Metrics/conditionValues'
 
 interface MetadataSetting {
   property: string
@@ -13,7 +14,29 @@ interface MetadataSetting {
 }
 interface MetadataSettingGroup { properties: MetadataSetting[] }
 
-/** Owns legacy metadata settings; property rules save independently through the shared editor. */
+export interface DeviceMetricsRegistration {
+  record: Record<string, unknown>
+  isDirty: () => boolean
+  getMetrics: () => unknown[]
+  onCommitted: (savedMetrics: unknown[]) => void
+}
+
+function extractValidationError(err: unknown): string {
+  if (err && typeof err === 'object') {
+    const candidate = err as { errorFields?: Array<{ errors?: string[] }>; message?: string }
+    const firstFieldError = candidate.errorFields?.[0]?.errors?.[0]
+    if (firstFieldError) return firstFieldError
+    if (candidate.message) return candidate.message
+  }
+  return ''
+}
+
+/**
+ * Owns metadata dynamic settings and reference values.
+ * - Normal inline mode syncs edits directly into the unified draft (`update:value`) and validates with global Save.
+ * - Inherited readonly device properties keep a dedicated local-save flow for device-only references.
+ * - Non-inline modal mode preserves explicit apply/cancel compatibility.
+ */
 export function usePropertyOtherSettings(props: Readonly<Record<string, any>>, emit: (event: 'update:value' | 'save', value?: Record<string, any>) => void) {
   const { t: $t } = useI18n()
   const type = inject('_metadataType', props.target)
@@ -35,6 +58,17 @@ export function usePropertyOtherSettings(props: Readonly<Record<string, any>>, e
 
   const config = ref<any>([])
   const configValue = ref(props.value || {})
+  const metricsDisplay = ref<any[]>(cloneDeep(props.value?.metrics || []))
+  const hasLocalDeviceMetricsDraft = ref(false)
+  const initialHadMetrics = ref(props.value?.metrics !== undefined)
+  let prevPropsSnapshot: Record<string, any> = cloneDeep(props.value || {})
+
+  const editingReferences = ref(false)
+  const justSavedReferences = ref(false)
+  const canEditReferences = computed(() => !!props.definitionReadonly && !props.readonly && !props.disabled && props.target === 'device' && props.isProduct && ['int', 'long', 'float', 'double'].includes(props.type))
+  const readonly = computed(() => !!props.readonly || !!props.definitionReadonly && !(canEditReferences.value && editingReferences.value))
+  const unifiedInline = computed(() => !!props.inline && !props.definitionReadonly)
+  const showLocalFooter = computed(() => !!props.inline && !props.disabled && !readonly.value && showContent.value && !!props.definitionReadonly && editingReferences.value)
   const dirty = computed(() => !!metricsRef.value?.dirty || config.value.some((group: MetadataSettingGroup) => group.properties.some(field => !_disabled(field.property) && !isEqual(configValue.value[field.property], props.value?.[field.property]))))
 
   const typeMap: Record<string, string> = {
@@ -59,11 +93,9 @@ export function usePropertyOtherSettings(props: Readonly<Record<string, any>>, e
     ].includes(props.type as any)
   })
 
-  const editingReferences = ref(false)
-  const canEditReferences = computed(() => !!props.definitionReadonly && !props.readonly && !props.disabled && props.target === 'device' && props.isProduct && ['int', 'long', 'float', 'double'].includes(props.type))
-  const readonly = computed(() => !!props.readonly || !!props.definitionReadonly && !(canEditReferences.value && editingReferences.value))
-  const editReferences = () => { if (canEditReferences.value) editingReferences.value = true }
-  watch(() => [identity.value, props.readonly, props.disabled], () => { editingReferences.value = false })
+  const editReferences = () => { if (canEditReferences.value && !props.saving) { editingReferences.value = true; justSavedReferences.value = false } }
+  watch(() => [identity.value, props.readonly, props.disabled], () => { editingReferences.value = false; justSavedReferences.value = false })
+  watch(editingReferences, (active) => { props.onExtensionEditing?.(active) }, { immediate: true })
 
   // 产品和已独立编辑的设备物模型共用关键属性配置，设备概览只读取当前有效物模型。
   const showKeyProperty = computed(() => {
@@ -119,6 +151,49 @@ export function usePropertyOtherSettings(props: Readonly<Record<string, any>>, e
     visible.value = true
   }
 
+  const updateSetting = (property: string, value: unknown) => {
+    if (readonly.value || props.disabled || props.saving) return
+    configValue.value[property] = value
+    if (unifiedInline.value && !_disabled(property)) {
+      emit('update:value', {
+        ...props.value,
+        [property]: value
+      })
+    }
+  }
+
+  const updateMetricsDraft = (nextItems: any[]) => {
+    if (!unifiedInline.value || readonly.value || props.disabled || props.saving) return
+    const cloned = cloneDeep(nextItems || [])
+    metricsDisplay.value = cloned
+    if (props.target === 'device') {
+      const matchesServer = isEqual(normalizeConditionValues(cloned), normalizeConditionValues(metrics.value))
+      hasLocalDeviceMetricsDraft.value = !matchesServer
+      if (matchesServer && !initialHadMetrics.value) {
+        emit('update:value', omit(props.value || {}, ['metrics']))
+        return
+      }
+    } else if (!cloned.length && !initialHadMetrics.value) {
+      emit('update:value', omit(props.value || {}, ['metrics']))
+      return
+    }
+    emit('update:value', {
+      ...props.value,
+      metrics: cloned
+    })
+  }
+
+  const validateExtension = async () => {
+    if (!unifiedInline.value || readonly.value || props.disabled || !showMetrics.value || !metricsRef.value) return true
+    try {
+      await metricsRef.value.getData()
+      return true
+    } catch (err) {
+      const message = extractValidationError(err) || $t('ThingModelEditor.invalidMetrics')
+      throw Object.assign(new Error(message), { field: 'metrics', message, focus: 'details' })
+    }
+  }
+
   const confirm = async () => {
     // 查看标准产品配置时不提交物模型，也不更新设备指标。
     if (readonly.value || props.disabled || saving.value || loading.value || !ready.value) return false
@@ -145,17 +220,22 @@ export function usePropertyOtherSettings(props: Readonly<Record<string, any>>, e
 
         expands.otherEdit = true
         if (readonly.value || props.disabled || !ready.value || saveIdentity !== identity.value) return false
-        if (metricValues) metrics.value = metricValues
+        if (metricValues) {
+          metrics.value = cloneDeep(metricValues)
+          metricsDisplay.value = cloneDeep(metricValues)
+          hasLocalDeviceMetricsDraft.value = false
+        }
         emit('update:value', {
           ...props.value,
           ...expands
         })
         emit('save')
+        if (props.definitionReadonly && editingReferences.value) justSavedReferences.value = true
         editingReferences.value = false
         if (!props.inline) modalVisible.value = false
         return true
       } catch (err) {
-        error.value = err instanceof Error ? err.message : $t('ThingModelEditor.settingsApplyFailed')
+        error.value = err instanceof Error ? err.message : extractValidationError(err) || $t('ThingModelEditor.settingsApplyFailed')
         throw err
       } finally {
         saving.value = false
@@ -234,18 +314,38 @@ export function usePropertyOtherSettings(props: Readonly<Record<string, any>>, e
   }
 
   watch(
+    metrics,
+    (loaded) => {
+      if (unifiedInline.value && props.target === 'device' && hasLocalDeviceMetricsDraft.value) return
+      if (unifiedInline.value && props.target === 'product' && props.value?.metrics !== undefined) {
+        const current = cloneDeep(props.value.metrics)
+        if (!isEqual(metricsDisplay.value, current)) metricsDisplay.value = current
+        return
+      }
+      const next = cloneDeep(loaded || [])
+      if (!isEqual(metricsDisplay.value, next)) metricsDisplay.value = next
+    },
+    { immediate: true, deep: true }
+  )
+
+  watch(
     () => [modalVisible.value, identity.value, !!props.identifierEditing] as const,
     async ([open, currentIdentity, typing], previous) => {
       if (open && !typing && (!props.inline || props.id)) {
         if (previous?.[2] && loadedIdentity.value === currentIdentity) return
         // A rename keeps the same settings draft; switching objects keeps the original reset boundary.
         const preserve = props.inline && !!previous?.[2]
-        if (!preserve) configValue.value = omit(cloneDeep(props.value), [
-          'source',
-          'type',
-          'metrics',
-          'required'
-        ])
+        if (!preserve) {
+          prevPropsSnapshot = cloneDeep(props.value || {})
+          configValue.value = omit(cloneDeep(props.value), [
+            'source',
+            'type',
+            'metrics',
+            'required'
+          ])
+          hasLocalDeviceMetricsDraft.value = false
+          initialHadMetrics.value = props.value?.metrics !== undefined
+        }
         await load(preserve)
       } else { loadVersion++; loading.value = false }
     },
@@ -258,7 +358,10 @@ export function usePropertyOtherSettings(props: Readonly<Record<string, any>>, e
     editingReferences.value = false
     if (props.inline) {
       configValue.value = cloneDeep(props.value || {})
-      metricsRef.value?.reset(props.target === 'device' ? metrics.value : props.value?.metrics || [])
+      hasLocalDeviceMetricsDraft.value = false
+      const resetSource = props.target === 'device' ? metrics.value : props.value?.metrics || []
+      metricsDisplay.value = cloneDeep(resetSource)
+      metricsRef.value?.reset(resetSource)
       void load()
     } else modalVisible.value = false
     myValue.value = cloneDeep(props.value)
@@ -266,11 +369,107 @@ export function usePropertyOtherSettings(props: Readonly<Record<string, any>>, e
 
   watch(
     () => JSON.stringify(props.value),
-    () => {
+    (serialized, previous) => {
+      const nextProps = cloneDeep(props.value || {})
       myValue.value = cloneDeep(props.value)
+      if (!unifiedInline.value || previous === undefined || serialized === previous) {
+        prevPropsSnapshot = nextProps
+        return
+      }
+      const omitted = ['source', 'type', 'metrics', 'required']
+      const prevSanitized = omit(prevPropsSnapshot, omitted)
+      const nextSanitized = omit(nextProps, omitted)
+      const keys = new Set([...Object.keys(prevSanitized), ...Object.keys(nextSanitized)])
+      const merged = { ...configValue.value }
+      let changed = false
+      for (const key of keys) {
+        const prevVal = prevSanitized[key]
+        const nextVal = nextSanitized[key]
+        if (isEqual(prevVal, nextVal)) continue
+        if (key in nextSanitized && nextVal !== undefined) {
+          if (!isEqual(merged[key], nextVal)) {
+            merged[key] = cloneDeep(nextVal)
+            changed = true
+          }
+        } else if (key in merged) {
+          delete merged[key]
+          changed = true
+        }
+      }
+      if (changed) {
+        configValue.value = merged
+      }
+      if (!isEqual(prevPropsSnapshot.metrics, nextProps.metrics)) {
+        if (props.target === 'product') {
+          const nextMetrics = cloneDeep(nextProps.metrics || [])
+          if (!isEqual(metricsDisplay.value, nextMetrics)) metricsDisplay.value = nextMetrics
+        } else if (props.target === 'device') {
+          if (nextProps.metrics !== undefined) {
+            const nextMetrics = cloneDeep(nextProps.metrics)
+            if (!isEqual(metricsDisplay.value, nextMetrics)) metricsDisplay.value = nextMetrics
+            hasLocalDeviceMetricsDraft.value = !isEqual(
+              normalizeConditionValues(nextMetrics),
+              normalizeConditionValues(metrics.value)
+            )
+          } else {
+            hasLocalDeviceMetricsDraft.value = false
+            metricsDisplay.value = cloneDeep(metrics.value)
+          }
+        }
+      }
+      prevPropsSnapshot = nextProps
     },
     { immediate: true }
   )
-  return { readonly, canEditReferences, editingReferences, editReferences, modalContainer, modalVisible, confirm, apply, cancel, load, loading, saving, dirty, ready, error, showContent, visible, config, _disabled, popContainer,
-    conflictData, configValue, tableWrapperRef, getOptions, settingModelValue, settingValue, showMetrics, metricsRef, booleanOptions, metrics, showKeyProperty }
+
+  let unregisterValidator: (() => void) | undefined
+  watch(
+    () => [props.register, unifiedInline.value] as const,
+    ([registerFn, active]) => {
+      unregisterValidator?.()
+      unregisterValidator = undefined
+      if (active && typeof registerFn === 'function') {
+        unregisterValidator = registerFn(validateExtension)
+      }
+    },
+    { immediate: true }
+  )
+
+  let unregisterDeviceMetrics: (() => void) | undefined
+  watch(
+    () => [props.registerDeviceMetrics, unifiedInline.value, props.target, props.record] as const,
+    ([registerFn, active, target, record]) => {
+      unregisterDeviceMetrics?.()
+      unregisterDeviceMetrics = undefined
+      if (active && target === 'device' && typeof registerFn === 'function' && record) {
+        unregisterDeviceMetrics = registerFn({
+          record,
+          isDirty: () => hasLocalDeviceMetricsDraft.value,
+          getMetrics: () => cloneDeep(metricsDisplay.value),
+          onCommitted: (savedMetrics: unknown[]) => {
+            metrics.value = cloneDeep(savedMetrics as any)
+            metricsDisplay.value = cloneDeep(savedMetrics as any)
+            hasLocalDeviceMetricsDraft.value = false
+            initialHadMetrics.value = props.value?.metrics !== undefined
+          }
+        })
+      }
+    },
+    { immediate: true }
+  )
+
+  onScopeDispose(() => {
+    props.onExtensionEditing?.(false)
+    unregisterValidator?.()
+    unregisterDeviceMetrics?.()
+  })
+
+  return {
+    readonly, canEditReferences, editingReferences, justSavedReferences, editReferences, unifiedInline, showLocalFooter,
+    modalContainer, modalVisible, confirm, apply, cancel, load, loading, saving, dirty, ready, error,
+    showContent, visible, config, _disabled, popContainer, conflictData, configValue, tableWrapperRef,
+    getOptions, settingModelValue, settingValue, showMetrics, metricsRef, booleanOptions, metrics,
+    metricsDisplay, hasLocalDeviceMetricsDraft, showKeyProperty, updateSetting, updateMetricsDraft,
+    validateExtension
+  }
 }

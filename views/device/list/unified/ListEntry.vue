@@ -1,5 +1,5 @@
 <template>
-  <a-spin v-if="legacyEdgeLink && edgeTarget" />
+  <UnifiedDeviceListSkeleton v-if="legacyEdgeLink && edgeTarget" edge-nodes />
   <CloudEmpty v-else-if="legacyEdgeLink" type="page" :description="t('UnifiedDeviceList.gatewayUnavailable')" />
   <DeviceListPage v-else :key="video ? 'video' : 'device'" :video="video" />
 </template>
@@ -12,6 +12,7 @@ import { CloudEmpty } from '@jetlinks-web-core/components'
 import { useMenuStore } from '@jetlinks-web-core/store'
 import { getDeviceListRouteContext, isIotDeviceListEntry } from '../hooks/useIotDeviceRouting'
 import DeviceListPage from './index.vue'
+import UnifiedDeviceListSkeleton from './UnifiedDeviceListSkeleton.vue'
 
 const route = useRoute()
 const router = useRouter()

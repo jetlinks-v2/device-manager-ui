@@ -15,7 +15,11 @@
 
 ## 设备列表查询
 
-设备列表与首页助手的设备搜索共用 `api/instance.ts` 的 `deviceListQueryContext`。两者使用原有详情分页接口和资产范围，只取列表需要的设备和产品信息。标签、绑定、关系、固件与父级信息由需要它们的详情调用按原权限读取。
+首页助手的设备统计沿用所选设备范围，一次状态分组返回总数、在线数、离线数、未激活数和在线率。未激活仅按 `notActive` 计数，未知状态只计入总数。
+
+设备列表沿用详情分页接口和 `api/instance.ts` 的 `deviceListQueryContext`。首页助手的 `device_instance_search` 使用 `POST /device/instance/_directory` 在原资产读权限内按条件分页，读取目录状态和匹配总数，不触发设备状态刷新。设备详情导航与交接沿用已授权的菜单和接入类型。
+
+普通状态查询读取授权设备已存的状态，检查时间表示查询时刻，不能据此判断实时连接。设备物模型使用 `GET /device-instance/{id}/stored-model`，按产品和设备持久化定义核实属性。部署时需先具备该接口。请求失败不回退到会刷新注册信息的详情接口。原业务页面的主动校准保持不变。
 
 两个设备搜索入口在 `agentCapabilities/deviceSearchResult.ts` 共用记录列声明，保留原始枚举和对象引用，状态及设备类型另提供显示值。导航、交接和时间口径说明供对应功能使用，不作为表格列。
 
@@ -199,6 +203,23 @@ SaaS 网关新增/编辑弹窗在确认保存前，复用当前运行时的网�
 
 `views/link/Type/Detail/index.vue` 的共享端口选项同时监听网络类型和 `configRef` 资源数据，详情、支持类型与资源请求可以并行回填，消除资源先返回时类型尚未就绪造成的偶发空列表。沿用 TCP／UDP 映射、集群端口交集及独立配置的主机端口规则，选项重算保留已配置端口。
 
+### 网络组件列表与详情页重构（`/infrastructure/access/network`）
+
+- **目标与归属**：`runtime-ui/modules/device-manager-ui` 下的网络组件（`link/Type` 与 `link/Type/Detail`）收口为标准单栏分页列表 + 右侧悬浮只读抽屉 + 独立配置页，不修改运营端 `ui/`、菜单权限码或后端接口。
+- **关键代码落点**：
+  - 列表与数据呈现：[views/link/Type/index.vue](views/link/Type/index.vue)、[hooks/useNetworkListPage.ts](views/link/Type/hooks/useNetworkListPage.ts)、[networkPresentation.ts](views/link/Type/networkPresentation.ts)、[components/NetworkEndpointsCell.vue](views/link/Type/components/NetworkEndpointsCell.vue)、[components/NetworkDetailDrawer.vue](views/link/Type/components/NetworkDetailDrawer.vue)；
+  - 配置页与集群子组件：[views/link/Type/Detail/index.vue](views/link/Type/Detail/index.vue)、[Detail/LocalAddressSelect.vue](views/link/Type/Detail/LocalAddressSelect.vue)、[Detail/NodeSelect.vue](views/link/Type/Detail/NodeSelect.vue)、[data.ts](views/link/Type/data.ts)、[api/link/type.ts](api/link/type.ts)、[index.ts](index.ts)（`getContentPanelOverrides` 声明 `'link/Type'` 与 `'link/Type/Detail'` 为 `{ padding: 0 }`）。
+- **核心改动**：
+  - 列表页改用 `FullPage flex` + `ResponsiveToolbar` + `a-segmented`（全部/正常/禁用独立计数，排除快捷状态自身、失败不伪造 `0`）+ 受控 `ConditionFilter`（同步 URL `q`/`status` 编解码）+ `ProTable(mode="TABLE")`；主名称改用 `EntityNameLink` 点击打开 `JlDrawerShell` 悬浮只读抽屉（`KvGrid`）；状态胶囊改用无边框 `StatusTag`（`enabled → success`、`disabled → disabled`）；接入地址改由枚举 `value` 安全映射协议头，多节点 `+N` 支持悬浮/聚焦/点击展开全部接入地址及单条/全部复制；补齐请求 `{ signal }` 取消、加载失败重试条与空态互斥。
+  - 配置详情页改为响应式路由参数与会话代次隔离，补齐详情加载骨架、回填失败锁定提交与重试、404 返回列表以及直达 `?view=true` 时的 `KvGrid` 只读视图；保存改为校验前上锁并判真 `resp?.success`，保留 `AccessConfig` 的 `useTabSaveSuccess('link/Type/Detail')` 跨页创建回调；统一独立集群折叠面板键为 `String(cluster.id)`；修复 `LocalAddressSelect` 回传旧值与 `NodeSelect` 未定义标识符/硬编码中文/键盘不可达问题；全量改用核心语义 Token 与三语文案（同步修正 `en.json`/`ja.json` 既有错译）。
+- **验证与剩余风险**：
+  - 定向单测：`node --test modules/device-manager-ui/tests/networkIndependentNodeSelection.test.mjs modules/device-manager-ui/tests/networkComponentPresentation.test.mjs` 10/10 通过（含空值防御、协议头映射、多节点地址汇总、状态语义、全部 6 个 SFC 编译、三语键完整与独立节点占用互斥）；
+  - 样式门禁：`node ../ui/scripts/check-ui-style.mjs --files ...` 检查全部 6 个变更 SFC 通过；`git diff --check` 通过；
+  - 架构审计：`node modules/device-manager-ui/scripts/audit-management.mjs --check` 退出 0（`definiteIssues: 0`）；
+  - 类型检查：`node node_modules/vue-tsc/bin/vue-tsc.js --noEmit --pretty false -p modules/device-manager-ui/tsconfig.json` 改动文件 0 条诊断（模块仍有 98 条既有非本次改动诊断）；
+  - 仓外构建：`vite build --outDir /tmp/jetlinks-network-redesign-build -- --module-name device-manager-ui` 通过（8.85s，无仓库内产物污染）；
+  - 剩余未覆盖边界：尚未连接真实后端与运行中浏览器核验 `960px`/2K/4K、明暗主题切换、三语真实折行及独立集群多节点端口联动与 `AccessConfig` 跨页创建回写（commit / PR: pending）。
+
 验证：使用实际页面脚本与 Vue 响应式运行时控制响应顺序，资源先返回、详情先返回、类型切换与资源刷新、空资源、独立配置和新增页类型回填共 6 项检查通过，并在 `origin/2.20` 基线复现资源先返回时端口选项为空。三个修改组件的 Vue 脚本、TypeScript 语法、模板编译及差异空白检查通过。既有浏览器人工验证记录覆盖 `view=false` 与 `view=true` 两个入口的真实端口选项和已有端口回显。根项目与本模块未配置独立 lint 脚本。
 
 全量验证：在 `runtime-ui/jetlinks-web-core/` 执行 `pnpm exec vite build --outDir /tmp/jetlinks-network-port-build -- --module-name device-manager-ui`，模块构建通过（11,620 个模块，56.50 秒），仍有资源路径、CSS 注释与大 chunk 警告。在 `runtime-ui/` 执行 `pnpm exec vue-tsc --noEmit --pretty false -p modules/device-manager-ui/tsconfig.json`，当前与 `origin/2.20` 基线均有 1,825 条诊断；映射改动行号后，诊断位置、错误码和末级原因无新增或减少。描述列新增 `ellipsis` 使一条既有 TS2322 的类型展开文本变化，末级原因仍为操作列 `dataIndex` 可为 `undefined`。全量类型检查仍未通过。
@@ -213,6 +234,12 @@ SaaS 网关新增/编辑弹窗在确认保存前，复用当前运行时的网�
 
 `views/link/plugin/` 使用公共卡片和 `VirtualScroll`，按 `createTime / id` 游标分段读取插件驱动配置。卡片顶部为用户设置的名称，辅助行标注驱动类型；中间显示包内定义的驱动名称和说明，名称单行、说明最多两行，全文可悬停查看。包内信息随原摘要流的 `driverName / driverDescription` 获取，仅选择同一当前修订、仍有效的已加载节点，加载时使用局部骨架，包内名称或说明缺失时直接省略对应内容，不逐卡补查详情，也不使用用户录入的说明冒充包内信息。只对可见驱动共享采样；底栏在首份采样返回前按驱动展示骨架屏，后台刷新保留已有状态，读取失败结束加载并显示未知。整个底栏状态区域（含图标、文字与节点数）hover / focus 展示生效节点、运行插件预览及当前问题，点击和键盘也可进入；浮层打开时按需读取实例、关闭即取消，不使用详情抽屉。更多操作菜单沿用紧凑权限按钮，保留原确认与禁用语义；菜单与状态浮层互斥显示。驱动是否可用按当前修订的真实宿主生效结果判断，不适用节点不计为故障；节点重试和已有日志入口仍由实际 owner 控制权限。完整接口、宿主与部署边界见 workspace 的 `modules/jetlinks-components/plugin-component/docs/plugin-runtime-management.md`。
 
+页面走查与原型对齐改造（`/infrastructure/plugin`，owning module：`device-manager-ui`）：
+- 列表与壳层（`views/link/plugin/Content.vue`、`usePluginList.ts`）：启用 `<FullPage flex>` 与 `ResponsiveToolbar`，`ConditionFilter` 改接 `@change` 仅提交 `payload.filter.terms` 修复清空条件后 `CloudEmpty` 误判为筛选无结果的问题；同源复用新增按钮并校验 `?save` 写权限；错误插槽透出具体原因；行高与列宽按根字号比例自适应 `2K / 4K` 缩放。
+- 卡片、状态与浮层（`PluginCard.vue`、`usePluginActions.ts`、`RuntimeStatus.vue`、`RuntimePopover.vue`）：静态卡片收敛悬停边框提示、包内说明收敛为单行省略号截断防底栏挤压、底栏改用无边框 `StatusTag` 与 `tabular-nums` 计数；删除操作通过 `popConfirmBefore` 先收起下拉再弹出含对象名与影响说明的二次确认，按 `response.success` 判真并补异常兜底；浮层与进度节点补 `overscroll-behavior: contain`。
+- 弹窗、请求上下文与样式规范（`Save.vue`、`UploadFile.vue`、`usePluginFileUpload.ts`、`components/MarketplacePluginInstallModal.vue`、`utils/streamCapabilityInstall.ts`、`locales/lang/{zh,en,ja}.json`）：`Save.vue` 校验前即上提交锁、编辑态拉取 `detail(id)` 并在失败时锁定保存提供重试、能力市场新建态收口为单一底部主按钮；能力市场子弹窗修复切换能力竞态并补流式取消信号，流式安装接入 `getBaseApi()` 与 `getRequestHeaders()`；全链路移除旧包 `@jetlinks-web/utils` 导入、废弃 Token 别名与暗色不可读裸色，补齐三语缺失词条。
+- 验证记录：定向单测 `node --test modules/device-manager-ui/tests/pluginList.test.mjs modules/device-manager-ui/tests/pluginSave.test.mjs modules/device-manager-ui/tests/pluginDriverCard.test.mjs modules/device-manager-ui/tests/pluginRuntime.test.mjs modules/device-manager-ui/tests/pluginInstallProgress.test.mjs` 28/28 通过；8 个关联 SFC 模板/脚本编译、98 个引用词条 `zh/en/ja` 完整度、样式/旧包静态检查与定向 `vue-tsc` 均为 0 报错；`node modules/device-manager-ui/scripts/audit-management.mjs --check` 通过（`definiteIssues: 0`）；仓外构建 `pnpm exec vite build --outDir /tmp/jetlinks-plugin-redesign-build -- --module-name device-manager-ui` 通过（9.52s）；全量回归 `test-management-regression.mjs` 通过 2946/2954（8 项为既有基线失败，与本次改动无关）。待验项：真实浏览器 960px–4K 浅/暗主题与后端真实联调。
+
 ## 设备通信链路观测
 
 2.21 的新旧设备详情共用通信观测展示模型：在原步骤名后显示协议动作及实际响应码，展开步骤可查看协议、边界、鉴权重试、SIP Call-ID/CSeq、通道与截图关联 ID。归一化时单独保留已知诊断属性，报文仍走原解析器；不全量渲染属性，响应码也不代替后端的步骤成功/失败判断。
@@ -226,3 +253,20 @@ SaaS 网关新增/编辑弹窗在确认保存前，复用当前运行时的网�
 两个设备详情入口共用 `views/device/agentTools/deviceLogRecords.ts` 和 `deviceLogFilters.ts`。日志方向优先使用来源字典。普通分页允许总数未知，有下一页也可以满足本页请求。全量读取要核对分页、总数和写入回执，缺少完整性证明时不把样本当作完整文件。保留旧工具调用和显式时间，缺省时间使用轮次时钟。
 
 设备消息统计通过 `completedSamples=true` 查询已闭合采样。已保存的日志数量和上、下行消息数由各自来源提供。服务未启用时不能把占位值解释成实测零值。
+
+## 协议管理页面重构（`/infrastructure/access/protocols`，已实施）
+
+- **目标与归属（M 级）**：在 `runtime-ui/modules/device-manager-ui` 内按已确认的 v4 原型与[标准页面规范](../../jetlinks-web-core/docs/design/标准页面规范.md)重构协议管理页（`link/Protocol`），收敛为纯表格标准单栏分页列表（移除独立类型分段条，类型条件统一收口至 `ConditionFilter`；协议来源拆分为独立「包名称 / 路径」与「版本号」两列），并修复走查发现的全部 P0/P1/P2 缺陷。不改动运营端 `ui/`、后端接口、菜单权限码（`link/Protocol:{view,add,update,delete}`）及 `jetlinks-web-core` 公共组件，保留接入网关 `?save=true` + `useTabSaveSuccessBack` 跨页创建联动。
+- **关键代码落点**：
+  - 壳层与接口：[index.ts](index.ts)（`getContentPanelOverrides` 增加 `'link/Protocol': { padding: 0 }`）、[api/link/protocol.ts](api/link/protocol.ts)（`list` 透传 `signal`、补 `detail(id)` 与 `remove(id)` 路径编码）；
+  - 列表与数据呈现：[views/link/Protocol/index.vue](views/link/Protocol/index.vue)、[views/link/Protocol/hooks/useProtocolList.ts](views/link/Protocol/hooks/useProtocolList.ts)、[views/link/Protocol/protocolPresentation.ts](views/link/Protocol/protocolPresentation.ts)、[views/link/Protocol/protocolList.less](views/link/Protocol/protocolList.less)、[views/link/Protocol/useProtocolTypeProviders.ts](views/link/Protocol/useProtocolTypeProviders.ts)（失败重置单例 Promise 允许恢复）；
+  - 新增/编辑与能力市场弹窗：[views/link/Protocol/Save/index.vue](views/link/Protocol/Save/index.vue)、[views/link/Protocol/Save/useProtocolSave.ts](views/link/Protocol/Save/useProtocolSave.ts)、[views/link/Protocol/Save/protocolSave.less](views/link/Protocol/Save/protocolSave.less)、[views/link/Protocol/Save/useProtocolFileUpload.ts](views/link/Protocol/Save/useProtocolFileUpload.ts)、[views/link/Protocol/components/MarketplaceProtocolInstallModal.vue](views/link/Protocol/components/MarketplaceProtocolInstallModal.vue)、[views/link/Protocol/components/useMarketplaceProtocolInstall.ts](views/link/Protocol/components/useMarketplaceProtocolInstall.ts)；
+  - 三语词条与定向单测：`locales/lang/{zh,en,ja}.json`（补齐 `Save.index.marketplace*` 缺失的 15 个词条、列表/弹窗/删除/复制词条并修正英/中文既有误译）、[tests/protocolManagement.test.mjs](tests/protocolManagement.test.mjs)。
+- **核心改动**：
+  - 列表页更名为 `ProtocolListPage`，改用 `<FullPage flex>` + `ResponsiveToolbar` + 受控 `ConditionFilter`（同步 URL `q` 编解码，包含 `名称 / ID / 类型 / 说明`）+ `ProTable(mode="TABLE")`（6 列：`名称/ID` 双行含脱敏与一键复制、`类型` 无边框语义胶囊、`包名称/路径` 隐藏 `accessKey`、`版本号`、`说明`、`TableActions` 操作列）；补齐错误重试条与空态互斥、`?save=true` 写权限复核、删除影响说明确认与 `response.success` 判真。
+  - 弹窗拆出 `useProtocolSave.ts` 与 `useMarketplaceProtocolInstall.ts`：新增/编辑补语义图标标题、校验前提交锁、`response.success` 判真、编辑态拉取 `GET /protocol/{id}`（失败锁定保存支持重试）并合并保留 `configuration` 未展示键、切类型重置 `fileLoading`、原生 `<button role="radio">` 类型选择与能力市场入口权限控制；能力市场弹窗修复切换能力竞态并传入 `AbortSignal`、移除魔法 `z-index`、采用视口安全宽度；全链路替换 `@jetlinks-web/utils` 为 `@jetlinks-web-core/utils` 并全量改用 `tokens-core.css` 语义变量。
+- **验证结果与未覆盖边界**：
+  - 定向单测：`node --test modules/device-manager-ui/tests/protocolManagement.test.mjs` **7/7 通过**（覆盖类型归一化、包名/版本拆列与 `accessKey` 脱敏、`success: false` 判败、`configuration` 合并、`useProtocolTypeProviders` 失败恢复、全部 4 个 SFC 编译与 `<=300` 行约束、三语词条完整性、`ConditionFilter` URL `q` 原始态/查询态分离及首页筛选失败重试复位 `pageIndex: 0`）；
+  - 样式与架构门禁：`node ../ui/scripts/check-ui-style.mjs --files ...` 检查 5 个变更样式文件通过；`node modules/device-manager-ui/scripts/audit-management.mjs --check` 通过（`definiteIssues: 0`）；`git diff --check` 通过；
+  - 类型与仓外构建：`node --max-old-space-size=8192 node_modules/vue-tsc/bin/vue-tsc.js --noEmit --pretty false -p modules/device-manager-ui/tsconfig.json` 本次改动的 Protocol/API 文件 **0 条诊断**（模块仍有既有非本次改动诊断）；仓外 `vite build --outDir /tmp/jetlinks-protocol-redesign-build -- --module-name device-manager-ui` 构建通过；
+  - 未覆盖边界：尚未连接真实运行态后端与真浏览器核验 `960px` / `1440px` / `2K` / `4K` 浅暗主题、三语实际折行、能力市场真实 NDJSON 流安装及接入网关 `?save=true` 跨页回传联调（commit / PR: pending）。

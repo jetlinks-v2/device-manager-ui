@@ -25,6 +25,7 @@ function setup() {
     if (name.endsWith('/useStreamList')) return core('hooks/useStreamList.ts')
     if (name.endsWith('/request-context')) return { getRequestHeaders: () => ({}) }
     if (name.endsWith('/pluginListQuery')) return { pluginListBatchSize: 32 }
+    if (name === './runtimeState') return { pluginRuntimeError: reason => (reason instanceof Error ? reason.message : '') }
     if (name.endsWith('/plugin')) return { streamPlugins(query, cursor) {
       const call = { query, cursor, cancelled: false }
       calls.push(call)
@@ -125,4 +126,23 @@ test('runtime demand follows the bounded virtual range and resets with the query
     list.setRange({ start: 0, end: 1 })
     assert.deepEqual(list.visibleItems.value.map(item => item.id), ['new'])
   } finally { close() }
+})
+
+test('root font-size scaling adjusts card rowHeight and column stride proportionally for 4K displays', async () => {
+  const prevWindow = globalThis.window
+  const prevDocument = globalThis.document
+  globalThis.document = { documentElement: {} }
+  globalThis.window = { getComputedStyle: () => ({ fontSize: '28px' }) }
+  try {
+    const { list, width, close } = setup()
+    try {
+      width.value = 1600
+      await vue.nextTick()
+      assert.equal(list.rowHeight.value, Math.round(192 * (28 / 16)))
+      assert.equal(list.columns.value, Math.max(1, Math.floor((1600 + 28) / (296 * 1.75))))
+    } finally { close() }
+  } finally {
+    globalThis.window = prevWindow
+    globalThis.document = prevDocument
+  }
 })

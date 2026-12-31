@@ -39,14 +39,15 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
     hasCustomContent, isActive,
     onBeginLoad: () => actions.invalidateActions(),
     syncMetadata: current => legacyMetadata.syncLegacyMetadataDevice(current),
-    reconcileDevice(incoming, previous) {
+    reconcileDevice(incoming, previous, afterStatusChange) {
       // 恢复核验会先清空正文，产品来源需独立于当前设备引用，避免同名属性沿用旧产品值。
       if (realtimeProductKey !== incoming.productKey) {
         realtime.clearRealtimeSubscriptions()
         realtime.resetRealtimeValues(false, incoming)
         realtimeProductKey = incoming.productKey
       }
-      return mergeIncomingDeviceRealtime(incoming, previous, realtime.values.value)
+      if (afterStatusChange) realtime.clearStatus()
+      return mergeIncomingDeviceRealtime(incoming, previous, realtime.values.value, afterStatusChange)
     },
     async onDeviceLoaded(context) {
       if (!device.value) realtime.resetRealtimeValues()
@@ -74,7 +75,7 @@ export function useIotDeviceDetailView(props: IotDeviceDetailViewProps = {}, onE
   const actions = useIotDeviceDetailActions({
     device, isDeviceDisabled, canDeviceAction, getEditRoute: () => provider.value?.editRoute,
     currentLoad, isCurrentLoad, isCurrentIdentity, isActive, isSameAcceptedIdentity, markPendingFullReload,
-    loadAll, loadWorkbench: session.loadWorkbench,
+    reloadAfterStatusChange: session.reloadAfterStatusChange, loadWorkbench: session.loadWorkbench,
     hasWorkbench: () => Boolean(session.view.workbench.value),
     recheckMember() {
       session.invalidateAcceptedIdentity()

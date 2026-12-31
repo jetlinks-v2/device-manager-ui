@@ -19,21 +19,19 @@
     </div>
 
     <div class="iot-health-tree__body">
-      <a-tree
+      <AutoTree
         v-if="treeData.length"
         v-model:expandedKeys="expandedKeys"
         :tree-data="treeData"
         :selected-keys="selectedKeys"
+        :show-line="{ showLeafIcon: false }"
         block-node
         @select="onSelect"
       >
-        <template #switcherIcon="{ switcherCls }">
-          <AIcon type="DownOutlined" :class="switcherCls" />
-        </template>
         <template #title="node">
           <IotHealthTreeTitle :node="node" />
         </template>
-      </a-tree>
+      </AutoTree>
       <CloudEmpty
         v-else
         class="iot-health-tree__empty"

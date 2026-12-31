@@ -178,7 +178,7 @@ test('右侧工具栏与列表头不再重复渲染范围标题，收起侧栏�
   assert.match(page, /<PanelCollapseButton :collapsed="true" :aria-controls="scopePanel\?\.startId" @toggle="scopePanel\?\.toggle\(\)" \/>/)
 })
 
-test('设备名称默认使用正文色且悬停切换为主题色，状态列复用无边框胶囊 StatusTag', async () => {
+test('设备名称复用 EntityNameLink 保持正文色并用左起等宽下划线反馈，状态列复用无边框胶囊 StatusTag', async () => {
   const results = await readFile(new URL('../views/device/list/unified/UnifiedDeviceResults.vue', import.meta.url), 'utf8')
   const filename = 'unified/UnifiedDeviceResults.vue'
   const id = 'data-v-unified-results-name'
@@ -191,8 +191,9 @@ test('设备名称默认使用正文色且悬停切换为主题色，状态列�
   assert.ok(style.scoped)
   const css = await compileStyleAsync({ source: style.content, filename, id, scoped: style.scoped, preprocessLang: style.lang })
   assert.deepEqual(css.errors, [])
-  assert.match(css.code, /\.device-results__name\.ant-btn\.ant-btn-link\[data-v-unified-results-name\]\s*\{[^}]*color:\s*var\(--jet-theme-text\);/)
-  assert.match(css.code, /\.device-results__name\.ant-btn\.ant-btn-link\[data-v-unified-results-name\]:not\(:disabled\):is\(:hover,\s*:focus-visible\)\s*\{[^}]*color:\s*var\(--primary-color,\s*var\(--jet-theme-primary\)\);/)
+  assert.match(results, /import \{[^}]*\bEntityNameLink\b[^}]*\} from '@jetlinks-web-core\/components'/)
+  assert.match(results, /<EntityNameLink\b[\s\S]*class="device-results__name"[\s\S]*@click="openDetail\(record\)"/)
+  assert.doesNotMatch(css.code, /\.device-results__name\.ant-btn\.ant-btn-link/)
   assert.doesNotMatch(results, /<a-badge\b/)
   assert.equal((results.match(/<StatusTag\b[^>]*:bordered="false"/g) || []).length, 1)
   assert.match(results, /:has-permission="model.stateAction.allowed"/)

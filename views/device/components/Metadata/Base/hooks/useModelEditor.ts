@@ -1,4 +1,4 @@
-import { computed, inject, onActivated, onDeactivated, onUnmounted, provide, ref, watch, type ComputedRef } from 'vue'
+import { computed, inject, onActivated, onDeactivated, onUnmounted, provide, ref, toRaw, watch, type ComputedRef } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { Modal } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
@@ -7,7 +7,7 @@ import { EventEmitter, getToken, onlyMessage } from '@jetlinks-web/utils'
 import { useAuthStore, useMenuStore } from '@jetlinks-web-core/store'
 import { useInstanceStore } from '../../../../../../store/instance'
 import { useProductStore } from '../../../../../../store/product'
-import { saveDeviceVirtualProperty } from '../../../../../../api/instance'
+import { saveDeviceVirtualProperty, saveMetric } from '../../../../../../api/instance'
 import { saveProductVirtualProperty } from '../../../../../../api/product'
 import { asyncUpdateMetadata, updateMetadata } from '../../metadata'
 import { useMetadata, useOperateLimits } from './index'
@@ -16,13 +16,18 @@ import { sourceType } from '../utils'
 import { isNoCommunity } from '@jetlinks-web-core/utils/utils'
 import type { MetadataItem, MetadataType } from '../../../../Product/typings'
 import type ThingModelEditor from '../../../../../../components/ThingModelEditor/index.vue'
-import type { ThingModelContext } from '../../../../../../components/ThingModelEditor/types'
+import type { ThingModelContext, ThingModelSaveStatus } from '../../../../../../components/ThingModelEditor/types'
+import type { DeviceMetricsRegistration } from '../components/Properties/usePropertyOtherSettings'
 
 export interface ModelEditorProps {
   target: 'product' | 'device'
   type: MetadataType
   permission?: string | string[] | boolean
   readonly: boolean
+}
+
+function isFailedResponse(result?: { success?: boolean; status?: number }) {
+  return !result || result.success === false || (!result.success && result.status !== 200)
 }
 
 /**
@@ -42,7 +47,9 @@ export function useModelEditor(props: ModelEditorProps) {
   const dataSource = ref<MetadataItem[]>([]),
     editor = ref<InstanceType<typeof ThingModelEditor>>()
   const loading = ref(false),
-    saveError = ref('')
+    saveError = ref(''),
+    saveStatus = ref<ThingModelSaveStatus>('idle')
+  const deviceMetricsHandlers = new Set<DeviceMetricsRegistration>()
   let savedMetadata = ''
   let validating = false
   const lifecycle = { active: true, disposed: false }
@@ -65,6 +72,8 @@ export function useModelEditor(props: ModelEditorProps) {
     canAdd: authorized.value && !hasOperate('add', props.type),
     canEditExisting: authorized.value && !hasOperate('update', props.type),
     immutableIds: metadata.value.map((item) => item.id).filter((id): id is string => !!id),
+    inheritedActionLabel: target === 'device' ? t('ThingModelEditor.goToProduct') : undefined,
+    onInheritedAction: target === 'device' ? () => jumpProduct() : undefined,
   }))
   const { columns } = useColumns(dataSource, props.type, target, noEdit, productNoEdit)
   const {unitOptions}=useSaveUnit()
@@ -85,7 +94,43 @@ export function useModelEditor(props: ModelEditorProps) {
   )
   watch(scope, () => {
     saveError.value = ''
+    saveStatus.value = 'idle'
+    deviceMetricsHandlers.clear()
   })
+
+  function registerDeviceMetrics(entry: DeviceMetricsRegistration) {
+    deviceMetricsHandlers.add(entry)
+    return () => { deviceMetricsHandlers.delete(entry) }
+  }
+
+  function markEdited() {
+    if (saveStatus.value === 'saved') saveStatus.value = 'idle'
+  }
+
+  function dismissSaveError() {
+    saveError.value = ''
+    if (saveStatus.value === 'error') saveStatus.value = 'idle'
+  }
+
+  function discardAll() {
+    if (loading.value) return
+    editor.value?.discard()
+    saveError.value = ''
+    saveStatus.value = 'idle'
+  }
+
+  function confirmDiscard() {
+    if (loading.value || !dirty.value) return
+    const count = editor.value?.dirtyCount || 1
+    Modal.confirm({
+      title: t('ThingModelEditor.discardConfirmTitle'),
+      content: t('ThingModelEditor.discardConfirmBody', { count }),
+      okText: t('ThingModelEditor.discardConfirmOk'),
+      cancelText: t('Save.index.912481-1'),
+      okButtonProps: { danger: true },
+      onOk: () => discardAll(),
+    })
+  }
 
   async function save(next?: () => void) {
     if (!authorized.value || loading.value || validating || !lifecycle.active || lifecycle.disposed) return false
@@ -109,8 +154,24 @@ export function useModelEditor(props: ModelEditorProps) {
       }
       return { ...item, expands: omit(item.expands, ['virtualRule', 'isProduct']) }
     })
+    const pendingDeviceMetrics: Array<{ handler: DeviceMetricsRegistration; propertyId: string; metrics: unknown[] }> = []
+    if (target === 'device' && props.type === 'properties') {
+      for (const handler of deviceMetricsHandlers) {
+        if (!handler.isDirty()) continue
+        const rawRecord = toRaw(handler.record) as MetadataItem
+        if (rawRecord?.expands?.isProduct) continue
+        const matched = items.find((item) => item.id && item.id === rawRecord.id)
+        if (!matched?.id) continue
+        pendingDeviceMetrics.push({
+          handler,
+          propertyId: matched.id,
+          metrics: cloneDeep(matched.expands?.metrics ?? handler.getMetrics()),
+        })
+      }
+    }
     const candidate = updateMetadata(props.type, rows, snapshot)
     loading.value = true
+    saveStatus.value = 'saving'
     saveError.value = ''
     try {
       if (rules.length) {
@@ -118,23 +179,32 @@ export function useModelEditor(props: ModelEditorProps) {
           target === 'device'
             ? await saveDeviceVirtualProperty(productId, snapshot.id, rules)
             : await saveProductVirtualProperty(snapshot.id, rules)
-        if (!result.success && result.status !== 200) throw new Error(t('ThingModelEditor.saveFailed'))
+        if (isFailedResponse(result)) throw new Error((result as { message?: string })?.message || t('ThingModelEditor.saveFailed'))
       }
       if (!validTarget()) return false
       const result = await asyncUpdateMetadata(target, candidate)
-      if (!result.success && result.status !== 200) throw new Error(t('ThingModelEditor.saveFailed'))
+      if (isFailedResponse(result)) throw new Error((result as { message?: string })?.message || t('ThingModelEditor.saveFailed'))
       if (!validTarget()) return false
+      for (const entry of pendingDeviceMetrics) {
+        const metricResult = await saveMetric(snapshot.id, entry.propertyId, entry.metrics as any)
+        if (isFailedResponse(metricResult)) throw new Error((metricResult as { message?: string })?.message || t('ThingModelEditor.settingsApplyFailed'))
+        if (!validTarget()) return false
+      }
+      for (const entry of pendingDeviceMetrics) entry.handler.onCommitted(entry.metrics)
       editor.value?.accept(savedDraft)
       savedMetadata = candidate.metadata
       if (target === 'device') device.setCurrent({ ...device.current, metadata: candidate.metadata })
       else product.setCurrent({ ...product.current, metadata: candidate.metadata })
+      saveStatus.value = 'saved'
       onlyMessage(t('Base.Base.640395-17'))
       EventEmitter.emit('MetadataChanged', { type: target, id: snapshot.id })
       next?.()
       return true
     } catch (error) {
-      if (validTarget())
+      if (validTarget()) {
+        saveStatus.value = 'error'
         saveError.value = error instanceof Error ? error.message : t('ThingModelEditor.saveFailed')
+      }
       return false
     } finally {
       if (!lifecycle.disposed) loading.value = false
@@ -145,11 +215,15 @@ export function useModelEditor(props: ModelEditorProps) {
   function importMetadata(value: MetadataItem[]) {
     if (editor.value) editor.value.replace(value)
     else dataSource.value = cloneDeep(value)
+    markEdited()
   }
   function jumpProduct() {
     useMenuStore().jumpPage('device/Product/Detail', { params: { id: device.current.productId, tab: 'Device' } })
   }
-  return { dataSource, editor, loading, saveError, context, columns, authorized, save, importMetadata, jumpProduct }
+  return {
+    dataSource, editor, loading, saveError, saveStatus, dirty, context, columns, authorized,
+    save, discardAll, confirmDiscard, dismissSaveError, markEdited, registerDeviceMetrics, importMetadata, jumpProduct,
+  }
 }
 
 // 页面离开与缓存生命周期共用同一组监听，停用后旧确认框也不能向已经交接的设备写入。

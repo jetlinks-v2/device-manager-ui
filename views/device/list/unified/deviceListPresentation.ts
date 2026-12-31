@@ -10,6 +10,7 @@ export type { DeviceScopeKind, DeviceScopeOption } from '../../../../components/
 export interface UnifiedDeviceResultsModel {
   rows: UnifiedDevice[]
   total?: number
+  totalLoading?: boolean
   selectedIds: string[]
   loading: boolean
   loadingMore: boolean
@@ -17,6 +18,7 @@ export interface UnifiedDeviceResultsModel {
   appendError: string
   hasMore: boolean
   hasSearch: boolean
+  hasDetailEnrich?: boolean
   details: Record<string, DeviceDetailState>
   runtime: Record<string, DeviceListRuntimeState>
   revision: number

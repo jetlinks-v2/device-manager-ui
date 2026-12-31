@@ -4,8 +4,6 @@ import * as vue from 'vue'
 import { runtimeModules } from './helpers/runtimeModules.mjs'
 
 const hookPath = 'views/device/list/hooks/useIotDeviceDetailView.ts'
-const routing = runtimeModules({ '@jetlinks-web-core/utils/project-runtime': { getProjectIdFromLocation: () => '' } })
-  .load('views/device/list/hooks/useIotDeviceRouting.ts')
 const servicePath = 'views/device/list/services/iotDevice.service.ts'
 
 // 四组回归共用真实详情 Hook。组件内沿用 Vue 生命周期，单独执行时由 effectScope 释放侦听与订阅。
@@ -61,7 +59,11 @@ export function createDetail(t, {
     './useIotDeviceParentLink': { useIotDeviceParentLink: () => parent },
     './useDeviceLibrary': { useDeviceLibrary: () => ({ devices: vue.ref([]) }) },
     './useIotDataAccessRefresh': { useIotDataAccessRefresh(_project, callback) { refresh = callback } },
-    './useIotDeviceRouting': { ...routing, resolveIotProjectId: current => current.project, buildIotDeviceListPath: project => project + '/devices' },
+    './useIotDeviceRouting': {
+      ...runtimeModules({ '@jetlinks-web-core/utils/project-runtime': {} }).load('views/device/list/hooks/useIotDeviceRouting.ts'),
+      resolveIotProjectId: current => current.project,
+      buildIotDeviceListPath: project => project + '/devices',
+    },
     './useDeviceListProvider': { useDeviceListProvider: () => vue.shallowRef(custom ? { detailContent: {} } : undefined) },
     './useDeviceDetailTabs': { useDeviceDetailTabs: () => vue.ref(extensions) },
     './useDeviceDetailPermissions': { useDeviceDetailPermissions: () => allowed },

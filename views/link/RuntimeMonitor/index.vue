@@ -6,9 +6,9 @@
         <a-input-search v-model:value="view.search.value" :placeholder="t('runtimeDiagnostics.nodeSearch')" allow-clear />
         <div ref="nodeListElement" class="cluster-node-list">
           <a-spin :spinning="view.membership.state.value.status === 'loading'">
-            <a-tree :tree-data="tree" :selected-keys="[view.selected.value]" :height="sidebar.listHeight.value" :item-height="sidebar.itemHeight" :virtual="sidebar.virtual.value" block-node @select="keys => keys[0] && view.select(String(keys[0]))">
+            <AutoTree :tree-data="tree" :selected-keys="[view.selected.value]" :height="sidebar.listHeight.value" :item-height="sidebar.itemHeight" :virtual="sidebar.virtual.value" block-node @select="keys => keys[0] && view.select(String(keys[0]))">
               <template #title="{ dataRef }"><NodeSummary :node-id="dataRef.key" :label="dataRef.label" :live="liveNodes.get(dataRef.key)" :stale="view.runtime.error.value" :waiting="waitingForMetrics" :buffer="buffers.snapshots.value.get(dataRef.key)" :session="sessions.snapshots.value.get(dataRef.key)" :can-open-buffer="view.access.value.monitor && view.active.value" @open-queue="openBufferQueue" @open-buffers="nodeId => openBufferQueue({ nodeId })" /></template>
-            </a-tree>
+            </AutoTree>
           </a-spin>
         </div>
         <a-alert v-if="view.membership.state.value.status === 'error'" type="error" :message="t('runtimeDiagnostics.failed')" />
@@ -112,7 +112,7 @@ const mobileOptions = computed(() => view.nodes.value.map(node => ({ value: node
 .cluster-node-list { flex:0 0 auto; min-height:0; margin-top:12px; overflow:hidden; }
 .cluster-sidebar :deep(.ant-tree) { min-height:0; }
 .cluster-sidebar :deep(.ant-tree-node-content-wrapper) { min-width:0; }
-.cluster-sidebar :deep(.ant-tree-switcher) { display:none; }.cluster-sidebar :deep(.ant-tree-title) { display:block; }.cluster-sidebar :deep(.ant-tree-node-content-wrapper) { padding-inline:6px; }
+.cluster-sidebar :deep(.ant-tree-switcher) { display:none; }.cluster-sidebar :deep(.ant-tree-title) { display:block; }
 .runtime-monitor--with-node-list :deep(.node-resource-fallback) { display:none; }
 .cluster-sidebar-toggle { flex:0 0 auto; }
 .cluster-heading-select { width:180px; max-width:100%; font-weight:600; }.cluster-heading-select :deep(.ant-select-selector) { padding-inline:0 !important; }

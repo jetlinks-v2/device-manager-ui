@@ -1,554 +1,458 @@
 <template>
-
   <DefineEmptyCreate>
     <j-permission-button
-     type="primary"
-     @click="handleAdd"
-     hasPermission="link/Type:add"
+      type="primary"
+      has-permission="link/Type:add"
+      @click="handleAdd"
     >
-     <template #icon
-     >
-      <AIcon type="PlusOutlined"
-      />
-     </template>
-     {{ $t('Type.index.196842-0') }}
+      <template #icon>
+        <AIcon type="PlusOutlined" />
+      </template>
+      {{ $t('Type.index.196842-0') }}
     </j-permission-button>
   </DefineEmptyCreate>
-  <j-page-container v-bind="$attrs">
-    <div>
-      <FullPage>
-        
-	        <j-pro-table
-		        ref="tableRef"
-		        :columns="columns"
-		        :gridColumn="3"
-		        :gridColumns="[2, 3]"
-		        :request="query"
-		        :defaultParams="{
-                        sorts: [{ name: 'createTime', order: 'desc' }],
-                    }"
-		        :params="params"
-		        modeValue="CARD"
-		        class="pro-table__no-padding"
-	        >
-	          <template #emptyText>
-	            <CloudEmpty :search="params?.terms" :search-name="$t('Status.index.565893-0')">
-	              <EmptyCreateButton />
-	            </CloudEmpty>
-	          </template>
-		        <template #headerLeftRender>
-			        <div class="access-component-list-toolbar">
-				        <h2 class="access-component-list-title">
-					        {{ $t('AccessComponent.listTitle.network') }}
-				        </h2>
-			        </div>
-		        </template>
-		        <template #headerRightRender>
-			        <a-flex :gap="16">
-				        <ConditionFilter
-					        class="access-component-list-search"
-					        :columns="columns"
-					        target="search-type"
-					        @search="handleSearch"
-				        />
-				        <EmptyCreateButton />
-			        </a-flex>
-		        </template>
-		        <template #card="slotProps">
-			        <CardBox
-				        action-layout="split"
-				        primary-action-key="update"
-				        :showStatus="true"
-				        :value="slotProps"
-				        :actions="getActions(slotProps, 'card')"
-				        v-bind="slotProps"
-				        :status="slotProps.state.value"
-				        :statusText="slotProps.state.text"
-				        :statusNames="{
-                                enabled: 'processing',
-                                disabled: 'error',
-                            }"
-				        @click="handleEye(slotProps.id)"
-			        >
-				        <template #img>
-					        <slot name="img">
-						        <img :src="network.icon"/>
-					        </slot>
-				        </template>
-				        <template #content>
-					        <div class="card-item-content">
-						        <j-ellipsis
-							        style="
-                                            width: calc(100% - 100px);
-                                            margin-bottom: 20px;
-                                        "
-						        >
-                                        <span
-	                                        style="
-                                                font-size: 18px;
-                                                font-weight: 800;
-                                                line-height: 22px;
-                                            "
-                                        >
-                                            {{ getI18nText(slotProps, 'name') }}
-                                        </span>
-						        </j-ellipsis>
-						        <a-row class="card-item-content-box">
-							        <a-col :span="8">
-								        <div
-									        class="card-item-content-text-title"
-								        >
-									        {{ $t('Type.index.196842-1') }}
-								        </div>
-								        <div class="card-item-content-text">
-									        <a-tooltip>
-										        <template #title>{{
-												        slotProps.type
-											        }}
-										        </template>
-										        {{ slotProps.type }}
-									        </a-tooltip>
-								        </div>
-							        </a-col>
-							        
-							        <a-col :span="16">
-								        <div
-									        class="card-item-content-text-title"
-								        >
-									        {{ $t('Type.index.196842-2') }}
-								        </div>
-								        <div class="card-item-content-text">
-									        <a-tooltip>
-										        <template #title>{{
-												        getDetails(slotProps)
-											        }}
-										        </template>
-										        {{ getDetails(slotProps) }}
-									        </a-tooltip>
-								        </div>
-							        </a-col>
-						        </a-row>
-					        </div>
-				        </template>
-				        <template #actions="item">
-					        <j-permission-button
-						        :type="item.buttonType"
-						        :danger="item.key === 'delete'"
-						        :disabled="item.disabled"
-						        :popConfirm="item.popConfirm"
-						        :tooltip="{
-                                        ...item.tooltip,
-                                    }"
-						        @click="item.onClick"
-						        :hasPermission="'link/Type:' + item.key"
-					        >
-						        <AIcon :type="item.icon" />
-						        <span>{{ item?.text }}</span>
-					        </j-permission-button>
-				        </template>
-			        </CardBox>
-		        </template>
-		        <template #action="slotProps">
-			        <TableActions>
-				        <TableActionsItem
-					        v-for="i in getActions(slotProps, 'table')"
-					        :key="i.key"
-					        :common="i.key === 'view' || i.key === 'update'"
-					        v-slot="{ placement }"
-				        >
-					        <j-permission-button
-						        :disabled="i.disabled"
-						        :popConfirm="i.popConfirm"
-						        :tooltip="{
-                                        ...i.tooltip,
-                                    }"
-						        :style="placement === 'inline' ? { padding: 0 } : undefined"
-						        :type="placement === 'inline' ? 'link' : 'text'"
-						        :danger="i.key === 'delete'"
-						        :hasPermission="'link/Type:' + i.key"
-						        @click="i.onClick"
-					        >
-						        <template #icon
-						        >
-							        <AIcon :type="i.icon"
-							        />
-						        </template>
-						        <span v-if="placement === 'more'">{{ i.text }}</span>
-					        </j-permission-button>
-				        </TableActionsItem>
-			        </TableActions>
-		        </template>
-		        <template #state="slotProps">
-			        <j-badge-status
-				        :text="slotProps.state.text"
-				        :status="slotProps.state.value"
-				        :statusNames="{
-                                enabled: 'processing',
-                                disabled: 'error',
-                            }"
-			        ></j-badge-status>
-		        </template>
-		        <template #name="slotProps">
-			        {{ getI18nText(slotProps, 'name') }}
-		        </template>
-		        <template #description="slotProps">
-			        {{ getI18nText(slotProps, 'description') }}
-		        </template>
-		        <template #shareCluster="slotProps">
-			        {{
-				        slotProps.shareCluster === true
-					        ? $t('Type.index.196842-3')
-					        : $t('Type.index.196842-4')
-			        }}
-		        </template>
-		        <template #type="slotProps">
-			        {{ slotProps.typeObject.name }}
-		        </template>
-		        <template #details="slotProps">
-			        {{ getDetails(slotProps) }}
-		        </template>
-	        </j-pro-table>
-        
-      </FullPage>
-    </div>
-  </j-page-container>
-</template>
-<script lang="ts" setup>
-import { createReusableTemplate } from '@vueuse/core'
 
-import {supports, query, remove, start, shutdown} from '../../../api/link/type';
-import {onlyMessage} from '@jetlinks-web-core/utils/comm';
-import {useMenuStore} from '@jetlinks-web-core/store';
-import {network} from "../../../assets";
-import {useI18n} from 'vue-i18n';
-import { isNoCommunity } from '@jetlinks-web-core/utils/utils';
+  <FullPage flex class="network-list-page">
+    <div class="network-list-page__toolbar">
+      <ResponsiveToolbar>
+        <template #leading>
+          <a-segmented
+            :value="statusFilter"
+            :options="statusSegmentedOptions"
+            :aria-label="$t('Type.index.196842-7')"
+            @change="handleStatusChange"
+          >
+            <template #label="{ payload }">
+              <span class="network-list-page__seg-item">
+                <span
+                  v-if="payload.tone"
+                  class="network-list-page__seg-dot"
+                  :class="`is-${payload.tone}`"
+                />
+                <span>{{ payload.label }}</span>
+                <SkeletonText
+                  v-if="stateCountsLoading && payload.count === undefined"
+                  :width="18"
+                  :height="12"
+                />
+                <span
+                  v-else-if="payload.count !== undefined"
+                  class="network-list-page__seg-count"
+                  :class="{ 'is-zero': payload.count === 0 }"
+                >
+                  {{ formatNumber(payload.count) }}
+                </span>
+                <span v-else class="network-list-page__seg-count is-zero">—</span>
+              </span>
+            </template>
+          </a-segmented>
+        </template>
+
+        <template #search>
+          <ConditionFilter
+            v-model="filterTerms"
+            :fields="filterFields"
+            @change="handleFilterChange"
+          />
+        </template>
+
+        <template #actions>
+          <EmptyCreateButton />
+          <a-tooltip :title="$t('Type.network.refresh')">
+            <a-button
+              type="text"
+              shape="circle"
+              :aria-label="$t('Type.network.refresh')"
+              @click="refresh"
+            >
+              <template #icon>
+                <AIcon type="ReloadOutlined" />
+              </template>
+            </a-button>
+          </a-tooltip>
+        </template>
+      </ResponsiveToolbar>
+    </div>
+
+    <a-alert
+      v-if="loadError"
+      class="network-list-page__alert"
+      type="error"
+      show-icon
+      :message="$t('Type.network.listLoadFailed')"
+    >
+      <template #action>
+        <a-button size="small" @click="retryLoad">
+          {{ $t('Type.network.retry') }}
+        </a-button>
+      </template>
+    </a-alert>
+
+    <div class="network-list-page__results">
+      <ProTable
+        ref="tableRef"
+        mode="TABLE"
+        row-key="id"
+        :columns="columns"
+        :request="loadPage"
+        :default-params="defaultParams"
+        :params="tableParams"
+        :scroll="{ x: 1040 }"
+        :body-style="{ padding: 0, background: 'transparent' }"
+        @request-error="handleRequestError"
+      >
+        <template #emptyText>
+          <div>
+            <CloudEmpty
+              v-if="loadedSuccessfully && !loadError"
+              :search="submittedTerms"
+              :search-name="$t('Status.index.565893-0')"
+            >
+              <EmptyCreateButton />
+              <template #search-action>
+                <a-button @click="clearAllFilters">
+                  {{ $t('Type.network.clearFilter') }}
+                </a-button>
+              </template>
+            </CloudEmpty>
+          </div>
+        </template>
+
+        <template #name="record">
+          <div class="network-identity">
+            <div class="network-identity__avatar" :class="`is-${getTypeMeta(record).toneClass}`">
+              {{ getTypeMeta(record).shortCode }}
+            </div>
+            <div class="network-identity__content">
+              <EntityNameLink
+                :text="getI18nText(record, 'name') || record.name"
+                :tooltip="getI18nText(record, 'name') || record.name"
+                @click="openDetailDrawer(record)"
+              />
+              <div class="network-identity__sub">
+                <span class="network-identity__type">{{ getTypeDisplayName(record) }}</span>
+                <span
+                  v-if="getEndpointSummary(record).secure"
+                  class="network-identity__tls"
+                >
+                  TLS
+                </span>
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <template #state="record">
+          <StatusTag
+            :bordered="false"
+            :status="getStatusTone(record)"
+            :text="record.state?.text || '—'"
+          />
+        </template>
+
+        <template #shareCluster="record">
+          <div class="network-cluster-cell">
+            <span>
+              {{
+                record.shareCluster === true
+                  ? $t('Type.index.196842-3')
+                  : $t('Type.index.196842-4')
+              }}
+            </span>
+            <span
+              v-if="record.shareCluster === false && Array.isArray(record.cluster)"
+              class="network-cluster-cell__count"
+            >
+              {{ $t('Type.network.nodesCount', [record.cluster.length]) }}
+            </span>
+          </div>
+        </template>
+
+        <template #details="record">
+          <NetworkEndpointsCell
+            :summary="getEndpointSummary(record)"
+            @copy="(addr) => copyText(addr)"
+            @copy-all="(addrs) => copyText(addrs.join('\n'), $t('Type.network.copiedAll'))"
+          />
+        </template>
+
+        <template #description="record">
+          <span
+            v-if="getI18nText(record, 'description')"
+            class="network-desc-cell"
+            :title="getI18nText(record, 'description')"
+          >
+            {{ getI18nText(record, 'description') }}
+          </span>
+          <span v-else class="network-desc-cell is-empty">—</span>
+        </template>
+
+        <template #action="record">
+          <TableActions>
+            <TableActionsItem
+              v-for="item in getActions(record)"
+              :key="item.key"
+              :common="item.common"
+              :separated="item.separated"
+              v-slot="{ placement }"
+            >
+              <j-permission-button
+                :disabled="item.disabled"
+                :pop-confirm="item.popConfirm"
+                :tooltip="item.tooltip"
+                :size="placement === 'inline' ? 'small' : undefined"
+                :type="placement === 'inline' ? 'link' : 'text'"
+                :danger="item.danger"
+                :has-permission="'link/Type:' + item.key"
+                :aria-label="item.text"
+                @click="item.onClick"
+              >
+                <template #icon>
+                  <AIcon :type="item.icon" />
+                </template>
+                <span v-if="placement === 'more'">{{ item.text }}</span>
+              </j-permission-button>
+            </TableActionsItem>
+          </TableActions>
+        </template>
+      </ProTable>
+    </div>
+
+    <NetworkDetailDrawer
+      v-model:open="drawerOpen"
+      :record="drawerRecord"
+      :endpoint-labels="endpointLabels"
+      :on-toggle-state="handleToggleState"
+      @edit="handleEdit"
+      @copy="(addr) => copyText(addr)"
+      @copy-all="(addrs) => copyText(addrs.join('\n'), $t('Type.network.copiedAll'))"
+    />
+  </FullPage>
+</template>
+
+<script setup lang="ts">
+import { createReusableTemplate } from '@vueuse/core'
+import { useI18n } from 'vue-i18n'
+import {
+  CloudEmpty,
+  ConditionFilter,
+  EntityNameLink,
+  FullPage,
+  ProTable,
+  StatusTag,
+  TableActions,
+  TableActionsItem,
+} from '@jetlinks-web-core/components'
+import ResponsiveToolbar from '@jetlinks-web-core/components/ResponsiveToolbar'
+import SkeletonText from '@jetlinks-web-core/components/SkeletonText'
 import { getI18nText } from '../../../utils/i18n'
-import ConditionFilter from '@jetlinks-web-core/components/ConditionFilter'
+import NetworkDetailDrawer from './components/NetworkDetailDrawer.vue'
+import NetworkEndpointsCell from './components/NetworkEndpointsCell.vue'
+import { useNetworkListPage } from './hooks/useNetworkListPage'
 
 defineOptions({ name: 'TypePage' })
 
-const {t: $t} = useI18n();
-const menuStory = useMenuStore();
-const tableRef = ref<Record<string, any>>({});
-const params = ref<Record<string, any>>({});
-const options = ref([]);
-
-const columns = [
-  {
-    title: $t('Type.index.196842-5'),
-    dataIndex: 'name',
-    key: 'name',
-    ellipsis: true,
-    width: 250,
-    fixed: 'left',
-    search: {
-      type: 'string',
-    },
-    scopedSlots: true,
-  },
-  {
-    title: $t('Type.index.196842-1'),
-    dataIndex: 'type',
-    key: 'type',
-    ellipsis: true,
-    width: 150,
-    search: {
-      type: 'select',
-      options: async () => {
-        const res: any = await supports();
-        return (options.value = res.result.map((item: any) => ({
-          value: item.id,
-          label: item.name,
-        })));
-      },
-    },
-    scopedSlots: true,
-  },
-  {
-    title: $t('Type.index.196842-2'),
-    dataIndex: 'details',
-    key: 'details',
-    ellipsis: true,
-    scopedSlots: true,
-  },
-  {
-    title: $t('Type.index.196842-7'),
-    dataIndex: 'state',
-    key: 'state',
-    width: 130,
-    ellipsis: true,
-    scopedSlots: true,
-    search: {
-      type: 'select',
-      options: [
-        {label: $t('Type.index.196842-8'), value: 'enabled'},
-        {label: $t('Type.index.196842-9'), value: 'disabled'},
-      ],
-    },
-  },
-  {
-    title: $t('Type.index.196842-10'),
-    dataIndex: 'description',
-    key: 'description',
-    ellipsis: true,
-    scopedSlots: true,
-    search: {
-      type: 'string',
-    },
-  },
-  {
-    title: $t('Type.index.196842-11'),
-    key: 'action',
-    fixed: 'right',
-    width: 140,
-    scopedSlots: true,
-  },
-];
-
-if(isNoCommunity) {
-  columns.splice(2, 0,   {
-    title: $t('Type.index.196842-6'),
-    dataIndex: 'shareCluster',
-    key: 'shareCluster',
-    width: 120,
-    ellipsis: true,
-    scopedSlots: true,
-    search: {
-      type: 'select',
-      options: [
-        {label: $t('Type.index.196842-3'), value: 'true'},
-        {label: $t('Type.index.196842-4'), value: 'false'},
-      ],
-    },
-  },)
-}
-const getActions = (
-    data: Partial<Record<string, any>>,
-    type: 'card' | 'table',
-): any[] => {
-  if (!data) return [];
-  const state = data.state.value;
-  const stateText = state === 'enabled' ? $t('Type.index.196842-9') : $t('Type.index.196842-12');
-  const actions = [
-    {
-      key: 'view',
-      text: $t('Type.index.196842-13'),
-      tooltip: {
-        title: $t('Type.index.196842-13'),
-      },
-      icon: 'EyeOutlined',
-      onClick: async () => {
-        handleEye(data.id);
-      },
-    },
-    {
-      key: 'update',
-      text: $t('Type.index.196842-14'),
-      tooltip: {
-        title: $t('Type.index.196842-14'),
-      },
-      icon: 'EditOutlined',
-      onClick: () => {
-        handleEdit(data.id);
-      },
-    },
-    {
-      key: 'action',
-      text: stateText,
-      tooltip: {
-        title: stateText,
-        placement: 'topRight',
-      },
-      icon: state === 'enabled' ? 'StopOutlined' : 'CheckCircleOutlined',
-      popConfirm: {
-        title: $t('Type.index.196842-15', [stateText]),
-        onConfirm: () => {
-          let response =
-              state === 'enabled'
-                  ? shutdown(data.id)
-                  : start(data.id);
-          response.then((res) => {
-            if (res.success) {
-              onlyMessage($t('Type.index.196842-16'), 'success');
-              tableRef.value?.reload();
-            }
-          });
-          return response;
-        },
-      },
-    },
-    {
-      key: 'delete',
-      text: $t('Type.index.196842-17'),
-      disabled: state === 'enabled',
-      tooltip: {
-        title:
-            state === 'enabled' ? $t('Type.index.196842-18') : $t('Type.index.196842-17'),
-      },
-      popConfirm: {
-        title: $t('Type.index.196842-19'),
-        onConfirm: () => {
-          const response: any = remove(data.id);
-          response.then((res: any) => {
-            if (res.status === 200) {
-              onlyMessage($t('Type.index.196842-16'), 'success');
-              tableRef.value.reload();
-            } else {
-              onlyMessage(res?.message, 'error');
-            }
-          });
-          return response
-        },
-      },
-      icon: 'DeleteOutlined',
-    },
-  ];
-  return type === 'table'
-      ? actions
-      : actions.filter((item) => item.key !== 'view');
-};
-
-const handleAdd = () => {
-  menuStory.jumpPage(`link/Type/Detail`, {
-    params: {id: ':id'},
-    query: {view: false}
-  });
-};
-
-const handleEye = (id: string) => {
-  menuStory.jumpPage(`link/Type/Detail`, {
-    params: {id},
-    query: {view: true}
-  });
-};
-
-const handleEdit = (id: string) => {
-  menuStory.jumpPage(`link/Type/Detail`, {
-    params: {id},
-    query: {view: false}
-  });
-};
-
-const getDetails = (slotProps: Partial<Record<string, any>>) => {
-  const {typeObject, shareCluster, configuration, cluster} = slotProps;
-  let headers = typeObject.name.replace(/[^j-zA-Z]/g, '').toLowerCase() + '://';
-  const flag = slotProps.configuration?.secure || cluster?.[0]?.configuration?.secure
-  if(['MQTT_CLIENT', 'MQTT_SERVER'].includes(typeObject.value) && flag){
-    headers = 'mqtts://'
-  }
-
-  const content = !!shareCluster
-      ? (configuration.publicHost || configuration.remoteHost) +
-      ':' +
-      (configuration.publicPort || configuration.remotePort)
-      : (cluster[0].configuration.publicHost ||
-          cluster[0].configuration.remoteHost) +
-      ':' +
-      (cluster[0].configuration.publicPort ||
-          cluster[0].configuration.remotePort);
-  let head = $t('Type.index.196842-20');
-  if (!!shareCluster) {
-    !!configuration.publicHost && (head = $t('Type.index.196842-21'));
-  } else {
-    !!cluster[0].configuration.publicHost && (head = $t('Type.index.196842-21'));
-  }
-  if (!shareCluster && cluster.length > 1) {
-    const contentItem2 =
-        (cluster[1].configuration.publicHost ||
-            cluster[1].configuration.remoteHost) +
-        ':' +
-        (cluster[1].configuration.publicPort ||
-            cluster[1].configuration.remotePort);
-    let headItme2 = $t('Type.index.196842-22');
-    !!cluster[1].configuration.publicHost && (headItme2 = $t('Type.index.196842-21'));
-    if (cluster.length > 2) {
-      return (
-          head +
-          headers +
-          content +
-          ' ' +
-          headItme2 +
-          headers +
-          contentItem2 +
-          '。。。'
-      );
-    }
-    return (
-        head + headers + content + ' ' + headItme2 + headers + contentItem2
-    );
-  }
-  return head + headers + content;
-};
-
-// const getSupports = async () => {
-//     const res: any = await supports();
-//     options.value = res.result.map((item: any) => ({
-//         value: item.id,
-//         label: item.name,
-//     }));
-// };
-// getSupports();
-
-/**
- * 搜索
- * @param params
- */
-const handleSearch = (e: any) => {
-  params.value = e;
-};
-
+const { t: $t } = useI18n()
 const [DefineEmptyCreate, EmptyCreateButton] = createReusableTemplate()
+
+const {
+  tableRef,
+  columns,
+  defaultParams,
+  filterFields,
+  filterTerms,
+  submittedTerms,
+  tableParams,
+  statusFilter,
+  statusSegmentedOptions,
+  stateCountsLoading,
+  loadedSuccessfully,
+  loadError,
+  drawerOpen,
+  drawerRecord,
+  endpointLabels,
+  formatNumber,
+  loadPage,
+  handleRequestError,
+  retryLoad,
+  refresh,
+  handleFilterChange,
+  handleStatusChange,
+  clearAllFilters,
+  handleAdd,
+  handleEdit,
+  openDetailDrawer,
+  handleToggleState,
+  getActions,
+  copyText,
+  getEndpointSummary,
+  getTypeMeta,
+  getTypeDisplayName,
+  getStatusTone,
+} = useNetworkListPage()
 </script>
-<style lang="less" scoped>
-.card-item-content {
-  min-height: 100px;
 
-  .card-item-content-box {
-    min-height: 50px;
-  }
-
-  .card-item-content-text {
-    font-style: normal;
-    font-weight: 400;
-    font-size: 14px;
-    line-height: 170%;
-    color: rgba(0, 0, 0, 0.85);
-    opacity: 0.75;
-    overflow: hidden; //超出的文本隐藏
-    text-overflow: ellipsis; //溢出用省略号显示
-    white-space: nowrap; //溢出不换行
-  }
-
-  .card-item-content-text-title {
-    font-style: normal;
-    font-weight: 400;
-    font-size: 12px;
-    line-height: 170%;
-    color: rgba(0, 0, 0, 0.75);
-    opacity: 0.75;
-  }
+<style scoped lang="less">
+.network-list-page {
+  min-width: 0;
 }
 
-.access-component-list-toolbar {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
+.network-list-page__toolbar {
+  flex: none;
+  padding: var(--space-4) var(--space-6) var(--space-3);
+}
+
+.network-list-page__alert {
+  flex: none;
+  margin: 0 var(--space-6) var(--space-3);
+}
+
+.network-list-page__results {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0 var(--space-6) var(--space-3);
+}
+
+.network-list-page__seg-item {
+  display: inline-flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-1);
 }
 
-.access-component-list-title {
-  margin: 0;
-  color: rgba(0, 0, 0, 0.85);
-  font-size: var(--fs-18);
-  font-weight: 600;
-  line-height: 32px;
+.network-list-page__seg-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-pill);
+  flex: none;
+
+  &.is-success {
+    background: var(--success);
+  }
+  &.is-disabled {
+    background: var(--text-color-muted);
+  }
+}
+
+.network-list-page__seg-count {
+  font-size: var(--fs-12);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-color-muted);
+
+  &.is-zero {
+    color: var(--text-color-disabled);
+  }
+}
+
+.network-identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.network-identity__avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-4);
+  background: var(--bg-control);
+  color: var(--text-color);
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+  font-weight: 700;
+
+  &.is-mqtt {
+    background: var(--color-link-soft);
+    color: var(--color-link-hover);
+  }
+  &.is-http {
+    background: var(--success-bg);
+    color: var(--success);
+  }
+  &.is-ws {
+    background: var(--warning-bg);
+    color: var(--warning);
+  }
+}
+
+.network-identity__content {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.network-identity__sub {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.network-identity__type {
+  font-size: var(--fs-12);
+  color: var(--text-color-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.access-component-list-search {
-  flex: 1 1 360px;
-  min-width: 25rem;
-  max-width: 40rem;
+.network-identity__tls {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 0 var(--space-2);
+  border-radius: var(--r-2);
+  background: var(--success-bg);
+  color: var(--success);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.network-cluster-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  color: var(--text-color);
+}
+
+.network-cluster-cell__count {
+  padding: 0 var(--space-2);
+  border-radius: var(--r-2);
+  background: var(--bg-control);
+  color: var(--text-color-secondary);
+  font-size: var(--fs-12);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.network-desc-cell {
+  color: var(--text-color-secondary);
+
+  &.is-empty {
+    color: var(--text-color-disabled);
+  }
+}
+
+@media (max-width: 1120px) {
+  .network-list-page__toolbar {
+    padding: var(--space-4) var(--space-4) var(--space-3);
+  }
+
+  .network-list-page__alert {
+    margin: 0 var(--space-4) var(--space-3);
+  }
+
+  .network-list-page__results {
+    padding: 0 var(--space-4) var(--space-3);
+  }
 }
 </style>

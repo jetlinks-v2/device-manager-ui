@@ -18,6 +18,7 @@ export type RawDevice = Record<string, unknown> & {
   id: string
   name?: string
   productId?: string
+  productName?: string
   metadata?: unknown
   deriveMetadata?: unknown
   productMetadata?: unknown
@@ -74,17 +75,17 @@ export const mapDevice = (device: IotDevice, context?: HomeAgentCapabilityContex
 
 /** 拒绝回执也可能带有 result。先保留 HTTP 状态供工具映射错误，再核验主体，避免跨设备复用。 */
 export const getRawDevice = async (deviceId: string) => {
-  const response = await iotDeviceDetailRealApi.getDeviceDetail(deviceId)
+  const response = await iotDeviceDetailRealApi.getStoredDeviceModel(deviceId)
   if (isRecord(response)) {
     const { status, success } = response
     if (success === false || (typeof status === 'number' && !(status >= 200 && status < 300))) {
-      throw Object.assign(new Error('Device detail request rejected'), { status })
+      throw Object.assign(new Error(typeof response.message === 'string' ? response.message : 'Device model request rejected'), { status })
     }
   }
   const device = asRecord(unwrapResult<unknown>(response))
   const id = normalizeText(device.id)
   if (!id) throw inputError('DEVICE_NOT_FOUND', 'deviceNotFound', { deviceId })
-  if (id !== normalizeText(deviceId)) throw new Error('Device detail ID mismatch')
+  if (id !== normalizeText(deviceId)) throw new Error('Device model ID mismatch')
   return { ...device, id } as RawDevice
 }
 
