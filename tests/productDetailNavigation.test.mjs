@@ -19,10 +19,11 @@ function load(file, mocks = {}) {
 const detail = load('detailTabs.ts', { '@jetlinks-web-core/components/DetailMetaItem': { detailMetaIcons: { access: 'ApiOutlined' } } })
 const product = { id: 'p', features: ['transparentCodec', 'diffMetadataSameProduct', 'supportFirmware'].map(id => ({ id })) }
 const flags = { showMetrics: true, showRules: true, showAlarm: true, showFirmware: true, showDashboard: true, isNoCommunity: true }
-function navigation(store, routerModule, system = { showThreshold: true }, metricSupported = vue.ref(true)) {
+function navigation(store, routerModule, { metricSupported = vue.ref(true), hasPermission = () => true, confirm } = {}) {
   return load('hooks/useProductDetailNavigation.ts', {
     'vue-router': routerModule, 'vue-i18n': { useI18n: () => ({ t: key => key }) },
-    '@jetlinks-web-core/store': { useAuthStore: () => ({ hasPermission: () => true }), useSystemStore: () => system },
+    'ant-design-vue': { Modal: { confirm } },
+    '@jetlinks-web-core/store': { useAuthStore: () => ({ hasPermission }), useSystemStore: () => ({ showThreshold: true }) },
     '@device-manager-ui/hooks/useMetricSupport': { useMetricSupport: () => metricSupported },
     '@jetlinks-web-core/utils/utils': { isNoCommunity: true },
     '../../../../../utils/dashboardProject': { isApplyDashboard: () => true },
@@ -67,7 +68,7 @@ test('selecting the documents group keeps the existing route and resolves its on
 test('a product metric deep link falls back while unsupported and resolves when supported', () => {
   const supported = vue.ref(false), store = vue.reactive({ current: structuredClone(product) })
   const route = { query: { tab: 'Metrics' } }
-  const { useProductDetailNavigation } = navigation(store, { useRoute: () => route, useRouter: () => ({}) }, undefined, supported)
+  const { useProductDetailNavigation } = navigation(store, { useRoute: () => route, useRouter: () => ({}) }, { metricSupported: supported })
   const state = useProductDetailNavigation()
   state.syncActiveTab(route.query.tab)
   assert.equal(state.activeTab.value, 'Device')
@@ -110,6 +111,138 @@ test('model subnavigation preserves context and resolves mapping without an extr
   assert.equal(model.canMap.value, false)
   model.change('mapping'); model.change('unknown')
   assert.equal(requests.length, 2)
+})
+
+test('facility mappings stay under Metadata, independent of codec support and guarded on direct entry', () => {
+  const route = vue.reactive({ query: { tab: 'Metadata', modelTab: 'facilityMapping', q: 'keep' } })
+  const requests = [], store = vue.reactive({ current: { id: 'meter', features: [] } })
+  const granted = vue.reactive(new Set(['device/Product:update']))
+  const hook = navigation(store, { useRoute: () => route, useRouter: () => ({ replace: value => requests.push(value) }) },
+    { hasPermission: code => [code].flat().some(permission => granted.has(permission)) })
+  const model = hook.useProductModelNavigation()
+  assert.equal(model.activeKey.value, 'properties')
+  model.change('facilityMapping')
+  assert.equal(requests.length, 0)
+  granted.add('project/space/Situation:registerFacility')
+  assert.equal(model.activeKey.value, 'facilityMapping')
+  assert.equal(model.canMap.value, false)
+  assert.equal(hook.useProductModelNavigation(() => false).canMapFacility.value, false)
+  model.change('facilityMapping')
+  assert.deepEqual(requests[0].query, { tab: 'Metadata', modelTab: 'facilityMapping', q: 'keep', ruleProperty: undefined })
+  granted.delete('device/Product:update')
+  assert.equal(model.activeKey.value, 'properties')
+})
+
+test('facility types use one source catalog, count compatible targets once, and put configured types first', async () => {
+  const flow = { id: 'flowRate', valueType: { type: 'double', unit: 'm³/h' } }
+  const model = JSON.stringify({ properties: [flow] })
+  const providers = [{ providerId: 'product', metadata: { properties: ['flow1', 'flow2'].map(id => ({
+    ...flow, id, expands: { templateMemberSource: { objectType: 'device', providerId: 'device', kind: 'property', memberId: id } },
+  })) } }]
+  const { signal } = new AbortController()
+  let reads = 0
+  const definition = { revision: 4, metadata: model, objectTypes: ['device'], classificationScheme: 'space-facility' }
+  const catalog = {
+    businessTypes: async () => [{ ...definition, id: 'unrelated', classificationScheme: 'other', others: { facilityType: true } },
+      { ...definition, id: 'extension', classificationScheme: 'other' }],
+    businessTypeDeclarations: async () => [
+      { ...definition, id: 'water' },
+      { ...definition, id: 'power', metadata: JSON.stringify({ properties: [{ id: 'power', valueType: { type: 'double', unit: 'kW' } }] }) },
+      { ...definition, id: 'dual-flow', metadata: JSON.stringify({ properties: [flow, { ...flow, id: 'return' }] }) },
+      { ...definition, id: 'no-model', metadata: '{}' },
+      { ...definition, id: 'removed-model', metadata: undefined },
+      { ...definition, id: 'unavailable', available: false },
+      { ...definition, id: 'no-device', bindingSources: ['facility'] },
+      { ...definition, id: 'query-only', metadata: '{"functions":[{"expands":{"functionKind":"query"}}]}' },
+    ],
+    usageTypes: async (usage, cursor) => {
+      assert.equal(usage, 'space-facility')
+      return cursor ? { data: [{ id: 'extension' }] } : { data: [], nextCursor: 'second' }
+    },
+    models: async (type, id, abort) => {
+      reads++
+      assert.equal(type, 'product')
+      assert.equal(id, 'meter/a')
+      assert.equal(abort, signal)
+      return providers
+    },
+  }
+  const { loadProductFacilities } = load('../../../../api/productFacilityMapping.ts', {
+    '@jetlinks-web-core/object-capability/api': { objectCapabilitiesApi: () => catalog },
+    '@jetlinks-web-core/object-capability/sourceMapping': {
+      templateTargets: (model, type) => { assert.equal(type, 'product'); return model.properties ?? [] },
+      templateChoices: models => models.flatMap(provider => provider.metadata.properties),
+      compatible: (target, source) => target.valueType.unit === source.valueType.unit,
+    },
+    '@jetlinks-web-core/utils/json': { parseJsonWithPrecision: JSON.parse },
+  })
+  const http = { get: async (path, params, config) => {
+    assert.equal(path, '/relation/type-bindings/product/meter%2Fa/_templates')
+    assert.equal(config.signal, signal)
+    return { status: 200, result: [{ businessTypeId: 'water', productMappings: [{ memberId: 'flowRate' }] }] }
+  } }
+  const result = await loadProductFacilities(http, 'meter/a', signal)
+  assert.equal(reads, 1)
+  assert.equal(result.providers, providers)
+  assert.equal(result.hasChoices, true)
+  assert.deepEqual(result.entries.map(({ type, count, selectable }) => [type.id, count, selectable]),
+    [['water', 1, 1], ['dual-flow', 0, 2], ['extension', 0, 1], ['power', 0, 0]])
+  const old = ['water', 'no-model', 'removed-model', 'unavailable', 'no-device', 'unrelated']
+    .map(businessTypeId => ({ businessTypeId, modelRevision: 3, productMappings: [{ memberId: 'old' }] }))
+  const pinned = await loadProductFacilities({ get: async path => {
+    assert.ok(path.endsWith('/_templates'))
+    return { status: 200, result: old }
+  } }, 'meter/a', signal)
+  assert.deepEqual(pinned.entries.filter(item => item.count).map(({ type, selectable }) => [type.id, selectable]),
+    [['water', undefined], ['no-model', undefined], ['removed-model', undefined]])
+  providers[0].metadata.properties = []
+  const blank = await loadProductFacilities(http, 'meter/a', signal)
+  assert.equal(blank.hasChoices, false)
+  assert.equal(blank.entries.every(item => item.selectable === 0), true)
+  catalog.usageTypes = async () => ({ data: [], nextCursor: 'stale' })
+  await assert.rejects(loadProductFacilities(http, 'meter/a', signal), /cursor/)
+})
+
+test('facility leave, type switch and cancel only discard on an explicit decision and share the safe default', async () => {
+  const dialogs = []
+  let update, leave
+  const hooks = navigation({}, {
+    onBeforeRouteUpdate: guard => { update = guard },
+    onBeforeRouteLeave: guard => { leave = guard },
+  }, {
+    confirm(config) {
+      const dialog = { config, destroy() { this.closed = true } }
+      dialogs.push(dialog)
+      return dialog
+    },
+  })
+  const dirty = vue.ref(false), saving = vue.ref(false)
+  const scope = vue.effectScope()
+  const confirm = scope.run(() => hooks.useProductFacilityLeave(dirty, saving))
+  assert.equal(await leave(), true)
+  saving.value = true
+  assert.equal(await update(), false)
+  assert.equal(dialogs.length, 0)
+  saving.value = false
+  dirty.value = true
+  const switching = confirm()
+  assert.equal(update(), switching)
+  assert.equal(dialogs.length, 1)
+  const first = dialogs[0].config
+  assert.equal(first.autoFocusButton, 'cancel')
+  assert.equal(first.cancelText, 'Product.facilityMapping.keep')
+  assert.equal(first.okText, 'Product.facilityMapping.discard')
+  first.onCancel()
+  assert.equal(await switching, false)
+  const leaving = leave()
+  first.afterClose()
+  dialogs[1].config.onOk()
+  assert.equal(await leaving, true)
+  assert.equal(dirty.value, true, 'an accepted guard alone must not mutate a draft before navigation succeeds')
+  const last = confirm()
+  scope.stop()
+  assert.equal(await last, false)
+  assert.equal(dialogs[2].closed, true)
 })
 
 function renderer() {
