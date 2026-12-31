@@ -1,7 +1,7 @@
 import { computed, ref, type Ref } from 'vue';
 import { Upload, type UploadChangeParam, type UploadFile, type UploadProps } from 'ant-design-vue';
 import { useI18n } from 'vue-i18n';
-import { onlyMessage } from '@jetlinks-web/utils';
+import { onlyMessage } from '@jetlinks-web-core/utils';
 import { useSystemStore } from '@jetlinks-web-core/store/system';
 import { uploadByRequest } from '@jetlinks-web-core/components/Upload/utils';
 

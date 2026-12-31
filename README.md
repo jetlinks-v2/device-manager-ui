@@ -249,3 +249,20 @@ SaaS 网关新增/编辑弹窗在确认保存前，复用当前运行时的网�
 两个设备详情入口共用 `views/device/agentTools/deviceLogRecords.ts` 和 `deviceLogFilters.ts`。日志方向优先使用来源字典。普通分页允许总数未知，有下一页也可以满足本页请求。全量读取要核对分页、总数和写入回执，缺少完整性证明时不把样本当作完整文件。保留旧工具调用和显式时间，缺省时间使用轮次时钟。
 
 设备消息统计通过 `completedSamples=true` 查询已闭合采样。已保存的日志数量和上、下行消息数由各自来源提供。服务未启用时不能把占位值解释成实测零值。
+
+## 协议管理页面重构（`/infrastructure/access/protocols`，已实施）
+
+- **目标与归属（M 级）**：在 `runtime-ui/modules/device-manager-ui` 内按已确认的 v4 原型与[标准页面规范](../../jetlinks-web-core/docs/design/标准页面规范.md)重构协议管理页（`link/Protocol`），收敛为纯表格标准单栏分页列表（移除独立类型分段条，类型条件统一收口至 `ConditionFilter`；协议来源拆分为独立「包名称 / 路径」与「版本号」两列），并修复走查发现的全部 P0/P1/P2 缺陷。不改动运营端 `ui/`、后端接口、菜单权限码（`link/Protocol:{view,add,update,delete}`）及 `jetlinks-web-core` 公共组件，保留接入网关 `?save=true` + `useTabSaveSuccessBack` 跨页创建联动。
+- **关键代码落点**：
+  - 壳层与接口：[index.ts](index.ts)（`getContentPanelOverrides` 增加 `'link/Protocol': { padding: 0 }`）、[api/link/protocol.ts](api/link/protocol.ts)（`list` 透传 `signal`、补 `detail(id)` 与 `remove(id)` 路径编码）；
+  - 列表与数据呈现：[views/link/Protocol/index.vue](views/link/Protocol/index.vue)、[views/link/Protocol/hooks/useProtocolList.ts](views/link/Protocol/hooks/useProtocolList.ts)、[views/link/Protocol/protocolPresentation.ts](views/link/Protocol/protocolPresentation.ts)、[views/link/Protocol/protocolList.less](views/link/Protocol/protocolList.less)、[views/link/Protocol/useProtocolTypeProviders.ts](views/link/Protocol/useProtocolTypeProviders.ts)（失败重置单例 Promise 允许恢复）；
+  - 新增/编辑与能力市场弹窗：[views/link/Protocol/Save/index.vue](views/link/Protocol/Save/index.vue)、[views/link/Protocol/Save/useProtocolSave.ts](views/link/Protocol/Save/useProtocolSave.ts)、[views/link/Protocol/Save/protocolSave.less](views/link/Protocol/Save/protocolSave.less)、[views/link/Protocol/Save/useProtocolFileUpload.ts](views/link/Protocol/Save/useProtocolFileUpload.ts)、[views/link/Protocol/components/MarketplaceProtocolInstallModal.vue](views/link/Protocol/components/MarketplaceProtocolInstallModal.vue)、[views/link/Protocol/components/useMarketplaceProtocolInstall.ts](views/link/Protocol/components/useMarketplaceProtocolInstall.ts)；
+  - 三语词条与定向单测：`locales/lang/{zh,en,ja}.json`（补齐 `Save.index.marketplace*` 缺失的 15 个词条、列表/弹窗/删除/复制词条并修正英/中文既有误译）、[tests/protocolManagement.test.mjs](tests/protocolManagement.test.mjs)。
+- **核心改动**：
+  - 列表页更名为 `ProtocolListPage`，改用 `<FullPage flex>` + `ResponsiveToolbar` + 受控 `ConditionFilter`（同步 URL `q` 编解码，包含 `名称 / ID / 类型 / 说明`）+ `ProTable(mode="TABLE")`（6 列：`名称/ID` 双行含脱敏与一键复制、`类型` 无边框语义胶囊、`包名称/路径` 隐藏 `accessKey`、`版本号`、`说明`、`TableActions` 操作列）；补齐错误重试条与空态互斥、`?save=true` 写权限复核、删除影响说明确认与 `response.success` 判真。
+  - 弹窗拆出 `useProtocolSave.ts` 与 `useMarketplaceProtocolInstall.ts`：新增/编辑补语义图标标题、校验前提交锁、`response.success` 判真、编辑态拉取 `GET /protocol/{id}`（失败锁定保存支持重试）并合并保留 `configuration` 未展示键、切类型重置 `fileLoading`、原生 `<button role="radio">` 类型选择与能力市场入口权限控制；能力市场弹窗修复切换能力竞态并传入 `AbortSignal`、移除魔法 `z-index`、采用视口安全宽度；全链路替换 `@jetlinks-web/utils` 为 `@jetlinks-web-core/utils` 并全量改用 `tokens-core.css` 语义变量。
+- **验证结果与未覆盖边界**：
+  - 定向单测：`node --test modules/device-manager-ui/tests/protocolManagement.test.mjs` **7/7 通过**（覆盖类型归一化、包名/版本拆列与 `accessKey` 脱敏、`success: false` 判败、`configuration` 合并、`useProtocolTypeProviders` 失败恢复、全部 4 个 SFC 编译与 `<=300` 行约束、三语词条完整性、`ConditionFilter` URL `q` 原始态/查询态分离及首页筛选失败重试复位 `pageIndex: 0`）；
+  - 样式与架构门禁：`node ../ui/scripts/check-ui-style.mjs --files ...` 检查 5 个变更样式文件通过；`node modules/device-manager-ui/scripts/audit-management.mjs --check` 通过（`definiteIssues: 0`）；`git diff --check` 通过；
+  - 类型与仓外构建：`node --max-old-space-size=8192 node_modules/vue-tsc/bin/vue-tsc.js --noEmit --pretty false -p modules/device-manager-ui/tsconfig.json` 本次改动的 Protocol/API 文件 **0 条诊断**（模块仍有既有非本次改动诊断）；仓外 `vite build --outDir /tmp/jetlinks-protocol-redesign-build -- --module-name device-manager-ui` 构建通过；
+  - 未覆盖边界：尚未连接真实运行态后端与真浏览器核验 `960px` / `1440px` / `2K` / `4K` 浅暗主题、三语实际折行、能力市场真实 NDJSON 流安装及接入网关 `?save=true` 跨页回传联调（commit / PR: pending）。

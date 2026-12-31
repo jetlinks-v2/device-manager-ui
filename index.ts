@@ -164,6 +164,7 @@ const getContentPanelOverrides = () => ({
   'device/list/Detail': { padding: 0, bordered: true },
   'link/Type': { padding: 0 },
   'link/Type/Detail': { padding: 0 },
+  'link/Protocol': { padding: 0 },
   'link/DashBoard': false,
 })
 
