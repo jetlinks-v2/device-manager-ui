@@ -192,6 +192,7 @@
           <a-button @click="setRuleInfoOpen(false)">{{ $t('IotDeviceDetail.common.close') }}</a-button>
         </template>
       </JlDrawerShell>
+      <component v-if="KnowledgePanels" :is="KnowledgePanels" />
     </template>
   </DetailWorkspace>
 </template>
@@ -321,7 +322,7 @@ provideDeviceConnectionObservation({
   get status() { return device.value?.connectionStatus || device.value?.status || 'disabled' },
   get observe() { return activeTab.value === 'overview' },
 })
-useDeviceDetailAgent({
+const { KnowledgePanels } = useDeviceDetailAgent({
   device,
   // 详情宿主已加载设备，助手不得在路由切换期间重新读取另一个页面的 :id。
   deviceId: () => device.value?.id,

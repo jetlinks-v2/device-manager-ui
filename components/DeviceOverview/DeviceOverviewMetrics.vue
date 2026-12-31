@@ -26,10 +26,11 @@ import { metricDiagnosticSnapshot } from '../../views/device/metrics/metricDiagn
 const props = defineProps<{ deviceId: string; bodyOnly?: boolean; previewLimit?: number; hideWhenEmpty?: boolean }>()
 const emit = defineEmits<{ openAll: [] }>()
 const { t } = useI18n()
-const { open } = useDeviceDiagnosticsPanel()
+const { open, canDiagnoseDevice } = useDeviceDiagnosticsPanel()
 const metricSupported = useMetricSupport(() => !!props.hideWhenEmpty && !!props.deviceId)
 
 function cardResultAction(result: MetricCardResult) {
+  if (!canDiagnoseDevice(props.deviceId)) return
   const snapshot = metricDiagnosticSnapshot({ ownerType: 'device', ownerId: props.deviceId }, result, t('DeviceDiagnostics.metric'))
   if (snapshot) return { label: t('DeviceDiagnostics.action'), run: () => open(snapshot) }
 }

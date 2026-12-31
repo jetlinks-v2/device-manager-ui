@@ -104,6 +104,7 @@ const diagnostics = computed<DiagnosticSnapshot>(() => {
   const device = props.device?.id === deviceId ? props.device : undefined
   return {
     kind: 'alarm',
+    recordId: props.row.alarmRecordId || props.row.id,
     deviceId,
     deviceName: device?.name || props.row.sourceName || props.row.targetName,
     productId: device?.productId || device?.productKey,

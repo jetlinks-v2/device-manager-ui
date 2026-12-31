@@ -80,7 +80,7 @@ export function detailComponents(t, overrides = {}, real = []) {
   return { mount, all, byClass, mounted, instance, load, component, tree, text: () => textContent(tree) }
 }
 
-export function detailHostDependencies(useIotDeviceDetailView, useDeviceDetailAgent = () => {}, router) {
+export function detailHostDependencies(useIotDeviceDetailView, useDeviceDetailAgent = () => ({}), router) {
   const LEAVE_KEY = Symbol('test-detail-leave-guard')
   const DetailWorkspaceStub = vue.defineComponent({
     name: 'DetailWorkspace',

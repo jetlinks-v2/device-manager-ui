@@ -15,7 +15,6 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { MetricCardResult, MetricConfig, MetricContext } from '@rule-engine-manager-ui/metric'
 import RemoteComponent from '@jetlinks-web-core/components/RemoteComponent/index.vue'
-import { knowledgePreviewEnabled } from '../Instance/Detail/DeviceDocument/useDeviceDocuments'
 import { useDeviceDiagnosticsPanel } from '../Instance/Detail/DeviceDocument/useDeviceDiagnosticsPanel'
 import { metricDiagnosticSnapshot } from './metricDiagnostics'
 import metricDimensions from '../../../metricDimensions'
@@ -26,7 +25,7 @@ const props = defineProps<{ context: MetricContext; productId?: string }>()
 const alarmAction = computed(() => props.context.ownerType === 'device' ? metricDimensions.device.configurationAction
   : props.context.ownerType === 'product' ? metricDimensions.product.configurationAction : undefined)
 const { t } = useI18n()
-const { open } = useDeviceDiagnosticsPanel()
+const { open, canDiagnoseDevice } = useDeviceDiagnosticsPanel()
 
 function cardResultAction(result: MetricCardResult) {
   const snapshot = metricDiagnosticSnapshot(props.context, result, t('DeviceDiagnostics.metric'), props.productId)
@@ -34,7 +33,8 @@ function cardResultAction(result: MetricCardResult) {
 }
 
 const panelContext = computed(() => ({ ...props.context,
-  ...(knowledgePreviewEnabled && props.context.ownerType === 'device' ? { cardResultAction } : {}),
+  cardResultAction: props.context.ownerType === 'device' && canDiagnoseDevice(props.context.ownerId)
+    ? cardResultAction : undefined,
   readScopes: props.context.readScopes || (props.context.ownerType === 'product' ? metricDimensions.product.readScopes() : props.context.ownerType === 'deviceGroup' ? metricDimensions.deviceGroup.readScopes() : undefined),
   ...(props.context.ownerType === 'product' ? { inheritance: metricDimensions.product.inheritance() } : {}),
 }))

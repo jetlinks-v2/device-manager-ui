@@ -70,7 +70,7 @@ async function bundle() {
           export default {props:['preview'],setup(props,{slots}){useDeviceDetailWidget('MessageTrend',ref(undefined),toRef(props,'preview'));return()=>h('overview-communication',[h('overview-alarms',slots.alarms?.())])}}` }
         if (args.path === 'remote') return { loader: 'js', contents: `import { h, onMounted } from 'vue'; export default {props:['remoteName','componentName','componentProps'],setup(props,{slots}){onMounted(()=>{context.metricPanels.push([props.remoteName,props.componentName,props.componentProps.deviceId,typeof props.componentProps.cardResultAction]);context.resolveDiagnosis=props.componentProps.cardResultAction;context.readPropertyHistory=props.componentProps.readCardInputHistory});return()=>h('overview-metric-preview',{'data-preview-limit':props.componentProps.previewLimit},slots.actions?.())}}` }
         if (args.path === 'property-history') return { loader: 'js', contents: `export const getPropertyData=(...args)=>{context.calls.push(['property-history', ...args]);return {status:200,result:{data:[{timestamp:20,value:12}]}}}` }
-        if (args.path === 'diagnostics') return { loader: 'js', contents: 'export const useDeviceDiagnosticsPanel=()=>({open:snapshot=>context.diagnostics.push(snapshot)})' }
+        if (args.path === 'diagnostics') return { loader: 'js', contents: 'export const useDeviceDiagnosticsPanel=()=>({canDiagnoseDevice:id=>context.diagnosisDevice.value===id,open:snapshot=>context.diagnostics.push(snapshot)})' }
         if (args.path === 'navigation') return { loader: 'js', contents: `import { computed } from 'vue'; export const useOverviewConfiguration=(id,preview)=>({canConfigure:computed(()=>!!id.value&&!preview.value),openMetrics(){context.metricNavigations++},openAlarms(){},openProperties(){}})` }
         if (args.path === 'route') return { loader: 'js', contents: 'export const useRoute=()=>context.route' }
         if (args.path === 'api') return { loader: 'js', contents: `export const iotDeviceDetailRealApi=context.api;export const formatApiTime=v=>v===undefined?'--':String(v);export const subscribeDeviceProperties=(...args)=>context.subscribe(...args)` }
@@ -97,7 +97,7 @@ test('the overview gates live readers and reuses metric preview when switching t
   const calls = [], subscriptions = [], canvasMounts = [], metricPanels = [], code = await bundle()
   const probes = []; let finishProbe
   let metricSupported = new Promise(resolve => { finishProbe = resolve })
-  const context = { probeMetrics: async id => { probes.push(id); return metricSupported }, calls, subscriptions, canvasMounts, metricPanels, metricNavigations: 0, diagnostics: [], layoutScope: vue.ref('a'), user: vue.reactive({ userInfo: { id: 'u' } }), route: vue.reactive({ fullPath: '/', params: {}, query: {} }), project: vue.ref('p'), baseApi: vue.ref('/api'),
+  const context = { probeMetrics: async id => { probes.push(id); return metricSupported }, calls, subscriptions, canvasMounts, metricPanels, metricNavigations: 0, diagnostics: [], diagnosisDevice: vue.ref(''), layoutScope: vue.ref('a'), user: vue.reactive({ userInfo: { id: 'u' } }), route: vue.reactive({ fullPath: '/', params: {}, query: {} }), project: vue.ref('p'), baseApi: vue.ref('/api'),
     api: { queryOverviewSummary: async value => { calls.push(['summary', value]); return { result: { activeDuration: { total: 0, buckets: [] }, upstream: { total: 0, buckets: [] }, downstream: { total: 0, buckets: [] }, traffic: { total: 0, upstreamBytes: 0, downstreamBytes: 0, buckets: [] } } } }, queryAlarmByDevice: async () => { calls.push(['alarms']); return { result: { data: [] } } }, getDeviceDetail: async () => { calls.push(['detail']); return { result: { productId: 'P', metadata: { properties: [{ id: 'key', expands: { isKeyMetric: true }, valueType: { type: 'int' } }] } } } }, queryDashboard: async () => { calls.push(['properties']); return { result: [] } } },
     levels: async () => { calls.push(['levels']); return [] }, subscribe: (...args) => { const item = { args, disposed: false }; subscriptions.push(item); return { unsubscribe() { item.disposed = true } } }, }
   const module = { exports: {} }
@@ -144,7 +144,10 @@ test('the overview gates live readers and reuses metric preview when switching t
   allMetrics.onClick()
   assert.equal(context.metricNavigations, 1)
   const reference = { configId: 'metric', outputId: 'state', targetType: 'device', targetId: 'A' }
-  context.resolveDiagnosis({ reference, name: 'Health', outputName: 'State', value: 'Normal', time: 10 }).run()
+  const result = { reference, name: 'Health', outputName: 'State', value: 'Normal', time: 10 }
+  assert.equal(context.resolveDiagnosis(result), undefined, 'the metric preview itself remains visible without a diagnostic deployment')
+  context.diagnosisDevice.value = 'A'
+  context.resolveDiagnosis(result).run()
   assert.equal(context.diagnostics[0].title, 'Health · State')
   assert.equal(context.diagnostics[0].deviceId, 'A')
   assert.equal(context.resolveDiagnosis({ reference: { ...reference, targetId: 'B' } }), undefined)

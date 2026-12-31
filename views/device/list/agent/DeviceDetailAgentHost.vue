@@ -1,5 +1,5 @@
 <template>
-  <!-- Renderless: owns deviceDetailChat for the embedding page lifetime. -->
+  <component v-if="KnowledgePanels" :is="KnowledgePanels" />
 </template>
 
 <script setup lang="ts">
@@ -24,7 +24,7 @@ const device = computed(() => props.deviceDetail?.id
   ? mapApiDevice(props.deviceDetail, resolveIotProjectId(route))
   : undefined)
 
-useDeviceDetailAgent({
+const { KnowledgePanels } = useDeviceDetailAgent({
   device,
   deviceId: () => props.deviceId,
   tabs: () => props.tabs,

@@ -3,6 +3,7 @@ import {
   onActivated,
   onDeactivated,
   onMounted,
+  markRaw,
   ref,
   useSlots,
   watch,
@@ -14,6 +15,7 @@ import { useRouterParams } from '@jetlinks-web/hooks'
 import { useRegistryOptions } from '@jetlinks-web-core/hooks'
 import { useAuthStore, useMenuStore, useSystemStore, useUserStore } from '@jetlinks-web-core/store'
 import { useDeviceDetailTabs } from '../../list/hooks/useDeviceDetailTabs'
+import { resolveIotProjectId } from '../../list/hooks/useIotDeviceRouting'
 import { useInstanceStore } from '../../../../store/instance'
 import { useDeviceMetadataReferences } from './useDeviceMetadataReferences'
 import { useDeviceInstanceDetailAgent } from './useDeviceInstanceDetailAgent'
@@ -92,6 +94,7 @@ export function useDeviceInstanceDetail(
     getDevice: () => instanceStore.current,
     getReadyDevice: session.getReadyDevice,
     getResolvedDeviceId: () => session.view.resolvedDeviceId.value,
+    getProjectId: () => resolveIotProjectId(route),
     getSessionEpoch: session.getSessionEpoch,
     getVisibleTabs: () => navigation.agentVisibleTabs.value,
     hasTab: navigation.hasTab,
@@ -150,6 +153,7 @@ export function useDeviceInstanceDetail(
     statusMap,
     TAG_PREVIEW_COUNT,
     permissionStore,
+    KnowledgePanels: agent.KnowledgePanels ? markRaw(agent.KnowledgePanels) : undefined,
     _arr: [...EDGE_GATEWAY_ACCESS_PROVIDERS] as string[],
     ...session.view,
     ...navigation.view,

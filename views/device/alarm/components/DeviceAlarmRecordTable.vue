@@ -93,7 +93,7 @@
             {{ $t('DeviceAlarm.workspace.handles') }}
           </a-button>
         </TableActionsItem>
-        <TableActionsItem v-if="knowledgePreviewEnabled && alarmDeviceId(record)">
+        <TableActionsItem v-if="canDiagnose && alarmDeviceId(record)">
           <a-button type="text" @click="openDiagnostics(record)">
             <template #icon><AIcon type="BulbOutlined" /></template>
             {{ $t('DeviceDiagnostics.action') }}
@@ -112,7 +112,6 @@ import StatusTag from '@jetlinks-web-core/components/StatusTag/index.vue'
 import type { ConditionFilterTerm } from '@jetlinks-web-core/components/ConditionFilter'
 import { formatApiTime } from '../../list/services/iotDeviceDetailReal.service'
 import { useDeviceDiagnosticsPanel } from '../../Instance/Detail/DeviceDocument/useDeviceDiagnosticsPanel'
-import { knowledgePreviewEnabled } from '../../Instance/Detail/DeviceDocument/useDeviceDocuments'
 import { enumText, enumValue } from '../utils'
 import { alarmDeviceId, alarmDuration, canHandleRecord } from '../workspaceUtils'
 import type { AlarmLevelOption } from '../types'
@@ -138,7 +137,7 @@ const emit = defineEmits<{
 }>()
 
 const { t: $t } = useI18n()
-const { open: openDiagnosticsPanel } = useDeviceDiagnosticsPanel()
+const { open: openDiagnosticsPanel, available: canDiagnose } = useDeviceDiagnosticsPanel()
 const tableRef = ref<{ reload?: () => void }>()
 
 defineExpose({
@@ -204,6 +203,7 @@ function openDiagnostics(record: DeviceAlarmEvent) {
   if (!deviceId) return
   openDiagnosticsPanel({
     kind: 'alarm',
+    recordId: record.alarmRecordId || record.id,
     deviceId,
     deviceName: record.sourceName || record.targetName,
     title: record.alarmName || record.alarmConfigName || $t('DeviceAlarm.title.page'),

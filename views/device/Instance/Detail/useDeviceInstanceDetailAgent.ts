@@ -1,6 +1,6 @@
 import { onScopeDispose, type ComputedRef } from 'vue'
 import { useAIStore } from '@jetlinks-web-core/store'
-import { createDeviceDetailClientToolRuntime } from './clientTools'
+import { createDeviceDetailClientToolRuntime, type DeviceClientToolContext } from './clientTools'
 import { isEdgeDiagnosisAccessProvider } from './edgeDiagnosisTool'
 import {
   DEVICE_DETAIL_AGENT_CLIENT_ID,
@@ -17,6 +17,7 @@ import type {
   AgentConversationReferenceProvider,
 } from '@jetlinks-web-core/layout/components/AiChat/agentConversationContracts'
 import type { DeviceInstanceDetailRecord } from './deviceInstanceDetailPresentation'
+import { deviceDocumentAgentExtension, deviceDocumentLibraryId, type DeviceDocumentAgent } from './DeviceDocument/deviceDocumentKnowledge'
 
 export interface UseDeviceInstanceDetailAgentOptions {
   enabled: () => boolean
@@ -24,6 +25,7 @@ export interface UseDeviceInstanceDetailAgentOptions {
   getDevice: () => DeviceInstanceDetailRecord | undefined
   getReadyDevice?: () => DeviceInstanceDetailRecord | undefined
   getResolvedDeviceId: () => string
+  getProjectId?: () => string
   getSessionEpoch?: () => number
   getVisibleTabs: () => DeviceAgentVisibleTab[]
   hasTab: (tabKey: string) => boolean
@@ -43,7 +45,9 @@ type AgentPhase = 'idle' | 'preparing' | 'querying' | 'ready'
  * 停用仅释放 preparing/querying 且仍由本实例持有的会话，ready 会话保留给同设备 KeepAlive 恢复复用。
  * 作用域卸载取消订阅、销毁运行时并只释放仍归本实例的 AI 会话。
  */
-const createAgentState = (options: UseDeviceInstanceDetailAgentOptions, aiStore: DeviceDetailAiStore) => ({
+const createAgentState = (options: UseDeviceInstanceDetailAgentOptions, aiStore: DeviceDetailAiStore,
+                          knowledge?: DeviceDocumentAgent<DeviceClientToolContext>) => ({
+  knowledge,
   options,
   aiStore,
   runtime: undefined as DeviceDetailRuntime | undefined,
@@ -85,11 +89,16 @@ const createAgentGuards = (ctx: ReturnType<typeof createAgentState>) => {
     return getReadyBoundDevice() || {}
   }
   const makeLinkHandler = (deviceId: string, sessionEpoch: number): AgentConversationMarkdownLinkHandler => {
-    const handler: AgentConversationMarkdownLinkHandler = ({ href, event }) => {
+    const handler: AgentConversationMarkdownLinkHandler = (payload) => {
+      const { href, event } = payload
       const current = getReadyDevice()
       if (ctx.disposed || !ctx.options.enabled() || !ctx.options.isActive() || ctx.activeMarkdownLinkHandler !== handler
         || !ownsReady() || !current || String(current.id || '') !== deviceId
         || ctx.options.getResolvedDeviceId() !== deviceId || getSessionEpoch() !== sessionEpoch) return false
+      if (ctx.knowledge?.markdownLinkHandler(payload)) {
+        event.preventDefault()
+        return true
+      }
       const visibleTabs = ctx.options.getVisibleTabs()
       const targetTab = resolveDeviceAgentLinkTab(href, visibleTabs, ctx.currentOrigin)
       if (!targetTab) return false
@@ -102,7 +111,7 @@ const createAgentGuards = (ctx: ReturnType<typeof createAgentState>) => {
   }
   const ensureRuntime = () => {
     if (!ctx.runtime && ctx.options.enabled()) {
-      ctx.runtime = createDeviceDetailClientToolRuntime(getGuardedDevice, ctx.options.t)
+      ctx.runtime = createDeviceDetailClientToolRuntime(getGuardedDevice, ctx.options.t, ctx.knowledge?.tools)
       ctx.clientToolsVersion = ctx.runtime.clientToolsVersion
       ctx.unsubscribeClientTools = ctx.runtime.subscribeClientTools(version => {
         ctx.clientToolsVersion = version
@@ -145,19 +154,23 @@ const createAgentCore = (
   ctx: ReturnType<typeof createAgentState>,
   guards: ReturnType<typeof createAgentGuards>,
 ) => {
-  const buildParameters = (markdownLinkHandler = ctx.activeMarkdownLinkHandler) => {
+  const buildParameters = (markdownLinkHandler = ctx.activeMarkdownLinkHandler): Record<string, unknown> | undefined => {
     const current = ctx.options.getDevice() || {}
     const currentRuntime = guards.ensureRuntime()
     if (!currentRuntime) return undefined
     const deviceId = String(current.id || ctx.options.getResolvedDeviceId() || '').trim()
     if (!deviceId) return undefined
-    return buildDeviceDetailAgentParametersSnapshot({
+    const parameters = buildDeviceDetailAgentParametersSnapshot({
       deviceId, deviceName: current.name, isEdgeSupported: isEdgeDiagnosisAccessProvider(current.accessProvider),
       visibleTabs: ctx.options.getVisibleTabs(), stateValue: current.state?.value,
       clientTools: currentRuntime.clientTools, clientToolsVersion: ctx.clientToolsVersion,
       clientToolRuntime: currentRuntime, referenceProviders: ctx.options.referenceProviders.value,
       composerAddActions: ctx.options.composerAddActions.value, markdownLinkHandler, t: ctx.options.t,
     })
+    if (!parameters) return undefined
+    return { ...parameters, projectId: ctx.options.getProjectId?.(),
+      systemPrompt: [parameters.systemPrompt, ctx.knowledge?.systemPrompt].filter(Boolean).join('\n'),
+    }
   }
   const prepare = (deviceId?: string) => {
     if (ctx.disposed || !ctx.options.enabled() || !ctx.options.isActive()) return
@@ -313,7 +326,14 @@ const createAgentLifecycle = (
 }
 
 export function useDeviceInstanceDetailAgent(options: UseDeviceInstanceDetailAgentOptions) {
-  const ctx = createAgentState(options, useAIStore())
+  const useKnowledge = deviceDocumentAgentExtension<DeviceClientToolContext>()
+  const knowledge = useKnowledge?.(() => ({
+    scopeKey: options.getProjectId?.(),
+    contextObject: { type: 'device', id: options.enabled() && options.isActive() ? options.getResolvedDeviceId() : '' },
+    libraryIds: [deviceDocumentLibraryId],
+    resourcesOnly: true,
+  }))
+  const ctx = createAgentState(options, useAIStore(), knowledge)
   const guards = createAgentGuards(ctx)
   const core = createAgentCore(ctx, guards)
   const lifecycle = createAgentLifecycle(ctx, guards, core)
@@ -323,5 +343,5 @@ export function useDeviceInstanceDetailAgent(options: UseDeviceInstanceDetailAge
     if (id) core.prepare(id)
   }
   onScopeDispose(lifecycle.dispose)
-  return { ...core, ...lifecycle }
+  return { ...core, ...lifecycle, KnowledgePanels: knowledge?.Panels }
 }

@@ -2,6 +2,7 @@ import { onScopeDispose, ref, watch, type Ref } from 'vue'
 import type { ConditionFilterChangePayload, ConditionFilterTerm } from '@jetlinks-web-core/components/ConditionFilter'
 import { getFileUrlById } from '@jetlinks-web-core/api/comm'
 import { listBoundDocuments, removeBoundDocument, saveBoundDocument,
+  importBoundDocumentToKnowledge, retryBoundDocumentKnowledge,
   type DeviceDocument, type DocumentDraft, type DocumentTarget } from '@device-manager-ui/api/deviceDocuments'
 
 export const documentTypes = {
@@ -23,8 +24,6 @@ export const documentFileUrl = (document: DeviceDocument, download = false) => {
   return download ? `${url}${url.includes('?') ? '&' : '?'}attachment=true` : url
 }
 export const documentSourceKey = (inherited?: boolean) => inherited ? 'DeviceDocuments.inherited' : 'DeviceDocuments.local'
-// 2.21 演示构建默认展示本地诊断预览，不依赖正式知识库服务。
-export const knowledgePreviewEnabled = import.meta.env.VITE_DEVICE_KNOWLEDGE_PREVIEW !== 'false'
 
 function inheritedTarget(target: DocumentTarget): DocumentTarget | undefined {
   return target.kind === 'instance' && target.productId ? { kind: 'product', id: target.productId } : undefined
@@ -68,7 +67,6 @@ export function useDeviceDocuments(target: Readonly<Ref<DocumentTarget>>) {
   const filterTerms = ref<ConditionFilterTerm[]>([])
   const tableParams = ref<{ terms: ConditionFilterTerm[] }>({ terms: [] })
   let generation = 0
-
   async function load() {
     const request = ++generation
     if (!target.value.id) return
@@ -77,7 +75,8 @@ export function useDeviceDocuments(target: Readonly<Ref<DocumentTarget>>) {
     try {
       const result = await withInheritance(target.value, listBoundDocuments)
       if (generation !== request) return
-      documents.value = [...result.base, ...(result.inherited ?? []).map(document => ({ ...document, inherited: true }))]
+      const rows = [...result.base, ...(result.inherited ?? []).map(document => ({ ...document, inherited: true }))]
+      documents.value = rows
       limited.value = result.limited
     } catch {
       if (generation === request) failed.value = true
@@ -116,8 +115,25 @@ export function useDeviceDocuments(target: Readonly<Ref<DocumentTarget>>) {
     await removeBoundDocument(scope, document.id)
     if (scope === target.value) await load()
   }
+  async function importToKnowledge(document: DeviceDocument) {
+    if (document.inherited) return
+    const scope = target.value
+    await importBoundDocumentToKnowledge(scope, document.id)
+    if (scope === target.value) await load()
+  }
+  async function retryKnowledge(document: DeviceDocument) {
+    if (document.inherited) return
+    const scope = target.value
+    await retryBoundDocumentKnowledge(scope, document.id)
+    if (scope === target.value) await load()
+  }
   return {
     documents, loading, failed, limited, filterTerms, tableParams, submitFilter, queryListPage,
-    load, save, remove,
+    load, save, remove, importToKnowledge, retryKnowledge,
   }
+}
+
+export function knowledgeStatusValue(document: DeviceDocument) {
+  const status = document.knowledgeStatus
+  return typeof status === 'string' ? status : status?.value
 }
