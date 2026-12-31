@@ -155,7 +155,10 @@
         :show-area="model.showArea"
       />
       <a-config-provider v-else :theme="tableTheme">
-        <VirtualTable :key="tableRowHeight" ref="table" size="middle" row-key="id" :columns="columns" :data-source="model.rows" :pagination="false" :row-selection="rowSelection" :scroll="tableScrollConfig" :virtual="{ itemHeight: tableRowHeight, overscan: 3, threshold: 1 }" :custom-row="() => ({ style: { height: `${tableRowHeight}px` } })" :custom-header-row="() => ({ style: { height: headerHeight + 'px' } })">
+        <VirtualTable
+          :key="tableScrollConfig ? tableRowHeight : 'empty'"
+          :style="tableScrollConfig ? undefined : { minWidth: `${tableWidth}px` }"
+          ref="table" size="middle" row-key="id" :columns="columns" :data-source="model.rows" :pagination="false" :row-selection="rowSelection" :scroll="tableScrollConfig" :virtual="{ itemHeight: tableRowHeight, overscan: 3, threshold: 1 }" :custom-row="() => ({ style: { height: `${tableRowHeight}px` } })" :custom-header-row="() => ({ style: { height: headerHeight + 'px' } })">
           <template #headerCell="{ column }">
             <div class="device-results__heading">
               <span :title="column.title">{{ column.title }}</span>
@@ -291,11 +294,8 @@ const [DefineEmpty, Empty] = createReusableTemplate()
   --splitter-pane-footer-padding: 12px 0 0 0;
 }
 .device-results__viewport { flex:1; min-width:0; min-height:0; overflow:hidden; }
-.device-results__viewport.is-empty { overflow-y:auto; }
+.device-results__viewport.is-empty { overflow:auto; overscroll-behavior:contain; }
 .device-results :deep(.ant-table-body), .device-results__card-scroll { overscroll-behavior:contain; }
-// 空态占位以表体实际可视宽度为上限，避免滚动条宽度估算造成假溢出。
-.device-results :deep(.ant-table-empty .ant-table-body) { container-type:inline-size; }
-.device-results :deep(.ant-table-placeholder .ant-table-expanded-row-fixed) { max-inline-size:100cqi; }
 .device-results :deep(.ant-table-wrapper .ant-table-thead > tr > :is(th, td)) {
   padding: 0 12px;
   background: var(--shell-table-head-bg, transparent);
