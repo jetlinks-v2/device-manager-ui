@@ -32,28 +32,25 @@
                 />
             </a-form-item>
             <a-form-item
-	              v-if="displayTypes.length > 1"
+                v-if="protocolId || typePickTypes.length > 1"
                 :label="$t('Save.index.903552-5')"
                 name="type"
                 :rules="[
                     { required: true, message: $t('Save.index.903552-6'), trigger: 'blur' },
                 ]"
             >
-                <!-- 新增/编辑统一：单行字体图标；新增可点击切换，编辑只读 -->
-                <div
-                    class="protocol-type-inline-row"
-                    :class="{ 'protocol-type-inline-row--readonly': !!protocolId }"
-                >
+                <span v-if="protocolId" class="protocol-type-inline-item">
+                    <AIcon :type="protocolTypeFontIcon(currentTypeId())" class="protocol-type-inline-icon" />
+                    <span>{{ typeLabel(currentTypeId()) }}</span>
+                </span>
+                <div v-else class="protocol-type-inline-row">
                     <span
-                        v-for="t in displayTypes"
+                        v-for="t in typePickTypes"
                         :key="t"
-                        class="protocol-type-inline-item"
-                        :class="{
-                            'is-active': currentTypeId() === t,
-                            'is-clickable': !protocolId,
-                        }"
+                        class="protocol-type-inline-item is-clickable"
+                        :class="{ 'is-active': currentTypeId() === t }"
                         role="button"
-                        :tabindex="protocolId ? -1 : 0"
+                        tabindex="0"
                         @click="onTypeItemClick(t)"
                         @keydown.enter.prevent="onTypeItemClick(t)"
                         @keydown.space.prevent="onTypeItemClick(t)"
@@ -145,11 +142,10 @@ import MarketplaceProtocolInstallModal from '../components/MarketplaceProtocolIn
 import { save, update } from '../../../../api/link/protocol';
 import { FormDataType } from '../type.d';
 import { useI18n } from 'vue-i18n';
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useTabSaveSuccessBack } from '@jetlinks-web-core/hooks'
 import { useProtocolTypeProviders } from '../useProtocolTypeProviders';
 import { protocolTypeFontIcon } from '../protocolTypeAssets';
-import { PROTOCOL_TYPE_ORDER } from '../protocolTypes';
 import { cloneDeep } from 'lodash-es';
 import { I18nTextField } from '@jetlinks-web-core/components';
 
@@ -270,17 +266,7 @@ function applyProtocolData(value?: Record<string, any>) {
 
 const isMarketplaceType = computed(() => currentTypeId() === 'marketplace');
 
-/** 编辑态：固定三种 + 可能的历史未知类型 */
-const typeRowTypes = computed(() => {
-    const cur = currentTypeId();
-    const base = [...PROTOCOL_TYPE_ORDER] as string[];
-    if (cur && !base.includes(cur)) {
-        base.push(cur);
-    }
-    return base;
-});
-
-/** 新建：仅展示后端支持的类型，与编辑同一套视觉 */
+/** 新建：展示当前环境支持的类型。 */
 const typePickTypes = computed(() => {
     let values = [...supportedTypes.value];
     const cur = currentTypeId();
@@ -289,10 +275,6 @@ const typePickTypes = computed(() => {
     }
     return values;
 });
-
-const displayTypes = computed(() =>
-    protocolId.value ? typeRowTypes.value : typePickTypes.value,
-);
 
 function onTypeItemClick(t: string) {
     if (protocolId.value) return;
@@ -403,9 +385,6 @@ watch(
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-}
-.protocol-type-inline-row--readonly .protocol-type-inline-item {
-    cursor: not-allowed;
 }
 .protocol-type-inline-item {
     display: inline-flex;
