@@ -3,7 +3,9 @@ import {
   createDomainAgentToolResult,
   resolveDomainAgentMessage,
 } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools'
+import { queryDeviceInstanceStates } from '../../api/deviceInstanceMonitoring'
 import { iotDeviceDetailRealApi } from '../../views/device/list/services/iotDeviceDetailReal.service'
+import { resolveSearchPage } from '../deviceSearchResult'
 import { asRecord, inputError, normalizeText, runDeviceTool, unwrapResult } from './deviceAnalysis.shared'
 
 const MAX_SESSION_ITEMS = 20
@@ -20,12 +22,24 @@ const latestTimestamp = (values: unknown[]): number | undefined => {
   return times.length ? Math.max(...times) : undefined
 }
 
-/** Read current platform state independently of sessions; backend asset/query permissions remain authoritative. */
+/** Read the stored state without reconciling live connections. checkedAt is the platform read time. */
 export async function readDeviceState(deviceId: string) {
-  const response = unwrapResult<unknown>(await iotDeviceDetailRealApi.getDeviceState(deviceId))
-  const state = asRecord(response)
-  const value = normalizeText(typeof response === 'string' ? response : state.value)
-  if (!value) throw new Error(resolveDomainAgentMessage('DeviceConnectionAgent.stateUnavailable'))
+  const response = await queryDeviceInstanceStates({
+    paging: false, includes: ['id', 'state'],
+    terms: [{ column: 'id', termType: 'in', value: [deviceId] }],
+  }, { hiddenError: true })
+  const { success, status } = asRecord(response)
+  if (success === false || (status != null && Number(status) !== 200)) {
+    throw Object.assign(new Error(resolveDomainAgentMessage('DeviceConnectionAgent.stateUnavailable')), { status })
+  }
+  const { list, total } = resolveSearchPage(response)
+  const row = list.length === 1 ? asRecord(list[0]) : undefined
+  const state = asRecord(row?.state)
+  const value = typeof row?.state === 'string' ? row.state : state.value
+  if (!row || row.id !== deviceId || (total != null && total !== 1) ||
+    (value !== 'online' && value !== 'offline' && value !== 'notActive')) {
+    throw new Error(resolveDomainAgentMessage('DeviceConnectionAgent.stateUnavailable'))
+  }
   return {
     value,
     text: normalizeText(state.text) || value,

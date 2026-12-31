@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import i18n from '@jetlinks-web-core/locales'
+import zh from '../locales/lang/zh.json'
 import { createDomainAgentToolResult, bindDomainAgentTimeRange } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools'
 import { createDeviceDetailAgentTools } from '../views/device/list/agent/deviceDetailAgent.tools.ts'
 import { toAiClientToolSessionDefinition } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi'
 import { createDeviceDetailLogService } from '../views/device/list/agent/deviceDetailLog.service.ts'
+import { createDeviceDomainTools } from '../views/device/Domain/agentDeviceDomainTools.ts'
 import { pageCoverage } from '../views/device/list/agent/deviceDetailAgent.shared.ts'
 import { createDeviceDetailAlarmService } from '../views/device/list/agent/deviceDetailAlarm.service.ts'
 import { iotDeviceDetailRealApi } from '../views/device/list/services/iotDeviceDetailReal.service.ts'
@@ -21,6 +24,114 @@ test('connection aliases remain limited to the legacy contract and connection st
 
 const service = createDeviceDetailLogService({ id: 'asset-1' })
 const range = { timeRange: 'custom', startTime: 1797157799361, endTime: 1797244199361 }
+
+const connectionTool = 'device_online_offline_summary'
+const home = createDeviceDomainTools().find(tool => tool.id === connectionTool)
+const deviceContext = { currentRoute: {}, findMenu: code => code === 'device/Instance' ? { code } : undefined }
+const readConnection = (userMessage) => home.execute({ ...range, deviceId: 'asset-1' }, deviceContext, {
+  environment: { timeZone: 'Asia/Tokyo', turnStartedAt: range.endTime + 60000 },
+  executionContext: { locale: 'zh', userMessage },
+})
+
+function storedDevice(t, device) {
+  t.mock.method(i18n.global, 't', (key, args) => String(zh[key] ?? key).replace(/\{(\d+)\}/g, (_, i) => args[i]))
+  return t.mock.method(iotDeviceDetailRealApi, 'getStoredDeviceModel', async id => {
+    assert.equal(id, 'asset-1')
+    return { success: true, status: 200, result: device }
+  })
+}
+
+test('only the home tool requires a single authorized device and it rechecks the menu before reading', async t => {
+  const model = storedDevice(t, {})
+  const query = t.mock.method(iotDeviceDetailRealApi, 'queryLog', async () => assert.fail('unexpected query'))
+  assert.equal(createDeviceDomainTools({ includeDeviceTools: false }).some(tool => tool.id === connectionTool), false)
+  const detail = createDeviceDetailAgentTools(service).find(tool => tool.id === connectionTool)
+  assert.equal(detail.inputs.some(input => input.id === 'deviceId'), false)
+  assert.equal(home.inputs.find(input => input.id === 'deviceId').required, true)
+  assert.equal(home.annotations.readOnlyHint, true)
+  for (const deviceId of [undefined, ['asset-1', 'asset-2']]) {
+    await assert.rejects(home.execute({ ...range, deviceId }, deviceContext), { code: 'device.device_id_required' })
+  }
+  await assert.rejects(home.execute({ ...range, deviceId: 'asset-1' }, { findMenu: () => undefined }))
+  assert.equal(model.mock.callCount(), 0)
+  assert.equal(query.mock.callCount(), 0)
+})
+
+test('home compares the two latest stored events, including reconnection, without exposing log content', async t => {
+  const model = storedDevice(t, { id: 'asset-1', name: '一号泵', state: { value: 'online' } })
+  let onlineAt = range.endTime
+  const offlineAt = range.startTime
+  const query = t.mock.method(iotDeviceDetailRealApi, 'queryLog', async (deviceId, params) => {
+    assert.equal(deviceId, 'asset-1')
+    assert.equal(params.pageSize, 1)
+    assert.equal(params.pageIndex, 0)
+    assert.deepEqual(params.sorts, [{ name: 'timestamp', order: 'desc' }, { name: 'id', order: 'asc' }])
+    assert.deepEqual(params.terms[0].value, [range.startTime, range.endTime])
+    const type = params.terms[1].value
+    const timestamp = type === 'online' ? onlineAt : offlineAt
+    return { result: { total: 3, data: [{ deviceId, timestamp, type: { value: type }, content: 'private payload' }] } }
+  })
+  const result = await readConnection()
+  assert.equal(model.mock.callCount(), 1)
+  assert.equal(query.mock.callCount(), 2)
+  assert.deepEqual(result.summary, {
+    description: result.evidence.claims[0].value, queriedAt: result.summary.queriedAt,
+    deviceId: 'asset-1', deviceName: '一号泵', storedState: 'online', onlineCount: 3, offlineCount: 3,
+    onlineAt, offlineAt, lastStoredEvent: 'online', sinceOfflineMs: 86400000,
+  })
+  const [binding] = result.outputBindings
+  assert.equal(binding.label, '一号泵')
+  assert.deepEqual(binding.requestedRange, { start: offlineAt, end: onlineAt, zoneId: 'Asia/Tokyo', label: 'custom' })
+  const [claim] = result.evidence.claims
+  assert.equal(claim.binding, binding.name)
+  assert.equal(claim.role, 'summary')
+  assert.equal(claim.visibility, 'user')
+  assert.match(claim.value, /一号泵.*19:29:59\.361.*Asia\/Tokyo.*上线 3 次.*离线 3 次/)
+  assert.match(claim.value, /最近已存事件为上线.*24:00:00\.000.*不代表持续离线.*已存连接状态为在线/)
+  assert.match(result.summary.queriedAt, /GMT\+09:00/)
+  assert.ok(claim.value.includes(result.summary.queriedAt))
+  assert.doesNotMatch(claim.value, /asset-1/)
+  assert.equal(JSON.stringify(result).includes('private payload'), false)
+  onlineAt = offlineAt
+  const tie = await readConnection()
+  assert.equal(tie.summary.lastStoredEvent, undefined)
+  assert.match(tie.evidence.claims[0].value, /同刻.*无法判定先后/)
+})
+
+test('empty stored logs do not establish an outage and incomplete, denied or misbound pages cannot prove zero', async t => {
+  storedDevice(t, { id: 'asset-1', name: '一号泵', state: 'offline' })
+  let offline = { total: 0, data: [] }
+  t.mock.method(iotDeviceDetailRealApi, 'queryLog', async (_, params) =>
+    params.terms[1].value === 'offline' ? offline : { total: 0, data: [] })
+  const empty = await readConnection()
+  assert.equal(empty.summary.offlineCount, 0)
+  assert.equal(empty.summary.lastStoredEvent, undefined)
+  assert.equal(empty.summary.sinceOfflineMs, undefined)
+  assert.match(empty.evidence.claims[0].value, /上线 0 次.*未记录.*离线 0 次.*未记录.*已存连接状态为离线/)
+  assert.doesNotMatch(empty.evidence.claims[0].value, /同刻|相隔|最近已存事件为/)
+  assert.equal(empty.evidence.supportsAbsenceClaim, false)
+  const row = { deviceId: 'asset-1', type: 'offline', timestamp: range.endTime }
+  offline = { total: 1, data: [row] }
+  const atEnd = await readConnection()
+  assert.equal(atEnd.summary.sinceOfflineMs, 0)
+  assert.equal(atEnd.summary.description, atEnd.evidence.claims[0].value)
+  assert.match(atEnd.evidence.claims[0].value, /最近已存事件为离线.*00:00:00\.000/)
+  for (offline of [
+    { data: [] }, { total: 1, data: [] }, { success: false, status: 403, result: { total: 0, data: [] } },
+    ...[{ deviceId: 'other' }, { timestamp: range.endTime + 1 }, { type: 'online' }].map(change => ({ total: 1, data: [{ ...row, ...change }] })),
+  ]) await assert.rejects(readConnection())
+})
+
+test('only the authorized subject or an explicit matching identifier may label the stored event summary', async t => {
+  const device = { id: 'asset-1', name: 'asset-1' }
+  storedDevice(t, device)
+  t.mock.method(iotDeviceDetailRealApi, 'queryLog', async () => ({ total: 0, data: [] }))
+  assert.equal((await readConnection('asset-10')).evidence.claims, undefined)
+  assert.equal((await readConnection('asset-1')).evidence.claims[0].label, 'asset-1')
+  device.id = 'other'
+  await assert.rejects(readConnection('asset-1'), /ID mismatch/)
+})
+
 const getStream = async () => {
   const result = await service.logsQuery({ ...range, mode: 'all', order: 'asc', direction: 'up' })
   assert.equal(result.success, true)

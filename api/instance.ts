@@ -43,6 +43,10 @@ export const detail = (id: string, hiddenError?: any) => request.get<DeviceInsta
  */
 export const query = (data?: Record<string, any>) => request.post('/device-instance/_query', data)
 
+/** 只读分页目录，保留原始枚举、接入信息和服务端总数。 */
+export const queryDeviceDirectory = (data: Record<string, unknown>, signal?: AbortSignal) =>
+    request.post('/device/instance/_directory', data, { signal })
+
 // 列表只消费设备与产品字段，其他详情按需展开。
 export const deviceListQueryContext = {
   includeTags: false,

@@ -40,12 +40,25 @@ function transport(t, handlers) {
   Object.assign(request, handlers)
   t.after(() => { Object.assign(request, initial) })
 }
-function domain(toolName, args, codes = ['device/Instance']) {
+function domain(toolName, args, codes = ['device/Instance'], userMessage) {
   const menus = codes.map(code => ({ code }))
   const tool = createDeviceDomainTools().find(tool => tool.id === toolName)
   assert.ok(tool)
-  return tool.execute(args, { currentRoute: {}, menus, findMenu: id => menus.find(m => m.code === id) }, { id: 'domain', toolName })
+  return tool.execute(args, { currentRoute: {}, menus, findMenu: id => menus.find(m => m.code === id) },
+    { id: 'domain', toolName, executionContext: { userMessage } })
 }
+
+test('首页和详情聚合共用同一套时间参数及其说明', t => {
+  const detail = instance(t).tools.find(tool => tool.id === aggregate)
+  const home = createDeviceDomainTools().find(tool => tool.id === aggregate)
+  for (const id of ['timeRange', 'startTime', 'endTime']) {
+    const expected = detail.inputs.find(input => input.id === id)
+    const actual = home.inputs.find(input => input.id === id)
+    assert.ok(expected.description)
+    assert.equal(actual.description, expected.description)
+    assert.deepEqual(actual.valueType, expected.valueType)
+  }
+})
 
 test('传统详情仅发布一个模型入口，内联按分区采样，Markdown 与 JSON 导出选中分区的全量原文', async t => {
   const { tools, call } = instance(t)
@@ -92,6 +105,27 @@ test('传统详情仅发布一个模型入口，内联按分区采样，Markdown
   assert.equal(written.length, 2)
 })
 
+test('首页与详情检索保留物模型声明的单位，未声明时不推断，详情仍从页面取主体', async t => {
+  const source = { properties: [
+    { id: 'alpha', valueType: { type: 'double', unit: 'm/s' } },
+    { id: 'beta', dataType: { type: 'float', expands: { unit: 'V', unitText: 'Volt' } } },
+    { id: 'other', name: '电压(V)', valueType: 'double' },
+  ] }
+  transport(t, { get: async () => ({ success: true, result: { id: 'A', metadata: source } }) })
+  const { tools, call } = instance(t, ref({ id: 'A', metadata: source }))
+  for (const id of [model, search]) {
+    assert.equal(tools.find(tool => tool.id === id).parameterSchema?.oneOf, undefined)
+    const args = id === model ? { section: 'properties' } : {}
+    for (const result of [await call(id, args), await domain(id, { ...args, deviceId: 'A' })]) {
+      const binding = result.outputBindings.find(item => item.shape === 'schema.field-descriptors')
+      const rows = result.__clientToolOutputs[binding.path.split('.').at(-1)]
+      assert.deepEqual(rows.map(row => row.unit), ['m/s', 'V', undefined])
+      assert.equal(rows[1].unitLabel, 'Volt')
+      assert.equal(binding.fields.find(field => field.name === 'unit').role, 'label')
+    }
+  }
+})
+
 test('默认全区导出保留旧字段、嵌套类型和 JSON 原序，文件不受内联条数限制', async t => {
   const legacy = {
     properties: [
@@ -104,7 +138,7 @@ test('默认全区导出保留旧字段、嵌套类型和 JSON 原序，文件�
     tags: [{ id: 0, key: 'old', dataType: 'string' }],
   }
   const { call } = instance(t, ref({ id: 'A', metadata: legacy }))
-  transport(t, { get: async () => ({ result: { metadata: legacy } }) })
+  transport(t, { get: async () => ({ result: { id: 'A', metadata: legacy } }) })
   const writes = []
   const files = { upload: async (path, text) => { writes.push(text); return { path } } }
   const md = await call(model, { limit: 1, writeToPath: 'all.md' }, files)
@@ -191,7 +225,7 @@ test('详情和 Domain 先排除无标识命中再限量，状态、摘要与投
     { id: 0, key: 'other' }, { id: null, key: 0 }, { name: 'onlyName' },
   ] }
   const { call } = instance(t, ref({ id: 'A', metadata: source }))
-  transport(t, { get: async () => ({ result: { metadata: source } }) })
+  transport(t, { get: async () => ({ result: { id: 'A', metadata: source } }) })
   for (const [keyword, limit, expected] of [['temp', 1, ['temp2']], ['0', 2, ['0', '0']], ['onlyName', 1, []]]) {
     const args = { keyword, limit }
     for (const result of [await call(search, args), await domain(search, { ...args, deviceId: 'A' })]) {
@@ -245,12 +279,12 @@ test('引用与两种工具使用相同类型和访问文字，保留 Domain 主
   const md = (await domain(model, { deviceId: 'A', section: 'events' })).__clientToolOutputs.output4
   assert.match(md, /warn \| code:int/)
   assert.doesNotMatch((await call(model, { section: 'events' })).__clientToolOutputs.output4, /warn|code:int/)
-  assert.deepEqual(paths, Array(3).fill('/device-instance/A/detail'))
+  assert.deepEqual(paths, Array(3).fill('/device-instance/A/stored-model'))
 })
 
 test('Domain 显式主体缺对应 ID 时读取和搜索均报参数错误，不请求另一主体', async t => {
   const paths = []
-  transport(t, { get: async url => { paths.push(url); return { result: { metadata } } } })
+  transport(t, { get: async url => { paths.push(url); return { result: { id: 'D', metadata } } } })
   for (const tool of [model, search]) {
     for (const absent of [undefined, ' \t']) {
       for (const args of [
@@ -370,6 +404,81 @@ for (const entry of ['传统详情', 'Domain']) {
       assert.equal((await run({ ...input, propertyId: 'temp' }, {})).status, 'ok')
       const [from, to] = queries.pop()
       assert.equal(to - from, duration)
+    }
+  })
+
+  test(entry + '整段按来源返回标量和请求范围，省略、空值与显式粒度仍走时间序列', async t => {
+    const queries = []
+    const { run, reject } = aggregateSession(t, async (_, { query }) => {
+      queries.push(query)
+      return { result: [query.interval === null
+        ? { temp: 0, humidity: 1.5, unrelated: 'private' }
+        : { time: query.from, temp: 0 }] }
+    })
+    const args = { ...range, propertyId: 'temp', agg: 'MAX', interval: 'whole' }
+    await reject({ ...args, propertyIds: ['geo'], agg: 'LAST' }, 'AGGREGATE_INTERVAL_INVALID')
+    const result = await run({ ...args, propertyIds: ['humidity'] })
+    assert.deepEqual(queries, [{ from: range.startTime, to: range.endTime, interval: null }])
+    assert.equal(result.status, 'ok')
+    assert.equal(result.complete, true)
+    assert.equal(result.outputBindings.length, 1)
+    const [binding] = result.outputBindings
+    assert.equal(binding.shape, 'time-series.summary')
+    assert.deepEqual(binding.fields.map(field => field.name), ['propertyId', 'propertyName', 'formattedValue'])
+    assert.deepEqual(result.summary.properties.map(property => property.aggregate), ['MAX', 'MAX'])
+    assert.deepEqual(binding.requestedRange, { start: range.startTime, end: range.endTime, zoneId: 'Asia/Tokyo' })
+    assert.equal(binding.ordering, undefined)
+    assert.equal(binding.observedRange, undefined)
+    assert.equal(result.evidence.facts.bucketCount, undefined)
+    assert.equal(binding.recordPath, '$.data')
+    assert.equal(Object.keys(result.__clientToolOutputs).length, 1)
+    assert.deepEqual(JSON.parse(JSON.stringify(result.__clientToolOutputs.output1.data)), [
+      { propertyId: 'temp', propertyName: '热|度', value: 0, formattedValue: '0 C', unit: 'C' },
+      { propertyId: 'humidity', propertyName: '湿度', value: 1.5, formattedValue: '1.5' },
+    ])
+    const count = await run({ ...args, agg: 'COUNT' })
+    assert.equal(count.__clientToolOutputs.output1.data[0].unit, 'count')
+    assert.equal(count.__clientToolOutputs.output1.data[0].formattedValue, '0')
+    for (const override of [{}, { interval: null }, { interval: '' }, { interval: '1d' }]) {
+      const series = await run({ startTime: range.startTime, endTime: range.endTime, propertyId: 'temp', ...override })
+      assert.equal(queries.at(-1).interval, override.interval || '1m')
+      assert.deepEqual(series.outputBindings.map(binding => binding.shape), ['time-series.aggregate'])
+    }
+  })
+
+  test(entry + '整段按聚合方法区分计数与同名物理单位', async t => {
+    const { run } = aggregateSession(t, async () => ({ result: [{ quantity: 4 }] }), {
+      properties: [{ id: 'quantity', valueType: { type: 'int', unit: 'count', unitName: '件' } }],
+    })
+    const args = { ...range, propertyId: 'quantity', interval: 'whole' }
+    const peak = await run({ ...args, agg: 'MAX' })
+    assert.equal(peak.__clientToolOutputs.output1.data[0].formattedValue, '4 件')
+    const count = await run({ ...args, agg: 'COUNT' })
+    assert.equal(count.__clientToolOutputs.output1.data[0].formattedValue, '4')
+  })
+
+  test(entry + '整段不从分桶、缺列或不完整分页取值，空结果不补零', async t => {
+    let response
+    const { run } = aggregateSession(t, async () => ({ result: response }))
+    const args = { ...range, propertyId: 'temp', interval: 'whole' }
+    for (response of [[{ time: range.startTime, temp: 5 }], [{ timestamp: range.startTime, temp: 5 }],
+      [{ createTime: range.startTime, temp: 5 }], [{ temp: 1 }, { temp: 2 }], [{ temp: true }], [{ temp: '5' }],
+      [{}], [{ other: 1 }], { total: 2, data: [{ temp: 5 }] }]) {
+      const partial = await run(args)
+      assert.equal(partial.status, 'partial')
+      assert.equal(partial.evidence.supportsAbsenceClaim, false)
+      assert.equal(partial.evidence.outputBindings?.length || 0, 0)
+    }
+    for (response of [[{ temp: 1.5 }], [{ temp: -1 }]]) {
+      const count = await run({ ...args, agg: 'COUNT' })
+      assert.equal(count.status, 'partial')
+      assert.equal(count.evidence.outputBindings?.length || 0, 0)
+    }
+    for (response of [[], [{ temp: null }]]) {
+      const empty = await run(args)
+      assert.equal(empty.status, 'empty')
+      assert.equal(empty.summary.total, 0)
+      assert.equal(empty.evidence.outputBindings?.length || 0, 0)
     }
   })
 
@@ -555,6 +664,116 @@ for (const entry of ['传统详情', 'Domain', '统一详情', '通用分析']) 
   })
 }
 
+test('首页和详情从同一设备、同一属性的已声明记录绑定数值列，原始行和分页范围保持不变', async t => {
+  const tool = 'device_property_raw_records'
+  const { call } = instance(t)
+  const args = { propertyId: 'temp', startTime: range.startTime, endTime: range.endTime }
+  const reading = { deviceId: 'current', property: 'temp', type: 'double', unit: 'kW', unitLabel: '千瓦' }
+  const data = [
+    { ...reading, timestamp: range.endTime, value: 0, formatValue: '0.00 千瓦' },
+    { ...reading, timestamp: range.startTime, value: 1.5, formatValue: '1.50 千瓦' },
+  ]
+  let requests = 0
+  transport(t, { post: async (url, body) => {
+    requests++
+    assert.equal(url, '/device/instance/current/property/temp/_query')
+    assert.deepEqual(body.terms, [{ column: 'timestamp', termType: 'btw', value: [range.startTime, range.endTime] }])
+    return { result: { total: 3, data } }
+  } })
+  await assert.rejects(() => domain(tool, { ...args, deviceId: 'current' }, ['device/Product']), /noDevicePermission/)
+  assert.equal(requests, 0)
+  for (const result of [await domain(tool, { ...args, deviceId: 'current' }), await call(tool, args)]) {
+    assert.equal(result.complete, false)
+    assert.equal(result.truncated, true)
+    assert.equal(result.summary.total, 3)
+    const [binding] = result.outputBindings
+    assert.deepEqual(binding.fields.map(field => field.name), ['timestamp', 'formattedValue', 'value'])
+    assert.equal(binding.fields[0].encoding, 'epoch-millis')
+    assert.equal(binding.fields[1].type, 'string')
+    const value = binding.fields[2]
+    assert.deepEqual([value.type, value.role, value.unit, value.unitLabel], ['number', 'measure', 'kw', '千瓦'])
+    assert.equal(value.aggregation, undefined)
+    assert.deepEqual(result.evidence.outputBindings, result.outputBindings)
+    assert.deepEqual(result.__clientToolOutputs.output0.map(row => [row.value, row.formattedValue, row.unit]),
+      [[0, '0.00 千瓦', 'kW'], [1.5, '1.50 千瓦', 'kW']])
+  }
+  assert.equal(requests, 2)
+})
+
+test('首页历史明细只标注本轮点名且原始行归属一致的设备，身份与单位分别核对', async t => {
+  const row = { deviceId: 'meter_1-A', property: 'level', type: 'double', value: 0, timestamp: range.endTime }
+  const args = { ...range, deviceId: row.deviceId, propertyId: row.property }
+  let data = [row]
+  transport(t, { post: async () => ({ result: { total: data.length, data } }) })
+  const read = message => domain('device_property_raw_records', args, undefined, message)
+  for (const unit of [undefined, 'm']) {
+    data = [{ ...row, unit }]
+    const result = await read('查meter_1-A的读数')
+    assert.match(result.outputBindings[0].label, / · meter_1-A$/)
+    assert.equal(result.evidence.outputBindings[0].label, result.outputBindings[0].label)
+    assert.equal(result.__clientToolOutputs.output0[0].deviceId, undefined)
+    assert.equal(result.outputBindings[0].fields.length, unit ? 3 : 2)
+  }
+  for (const message of [undefined, 'other', 'meter_1-A2', 'X-meter_1-A']) {
+    assert.equal((await read(message)).outputBindings[0].label, undefined)
+  }
+  for (const invalid of [[], ...[{ deviceId: undefined }, { property: undefined }]
+    .map(change => [row, { ...row, ...change }])]) {
+    data = invalid
+    assert.equal((await read(row.deviceId)).outputBindings[0]?.label, undefined)
+  }
+})
+
+test('历史明细、摘要和仅计数均拒绝明确指向其他设备或属性的响应', async t => {
+  const row = { deviceId: 'current', property: 'temp', timestamp: range.endTime, value: 3 }
+  const args = { ...range, deviceId: row.deviceId, propertyId: row.property }
+  const { call } = instance(t)
+  let data
+  transport(t, { post: async () => ({ result: { total: data.length, data } }) })
+  for (const conflict of [{ deviceId: 'other' }, { property: 'other' }]) {
+    data = [row, { ...row, ...conflict }]
+    await assert.rejects(() => domain('device_property_raw_records', args), /Invalid device property query response/)
+    await assert.rejects(() => domain('device_property_history_summary', args), /Invalid device property query response/)
+    const result = await call('device_property_raw_records', { ...range, propertyId: row.property })
+    assert.equal(result.success, false)
+    assert.equal(result.__clientToolOutputs, undefined)
+    data = [data[1]]
+    await assert.rejects(() => domain('device_property_history_summary', { ...args, sampleLimit: 0 }),
+      /Invalid device property query response/)
+  }
+})
+
+test('原始记录缺证明或同页口径不一时只保留时间和展示列，不按首行、格式文本或当前物模型推断', async t => {
+  const tool = 'device_property_raw_records'
+  const { call } = instance(t)
+  const first = { deviceId: 'current', property: 'temp', type: 'double', unit: '℃', timestamp: range.endTime, value: 1 }
+  let data = []
+  transport(t, { post: async () => ({ result: { total: data.length, data } }) })
+  for (const unit of ['MW', 'mW']) {
+    data = [{ ...first, unit }]
+    const result = await call(tool, { propertyId: 'temp' })
+    const field = result.outputBindings[0].fields.find(column => column.name === 'value')
+    assert.equal(field.unitLabel, unit)
+  }
+  for (const invalid of [{ unit: 'u'.repeat(33) }, { unitLabel: 'x'.repeat(121) }]) {
+    data = [{ ...first, ...invalid }]
+    const result = await call(tool, { propertyId: 'temp' })
+    assert.deepEqual(result.outputBindings[0].fields.map(field => field.name), ['timestamp', 'formattedValue'])
+    assert.equal(result.__clientToolOutputs.output0[0].value, first.value)
+  }
+  for (const changes of [
+    { deviceId: undefined }, { property: undefined },
+    { type: 'float' }, { type: 'enum' }, { type: undefined }, { unit: '%' }, { unit: ' ' },
+    { unitLabel: 'other' }, { value: '1' }, { value: null }, { value: false }, { value: Infinity },
+    { value: undefined, formatValue: '42.00 ℃' },
+  ]) {
+    data = [first, { ...first, timestamp: range.startTime, ...changes }]
+    const result = await call(tool, { propertyId: 'temp' })
+    assert.deepEqual(result.outputBindings[0].fields.map(field => field.name), ['timestamp', 'formattedValue'])
+    assert.equal(result.__clientToolOutputs.output0.length, 2)
+  }
+})
+
 test('传统聚合绑定当前设备，标量保持参数、零值、单位、时区和非数值降级，错误参数不发请求', async t => {
   const { call } = instance(t)
   const requests = []
@@ -605,14 +824,14 @@ test('布尔 LAST 保留 false 和空值，非空桶未通过动态指标校验�
 test('Domain 聚合先校验菜单与主体，随后读取设备模型和空统计，不复用传统详情身份', async t => {
   const paths = []
   transport(t, {
-    get: async url => { paths.push(url); return { result: { metadata } } },
+    get: async url => { paths.push(url); return { result: { id: 'D', metadata } } },
     post: async url => { paths.push(url); return { result: [] } },
   })
   await assert.rejects(() => domain(aggregate, {}, ['device/Product']), /noDevicePermission/)
   await assert.rejects(() => domain(aggregate, { deviceId: ' ' }), { code: 'device.device_id_required' })
   assert.deepEqual(paths, [])
   const result = await domain(aggregate, { ...range, deviceId: ' D ', propertyId: 'temp' })
-  assert.deepEqual(paths, ['/device-instance/D/detail', '/device-instance/D/agg/_query'])
+  assert.deepEqual(paths, ['/device-instance/D/stored-model', '/device-instance/D/agg/_query'])
   assert.equal(result.status, 'empty')
   assert.equal(result.summary.total, 0)
   assert.equal(result.complete, true)
@@ -695,7 +914,7 @@ test('两个复杂属性共享一万条原始记录上限，未知总数撞限�
 test('超过内联条数的聚合先校验指标再产出流，实际模型可完整接收预算内的 500 条记录', async t => {
   const { call } = instance(t)
   const rows = Array.from({ length: 500 }, (_, i) => ({ time: range.startTime + i * 60000, temp: i }))
-  transport(t, { get: async () => ({ result: { metadata } }), post: async () => ({ result: rows }) })
+  transport(t, { get: async () => ({ result: { id: 'D', metadata } }), post: async () => ({ result: rows }) })
   const args = { ...range, endTime: rows.at(-1).time, propertyId: 'temp', limit: 2 }
   const prepared = await domain(aggregate, { ...args, deviceId: 'D' })
   assert.equal(prepared.data.kind, 'ai-client-tool-record-stream/v1')
@@ -832,7 +1051,7 @@ test('统一详情聚合复用页面模型，通用聚合按参数读模型，�
     assert.equal(result.__clientToolOutputs.output0[0].temp_max, 25)
     assert.deepEqual(result.outputBindings[0].fields.slice(1).map(f => f.name), ['temp_avg', 'temp_max'])
   }
-  assert.deepEqual(paths, ['/device-instance/page/agg/_query', '/device-instance/general/detail', '/device-instance/general/agg/_query'])
+  assert.deepEqual(paths, ['/device-instance/page/agg/_query', '/device-instance/general/stored-model', '/device-instance/general/agg/_query'])
 })
 
 test('统一详情与通用聚合拒绝失败回执，轨迹总数为空白时继续读下一页，不把首批作为完整结果', async t => {
@@ -890,5 +1109,5 @@ test('通用模型与历史记录用显式设备加载元数据，宿主执行�
   assert.equal(history.data.kind, 'ai-client-tool-record-stream/v1')
   assert.equal(history.summary.deviceId, 'D')
   assert.equal(history.summary.propertyId, 'temp')
-  assert.deepEqual(paths, ['/device-instance/D/detail', '/device-instance/D/detail'])
+  assert.deepEqual(paths, ['/device-instance/D/stored-model', '/device-instance/D/stored-model'])
 })

@@ -30,11 +30,11 @@ test('schema lookup searches before limiting and preserves the legacy candidate 
 test('detail tools reuse page metadata and observe replacement after a model refresh', async () => {
   let device = mapApiDevice({ id: 'device-1', metadata: JSON.stringify(metadata('temperature')) }, 'project-1')
   const service = createDeviceDetailAgentService(device, { getDevice: () => device })
-  const originalDetail = iotDeviceDetailRealApi.getDeviceDetail
+  const originalDetail = iotDeviceDetailRealApi.getStoredDeviceModel
   const originalAggregate = iotDeviceDetailRealApi.queryPropertyAggregation
   let detailCalls = 0
   let aggregateCalls = 0
-  iotDeviceDetailRealApi.getDeviceDetail = async () => {
+  iotDeviceDetailRealApi.getStoredDeviceModel = async () => {
     detailCalls += 1
     throw new Error('Page metadata must be reused')
   }
@@ -62,16 +62,16 @@ test('detail tools reuse page metadata and observe replacement after a model ref
     assert.equal(detailCalls, 0)
   } finally {
     service.dispose()
-    iotDeviceDetailRealApi.getDeviceDetail = originalDetail
+    iotDeviceDetailRealApi.getStoredDeviceModel = originalDetail
     iotDeviceDetailRealApi.queryPropertyAggregation = originalAggregate
   }
 })
 
 test('missing page metadata shares an in-flight load, retries failures and keeps devices separate', async () => {
-  const original = iotDeviceDetailRealApi.getDeviceDetail
+  const original = iotDeviceDetailRealApi.getStoredDeviceModel
   const calls: string[] = []
   let fail = true
-  iotDeviceDetailRealApi.getDeviceDetail = (async (id: string) => {
+  iotDeviceDetailRealApi.getStoredDeviceModel = (async (id: string) => {
     calls.push(id)
     if (fail) throw new Error('Unavailable')
     return { result: { id, metadata: metadata(id) } }
@@ -90,7 +90,7 @@ test('missing page metadata shares an in-flight load, retries failures and keeps
     await independent('two')
     assert.deepEqual(calls, ['one', 'one', 'two', 'two'])
   } finally {
-    iotDeviceDetailRealApi.getDeviceDetail = original
+    iotDeviceDetailRealApi.getStoredDeviceModel = original
   }
 })
 
@@ -115,7 +115,7 @@ for (const [label, source] of Object.entries({
     const device = mapApiDevice({ id: 'one', ...source }, 'project')
     const service = createDeviceDetailAgentService(device)
     t.after(() => service.dispose())
-    const detail = t.mock.method(iotDeviceDetailRealApi, 'getDeviceDetail', async (id: string) => ({
+    const detail = t.mock.method(iotDeviceDetailRealApi, 'getStoredDeviceModel', async (id: string) => ({
       result: { id, productMetadata: { properties: metadata('real').properties } },
     }))
     assert.deepEqual(device.thingModelMetadata, emptyModel)
@@ -131,7 +131,7 @@ for (const [label, source] of Object.entries({
 }
 
 test('mapped empty and partial models keep all four sections without a fallback', async (t: NodeTestContext) => {
-  const detail = t.mock.method(iotDeviceDetailRealApi, 'getDeviceDetail', async () => {
+  const detail = t.mock.method(iotDeviceDetailRealApi, 'getStoredDeviceModel', async () => {
     throw new Error('Unexpected fallback')
   })
   const partial = { properties: metadata('local').properties }
@@ -166,7 +166,7 @@ test('failed and unusable detail loads are evicted, and page replacement and new
   const service = createDeviceDetailAgentService(device, { getDevice: () => device })
   t.after(() => service.dispose())
   let calls = 0
-  t.mock.method(iotDeviceDetailRealApi, 'getDeviceDetail', async (id: string) => {
+  t.mock.method(iotDeviceDetailRealApi, 'getStoredDeviceModel', async (id: string) => {
     calls += 1
     if (calls === 1) throw new Error('Unavailable')
     if (calls === 2) return { result: { id, metadata: 'broken' } }
@@ -198,7 +198,7 @@ for (const [label, response, status] of [
     const service = createDeviceDetailAgentService(device)
     t.after(() => service.dispose())
     let calls = 0
-    t.mock.method(iotDeviceDetailRealApi, 'getDeviceDetail', async () => (
+    t.mock.method(iotDeviceDetailRealApi, 'getStoredDeviceModel', async () => (
       ++calls <= 2 ? response : { status: 200, result: { id: 'one', metadata: metadata('allowed') } }
     ))
     const aggregate = t.mock.method(iotDeviceDetailRealApi, 'queryPropertyAggregation', async () => ({ result: [] }))
@@ -216,7 +216,7 @@ for (const [label, response, status] of [
 }
 
 test('successful detail responses still distinguish a missing device from a normalized matching ID', async (t: NodeTestContext) => {
-  t.mock.method(iotDeviceDetailRealApi, 'getDeviceDetail', async (id: string) => (
+  t.mock.method(iotDeviceDetailRealApi, 'getStoredDeviceModel', async (id: string) => (
     id === 'missing' ? { status: 200 } : { status: 200, result: { id: ' one ' } }
   ))
   await assert.rejects(() => getRawDevice('missing'), { code: 'DEVICE_NOT_FOUND' })

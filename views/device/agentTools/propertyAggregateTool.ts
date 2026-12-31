@@ -50,6 +50,7 @@ import {
   normalizeDevicePropertyAggregateInterval,
   normalizeDevicePropertyAggregateTimeRange,
   normalizeDevicePropertyIds,
+  readDevicePropertyAggregateSummary,
   refineDevicePropertyOrderedPathInterval,
   resolveDevicePropertyAggregateObservedRange,
   shouldInlineDevicePropertyAggregate,
@@ -58,6 +59,7 @@ import {
 } from './propertyAggregateSupport'
 import { withDevicePropertyAggregateTimeZone } from './propertyAggregateTimeZone'
 import { metadataValueType } from './deviceMetadata'
+import { formatPropertyReadingValue } from './propertyHistoryRead'
 import { createDeviceSubjectRequiredError } from './deviceSubjectContract'
 
 export {
@@ -70,6 +72,7 @@ type MaybePromise<T> = T | Promise<T>
 
 export interface DevicePropertyAggregateSubject {
   deviceId: string
+  deviceName?: string
   metadata: JsonRecord
 }
 
@@ -174,9 +177,7 @@ export const createDevicePropertyAggregateTool = <TContext>(
         ? resolveDomainAgentTimeRange(args)
         : normalizeDevicePropertyAggregateTimeRange(dependencies.resolveTimeRange(args))
       const requestedInterval = normalizeDevicePropertyAggregateInterval(args.interval, range)
-      if (!parseIotDevicePropertyAggregateInterval(requestedInterval)) throw createDomainAgentInputError(
-        'AGGREGATE_INTERVAL_INVALID', 'IotGeneralAgent.propertyAggregate.invalidInterval', { interval: requestedInterval },
-      )
+      const whole = requestedInterval === 'whole'
       const { columns, warnings } = createDevicePropertyAggregateColumns(
         subject.metadata,
         propertyIds,
@@ -191,7 +192,12 @@ export const createDevicePropertyAggregateTool = <TContext>(
       ))
       const metricCount = scalarColumns.length + geoPointColumns.length * 2
       const orderedPath = columns.length === 1 && geoPointColumns.length === 1
-      if (!orderedPath && exceedsIotDevicePropertyAggregatePointBudget(requestedInterval, range, metricCount)) {
+      if (whole ? geoPointColumns.length > 0 : !parseIotDevicePropertyAggregateInterval(requestedInterval)) {
+        throw createDomainAgentInputError('AGGREGATE_INTERVAL_INVALID',
+          'IotGeneralAgent.propertyAggregate.invalidInterval', { interval: requestedInterval })
+      }
+      if (whole ? metricCount > IOT_DEVICE_PROPERTY_AGGREGATE_POINT_LIMIT
+        : !orderedPath && exceedsIotDevicePropertyAggregatePointBudget(requestedInterval, range, metricCount)) {
         throw createDomainAgentInputError('AGGREGATE_POINT_LIMIT', 'IotGeneralAgent.propertyAggregate.pointLimit',
           { limit: IOT_DEVICE_PROPERTY_AGGREGATE_POINT_LIMIT }, 'terminal')
       }
@@ -199,13 +205,57 @@ export const createDevicePropertyAggregateTool = <TContext>(
         ? await getPropertiesInfo(deviceId, {
             columns: scalarColumns,
             query: {
-              interval: requestedInterval,
-              format: devicePropertyAggregateTimeFormat(requestedInterval),
+              ...(whole ? { interval: null } : {
+                interval: requestedInterval,
+                format: devicePropertyAggregateTimeFormat(requestedInterval),
+              }),
               from: range.start,
               to: range.end,
             },
           })
         : []
+      const fields = createDevicePropertyAggregateFields(subject.metadata, columns, {
+        longitude: copy.longitudeLabel,
+        latitude: copy.latitudeLabel,
+      })
+      const indicators = fields.filter(field => field.role !== 'temporal_dimension')
+      const requestedRange = withDevicePropertyAggregateTimeZone(range, call.environment?.timeZone)
+      const aggregates = new Map(columns.map(column => [column.property, column.agg]))
+      const subjectSummary = {
+        deviceId,
+        propertyIds,
+        properties: propertyIds.map((propertyId) => {
+          const property = findDevicePropertyMetadata(subject.metadata, propertyId)
+          return {
+            id: propertyId,
+            name: property?.name,
+            valueType: dependencies.dataTypeText(property && metadataValueType(property)),
+            aggregate: aggregates.get(propertyId),
+          }
+        }),
+        timeRange: dependencies.describeTimeRange(range),
+      }
+      if (whole) {
+        const readings = readDevicePropertyAggregateSummary(scalarResponse, indicators)
+        const data = readings?.flatMap(({ field, value, counted }) => {
+          const formattedValue = formatPropertyReadingValue(value, counted ? {} : field)
+          return formattedValue === undefined ? [] : [{
+            propertyId: field.name, propertyName: field.label, value, formattedValue,
+            unit: field.unit, unitLabel: field.unitLabel,
+          }]
+        }) ?? []
+        const complete = readings !== undefined && (readings.length === 0 || data.length === indicators.length)
+        return devicePropertyAnalysisResult({
+          deviceName: subject.deviceName, whole: data.length ? { data } : undefined, fields: indicators,
+        }, {
+          status: complete ? data.length ? 'ok' : 'empty' : 'partial',
+          complete,
+          requestedRange,
+          summary: { ...subjectSummary, interval: requestedInterval, total: data.length },
+          facts: { deviceId, propertyCount: propertyIds.length, interval: requestedInterval },
+          warnings,
+        })
+      }
       const scalarResult = scalarColumns.length
         ? normalizeDevicePropertyAggregateData(
             scalarResponse,
@@ -263,12 +313,7 @@ export const createDevicePropertyAggregateTool = <TContext>(
       const format = devicePropertyAggregateTimeFormat(interval)
       const mergedResponse = mergeDevicePropertyAggregateRows([scalarResult, geoPointResult])
       const compactValue = dependencies.compactValue || compactDevicePropertyAggregateValue
-      const fields = createDevicePropertyAggregateFields(subject.metadata, columns, {
-        longitude: copy.longitudeLabel,
-        latitude: copy.latitudeLabel,
-      })
       // 两个来源可能互补，必须合并后才判定空桶。只看声明列，保留零值、false 和显式可空的状态。
-      const indicators = fields.filter(field => field.role !== 'temporal_dimension')
       const data = normalizeDevicePropertyAggregateData(
         mergedResponse,
         subject.metadata,
@@ -277,22 +322,10 @@ export const createDevicePropertyAggregateTool = <TContext>(
       ).filter(row => indicators.some(({ name, role }) =>
         row[name] != null || (role === 'state' && row[name] === null)))
       const missingIndicators = data.length < mergedResponse.length
-      const aggregates = new Map(columns.map(column => [column.property, column.agg]))
       const base = {
-        deviceId,
-        propertyIds,
-        properties: propertyIds.map((propertyId) => {
-          const property = findDevicePropertyMetadata(subject.metadata, propertyId)
-          return {
-            id: propertyId,
-            name: property?.name,
-            valueType: dependencies.dataTypeText(property && metadataValueType(property)),
-            aggregate: aggregates.get(propertyId),
-          }
-        }),
+        ...subjectSummary,
         interval,
         format,
-        timeRange: dependencies.describeTimeRange(range),
         total: data.length,
         rawRecordCount: geoPointRecordCount || undefined,
         requestedInterval: resolutionAdjusted ? requestedInterval : undefined,
@@ -305,7 +338,7 @@ export const createDevicePropertyAggregateTool = <TContext>(
         complete: !geoPointHistoryTruncated && !missingIndicators,
         truncated: geoPointHistoryTruncated,
         limitReason: geoPointHistoryTruncated ? 'records' : undefined,
-        requestedRange: withDevicePropertyAggregateTimeZone(range, call.environment?.timeZone),
+        requestedRange,
         observedRange: withDevicePropertyAggregateTimeZone(
           resolveDevicePropertyAggregateObservedRange(data),
           call.environment?.timeZone,
@@ -331,6 +364,9 @@ export const createDevicePropertyAggregateTool = <TContext>(
       const result: { success: boolean; status: string; summary?: JsonRecord; evidence?: AiClientToolEvidence } =
         await tool.execute(args, context, call)
       if (!result.success || !result.evidence) return result
+      if (result.evidence.outputBindings?.some(item => item.name === DEVICE_PROPERTY_ANALYSIS_OUTPUTS.historySummary.name)) {
+        return result
+      }
       const binding = result.evidence.outputBindings?.find(item => item.name === DEVICE_PROPERTY_ANALYSIS_OUTPUTS.aggregate.name)
       // 非空桶未通过编译校验，或合并后所有桶都缺少指标时，仅保留事实和范围。
       // 后者即使编译出了空数组绑定，也不能用它证明没有观测值。

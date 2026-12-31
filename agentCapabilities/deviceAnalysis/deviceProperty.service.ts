@@ -167,8 +167,8 @@ export const devicePropertyService = {
       sorts: [{ name: 'timestamp', order: 'desc' }],
       terms: [{ terms: [{ column: 'timestamp', termType: 'btw', value: [range.start, range.end] }] }],
     })
-    const result = asRecord(unwrapResult<unknown>(response))
-    const data = (extractRows(result) as unknown[]).map((input) => {
+    const { records, total } = parseIotDevicePropertyQueryPage(response)
+    const data = records.map((input) => {
       const row = asRecord(input)
       const value = isRecord(row.value) ? row.value : row
       return {
@@ -177,12 +177,18 @@ export const devicePropertyService = {
         timestamp: row.timestamp ?? value.timestamp,
       }
     })
-    const total = Number(result.total ?? data.length)
+    const summary = { deviceId, propertyId, returned: data.length }
+    if (total === undefined || (data.length && total < pageIndex * pageSize + data.length)) {
+      return createDomainAgentToolResult({
+        domain: 'device', timeRange: range, status: 'partial', data, summary, facts: summary,
+        supportsAbsenceClaim: false,
+      })
+    }
     return createDomainAgentToolResult({
       domain: 'device',
       timeRange: range,
-      summary: { deviceId, propertyId, returned: data.length, total },
-      facts: { deviceId, propertyId, returned: data.length, total },
+      summary: { ...summary, total },
+      facts: { ...summary, total },
       claims: [createDomainAgentClaim(
         'recordCount',
         resolveDomainAgentMessage('components.AiChat.domainAgent.claims.recordCount'),

@@ -13,6 +13,7 @@ const withDefaultDeviceListQuery = (data: DeviceDetailQuery = {}) => ({
 })
 
 export const iotDeviceDetailRealApi = {
+  getStoredDeviceModel: (deviceId: string): Promise<Partial<DeviceDetailApiResponse<DeviceDetailData>>> => request.get(`/device-instance/${encodeURIComponent(deviceId)}/stored-model`),
   getDeviceDetail: (deviceId: string): Promise<Partial<DeviceDetailApiResponse<DeviceDetailData>>> => request.get(`/device-instance/${deviceId}/detail`),
   getDeviceState: (deviceId: string) => request.get(`/device-instance/${encodeURIComponent(deviceId)}/state`),
   queryDashboard: (data: unknown) => request.post('/dashboard/_multi', data),

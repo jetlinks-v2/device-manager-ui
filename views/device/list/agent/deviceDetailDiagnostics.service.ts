@@ -50,6 +50,7 @@ export const createDeviceDetailDiagnosticsService = (
     const status = await readDeviceState(device.id)
     return createDomainAgentToolResult({
       domain: 'device',
+      supportsAbsenceClaim: false,
       summary: {
         deviceId: device.id,
         deviceName: current.name,
@@ -63,8 +64,9 @@ export const createDeviceDetailDiagnosticsService = (
         productName: current.productName,
         deviceType: { value: current.deviceTypeValue, text: current.deviceType },
         status,
-        area: current.area,
-        groupName: current.groupName,
+        // Scalar labels can describe a single binding only. Page fallbacks may belong to another relation.
+        area: current.areaBindings?.length === 1 ? current.areaBindings[0].area : undefined,
+        groupName: current.groupBindings?.length === 1 ? current.groupBindings[0].name : undefined,
         accessProvider: current.accessProvider,
         accessName: current.accessName || current.accessMode,
         ...mapDeviceTimeContext(current),

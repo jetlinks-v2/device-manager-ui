@@ -1,0 +1,7 @@
+{
+  "name": "iot-operations-analysis",
+  "version": "1.0.1",
+  "summary": "综合巡检、设备离线与上报排查、告警核实、跨设备追问和运维交接。",
+  "description": "对照连接、采样与告警证据，核实异常范围和排查优先级，整理可追溯的交接信息。",
+  "entry": "SKILL.md"
+}

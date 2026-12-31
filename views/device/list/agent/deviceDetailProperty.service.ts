@@ -1,8 +1,6 @@
 import {
-  createDomainAgentClaim,
   createDomainAgentRecordSetCardinality,
   createDomainAgentToolResult,
-  resolveDomainAgentMessage,
   resolveDomainAgentInteger,
   resolveDomainAgentStringList,
 } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools'
@@ -39,44 +37,40 @@ export const createDeviceDetailPropertyService = (
     return deviceAnalysisService.latestProperties({ deviceIds: [device.id], propertyIds })
   })
 
-  const propertyHistorySummary = (args: DeviceDetailAgentArgs) => runDetailTool<Record<string, unknown>>({}, async () => {
+  const propertyHistorySummary = (args: DeviceDetailAgentArgs) => runDetailTool<Record<string, unknown> | Record<string, unknown>[]>({}, async () => {
     const sampleLimit = resolveDomainAgentInteger(args.sampleLimit, {
-      name: 'sampleLimit', defaultValue: 3, min: 1, max: 10,
+      name: 'sampleLimit', defaultValue: 3, min: 0, max: 10,
     })
     const result = await deviceAnalysisService.propertyHistory({
       ...withSubject(args),
       pageIndex: 0,
-      pageSize: sampleLimit,
+      pageSize: Math.max(1, sampleLimit),
     }, resolveMetadata)
     if (result.success === false) return result
-    const samples = Array.isArray(result.data) ? result.data : []
-    const total = Number(result.total || 0)
+    const samples = Array.isArray(result.data) ? result.data.slice(0, sampleLimit) : []
+    const total = result.total
+    const summary = {
+      deviceId: device.id,
+      propertyId: normalizeText(args.propertyId),
+      ...(total === undefined ? {} : { total }),
+      sampleCount: samples.length,
+    }
+    if (total === undefined) {
+      return withDeviceDetailModelSample({ ...result, summary, data: { samples } }, samples.length)
+    }
     return withDeviceDetailModelSample(createDomainAgentToolResult({
       domain: 'device',
       status: total === 0 ? 'empty' : 'ok',
       timeRange: result.timeRange,
-      summary: {
-        deviceId: device.id,
-        propertyId: normalizeText(args.propertyId),
-        total,
-        sampleCount: samples.length,
-      },
-      facts: {
-        deviceId: device.id,
-        propertyId: normalizeText(args.propertyId),
-        total,
-        sampleCount: samples.length,
-      },
-      claims: [createDomainAgentClaim(
-        'recordCount',
-        resolveDomainAgentMessage('components.AiChat.domainAgent.claims.recordCount'),
-        total,
-        'integer',
-      )],
+      summary,
+      facts: summary,
+      claims: result.evidence?.claims,
       data: { total, samples },
       total,
+      requestSatisfied: true,
+      exhaustive: samples.length === total,
       cardinality: createDomainAgentRecordSetCardinality({
-        returnedCount: total,
+        returnedCount: samples.length,
         totalCount: total,
       }),
       supportsAbsenceClaim: result.evidence?.supportsAbsenceClaim,

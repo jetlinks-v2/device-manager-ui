@@ -173,6 +173,36 @@ test('keeps canonical property units separate from localized display-unit text',
   })
 })
 
+test('home aggregates retain declared display units independently of codes and discard physical units for counts', () => {
+  const properties = [
+    { id: 'pressure', valueType: { type: 'double', unit: 'pressure', unitName: 'kPa' } },
+    { id: 'power', valueType: { type: 'double', unit: 'power', unitText: 'kW' } },
+    { id: 'current', valueType: { type: 'double', unit: 'milliampere', unitName: ' ', unitText: 'mA', unitLabel: 'current' } },
+    { id: 'without', valueType: { type: 'double', unitName: '', unitLabel: '   ' } },
+    { id: 'elapsed', valueType: { type: 'double', expands: { unitLabel: 'µs' } } },
+    { id: 'signal', valueType: { type: 'double' } },
+  ]
+  const labels = { longitude: String, latitude: String }
+  const fields = createDevicePropertyAggregateFields({ properties }, properties.map(({ id }) => ({
+    property: id, alias: id, agg: 'MAX',
+  })), labels)
+  assert.deepEqual(fields.slice(1).map(({ name, unit, unitLabel }) => [name, unit, unitLabel]), [
+    ['pressure', 'pressure', 'kPa'],
+    ['power', 'power', 'kW'],
+    ['current', 'milliampere', 'mA'],
+    ['without', undefined, undefined],
+    ['elapsed', undefined, 'µs'],
+    ['signal', undefined, undefined],
+  ])
+  for (const agg of ['COUNT', 'DISTINCT_COUNT'] as const) {
+    const [, count] = createDevicePropertyAggregateFields({ properties }, [
+      { property: 'pressure', alias: 'pressure', agg },
+    ], labels)
+    assert.equal(count.unit, 'count')
+    assert.equal(count.unitLabel, undefined)
+  }
+})
+
 test('authors distinct multi-aggregate field identities without inventing a unit or changing property labels', () => {
   const plan = createIotDevicePropertyAggregatePlan({ properties: [
     { id: 'signal', name: 'Signal', valueType: { type: 'double' } },
