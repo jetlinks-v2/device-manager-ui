@@ -40,7 +40,7 @@ interface SessionOptions {
   onBeginLoad: () => void
   isActive: () => boolean
   syncMetadata: (device: IotDevice | null) => void
-  reconcileDevice: (incoming: IotDevice, previous: IotDevice | null) => IotDevice
+  reconcileDevice: (incoming: IotDevice, previous: IotDevice | null, afterStatusChange: boolean) => IotDevice
   onDeviceLoaded: (context: DetailLoad) => Promise<void>
 }
 
@@ -152,6 +152,7 @@ export function useIotDeviceDetailSession(props: IotDeviceDetailViewProps, optio
   const childDeviceCount = ref(0)
   const deviceCommands = ref<IotDeviceCommandDefinition[]>([])
   let acceptedLoadIdentity: DetailLoad | undefined
+  let pendingStatusRead: DetailLoad | undefined
   let loadVersion = 0, workbenchVersion = 0
   let pendingFullReload = false, disposed = false
   const reads = createDeviceReads()
@@ -167,7 +168,7 @@ export function useIotDeviceDetailSession(props: IotDeviceDetailViewProps, optio
     && device.value?.id === acceptedLoadIdentity.deviceId
   const markPendingFullReload = () => { pendingFullReload = true }
   function invalidateAcceptedIdentity() {
-    acceptedLoadIdentity = undefined
+    acceptedLoadIdentity = pendingStatusRead = undefined
     loadVersion++
     reads.invalidate()
     awaitingDevice.value = false
@@ -220,7 +221,9 @@ export function useIotDeviceDetailSession(props: IotDeviceDetailViewProps, optio
     if (!current() || !isCurrentLoad(context)) return
     awaitingDevice.value = false
     // 先发布已验收的物模型再开放正文。失败时反序关闭正文，再按引用释放 Store。
-    const next = incoming && options.reconcileDevice(incoming, device.value)
+    const afterStatusChange = !!pendingStatusRead && isCurrentIdentity(pendingStatusRead)
+    const next = incoming && options.reconcileDevice(incoming, device.value, afterStatusChange)
+    if (next) pendingStatusRead = undefined
     acceptedLoadIdentity = next ? context : undefined
     if (next) {
       if (options.isActive()) options.syncMetadata(next)
@@ -289,6 +292,12 @@ export function useIotDeviceDetailSession(props: IotDeviceDetailViewProps, optio
     } catch (error) { failLoad(context, error) }
   }
 
+  function reloadAfterStatusChange() {
+    // 记录到首个成功回读，避免随后发起的同设备刷新抢占本次回读而失去启停状态。
+    pendingStatusRead = currentLoad()
+    return loadAll()
+  }
+
   // 正文已经写入，禁止 refresh 再次触发 changed。
   async function onDetailContentChanged(id: string) {
     if (id === deviceId.value) await reloadDeviceOnly()
@@ -298,7 +307,7 @@ export function useIotDeviceDetailSession(props: IotDeviceDetailViewProps, optio
     view: { projectId, device, initializing: computed(() => initializing.value || awaitingDevice.value), loadError, notFound, detailStatus, retryLoad: loadAll,
       detailContentRef, workbench, deviceCommands, productTemplate, deviceNameText,
       deviceSnText, productNameText, deviceTypeText, isDeviceDisabled, onDetailContentChanged },
-    deviceId, initializing, currentLoad, isCurrentLoad, isCurrentIdentity, reloadDeviceOnly, loadWorkbench, loadAll,
+    deviceId, initializing, currentLoad, isCurrentLoad, isCurrentIdentity, reloadDeviceOnly, loadWorkbench, loadAll, reloadAfterStatusChange,
     isSameAcceptedIdentity, invalidateAcceptedIdentity, clearActiveDeviceForReload, isDisposed: () => disposed,
     markPendingFullReload, hasPendingFullReload: () => pendingFullReload,
   }
