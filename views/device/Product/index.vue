@@ -6,7 +6,7 @@
     ></DefineEmptyCreate
   >
   <j-page-container v-bind="$attrs" class="product-page">
-    <FullPage transparentBackground>
+    <FullPage transparentBackground :padding="0">
       <section ref="workspace" class="product-page__workspace">
         <div class="product-page__toolbar">
           <ResponsiveToolbar :stack-below="0">

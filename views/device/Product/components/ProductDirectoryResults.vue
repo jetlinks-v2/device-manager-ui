@@ -144,7 +144,7 @@
     :aria-label="t('Product.directory.title')"
     :aria-busy="list.loading.value"
   >
-    <div ref="viewport" class="product-results__viewport" @scroll.capture="handleScroll">
+    <div ref="viewport" class="product-results__viewport" :class="{ 'is-empty': !list.items.value.length }" @scroll.capture="handleScroll">
       <template v-if="compact">
         <VirtualScroll
           v-if="list.items.value.length"
@@ -172,13 +172,15 @@
       </template>
       <a-config-provider v-else :theme="tableTheme">
         <VirtualTable
+          :key="tableScroll ? 'rows' : 'empty'"
+          :style="tableScroll ? undefined : { minWidth: `${tableWidth}px` }"
           ref="table"
           size="middle"
           row-key="id"
           :columns="columns"
           :data-source="list.items.value"
           :pagination="false"
-          :scroll="{ x: tableWidth, y: bodyHeight }"
+          :scroll="tableScroll"
           :virtual="{ itemHeight: tableRowHeight, overscan: 3, threshold: 1 }"
           :custom-row="() => ({ style: { height: `${tableRowHeight}px` } })"
           :custom-header-row="() => ({ style: { height: `${headerHeight}px` } })"
@@ -254,7 +256,7 @@
 <script setup lang="ts">
 import { getFileReadUrl, getFileReadFallbackUrl } from '@jetlinks-web-core/services/file-address'
 import type { FileReadImageState } from '@jetlinks-web-core/hooks/useFileReadImage'
-import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue'
 import { useRetainedScroll } from '@jetlinks-web-core/hooks/useRetainedScroll'
 import type { ThemeConfig } from 'ant-design-vue/es/config-provider/context'
 import { createReusableTemplate, useElementSize } from '@vueuse/core'
@@ -331,7 +333,7 @@ const cards = ref<ScrollOwner>()
 
 // 视口尺寸驱动桌面列表拆列与窄屏卡片回退；滚动位置随 KeepAlive 停用/恢复保留。
 const { width, height } = useElementSize(viewport)
-const tableBody = computed(() => table.value && viewport.value?.querySelector<HTMLElement>('.ant-table-body'))
+const tableBody = shallowRef<HTMLElement | null>(null)
 const { width: bodyWidth } = useElementSize(tableBody)
 const availableWidth = computed(() => bodyWidth.value || width.value)
 // KeepAlive 停用时容器宽度归零，保留当前布局，避免销毁滚动容器。
@@ -343,6 +345,14 @@ const splitDeviceType = computed(() => columns.value.some(column => column.key =
 const tableWidth = computed(() => productDirectoryTableWidth(columns.value))
 
 const list = useProductDirectory(() => props.params)
+const tableScroll = computed(() => (list.items.value.length ? { x: tableWidth.value, y: bodyHeight.value } : undefined))
+watch(
+  [table, viewport, () => list.items.value.length > 0, compact],
+  () => {
+    tableBody.value = !compact.value && table.value ? viewport.value?.querySelector<HTMLElement>('.ant-table-body') ?? null : null
+  },
+  { immediate: true, flush: 'post' }
+)
 watch(() => props.revision, () => list.reload())
 
 const scrollElement = computed(() => compact.value ? cards.value?.$el : tableBody.value ?? undefined)
@@ -431,16 +441,13 @@ function actionTooltip(action: ProductListAction) {
   display: flex;
   flex-direction: column;
 }
+.product-results__viewport.is-empty {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
 .product-results :deep(.ant-table-wrapper) {
   flex: 1;
   min-height: 0;
-}
-/* 空态占位以表体实际可视宽度为上限，避免滚动条宽度估算造成假溢出。 */
-.product-results :deep(.ant-table-empty .ant-table-body) {
-  container-type: inline-size;
-}
-.product-results :deep(.ant-table-placeholder .ant-table-expanded-row-fixed) {
-  max-inline-size: 100cqi;
 }
 .product-results :deep(.ant-table-thead > tr > th),
 .product-results :deep(.ant-table-thead > tr > td) {

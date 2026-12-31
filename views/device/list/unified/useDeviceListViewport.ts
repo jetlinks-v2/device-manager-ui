@@ -1,4 +1,4 @@
-import { computed, nextTick, onScopeDispose, ref, watch, type Ref } from 'vue'
+import { computed, nextTick, onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue'
 import { useElementSize } from '@vueuse/core'
 import type { UnifiedDeviceResultsModel } from './deviceListPresentation'
 
@@ -11,11 +11,14 @@ export function useDeviceListViewport(
   const viewport = ref<HTMLElement>(), table = ref<ScrollInstance>(), cards = ref<ScrollInstance>()
   const { width, height } = useElementSize(viewport)
   // 以表体内容宽度决定拆列，避免占位式纵向滚动条在临界宽度触发额外横滚。
-  // 表格与卡片切换时跟随实例重新绑定，useElementSize 在作用域销毁时释放观察器。
-  const tableBody = computed(() => table.value && viewport.value?.querySelector<HTMLElement>('.ant-table-body'))
+  // 表格与卡片、空态与数据态切换时重新绑定，useElementSize 在作用域销毁时释放观察器。
+  const tableBody = shallowRef<HTMLElement | null>(null)
   const { width: bodyWidth } = useElementSize(tableBody)
   const availableWidth = computed(() => bodyWidth.value || width.value)
   const compact = computed(() => width.value > 0 && width.value < 768)
+  watch([table, viewport, () => model.value.rows.length > 0, compact], () => {
+    tableBody.value = !compact.value && table.value ? viewport.value?.querySelector<HTMLElement>('.ant-table-body') ?? null : null
+  }, { immediate: true, flush: 'post' })
   const hasMonitor = computed(() => model.value.activeType === 'gateway' && !!model.value.monitorCell)
   // 虚拟行等高，按最长摘要预留空态、两条读数和“查看全部”，避免滚动位置累积偏差。
   const readingCount = computed(() => {
@@ -58,11 +61,12 @@ export function useDeviceListViewport(
     if (!value.loading && !value.loadingMore && !value.error && !value.appendError && value.hasMore && value.rows.length * itemHeight <= bodyHeight.value) events.more()
   }
   function tableScroll(event: Event) {
-    if (compact.value || restoring) return
+    if (compact.value || restoring || !model.value.rows.length) return
     const target = event.target as HTMLElement | null
-    if (!target || target.clientHeight <= 0 || target.scrollHeight <= target.clientHeight) return
+    if (!target || target === viewport.value || (tableBody.value && target !== tableBody.value)) return
+    if (target.clientHeight <= 0 || target.scrollHeight <= target.clientHeight) return
     top = target.scrollTop; visible()
-    if (target.scrollHeight - top - target.clientHeight < tableRowHeight.value * 2 && !model.value.appendError) events.more()
+    if (target.scrollHeight - top - target.clientHeight < tableRowHeight.value * 2 && !model.value.error && !model.value.appendError && model.value.hasMore) events.more()
   }
   function cardRange(range: Range) { visible(range) }
   watch([() => model.value.revision, compact, tableRowHeight, cardHeight, cards, table, height], async () => {
