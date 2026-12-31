@@ -17,17 +17,18 @@ function setup(options={},initialState={}) {
   const calls=[], state={loadError:false,writeError:false,invalid:false,...initialState}
   const props=vue.reactive({inline:true,target:'product',metadataType:'properties',id:'temperature',type:'object',record:{},
     value:{source:'device',isKeyMetric:false,groupName:'Original',unknown:{zero:0}},...options})
+  const product=vue.reactive({current:{id:'product'}}), device=vue.reactive({current:{id:'device'}})
   const loader=createComponentLoader({
     vue:{...vue,inject:()=>props.target},'vue-i18n':{useI18n:()=>({t:key=>key})},'lodash-es':{cloneDeep,omit,isEqual},
-    '../../../../../../../store/product':{useProductStore:()=>({current:{id:'product'}})},
-    '../../../../../../../store/instance':{useInstanceStore:()=>({current:{id:'device'}})},
-    '../../../../../../../api/product':{getMetadataConfig:async()=>{calls.push('load');return state.read?state.read():state.loadError?{success:false,message:'Read failed'}:{success:true,result:cloneDeep(schema)}},getMetadataDeviceConfig:async()=>({success:true,result:cloneDeep(schema)})},
+    '../../../../../../../store/product':{useProductStore:()=>product},
+    '../../../../../../../store/instance':{useInstanceStore:()=>device},
+    '../../../../../../../api/product':{getMetadataConfig:async()=>{calls.push('load');return state.read?state.read():state.loadError?{success:false,message:'Read failed'}:{success:true,result:cloneDeep(schema)}},getMetadataDeviceConfig:async()=>{calls.push('load-device');return {success:true,result:cloneDeep(schema)}}},
     '../../../../../../../../../jetlinks-web-core/src/components/Metadata/context':{useTableWrapper:()=>undefined},
-    './hooks':{useMetrics:()=>({metrics:vue.ref([]),metricsQuery:async()=>{},metricsUpdate:async()=>{calls.push('metrics');if(state.writeError)throw Error('Write failed')}})},
+    './hooks':{useMetrics:()=>({metrics:vue.ref([]),metricsQuery:async()=>{calls.push('metrics-read')},metricsUpdate:async()=>{calls.push('metrics');if(state.writeError)throw Error('Write failed')}})},
   })
   const {usePropertyOtherSettings}=loader(path(folder+'usePropertyOtherSettings.ts'))
   const scope=vue.effectScope(),settings=scope.run(()=>usePropertyOtherSettings(props,(...event)=>calls.push(event)))
-  return {props,calls,state,settings,dispose:()=>scope.stop()}
+  return {props,calls,state,settings,product,device,dispose:()=>scope.stop()}
 }
 
 test('inline settings load on demand, preserve unrelated edits and apply false and zero without duplicate overview settings',async t=>{
@@ -348,4 +349,42 @@ test('inherited readonly device reference editing reports extension editing stat
   assert.equal(await f.settings.apply(),true);await flush()
   assert.equal(editingEvents.at(-1),false)
   assert.equal(f.settings.justSavedReferences.value,true)
+})
+
+
+test('leaving an expanded device or product configuration does not fetch without an owner', async t=>{
+  for (const target of ['device','product']) {
+    const f=setup({target,type:'double'}); t.after(f.dispose)
+    await flush()
+    assert.equal(f.settings.visible.value,true)
+    const before=f.calls.slice()
+    f[target].current={}
+    await flush()
+    assert.deepEqual(f.calls,before)
+    assert.equal(f.settings.visible.value,false)
+    assert.equal(f.settings.loading.value,false)
+  }
+})
+
+test('device metric settings never request an absent owner or publish a late read after leaving', async()=>{
+  const device=vue.reactive({current:{id:'device-1'}})
+  const calls=[]
+  let complete
+  const loader=createComponentLoader({vue,'vue-i18n':{useI18n:()=>({t:key=>key})},'@jetlinks-web/hooks':{},
+    '../../../../../../../store/product':{},'../../../../../../../store/instance':{useInstanceStore:()=>device},
+    '../../../../../../../api/instance':{
+      queryMetric:(...args)=>{calls.push(args);return new Promise(resolve=>{complete=resolve})},
+      saveMetric:()=>assert.fail('must not save without an owner'),
+    },
+  })
+  const {useMetrics}=loader(path(folder+'hooks.ts'))
+  const {metrics,metricsQuery,metricsUpdate}=useMetrics({target:'device',record:{id:'liquidlevel',expands:{metrics:[{id:'fallback'}]}}})
+  const loading=metricsQuery()
+  device.current={}
+  await metricsQuery()
+  await assert.rejects(metricsUpdate(), /settingsApplyFailed/)
+  complete({success:true,result:[{id:'old'}]})
+  await loading
+  assert.deepEqual(calls,[['device-1','liquidlevel']])
+  assert.deepEqual(metrics.value,[])
 })

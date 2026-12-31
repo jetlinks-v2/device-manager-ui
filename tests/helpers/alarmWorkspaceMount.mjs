@@ -48,6 +48,7 @@ export function alarmFixture(test, { keepAlive = false, metricCapability = false
           if (slot === 'end') return slots.end?.({ collapsed: false, toggle() {}, compact: false, overlayOpen: false, startId: 'start-pane' }) ?? []
           return slots[slot]?.() ?? []
         }),
+        ...(name === 'a-card' ? slots.extra?.() ?? [] : []),
         ...(name === 'a-select' && attrs.id?.startsWith('metric-alarm-') ? attrs.options.flatMap(item => slots.option?.(item) ?? []) : []),
         ...(name === 'a-segmented' ? (attrs.options ?? []).flatMap(item => slots.label?.(item) ?? []) : []),
         ...(name === 'JProTable'
@@ -118,7 +119,7 @@ export function alarmFixture(test, { keepAlive = false, metricCapability = false
       const target = resolve(dirname(filename), id)
       if (id.endsWith('.vue')) {
         const name = basename(id, '.vue')
-        if (id.startsWith('.') && /^(DeviceAlarm(Workspace|EditorModal|Notification.*|Recipient.*|SelectionSummary|TriggerForm|RecordCard|RecordTable|RuleCard)|IotDeviceAlarm.*|PropertyAlarm.*|MetricAlarmTargetForm)$/.test(name)
+        if (id.startsWith('.') && /^(DeviceAlarm(Workspace|EditorModal|Notification.*|Recipient.*|SelectionSummary|TargetForm|TriggerForm|RecordCard|RecordTable|RuleCard)|IotDeviceAlarm.*|PropertyAlarm.*|MetricAlarmTargetForm)$/.test(name)
           && name !== 'DeviceAlarmNotificationHelp') return compile(target)
         return shell(name)
       }

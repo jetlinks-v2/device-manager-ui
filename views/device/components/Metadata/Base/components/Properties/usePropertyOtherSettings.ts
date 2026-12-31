@@ -43,7 +43,8 @@ export function usePropertyOtherSettings(props: Readonly<Record<string, any>>, e
 
   const productStore = useProductStore()
   const deviceStore = useInstanceStore()
-  const identity = computed(() => `${props.target}:${type === 'product' ? productStore.current?.id : deviceStore.current?.id}:${props.id}:${props.type}:${props.metadataType}`)
+  const ownerId = computed(() => type === 'product' ? productStore.current?.id : deviceStore.current?.id)
+  const identity = computed(() => `${props.target}:${ownerId.value}:${props.id}:${props.type}:${props.metadataType}`)
   let loadVersion = 0
   const loadedIdentity = ref('')
   const tableWrapperRef = useTableWrapper()
@@ -112,8 +113,7 @@ export function usePropertyOtherSettings(props: Readonly<Record<string, any>>, e
   }
 
   const getConfig = async (version: number) => {
-    const id =
-      type === 'product' ? productStore.current?.id : deviceStore.current.id
+    const id = ownerId.value
 
     if (!props.id || !id || !props.type) return
 
@@ -245,12 +245,19 @@ export function usePropertyOtherSettings(props: Readonly<Record<string, any>>, e
   const apply = async () => { try { return await confirm() } catch { return false } }
   const load = async (preserve = props.inline && visible.value) => {
     const version = ++loadVersion
+    if (!ownerId.value) {
+      loading.value = false
+      visible.value = false
+      loadedIdentity.value = ''
+      error.value = ''
+      return
+    }
     const requestedIdentity = identity.value
     loading.value = true
     error.value = ''
     if (!preserve) { visible.value = false; config.value = [] }
     try {
-      await Promise.all([getConfig(version), showMetrics.value ? metricsQuery(() => version === loadVersion) : Promise.resolve()])
+      await Promise.all([getConfig(version), showMetrics.value ? metricsQuery(() => version === loadVersion && identity.value === requestedIdentity) : Promise.resolve()])
       if (version === loadVersion) loadedIdentity.value = requestedIdentity
     } catch (cause) {
       if (version !== loadVersion) return
@@ -459,6 +466,7 @@ export function usePropertyOtherSettings(props: Readonly<Record<string, any>>, e
   )
 
   onScopeDispose(() => {
+    loadVersion++
     props.onExtensionEditing?.(false)
     unregisterValidator?.()
     unregisterDeviceMetrics?.()
