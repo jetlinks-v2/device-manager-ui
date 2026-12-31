@@ -8,7 +8,7 @@ import {
 } from '@jetlinks-web-core/layout/components/AiChat/homeAgentCapabilities';
 import type { AiClientToolDefinition } from '@jetlinks-web-core/layout/components/AiChat/clientTools';
 import { clientToolOutput, defineClientTool } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi';
-import { adaptDeviceSearchPage } from '../../../agentCapabilities/deviceSearchResult';
+import { adaptDeviceSearchPage, resolveSearchPage } from '../../../agentCapabilities/deviceSearchResult';
 import { compactHomeAgentCapability } from '@jetlinks-web-core/layout/components/AiChat/homeAgentCatalog';
 import { isPrivateDeployment } from '@jetlinks-web-core/utils/deployment';
 import { queryProductList } from '../../../api/product';
@@ -20,6 +20,7 @@ import { findDeviceAgentMenu, isDeviceAgentMenuRoute } from '../../../agentCapab
 
 const DEVICE_PRODUCT_MENU_CODE = 'device/Product';
 const DEVICE_PRODUCT_DETAIL_ROUTE = 'device/Product/Detail';
+const DEVICE_PRODUCT_SEARCH_CAPABILITY = 'asset.product.search';
 const DEVICE_PRODUCT_SEARCH_TOOL = 'device_product_search';
 const PRODUCT_SEARCH_INPUT_IDS = [
   'keyword', 'idOrName', 'id', 'name', 'state', 'deviceType',
@@ -83,17 +84,6 @@ const setIdOrNameLikeFilter = (filter: Record<string, any>, value: unknown) => {
     filter['id$like'] = text;
     filter['$or$name$like'] = text;
   }
-};
-
-const resolvePagedResult = (response: any) => {
-  const result = response?.result ?? response?.data ?? response ?? {};
-  const data = result?.data ?? result?.records ?? result?.result ?? (Array.isArray(result) ? result : []);
-  const list = Array.isArray(data) ? data : [];
-  const total = Number(result?.total ?? result?.count ?? list.length);
-  return {
-    list,
-    total: Number.isFinite(total) ? total : list.length,
-  };
 };
 
 const isDeviceProductRoute = (context: HomeAgentCapabilityContext) => (
@@ -182,7 +172,7 @@ const searchProducts = async (args: Record<string, any>, context: HomeAgentCapab
     throw new Error(response?.message || 'device product search failed');
   }
 
-  const { list, total } = resolvePagedResult(response);
+  const { list, total } = resolveSearchPage(response);
   return {
     ok: true,
     total,
@@ -194,7 +184,7 @@ const searchProducts = async (args: Record<string, any>, context: HomeAgentCapab
       markdownLink: `[${i18n.global.t('Product.homeAgent.menu.deviceProduct')}](#menu=${encodeURIComponent(menu.code)})`,
     },
     items: list.map(compactProduct),
-    summary: i18n.global.t('Product.homeAgent.tool.search.summary', [
+    summary: total === undefined ? undefined : i18n.global.t('Product.homeAgent.tool.search.summary', [
       total,
       list.length,
     ]),
@@ -303,8 +293,7 @@ const getProductWorkflowGuides = (): HomeAgentWorkflowGuide[] => [
       {
         title: i18n.global.t('Product.homeAgent.workflow.resolveProduct.step.search.title'),
         description: i18n.global.t('Product.homeAgent.workflow.resolveProduct.step.search.description'),
-        tools: [DEVICE_PRODUCT_SEARCH_TOOL],
-        inputs: { keyword: 'product-id-or-name-clue', limit: 5 },
+        capability: DEVICE_PRODUCT_SEARCH_CAPABILITY,
         required: true,
       },
       {
@@ -328,7 +317,7 @@ const createProductTools = (): AiClientToolDefinition<HomeAgentCapabilityContext
     description: {
       text: i18n.global.t('Product.homeAgent.tool.search.description'),
       help: i18n.global.t('Product.homeAgent.tool.search.help'),
-      capabilities: ['asset.product.search'],
+      capabilities: [DEVICE_PRODUCT_SEARCH_CAPABILITY],
     },
     inputs: PRODUCT_SEARCH_INPUT_IDS.map((id) => ({
       id,
@@ -364,6 +353,7 @@ const createProductCapabilities = (context: HomeAgentCapabilityContext) => {
       order: 10,
       keywords: ['product', 'device product', 'search', '产品', '设备产品', '搜索'],
       metadata: {
+        objectType: 'product',
         currentRoute,
         promptExamples: currentRoute ? getProductPromptExamples() : undefined,
       },

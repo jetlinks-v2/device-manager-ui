@@ -88,18 +88,6 @@ export const iotDeviceAnalysisGeneralAgentProvider: GeneralAgentCapabilityProvid
       notes: [i18n.global.t('PropertyRuleAgent.workflow.note'), i18n.global.t('PropertyRuleAgent.workflow.evidence')],
     },
     {
-      id: 'device-runtime-analysis',
-      title: i18n.global.t('IotGeneralAgent.workflows.overview.title'),
-      when: i18n.global.t('IotGeneralAgent.workflows.overview.when'),
-      steps: [
-        { capability: 'asset.device.state.aggregate', evidence: 'device-state-summary', required: true },
-        { capability: 'asset.device.online-rate.aggregate', evidence: 'device-online-rate-series', required: true },
-        { capability: 'asset.device.message.aggregate', evidence: 'device-message-series', required: true },
-      ],
-      output: i18n.global.t('IotGeneralAgent.workflows.output'),
-      notes: [i18n.global.t('IotGeneralAgent.workflows.overview.note')],
-    },
-    {
       id: 'device-property-analysis',
       title: i18n.global.t('IotGeneralAgent.workflows.property.title'),
       when: i18n.global.t('IotGeneralAgent.workflows.property.when'),

@@ -6,7 +6,7 @@ import {
   parseIotDevicePropertyQueryPage,
   type IotDevicePropertyAggregate,
 } from '@device-manager-ui/agentCapabilities/deviceAnalysis/devicePropertyAggregate.support'
-import { metadataItemId, metadataValueType } from './deviceMetadata'
+import { isNumericPropertyType, metadataItemId, metadataValueType, propertyUnits } from './deviceMetadata'
 
 export type DevicePropertyAggregateRecord = Record<string, unknown>
 export type DevicePropertyAggregate = IotDevicePropertyAggregate
@@ -29,9 +29,6 @@ export interface DevicePropertyAggregateCoordinateLabels {
 }
 
 const NUMERIC_REQUIRED_AGGREGATES = new Set<DevicePropertyAggregate>(['AVG', 'MAX', 'MIN'])
-const NUMERIC_PROPERTY_VALUE_TYPES = new Set([
-  'int', 'float', 'double', 'long', 'number', 'integer', 'short', 'byte', 'decimal',
-])
 const INTEGER_PROPERTY_VALUE_TYPES = new Set(['int', 'long', 'integer', 'short', 'byte'])
 const BOOLEAN_PROPERTY_VALUE_TYPES = new Set(['bool', 'boolean'])
 const GEO_POINT_PROPERTY_VALUE_TYPE = 'geopoint'
@@ -100,7 +97,7 @@ const propertyValueType = (property: DevicePropertyAggregateRecord | undefined) 
 }
 
 const isNumericProperty = (property: DevicePropertyAggregateRecord | undefined) => (
-  NUMERIC_PROPERTY_VALUE_TYPES.has(String(propertyValueType(property) || '').toLowerCase())
+  isNumericPropertyType(String(propertyValueType(property) || ''))
 )
 
 const isGeoPointProperty = (property: DevicePropertyAggregateRecord | undefined) => (
@@ -255,6 +252,38 @@ export const createDevicePropertyAggregateColumns = (
   return { columns, warnings }
 }
 
+const aggregateRowTime = (row: DevicePropertyAggregateRecord) => row.time ?? row.timestamp ?? row.createTime
+
+const isCountAggregation = (method?: string) => {
+  const value = method?.toLowerCase()
+  return value === 'count' || value === 'distinct_count'
+}
+
+/** Only a single ungrouped response can prove a whole-range value. Never format an invalid operand. */
+export const readDevicePropertyAggregateSummary = (
+  response: unknown,
+  fields: readonly DevicePropertyAggregateField[],
+) => {
+  const { records, total } = parseIotDevicePropertyQueryPage(response)
+  if (records.length > 1 || (total !== undefined && total !== records.length)) return undefined
+  const [row] = records
+  if (!row) return []
+  if (aggregateRowTime(row) != null || fields.some(field => !Object.hasOwn(row, field.name))) return undefined
+  const readings = []
+  for (const field of fields) {
+    const value = row[field.name]
+    if (value == null) continue
+    const counted = isCountAggregation(field.aggregation)
+    if (field.type === 'integer') {
+      if (typeof value !== 'number' || !Number.isSafeInteger(value) || (counted && value < 0)) return undefined
+    } else if (typeof value !== field.type || (field.type === 'number' && !Number.isFinite(value))) {
+      return undefined
+    }
+    readings.push({ field, value, counted })
+  }
+  return readings
+}
+
 export const normalizeDevicePropertyAggregateData = (
   response: unknown,
   metadata: DevicePropertyAggregateRecord,
@@ -264,7 +293,7 @@ export const normalizeDevicePropertyAggregateData = (
   const orderedPath = isSingleOrderedPathColumn(metadata, columns)
   return parseIotDevicePropertyQueryPage(response).records
     .map((item) => {
-      const sourceTime = item.time ?? item.timestamp ?? item.createTime
+      const sourceTime = aggregateRowTime(item)
       const record: DevicePropertyAggregateRecord = {
         [DEVICE_PROPERTY_AGGREGATE_TIME_FIELD.name]: (
           normalizeDevicePropertyAggregateTimestamp(sourceTime) ?? sourceTime
@@ -398,12 +427,6 @@ export const mergeDevicePropertyAggregateRows = (
   ))
 }
 
-const propertyUnit = (property: DevicePropertyAggregateRecord | undefined) => {
-  const valueType = asRecord(property && metadataValueType(property))
-  const expands = asRecord(valueType.expands)
-  return String(valueType.unit || expands.unit || '').trim() || undefined
-}
-
 export const createDevicePropertyAggregateFields = (
   metadata: DevicePropertyAggregateRecord,
   columns: DevicePropertyAggregateColumn[],
@@ -433,7 +456,7 @@ export const createDevicePropertyAggregateFields = (
         },
       ]
     }
-    const counted = agg === 'COUNT' || agg === 'DISTINCT_COUNT'
+    const counted = isCountAggregation(agg)
     const numeric = isNumericProperty(property) || counted
     if (!numeric) {
       const boolean = BOOLEAN_PROPERTY_VALUE_TYPES.has(String(propertyValueType(property) || '').toLowerCase())
@@ -445,7 +468,9 @@ export const createDevicePropertyAggregateFields = (
       }]
     }
     const propertyType = String(propertyValueType(property) || '').toLowerCase()
-    const unit = counted ? 'count' : propertyUnit(property)
+    const { unit, unitLabel } = counted
+      ? { unit: 'count', unitLabel: undefined }
+      : propertyUnits(property ?? {})
     return [{
       name: propertyId,
       type: counted || (agg !== 'AVG' && INTEGER_PROPERTY_VALUE_TYPES.has(propertyType)) ? 'integer' : 'number',
@@ -454,6 +479,7 @@ export const createDevicePropertyAggregateFields = (
       measure: propertyId,
       aggregation: agg.toLowerCase(),
       ...(unit ? { unit } : {}),
+      ...(unitLabel ? { unitLabel } : {}),
     }]
   }),
 ]

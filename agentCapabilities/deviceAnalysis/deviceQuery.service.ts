@@ -18,7 +18,7 @@ import { findDeviceAgentMenu } from '../deviceMenus'
 import { resolveDeviceAgentDetailNavigation } from '../deviceAgentNavigation'
 
 export const deviceQueryService = {
-  search: (args: Record<string, unknown>, context: GeneralAgentContext) => runDeviceTool<Array<Record<string, unknown>>>([], async () => {
+  search: (args: Record<string, unknown>, context: GeneralAgentContext, locale?: string) => runDeviceTool<Array<Record<string, unknown>>>([], async () => {
     const menu = findDeviceAgentMenu(context, 'instance')
     if (!menu) throw Object.assign(new Error(resolveDomainAgentMessage('Instance.homeAgent.tool.search.noPermission')), { status: 403 })
     const pageIndex = resolveDomainAgentInteger(args.pageIndex, { name: 'pageIndex', defaultValue: 0, min: 0, max: 10000 })
@@ -30,7 +30,7 @@ export const deviceQueryService = {
       terms,
       sorts: [{ name: 'createTime', order: 'desc' }],
     })
-    const mapped = page.data.map(device => withDeviceDisplayValues(mapDevice(device, context)))
+    const mapped = page.data.map(device => withDeviceDisplayValues(mapDevice(device, context), locale))
     const singleResult = page.total === 1 && mapped.length === 1 ? mapped[0] : undefined
     const singleNavigation = singleResult ? resolveDeviceAgentDetailNavigation(context, page.data[0]) : undefined
     return createDomainAgentToolResult({

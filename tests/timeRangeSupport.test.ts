@@ -9,6 +9,33 @@ import {
 const fixedNow = new Date(2031, 5, 20, 12, 0, 0, 0).getTime()
 const options = { now: () => fixedNow, invalidInputMessage: 'invalid range' }
 
+test('custom uses the shared time contract with resolved endpoints and one clock', () => {
+  const startTime = '2031-02-03T08:30:10.220+08:00'
+  const endTime = '2031-02-03T09:30:10.220+08:00'
+  const expected = { start: Date.parse(startTime), end: Date.parse(endTime) }
+  assert.deepEqual(resolveDeviceToolTimeRange({ timeRange: 'custom', startTime, endTime }, options), expected)
+  assert.deepEqual(resolveDeviceToolTimeRange({
+    timeRange: 'custom', startTime: expected.start, endTime: expected.end,
+  }, options), expected)
+  assert.deepEqual(resolveDeviceToolTimeRange({
+    timeRange: 'custom', startTime: 'now-1h', endTime: 'now',
+  }, options), { start: fixedNow - 3600000, end: fixedNow })
+})
+
+test('custom never defaults, swaps boundaries or ignores the platform range limit', () => {
+  for (const [endpoints, code] of [
+    [{}, 'TIME_RANGE_INCOMPLETE'],
+    [{ startTime: fixedNow }, 'TIME_RANGE_INCOMPLETE'],
+    [{ endTime: fixedNow }, 'TIME_RANGE_INCOMPLETE'],
+    [{ startTime: 'invalid', endTime: fixedNow }, 'TIME_RANGE_INVALID_VALUE'],
+    [{ startTime: fixedNow, endTime: fixedNow }, 'TIME_RANGE_INVALID'],
+    [{ startTime: fixedNow, endTime: fixedNow - 1 }, 'TIME_RANGE_INVALID'],
+    [{ startTime: fixedNow, endTime: fixedNow + 90 * 86400000 + 1 }, 'TIME_RANGE_TOO_LARGE'],
+  ] as const) {
+    assert.throws(() => resolveDeviceToolTimeRange({ timeRange: 'custom', ...endpoints }, options), { code })
+  }
+})
+
 test('resolves an explicit interval string and includes the complete end date', () => {
   const range = resolveDeviceToolTimeRange({
     timeRange: '2031-02-03 to 2031-02-05',

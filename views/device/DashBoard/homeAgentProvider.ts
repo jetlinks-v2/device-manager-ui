@@ -1,6 +1,5 @@
 import dayjs from 'dayjs';
 import i18n from '@jetlinks-web-core/locales';
-import { encodeQuery } from '@jetlinks-web-core/utils/encodeQuery';
 import { registerHomeAgentCapabilityProvider } from '@jetlinks-web-core/layout/components/AiChat/homeAgentRegistry';
 import type {
   HomeAgentCapabilityContext,
@@ -13,6 +12,7 @@ import {
   clientToolResult,
   defineClientTool,
   defineClientToolAnalyticalProducer,
+  type ClientToolInput,
   type ClientToolOutput,
 } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi';
 import {
@@ -21,17 +21,23 @@ import {
 } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools';
 import {
   dashboard,
-  deviceCount,
   productCount,
 } from '../../../api/dashboard';
+import { aggregateDevices_api } from '../../../api/device';
+import { toFiniteDeviceTrendMeasurement } from '../../../api/deviceTrend';
+import { getIotDeviceScopeTerms } from '../../../deviceListProvider';
 import { findDeviceAgentMenu, isDeviceAgentMenuRoute } from '../../../agentCapabilities/deviceMenus';
 import { createDeviceMessageTrendFields } from '../../../agentCapabilities/deviceTrendFields';
-import { createDeviceStateFields } from '../../../agentCapabilities/deviceStateFields';
+import {
+  createDeviceScopeInput, createDeviceStateFields, deviceQueryLabel, deviceScopeLabel, deviceStateUnitLabels, formatDeviceInstant,
+  resolveDeviceScope, type DeviceScope,
+} from '../../../agentCapabilities/deviceStateFields';
 
 const DEVICE_DASHBOARD_OVERVIEW_TOOL = 'device_dashboard_get_overview';
 const DEVICE_DASHBOARD_PRODUCT_STATS_TOOL = 'device_dashboard_get_product_stats';
 const DEVICE_DASHBOARD_DEVICE_STATS_TOOL = 'device_dashboard_get_device_stats';
 const DEVICE_DASHBOARD_ONLINE_TREND_TOOL = 'device_dashboard_get_online_trend';
+const dashboardReadCapability = (key: string) => `device.dashboard.${key.toLowerCase()}.read`;
 const DEVICE_DASHBOARD_MESSAGE_AGGREGATION_TOOL = 'device_dashboard_analyze_message_aggregation';
 
 const isDeviceDashboardRoute = (context: HomeAgentCapabilityContext) => (
@@ -79,13 +85,12 @@ const getWorkflowGuides = (): HomeAgentWorkflowGuide[] => [
       {
         title: i18n.global.t('DashBoard.homeAgent.workflow.messageAggregation.step.range.title'),
         description: i18n.global.t('DashBoard.homeAgent.workflow.messageAggregation.step.range.description'),
-        inputs: { timeRange: 'today|24h|7d|30d|custom', startTime: 'custom-start', endTime: 'custom-end' },
         required: true,
       },
       {
         title: i18n.global.t('DashBoard.homeAgent.workflow.messageAggregation.step.aggregate.title'),
         description: i18n.global.t('DashBoard.homeAgent.workflow.messageAggregation.step.aggregate.description'),
-        tools: [DEVICE_DASHBOARD_MESSAGE_AGGREGATION_TOOL],
+        capability: dashboardReadCapability('messageAggregation'),
         required: true,
       },
       {
@@ -190,7 +195,7 @@ const summarizeSeries = (series: Array<{ time?: string; value: number }>) => {
   const total = series.reduce((sum, item) => sum + item.value, 0);
   const peak = series.reduce((max, item) => (
     item.value > max.value ? item : max
-  ), { time: '', value: 0 });
+  ), series[0] ?? { time: '', value: 0 });
   const latest = series[series.length - 1] || { time: '', value: 0 };
   const average = series.length ? Number((total / series.length).toFixed(2)) : 0;
 
@@ -216,20 +221,20 @@ const getProductStats = async () => {
   };
 };
 
-const getDeviceStats = async () => {
-  const [total, online, offline] = await Promise.all([
-    deviceCount(),
-    deviceCount(encodeQuery({ terms: { state: 'online' } })),
-    deviceCount(encodeQuery({ terms: { state: 'offline' } })),
-  ]);
-  const totalValue = toNumber(ensureSuccess<number>(total));
-  const onlineValue = toNumber(ensureSuccess<number>(online));
-  const offlineValue = toNumber(ensureSuccess<number>(offline));
+const getDeviceStats = async (deviceScope: DeviceScope = 'all') => {
+  const rows = await aggregateDevices_api({
+    groupBy: [{ column: 'state' }],
+    columns: [{ column: 'id', alias: 'total', aggregation: 'COUNT' }],
+  }, deviceScope === 'iot' ? getIotDeviceScopeTerms() : []);
+  const totalValue = rows.reduce((sum, row) => sum + Number(row.total), 0);
+  const onlineValue = Number(rows.find(row => row.state === 'online')?.total ?? 0);
+  const offlineValue = Number(rows.find(row => row.state === 'offline')?.total ?? 0);
 
   return {
     total: totalValue,
     online: onlineValue,
     offline: offlineValue,
+    disabled: Number(rows.find(row => row.state === 'notActive')?.total ?? 0),
     onlineRate: totalValue > 0 ? Number(((onlineValue / totalValue) * 100).toFixed(2)) : 0,
   };
 };
@@ -254,7 +259,11 @@ const getMonthMessageTotal = async () => {
   return toNumber(ensureSuccess<any[]>(resp).find((item) => item?.group === 'monthTotal')?.data?.value);
 };
 
-const queryOnlineTrend = async (args: Record<string, any> = {}) => {
+const dashboardRangeLabel = (range: { from: number; to: number }) => (
+  [range.from, range.to].map(time => dayjs(time).format('YYYY-MM-DD HH:mm:ss')).join(' – ')
+);
+
+const queryOnlineTrend = async (args: Record<string, any> = {}, locale?: string) => {
   const range = resolveDashboardTimeRange(args);
   const query = resolveDashboardAggregationQuery(range);
   const shouldCompareYesterday = range.label === 'today';
@@ -297,10 +306,15 @@ const queryOnlineTrend = async (args: Record<string, any> = {}) => {
   }
   const resp = await dashboard(dashboardQueries);
   const items = ensureSuccess<any[]>(resp);
-  const series = buildSeries(items, 'onlineTrend');
+  const buckets = items.filter(item => item?.group === 'onlineTrend');
+  const series = buildSeries(buckets.filter(item => toFiniteDeviceTrendMeasurement(item.data?.value) !== undefined));
   const summary = summarizeSeries(series);
+  // A bucket is one observation, not a duration or a device history.
+  const distribution = new Map<number, number>();
+  for (const { value } of series) distribution.set(value, (distribution.get(value) ?? 0) + 1);
+  const majority = [...distribution].find(([, count]) => count > series.length / 2);
   const yesterdayOnline = shouldCompareYesterday
-    ? toNumber(items.find((item) => item?.group === 'yesterday')?.data?.value)
+    ? toFiniteDeviceTrendMeasurement(items.find((item) => item?.group === 'yesterday')?.data?.value)
     : undefined;
 
   return {
@@ -316,23 +330,30 @@ const queryOnlineTrend = async (args: Record<string, any> = {}) => {
       limit: query.limit,
     },
     ...(yesterdayOnline === undefined ? {} : { yesterdayOnline }),
-    currentOnline: summary.latest.value,
-    peakOnline: summary.peak,
-    averageOnline: summary.average,
+    deviceScope: 'all',
+    groupBy: ['time'],
+    bucketCount: buckets.length,
+    distribution: Object.fromEntries(distribution),
+    currentOnline: series.length ? summary.latest.value : undefined,
+    peakOnline: series.length ? summary.peak : undefined,
+    averageOnline: series.length ? summary.average : undefined,
     series,
-    summary: i18n.global.t('DashBoard.homeAgent.tool.onlineTrend.summary', [
-      range.label,
-      summary.latest.value,
+    summary: series.length ? i18n.global.t('DashBoard.homeAgent.tool.onlineTrend.summary', [
+      dashboardRangeLabel(range),
+      series.slice(-2).map(({ time, value }) => `${time} (${value})`).join(' · '),
       summary.peak.time || '-',
       summary.peak.value,
       summary.average,
-    ]),
+      majority
+        ? i18n.global.t('DashBoard.homeAgent.tool.onlineTrend.majority', [series.length, majority[1], majority[0]], { locale })
+        : i18n.global.t('DashBoard.homeAgent.tool.onlineTrend.noMajority', [series.length], { locale }),
+    ], { locale }) : i18n.global.t('DashBoard.homeAgent.tool.onlineTrend.empty', [dashboardRangeLabel(range)], { locale }),
   };
 };
 
 const resolveMessageRange = (args: Record<string, any>) => resolveDashboardTimeRange(args);
 
-const analyzeMessageAggregation = async (args: Record<string, any> = {}) => {
+const analyzeMessageAggregation = async (args: Record<string, any> = {}, locale?: string) => {
   const range = resolveMessageRange(args);
   const query = resolveDashboardAggregationQuery(range);
   const resp = await dashboard([
@@ -366,50 +387,60 @@ const analyzeMessageAggregation = async (args: Record<string, any> = {}) => {
       format: query.format,
       limit: query.limit,
     },
+    deviceScope: 'all',
+    groupBy: ['time'],
     total: summary.total,
     peak: summary.peak,
     latest: summary.latest,
     average: summary.average,
     series,
-    summary: i18n.global.t('DashBoard.homeAgent.tool.messageAggregation.summary', [
-      range.label,
+    summary: series.length ? i18n.global.t('DashBoard.homeAgent.tool.messageAggregation.summary', [
+      dashboardRangeLabel(range),
       summary.total,
       summary.peak.time || '-',
       summary.peak.value,
       summary.latest.time || '-',
       summary.latest.value,
       summary.average,
-    ]),
+    ], { locale }) : i18n.global.t('DashBoard.homeAgent.tool.messageAggregation.empty', [dashboardRangeLabel(range)], { locale }),
   };
 };
 
-const getDashboardOverview = async () => {
+const getDashboardOverview = async (_args: Record<string, any>, locale?: string, timeZone?: string) => {
+  const queriedAt = formatDeviceInstant(Date.now(), timeZone);
   const [productStats, deviceStats, onlineTrend, messageAggregation, monthMessageTotal] = await Promise.all([
     getProductStats(),
     getDeviceStats(),
-    queryOnlineTrend(),
-    analyzeMessageAggregation({ shortcut: 'today' }),
+    queryOnlineTrend({}, locale),
+    analyzeMessageAggregation({ shortcut: 'today' }, locale),
     getMonthMessageTotal(),
   ]);
 
   return {
     ok: true,
-    product: productStats,
-    device: deviceStats,
+    queriedAt,
+    // These are independent distributions. The dashboard has no per-product device breakdown.
+    product: { ...productStats, groupBy: ['product.state'] },
+    device: { ...deviceStats, groupBy: ['device.state'] },
     online: {
-      current: onlineTrend.currentOnline,
-      yesterday: onlineTrend.yesterdayOnline,
+      groupBy: onlineTrend.groupBy,
+      deviceScope: onlineTrend.deviceScope,
+      range: onlineTrend.range,
       peak: onlineTrend.peakOnline,
       average: onlineTrend.averageOnline,
+      distribution: onlineTrend.distribution,
     },
     message: {
+      groupBy: messageAggregation.groupBy,
+      deviceScope: messageAggregation.deviceScope,
+      todayRange: messageAggregation.range,
       todayTotal: messageAggregation.total,
       monthTotal: monthMessageTotal,
       peak: messageAggregation.peak,
       latest: messageAggregation.latest,
       average: messageAggregation.average,
     },
-    summary: i18n.global.t('DashBoard.homeAgent.tool.overview.summary', [
+    summary: deviceQueryLabel(queriedAt, locale) + ' · ' + i18n.global.t('DashBoard.homeAgent.tool.overview.summary', [
       productStats.total,
       productStats.normal,
       productStats.disabled,
@@ -417,52 +448,79 @@ const getDashboardOverview = async () => {
       deviceStats.online,
       deviceStats.offline,
       deviceStats.onlineRate,
-      messageAggregation.total,
-    ]),
+      messageAggregation.series.length
+        ? i18n.global.t('DashBoard.homeAgent.tool.overview.messageCount', [messageAggregation.total], { locale })
+        : messageAggregation.summary,
+    ], { locale }) + ' ' + onlineTrend.summary,
   };
 };
 
 const dashboardStatistics = { name: 'dashboard-statistics', shape: 'device.dashboard.statistics' };
 
+const queryDeviceStats = async ({ deviceScope }: Record<string, unknown>, _locale?: string, timeZone?: string) => {
+  // Older dashboard calls had no scope and covered all visible devices.
+  const scope = resolveDeviceScope(deviceScope);
+  return { ok: true, deviceScope: scope, queriedAt: formatDeviceInstant(Date.now(), timeZone), device: await getDeviceStats(scope) };
+};
+
+const deviceStatsFieldKeys: Record<string, string> = {
+  total: 'DashBoard.homeAgent.tool.deviceStats.total',
+  online: 'IotGeneralAgent.metrics.onlineDevices',
+  offline: 'DashBoard.homeAgent.tool.deviceStats.offline',
+  disabled: 'IotGeneralAgent.metrics.disabledDevices',
+  onlineRate: 'IotGeneralAgent.metrics.onlineRate',
+};
+
+const deviceStatsFieldLabel = (name: string, locale?: string) => (
+  i18n.global.t(deviceStatsFieldKeys[name], {}, { locale })
+);
+
 /** Declare summary and reusable series separately so quantities cannot be mistaken for row counts. */
 const defineDashboardTool = <TResult extends Record<string, unknown>>(
   id: string,
   localeKey: string,
-  query: (args: Record<string, any>) => Promise<TResult>,
-  options?: { output: ClientToolOutput<TResult>; measure?: 'uplink_messages' | 'online_devices' },
+  query: (args: Record<string, any>, locale?: string, timeZone?: string) => Promise<TResult>,
+  options?: { output: ClientToolOutput<TResult>; inputs?: ClientToolInput[]; measure?: 'uplink_messages' | 'online_devices' },
 ) => {
   const timeScope = options?.measure ? dashboardTimeScope() : undefined;
+  const output = options?.output ?? clientToolOutput.detail<TResult>(dashboardStatistics);
+  const displayName = `DashBoard.homeAgent.tool.${localeKey}.displayName`;
   return defineClientTool<Record<string, any>, HomeAgentCapabilityContext, TResult>({
     id,
     description: {
       text: i18n.global.t(`DashBoard.homeAgent.tool.${localeKey}.description`),
       help: i18n.global.t(`DashBoard.homeAgent.tool.${localeKey}.help`),
-      capabilities: [`device.dashboard.${localeKey}.read`],
+      capabilities: [dashboardReadCapability(localeKey)],
     },
     presentation: {
-      displayName: i18n.global.t(`DashBoard.homeAgent.tool.${localeKey}.displayName`),
+      displayName: i18n.global.t(displayName),
       progressText: i18n.global.t(`DashBoard.homeAgent.tool.${localeKey}.progressText`),
     },
-    inputs: timeScope?.inputs || [],
+    inputs: timeScope?.inputs ?? options?.inputs ?? [],
     ...(options?.measure && timeScope ? {
       inputAlternatives: timeScope.inputAlternatives,
       temporal: timeScope.temporal,
       analytical: dashboardTrendCapability(options.measure, options.output.name),
     } : {}),
     effect: { kind: 'READ' },
-    output: options?.output ?? clientToolOutput.detail(dashboardStatistics),
+    output,
     owner: { module: 'device-manager-ui', group: 'device-dashboard' },
-    execute: async (args, context) => {
+    execute: async (args, context, call) => {
       if (!isDashboardToolAvailable(context, id)) {
         throw new Error(i18n.global.t('Instance.homeAgent.tool.search.noPermission'));
       }
-      const value = await query(args);
+      const locale = call.executionContext?.locale;
+      const value = await query(args, locale, call.environment?.timeZone);
       const { series, summary, ...statistics } = value;
       return clientToolResult.success(value, {
         summary: { ...statistics, ...(typeof summary === 'string' ? { description: summary } : {}) },
+        claims: typeof summary === 'string' && summary.trim() ? [{
+          id: 'summary', role: 'summary', visibility: 'user', binding: output.name,
+          label: i18n.global.t(displayName, {}, { locale }), value: summary,
+        }] : undefined,
         ...(timeScope && Array.isArray(series) ? {
           cardinality: {
-            kind: 'aggregate-series', bucketCount: series.length,
+            kind: 'aggregate-series', bucketCount: typeof value.bucketCount === 'number' ? value.bucketCount : series.length,
             populatedBucketCount: series.length, measurementCount: series.length,
           },
           requestedRange: {
@@ -522,13 +580,21 @@ const createDeviceDashboardTools = (): AiClientToolDefinition<HomeAgentCapabilit
   defineDashboardTool(DEVICE_DASHBOARD_PRODUCT_STATS_TOOL, 'productStats', async () => ({
     ok: true, product: await getProductStats(),
   })),
-  defineDashboardTool(DEVICE_DASHBOARD_DEVICE_STATS_TOOL, 'deviceStats', async () => ({
-    ok: true, device: await getDeviceStats(),
-  }), {
-    output: clientToolOutput.detail({
+  defineDashboardTool(DEVICE_DASHBOARD_DEVICE_STATS_TOOL, 'deviceStats', queryDeviceStats, {
+    inputs: [createDeviceScopeInput(true)],
+    output: clientToolOutput.detail<Awaited<ReturnType<typeof queryDeviceStats>>>({
       ...dashboardStatistics,
       recordPath: '$.device',
-      fields: createDeviceStateFields().filter(field => ['total', 'online', 'offline', 'onlineRate'].includes(field.name)),
+      label: i18n.global.t('DashBoard.homeAgent.capability.deviceStats.name'),
+      resolveLabel: (result, _value, _fields, locale) =>
+        [deviceScopeLabel(result.deviceScope, locale), deviceQueryLabel(result.queriedAt, locale)].join(' · '),
+      fields: createDeviceStateFields()
+        .filter(field => Object.hasOwn(deviceStatsFieldKeys, field.name))
+        .map(field => ({ ...field, label: deviceStatsFieldLabel(field.name) })),
+      fieldLabels: (field, locale) => ({
+        label: deviceStatsFieldLabel(field.name, locale),
+        ...deviceStateUnitLabels(field, locale),
+      }),
     }),
   }),
   defineDashboardTool(DEVICE_DASHBOARD_ONLINE_TREND_TOOL, 'onlineTrend', queryOnlineTrend,

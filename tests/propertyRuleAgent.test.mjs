@@ -403,13 +403,13 @@ test('notification resources load once per page, omit contact data and keep fail
 test('detail and global tools use the verified subject and share the same effective configuration', async () => {
   const originalProduct = deviceAlarmApi.queryProductAlarmList
   const originalDevice = deviceAlarmApi.queryDeviceAlarmList
-  const originalDetail = iotDeviceDetailRealApi.getDeviceDetail
+  const originalDetail = iotDeviceDetailRealApi.getStoredDeviceModel
   const originalLevels = deviceAlarmApi.queryDefaultAlarmLevels
   let detailCalls = 0
   const scopes = []
   deviceAlarmApi.queryProductAlarmList = async productId => { scopes.push(productId); return [] }
   deviceAlarmApi.queryDeviceAlarmList = async (_, id) => { scopes.push(id); return [] }
-  iotDeviceDetailRealApi.getDeviceDetail = (async id => {
+  iotDeviceDetailRealApi.getStoredDeviceModel = (async id => {
     detailCalls++
     return { result: { id, productId: 'product-1', metadata: { properties: [property] } } }
   })
@@ -435,6 +435,6 @@ test('detail and global tools use the verified subject and share the same effect
     deviceAlarmApi.queryProductAlarmList = originalProduct
     deviceAlarmApi.queryDeviceAlarmList = originalDevice
     deviceAlarmApi.queryDefaultAlarmLevels = originalLevels
-    iotDeviceDetailRealApi.getDeviceDetail = originalDetail
+    iotDeviceDetailRealApi.getStoredDeviceModel = originalDetail
   }
 })

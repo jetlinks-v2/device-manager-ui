@@ -1,3 +1,5 @@
+import { resolveDomainAgentTimeRange } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools'
+
 export interface DeviceToolTimeRange {
   start?: number
   end?: number
@@ -300,15 +302,25 @@ export const resolveDeviceToolTimeRange = (
   options: ResolveDeviceToolTimeRangeOptions = {},
 ): DeviceToolTimeRange => {
   const now = options.now?.() ?? Date.now()
-  const rangeValue = firstSupplied(args, RANGE_ARGUMENT_KEYS)
-  const range = isSupplied(rangeValue) ? toTimeRangeValue(rangeValue, now) : undefined
   const startValue = args.startTime
   const endValue = args.endTime
-  const startRange = normalizeRelativeTimeRange(startValue, now)
-  const endRange = normalizeRelativeTimeRange(endValue, now)
   const startPoint = resolveTimePoint(startValue, 'start', now)
   const endPoint = resolveTimePoint(endValue, 'end', now)
 
+  // The shared time contract uses custom as a discriminator, not a range expression.
+  if (args.timeRange === 'custom') {
+    const { start, end } = resolveDomainAgentTimeRange({
+      timeRange: args.timeRange,
+      startTime: startPoint ?? startValue,
+      endTime: endPoint ?? endValue,
+    }, { now })
+    return { start, end }
+  }
+
+  const rangeValue = firstSupplied(args, RANGE_ARGUMENT_KEYS)
+  const range = isSupplied(rangeValue) ? toTimeRangeValue(rangeValue, now) : undefined
+  const startRange = normalizeRelativeTimeRange(startValue, now)
+  const endRange = normalizeRelativeTimeRange(endValue, now)
   const invalid = (isSupplied(rangeValue) && !range)
     || (isSupplied(startValue) && startPoint === undefined && !startRange)
     || (isSupplied(endValue) && endPoint === undefined && !endRange)

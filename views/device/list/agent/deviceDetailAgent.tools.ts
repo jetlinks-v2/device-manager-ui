@@ -714,7 +714,10 @@ export const createDeviceDetailAgentTools = (
     }),
     timeScopedReadTool('device_property_history_summary', [
       input('propertyId', 'string', true),
-      input('sampleLimit', domainAgentIntegerValueType(1, 10)),
+      {
+        ...input('sampleLimit', domainAgentIntegerValueType(0, 10)),
+        description: i18n.global.t('DeviceDetail.agentTools.propertyHistorySummary.inputs.limit'),
+      },
     ], service.propertyHistorySummary, 'aggregate'),
     timeScopedReadTool('device_property_raw_records', [
       input('propertyId', 'string', true),
