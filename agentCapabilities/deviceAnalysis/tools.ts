@@ -1,7 +1,7 @@
 import i18n from '@jetlinks-web-core/locales'
 import { deviceRecordSet } from '../deviceSearchResult'
 import { createDeviceMessageTrendFields } from '../deviceTrendFields'
-import { createDeviceStateFields } from '../deviceStateFields'
+import { createDeviceStateFields, deviceStateUnitLabels } from '../deviceStateFields'
 import {
   clientToolOutput,
   defineClientTool,
@@ -69,8 +69,8 @@ const DEVICE_TOOL_USAGE: Record<string, Omit<ClientToolDescription, 'text'>> = {
   },
   device_state_get: {
     capabilities: ['subject.state.read'],
-    intents: ['确认单台设备当前是否在线', 'check a device current online state'],
-    notFor: ['具体连接或通信时间', 'connection details or communication times'],
+    intents: ['查询单台设备已存状态', 'read a device’s stored state'],
+    notFor: ['实时连通性、具体连接或通信时间', 'live connectivity, connection details or communication times'],
   },
   device_connection_sessions_get: {
     capabilities: ['subject.connection.sessions.read'],
@@ -420,6 +420,7 @@ const deviceOutputs = (id: string): ClientToolOutput<any> | ClientToolOutput<any
     select: selectData,
     recordPath: '$',
     fields: createDeviceStateFields(),
+    fieldLabels: deviceStateUnitLabels,
   })
 }
 
@@ -498,7 +499,7 @@ export const createDeviceAnalysisTools = () => defineClientTools<GeneralAgentCon
   defineClientToolFactory('device_search', () => readonlyTool('device_search', [
     input('keyword'), input('state', domainAgentEnumValueType(IOT_DEVICE_STATES)), input('productId'), input('productName'), input('area'), input('group'),
     input('pageIndex', domainAgentIntegerValueType(0, 10000)), input('pageSize', domainAgentIntegerValueType(1, 50)),
-  ], deviceAnalysisService.search)),
+  ], (args, context, call) => deviceAnalysisService.search(args, context, call?.executionContext?.locale))),
   defineClientToolFactory('device_get_state_summary', () => readonlyTool('device_get_state_summary', [
     input('productId'), input('productName'), input('area'), input('group'),
   ], deviceMetricsService.stateSummary)),

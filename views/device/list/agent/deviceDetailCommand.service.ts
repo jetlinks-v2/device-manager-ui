@@ -2,11 +2,11 @@ import {
   createDomainAgentToolResult,
   resolveDomainAgentMessage,
 } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools'
+import { getMetadata } from '../../../../agentCapabilities/deviceAnalysis/deviceAnalysis.shared'
 import { mapModelPropertyAccess } from '../../../../agentCapabilities/deviceAnalysis/deviceModel.service'
 import type { IotDevice } from '../types'
 import {
   iotDeviceDetailRealApi,
-  parseMetadata,
   type ThingModelMetadata,
 } from '../services/iotDeviceDetailReal.service'
 import {
@@ -109,8 +109,7 @@ const confirmMessage = (key: string, params: Array<string | number>) => (
 export const createDeviceDetailCommandService = (device: IotDevice) => {
   const loadMetadata = async (): Promise<ThingModelMetadata> => {
     if (device.thingModelMetadata) return device.thingModelMetadata
-    const detail = asRecord(unwrapResult(await iotDeviceDetailRealApi.getDeviceDetail(device.id)))
-    return parseMetadata(detail.metadata || detail.deriveMetadata || detail.productMetadata)
+    return (await getMetadata(device.id)).metadata
   }
 
   const loadFunctions = async () => (await loadMetadata()).functions.map(asRecord)

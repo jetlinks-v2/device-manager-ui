@@ -3,11 +3,11 @@ import test from 'node:test'
 import { mapApiDevice } from '../views/device/list/services/adapters/iotDeviceApiAdapter'
 import { createDeviceDetailDiagnosticsService } from '../views/device/list/agent/deviceDetailDiagnostics.service'
 import { mapDevice } from '../agentCapabilities/deviceAnalysis/deviceAnalysis.shared'
-import { iotDeviceDetailRealApi } from '../views/device/list/services/iotDeviceDetailReal.service'
+import { request } from '@jetlinks-web/core'
 
 test('device context exposes state events without claiming they are communication or reports', async () => {
-  const original = iotDeviceDetailRealApi.getDeviceState
-  iotDeviceDetailRealApi.getDeviceState = (async () => ({ result: { value: 'online', text: '在线' } })) as typeof original
+  const original = request.post
+  request.post = (async () => ({ result: [{ id: 'device-1', state: { value: 'online', text: '在线' } }] })) as typeof original
   try {
     for (const [onlineTime, offlineTime] of [[10000, 20000], [30000, 20000]]) {
       const device = mapApiDevice({ id: 'device-1', onlineTime, offlineTime }, 'project-1')
@@ -22,7 +22,7 @@ test('device context exposes state events without claiming they are communicatio
       assert.deepEqual(mapDevice(device).timeSemantics, result.data.timeSemantics)
     }
   } finally {
-    iotDeviceDetailRealApi.getDeviceState = original
+    request.post = original
   }
 })
 
