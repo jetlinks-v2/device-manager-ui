@@ -27,10 +27,10 @@ import { aggregateDevices_api } from '../../../api/device';
 import { toFiniteDeviceTrendMeasurement } from '../../../api/deviceTrend';
 import { getIotDeviceScopeTerms } from '../../../deviceListProvider';
 import { findDeviceAgentMenu, isDeviceAgentMenuRoute } from '../../../agentCapabilities/deviceMenus';
-import { createDeviceMessageTrendFields } from '../../../agentCapabilities/deviceTrendFields';
+import { createDeviceMessageTrendFields, deviceTrendFieldLabels } from '../../../agentCapabilities/deviceTrendFields';
 import {
-  createDeviceScopeInput, createDeviceStateFields, deviceQueryLabel, deviceScopeLabel, deviceStateUnitLabels, formatDeviceInstant,
-  resolveDeviceScope, type DeviceScope,
+  createDeviceScopeInput, createDeviceStateFields, deviceQueryLabel, deviceScopeLabel, deviceStateFieldLabels, formatDeviceInstant,
+  deviceStateCount, deviceStateScopeNote, deviceStateSummary, resolveDeviceScope, type DeviceScope,
 } from '../../../agentCapabilities/deviceStateFields';
 
 const DEVICE_DASHBOARD_OVERVIEW_TOOL = 'device_dashboard_get_overview';
@@ -226,16 +226,17 @@ const getDeviceStats = async (deviceScope: DeviceScope = 'all') => {
     groupBy: [{ column: 'state' }],
     columns: [{ column: 'id', alias: 'total', aggregation: 'COUNT' }],
   }, deviceScope === 'iot' ? getIotDeviceScopeTerms() : []);
-  const totalValue = rows.reduce((sum, row) => sum + Number(row.total), 0);
-  const onlineValue = Number(rows.find(row => row.state === 'online')?.total ?? 0);
-  const offlineValue = Number(rows.find(row => row.state === 'offline')?.total ?? 0);
-
+  let total = 0, online = 0, offline = 0, disabled = 0;
+  for (const row of rows) {
+    const count = deviceStateCount(row.total);
+    total += count;
+    if (row.state === 'online') online += count;
+    if (row.state === 'offline') offline += count;
+    if (row.state === 'notActive') disabled += count;
+  }
   return {
-    total: totalValue,
-    online: onlineValue,
-    offline: offlineValue,
-    disabled: Number(rows.find(row => row.state === 'notActive')?.total ?? 0),
-    onlineRate: totalValue > 0 ? Number(((onlineValue / totalValue) * 100).toFixed(2)) : 0,
+    ...deviceStateSummary(total, online, offline, disabled),
+    onlineRate: total > 0 ? Number(((online / total) * 100).toFixed(2)) : 0,
   };
 };
 
@@ -463,18 +464,6 @@ const queryDeviceStats = async ({ deviceScope }: Record<string, unknown>, _local
   return { ok: true, deviceScope: scope, queriedAt: formatDeviceInstant(Date.now(), timeZone), device: await getDeviceStats(scope) };
 };
 
-const deviceStatsFieldKeys: Record<string, string> = {
-  total: 'DashBoard.homeAgent.tool.deviceStats.total',
-  online: 'IotGeneralAgent.metrics.onlineDevices',
-  offline: 'DashBoard.homeAgent.tool.deviceStats.offline',
-  disabled: 'IotGeneralAgent.metrics.disabledDevices',
-  onlineRate: 'IotGeneralAgent.metrics.onlineRate',
-};
-
-const deviceStatsFieldLabel = (name: string, locale?: string) => (
-  i18n.global.t(deviceStatsFieldKeys[name], {}, { locale })
-);
-
 /** Declare summary and reusable series separately so quantities cannot be mistaken for row counts. */
 const defineDashboardTool = <TResult extends Record<string, unknown>>(
   id: string,
@@ -512,8 +501,9 @@ const defineDashboardTool = <TResult extends Record<string, unknown>>(
       const locale = call.executionContext?.locale;
       const value = await query(args, locale, call.environment?.timeZone);
       const { series, summary, ...statistics } = value;
+      const description = id === DEVICE_DASHBOARD_DEVICE_STATS_TOOL ? deviceStateScopeNote(locale) : summary;
       return clientToolResult.success(value, {
-        summary: { ...statistics, ...(typeof summary === 'string' ? { description: summary } : {}) },
+        summary: { ...statistics, ...(typeof description === 'string' ? { description } : {}) },
         claims: typeof summary === 'string' && summary.trim() ? [{
           id: 'summary', role: 'summary', visibility: 'user', binding: output.name,
           label: i18n.global.t(displayName, {}, { locale }), value: summary,
@@ -561,6 +551,7 @@ const dashboardSeriesOutput = <TResult extends { series: Array<{ timestamp: numb
 ) => clientToolOutput.aggregateSeries<TResult>({
   name,
   shape: 'time-series.aggregate',
+  fieldLabels: deviceTrendFieldLabels,
   select: result => result.series.map(({ timestamp, value }) => ({ timestamp, value })),
   recordPath: '$',
   fields: measure === 'count' ? createDeviceMessageTrendFields() : [
@@ -588,13 +579,8 @@ const createDeviceDashboardTools = (): AiClientToolDefinition<HomeAgentCapabilit
       label: i18n.global.t('DashBoard.homeAgent.capability.deviceStats.name'),
       resolveLabel: (result, _value, _fields, locale) =>
         [deviceScopeLabel(result.deviceScope, locale), deviceQueryLabel(result.queriedAt, locale)].join(' · '),
-      fields: createDeviceStateFields()
-        .filter(field => Object.hasOwn(deviceStatsFieldKeys, field.name))
-        .map(field => ({ ...field, label: deviceStatsFieldLabel(field.name) })),
-      fieldLabels: (field, locale) => ({
-        label: deviceStatsFieldLabel(field.name, locale),
-        ...deviceStateUnitLabels(field, locale),
-      }),
+      fields: createDeviceStateFields(true),
+      fieldLabels: (field, locale) => deviceStateFieldLabels(field, locale, true),
     }),
   }),
   defineDashboardTool(DEVICE_DASHBOARD_ONLINE_TREND_TOOL, 'onlineTrend', queryOnlineTrend,

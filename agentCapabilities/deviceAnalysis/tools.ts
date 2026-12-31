@@ -1,7 +1,7 @@
 import i18n from '@jetlinks-web-core/locales'
 import { deviceRecordSet } from '../deviceSearchResult'
-import { createDeviceMessageTrendFields } from '../deviceTrendFields'
-import { createDeviceStateFields, deviceStateUnitLabels } from '../deviceStateFields'
+import { createDeviceMessageTrendFields, deviceTrendFieldLabels } from '../deviceTrendFields'
+import { createDeviceStateFields, deviceStateFieldLabels } from '../deviceStateFields'
 import {
   clientToolOutput,
   defineClientTool,
@@ -356,6 +356,8 @@ const deviceOutputs = (id: string): ClientToolOutput<any> | ClientToolOutput<any
       name: 'device-online-rate-series',
       shape: 'metric.time-series',
       label: t('tools.device_query_online_rate_trend.name'),
+      resolveLabel: (_result, _value, _fields, locale) => i18n.global.t('IotGeneralAgent.tools.device_query_online_rate_trend.name', {}, { locale }),
+      fieldLabels: deviceTrendFieldLabels,
       delivery: 'auto',
       optional: true,
       select: selectMetricPoints,
@@ -370,6 +372,8 @@ const deviceOutputs = (id: string): ClientToolOutput<any> | ClientToolOutput<any
       name: 'device-message-series',
       shape: 'metric.time-series',
       label: t('tools.device_query_message_trend.name'),
+      resolveLabel: (_result, _value, _fields, locale) => i18n.global.t('IotGeneralAgent.tools.device_query_message_trend.name', {}, { locale }),
+      fieldLabels: deviceTrendFieldLabels,
       delivery: 'auto',
       optional: true,
       select: selectMetricPoints,
@@ -420,7 +424,7 @@ const deviceOutputs = (id: string): ClientToolOutput<any> | ClientToolOutput<any
     select: selectData,
     recordPath: '$',
     fields: createDeviceStateFields(),
-    fieldLabels: deviceStateUnitLabels,
+    fieldLabels: deviceStateFieldLabels,
   })
 }
 
@@ -502,7 +506,7 @@ export const createDeviceAnalysisTools = () => defineClientTools<GeneralAgentCon
   ], (args, context, call) => deviceAnalysisService.search(args, context, call?.executionContext?.locale))),
   defineClientToolFactory('device_get_state_summary', () => readonlyTool('device_get_state_summary', [
     input('productId'), input('productName'), input('area'), input('group'),
-  ], deviceMetricsService.stateSummary)),
+  ], (args, _context, call) => deviceMetricsService.stateSummary(args, call?.executionContext?.locale, call?.environment?.timeZone))),
   defineClientToolFactory('device_query_online_rate_trend', () => timeScopedReadonlyTool(
     'device_query_online_rate_trend',
     [],
@@ -512,7 +516,7 @@ export const createDeviceAnalysisTools = () => defineClientTools<GeneralAgentCon
   defineClientToolFactory('device_query_message_trend', () => timeScopedReadonlyTool(
     'device_query_message_trend',
     [],
-    deviceMetricsService.messageTrend,
+    (args, _context, call) => deviceMetricsService.messageTrend(args, call?.executionContext?.locale),
     { analytical: DEVICE_MESSAGE_TREND_CAPABILITY },
   )),
   // 通用入口按获准的显式设备查询，模型、历史和聚合服务的第二参只供详情注入页面模型解析器。

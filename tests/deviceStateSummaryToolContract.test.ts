@@ -13,7 +13,6 @@ import { getIotDeviceScopeTerms } from '../deviceListProvider'
 
 import {
   createDomainAgentAggregateCardinality,
-  createDomainAgentRecordSetCardinality,
   createDomainAgentToolResult,
 } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools'
 
@@ -135,12 +134,12 @@ test('unknown counts, gaps, out-of-range pages and pending organization selectio
 })
 
 const stateSummary = {
-  total: 20,
-  online: 12,
-  offline: 5,
-  disabled: 2,
-  noData: 1,
-  onlineRate: 60,
+  total: 500015,
+  online: 2,
+  nonOnline: 500013,
+  offline: 1301,
+  disabled: 498712,
+  onlineRate: 0,
 }
 
 const stateSummaryFields = Object.keys(stateSummary)
@@ -154,11 +153,12 @@ const checkStateUnits = async (
   const key = 'IotDeviceGroups.unit.device'
   for (const field of fields) assert.equal(field.unitLabel, field.unit === 'count' ? key : undefined)
   t.mock.method(i18n.global, 't', (id: string, _params: unknown, options?: { locale?: string }) =>
-    id === key && options?.locale ? String(dictionaries[options.locale][key]) : id)
+    options?.locale ? String(dictionaries[options.locale][id] ?? id) : id)
   for (const [locale, messages] of Object.entries(dictionaries)) {
     assert.ok(messages[key])
-    assert.deepEqual(await execute(locale), fields.map(field =>
-      field.unit === 'count' ? { ...field, unitLabel: messages[key] } : field))
+    assert.deepEqual(await execute(locale), fields.map(field => ({
+      ...field, label: messages[field.label!], ...(field.unit === 'count' ? { unitLabel: messages[key] } : {}),
+    })))
   }
 }
 
@@ -280,7 +280,7 @@ test('dashboard binds the same device scope to all state measures and the source
   const general = createDeviceAnalysisTools().find(item => item.id === 'device_get_state_summary')!.build()
   const fields: AiClientToolOutputField[] = output?.fields
   const commonFields: AiClientToolOutputField[] = general._meta?.clientToolContract.outputs[0].fields
-  const device = { total: 3, online: 1, offline: 2, disabled: 0, onlineRate: 33.33 }
+  const device = { total: 3, online: 1, nonOnline: 2, offline: 2, disabled: 0, onlineRate: 33.33 }
   assert.equal(output?.shape, 'device.dashboard.statistics')
   assert.equal(output?.recordPath, '$.device')
   assert.deepEqual(fields.map(field => field.name), Object.keys(device))
@@ -336,7 +336,7 @@ test('dashboard binds the same device scope to all state measures and the source
     ]
     rows = Array.from(Map.groupBy(visible, item => item.state), ([state, items]) => ({ state, total: items.length }))
     const all = await tool.execute({ deviceScope: 'all' }, context, { id: 'all-devices', toolName: tool.id })
-    assert.deepEqual(all.summary.device, { total: 5, online: 2, offline: 2, disabled: 1, onlineRate: 40 })
+    assert.deepEqual(all.summary.device, { total: 5, online: 2, nonOnline: 3, offline: 2, disabled: 1, onlineRate: 40 })
     assert.equal(all.outputBindings[0].label, `${scope}.scope · IotGeneralAgent.queriedAt ${all.summary.queriedAt}`)
     expectedScope = 'iot'
     rows = rows.map(row => ({
@@ -346,7 +346,7 @@ test('dashboard binds the same device scope to all state measures and the source
     const iot = await tool.execute({ deviceScope: 'iot' }, context, { id: 'iot-devices', toolName: tool.id })
     assert.equal(calls, 3)
     assert.equal(iot.summary.deviceScope, 'iot')
-    assert.deepEqual(iot.summary.device, { total: 3, online: 1, offline: 1, disabled: 1, onlineRate: 33.33 })
+    assert.deepEqual(iot.summary.device, { total: 3, online: 1, nonOnline: 2, offline: 1, disabled: 1, onlineRate: 33.33 })
     assert.equal(iot.outputBindings[0].label, `UnifiedDeviceList.iotScope · IotGeneralAgent.queriedAt ${iot.summary.queriedAt}`)
     assert.deepEqual(iot.outputBindings[0].fields, fields)
     await assert.rejects(async () => tool.execute({ deviceScope: 'unknown' }, context, { id: 'bad-scope', toolName: tool.id }))
@@ -354,14 +354,17 @@ test('dashboard binds the same device scope to all state measures and the source
     expectedScope = 'all'
     rows = [{ state: 'online', total: 2 }, { state: 'notActive', total: 1 }, { state: null, total: 2 }]
     const mixed = await tool.execute({}, context, { id: 'mixed', toolName: tool.id })
-    assert.deepEqual(mixed.summary.device, { total: 5, online: 2, offline: 0, disabled: 1, onlineRate: 40 })
+    assert.deepEqual(mixed.summary.device, { total: 5, online: 2, nonOnline: 3, offline: 0, disabled: 1, onlineRate: 40 })
     rows = []
     await checkStateUnits(t, fields, async locale => {
       const empty = await tool.execute({}, context, { id: 'empty', toolName: tool.id, executionContext: { locale } })
-      assert.deepEqual(empty.summary.device, { total: 0, online: 0, offline: 0, disabled: 0, onlineRate: 0 })
+      assert.deepEqual(empty.summary.device, { total: 0, online: 0, nonOnline: 0, offline: 0, disabled: 0, onlineRate: 0 })
+      assert.equal(empty.summary.description, dictionaries[locale][`${scope}.help`])
       return empty.outputBindings[0].fields
     })
     assert.equal(calls, 4 + Object.keys(dictionaries).length)
+    rows = [{ state: 'online', total: -1 }]
+    await assert.rejects(async () => tool.execute({}, context, { id: 'invalid-count', toolName: tool.id }))
     request.post = (async () => ({ status: 403, result: [], message: 'denied' })) as typeof request.post
     await assert.rejects(async () => tool.execute({}, context, { id: 'denied', toolName: tool.id }), /denied/)
     await assert.rejects(async () => tool.execute({ deviceScope: 'iot' }, context, { id: 'iot-denied', toolName: tool.id }), /denied/)
@@ -386,9 +389,9 @@ test('device state summary declares exact user-visible fields for terminal narra
   })), [
     { name: 'total', role: 'measure', type: 'integer', unit: 'count' },
     { name: 'online', role: 'measure', type: 'integer', unit: 'count' },
+    { name: 'nonOnline', role: 'measure', type: 'integer', unit: 'count' },
     { name: 'offline', role: 'measure', type: 'integer', unit: 'count' },
     { name: 'disabled', role: 'measure', type: 'integer', unit: 'count' },
-    { name: 'noData', role: 'measure', type: 'integer', unit: 'count' },
     { name: 'onlineRate', role: 'measure', type: 'number', unit: 'percent' },
   ])
   assert.ok(output?.fields?.every(field => field.label))
@@ -412,33 +415,34 @@ test('device state summary declares exact user-visible fields for terminal narra
 })
 
 test('device state summary exposes only authoritative metrics to the model', async (t: TestContext) => {
-  assert.equal(deviceMetricsService.stateSummary.toString().includes('snapshotAt'), false)
-
-  const executeStateSummary = deviceMetricsService.stateSummary
-  deviceMetricsService.stateSummary = async () => createDomainAgentToolResult({
-    domain: 'device',
-    summary: stateSummary,
-    facts: stateSummary,
-    data: stateSummary,
-    total: stateSummary.total,
-    cardinality: createDomainAgentRecordSetCardinality({ returnedCount: stateSummary.total }),
-  })
+  const originalPost = request.post
+  let calls = 0
+  request.post = (async (url: string, body: any) => {
+    calls++
+    assert.equal(url, '/device/group/device/_summary')
+    assert.deepEqual(body.terms, [{ column: 'productId', termType: 'eq', value: 'product-a' }])
+    return { status: 200, result: { total: 500015, online: 2, offline: 1301, notActive: 498712, noData: 0, onlineRate: 0 } }
+  }) as typeof request.post
 
   try {
     const factory = createDeviceAnalysisTools().find(item => item.id === 'device_get_state_summary')
     assert.ok(factory)
     const tool = factory.build()
-    const execute = async (locale?: string) => tool.execute({}, deviceContext(), {
-      id: 'state-summary-call', toolName: tool.id, executionContext: { locale },
+    const execute = async (locale?: string) => tool.execute({ productId: 'product-a' }, deviceContext(), {
+      id: 'state-summary-call', toolName: tool.id, executionContext: { locale }, environment: { timeZone: 'Asia/Tokyo' },
     }) as any
     const result = await execute()
+    const { queriedAt, description, ...metrics } = result.summary
+    assert.match(queriedAt, /GMT\+09:00/)
+    assert.equal(description, 'DashBoard.homeAgent.tool.deviceStats.help')
     const modelVisibleValues = [
-      result.summary,
+      metrics,
       result.__clientToolOutputs?.output0,
       result.evidence?.facts,
     ]
 
     assert.equal(result.success, true)
+    assert.equal(calls, 1)
     for (const value of modelVisibleValues) {
       assert.deepEqual(Object.keys(value || {}), stateSummaryFields)
       assert.equal(Object.hasOwn(value || {}, 'snapshotAt'), false)
@@ -447,11 +451,26 @@ test('device state summary exposes only authoritative metrics to the model', asy
     assert.deepEqual(result.outputBindings?.[0]?.fields?.map((field: any) => field.name), stateSummaryFields)
     await checkStateUnits(t, result.outputBindings[0].fields, async locale => (await execute(locale)).outputBindings[0].fields)
   } finally {
-    deviceMetricsService.stateSummary = executeStateSummary
+    request.post = originalPost
   }
 })
 
-test('device trend tools compile as execution-authored and emit exhaustive series bindings', async () => {
+test('older state summaries do not mix a second count into the current observation', async t => {
+  let result: Record<string, unknown> = { deviceCount: 17, online: 8, offline: 3 }
+  const calls = t.mock.method(request, 'post', async () => ({ status: 200, result }))
+  const summary = await deviceMetricsService.stateSummary({})
+  assert.equal(summary.data.nonOnline, 9)
+  assert.equal(summary.data.disabled, undefined)
+  assert.equal(calls.mock.callCount(), 1)
+  for (const invalid of [{ total: 17, offline: 3 }, { total: 17, online: 16, offline: 3 }]) {
+    result = invalid
+    assert.equal((await deviceMetricsService.stateSummary({})).success, false)
+  }
+})
+
+test('device trend tools compile as execution-authored and emit exhaustive series bindings', async t => {
+  t.mock.method(i18n.global, 't', (key: string, _params: unknown, options?: { locale?: string }) =>
+    options?.locale === 'en' ? dictionaries.en[key] ?? key : key)
   const points = [
     { label: '09-08', value: 80, timestamp: 1_700_000_000_000 },
     { label: '09-09', value: 81, timestamp: 1_700_086_400_000 },
@@ -482,12 +501,12 @@ test('device trend tools compile as execution-authored and emit exhaustive serie
       const result = await tool.execute(
         { timeRange: '7d' },
         {},
-        { id: `${id}-contract`, toolName: id },
+        { id: `${id}-contract`, toolName: id, executionContext: { locale: 'en' } },
       ) as {
         outputBindings?: Array<{
           recordCount?: number
           exhaustive?: boolean
-          fields?: Array<{ name?: string; label?: string; format?: string; unit?: string }>
+          fields?: Array<{ name?: string; label?: string; format?: string; unit?: string; unitLabel?: string }>
         }>
         evidence?: { exhaustive?: boolean }
       }
@@ -496,11 +515,15 @@ test('device trend tools compile as execution-authored and emit exhaustive serie
       assert.equal(binding?.recordCount, 2, `${id} binding.recordCount`)
       assert.equal(binding?.exhaustive, true, `${id} binding.exhaustive`)
       assert.equal(result.evidence?.exhaustive, true, `${id} evidence.exhaustive`)
+      assert.equal(binding?.fields?.find(field => field.name === 'timestamp')?.label, 'Time')
       if (id === 'device_query_online_rate_trend') {
-        assert.equal(valueField?.label, 'IotGeneralAgent.metrics.onlineRate')
+        assert.equal(valueField?.label, 'Online rate')
         assert.equal(valueField?.format, 'percent')
         assert.equal(valueField?.unit, 'percent')
         assert.equal(valueField?.label?.includes('%'), false)
+      } else {
+        assert.equal(valueField?.label, 'Uplink messages')
+        assert.equal(valueField?.unitLabel, 'messages')
       }
     }
   } finally {
