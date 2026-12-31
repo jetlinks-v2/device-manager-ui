@@ -28,4 +28,12 @@ export default {
     ],
     loader: () => import('./deviceGroupMonitoringProvider'),
   },
+  devicePropertyMonitoring: {
+    capabilityIds: [
+      'device.property.options',
+      'device.property.realtime',
+      'device.property.history',
+    ],
+    loader: () => import('./devicePropertyMonitoringProvider'),
+  },
 } satisfies DataCapabilityProviderManifest
