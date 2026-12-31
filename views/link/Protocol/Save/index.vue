@@ -61,7 +61,7 @@
           </a-form-item>
 
           <a-form-item
-            v-if="displayTypes.length > 1"
+            v-if="displayTypes.length"
             :label="$t('Save.index.903552-5')"
             name="type"
             :rules="[
