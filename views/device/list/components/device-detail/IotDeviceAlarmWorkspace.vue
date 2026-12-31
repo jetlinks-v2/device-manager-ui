@@ -36,7 +36,7 @@
       </section>
     </div>
     <a-modal :open="history.open" width="min(1000px, calc(100vw - 48px))" :footer="null" :title="$t('DeviceAlarm.workspace.' + history.history.tab)" destroy-on-close @cancel="history.close">
-      <p>{{ history.selectedRecord?.alarmName }} · {{ history.selectedRecord?.sourceName || history.selectedRecord?.targetName }}</p>
+      <p>{{ history.selectedRecord?.alarmName }} · {{ alarmObjectName(history.selectedRecord) }}</p>
       <DeviceAlarmHistory :state="history.history" :range="history.range" :rule-key="history.selectedRecord?.id || ''"
         @tab="history.changeTab" @range="history.changeRange" @page="history.changePage" @retry="history.loadHistory" />
     </a-modal>
@@ -53,6 +53,7 @@ import DeviceAlarmRecordCard from '../../../alarm/components/DeviceAlarmRecordCa
 import DeviceAlarmHistory from '../../../alarm/components/DeviceAlarmHistory.vue'
 import DeviceAlarmHandleModal from '../../../alarm/components/DeviceAlarmHandleModal.vue'
 import { useDeviceAlarmRecords } from '../../../alarm/hooks/useDeviceAlarmRecords'
+import { alarmObjectName } from '../../../alarm/workspaceUtils'
 import { useDeviceAlarmPermissions } from '../../../alarm/hooks/useDeviceAlarmPermissions'
 import { useDeviceAlarmHandling } from '../../../alarm/hooks/useDeviceAlarmHandling'
 import { useDeviceAlarmHistory } from '../../../alarm/hooks/useDeviceAlarmHistory'

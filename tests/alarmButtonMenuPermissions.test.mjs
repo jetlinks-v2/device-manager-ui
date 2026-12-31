@@ -18,7 +18,7 @@ const { default: initializeMenu } = await import(`data:text/javascript;base64,${
 const flatten = menus => menus.flatMap(menu => [menu, ...flatten(menu.children ?? [])])
 const menus = flatten(initializeMenu()).filter(menu => menu.code === 'iot-user/device/alarm')
 
-test('the unified iot alarm entry retains query access and exposes a view grant and four independently assignable actions', () => {
+test('the unified iot alarm entry retains query access and exposes a view grant and five independently assignable actions', () => {
   const entries = initializeMenu().filter(root => flatten([root]).some(menu => menu.code === 'iot-user/device/alarm'))
   assert.deepEqual(entries.map(root => root.code), ['alarm-center'])
   assert.ok(entries.every(root => root.owner === 'iot'))
@@ -26,13 +26,14 @@ test('the unified iot alarm entry retains query access and exposes a view grant 
   assert.ok(menus.every(menu => menu.owner === 'iot'))
   for (const menu of menus) {
     assert.ok(menu.permissions.every(permission => permission.actions.every(action => action === 'query')))
-    assert.deepEqual(menu.buttons.map(button => button.id), ['view', 'add', 'update', 'delete', 'handle'])
+    assert.deepEqual(menu.buttons.map(button => button.id), ['view', 'add', 'update', 'delete', 'manageScope', 'handle'])
     assert.deepEqual(menu.buttons.find(button => button.id === 'view')?.permissions, menu.permissions)
     for (const button of menu.buttons.filter(button => button.id !== 'view')) {
-      const resources = button.id === 'handle' ? ['alarm-record'] : ['device-product', 'device-instance']
+      const resources = button.id === 'manageScope' ? ['alarm-config'] : button.id === 'handle' ? ['alarm-record'] : ['device-product', 'device-instance']
       assert.deepEqual(button.permissions, resources.map(permission => ({ permission, actions: ['save'] })))
     }
     assert.ok(menu.assetTypes.includes('user'))
+    assert.ok(menu.assetTypes.includes('alarmConfig'))
   }
 })
 
@@ -47,10 +48,10 @@ assert.ok(filterDeclaration, 'runtime initialization permission filter must exis
 const { code } = await transform(filterDeclaration.getText(script), { loader: 'ts', target: 'node22' })
 const filterMenuByPermission = new Function(`${code}; return filterMenuByPermission`)()
 
-test('runtime menu initialization retains view and the four alarm actions for supported backend resources', () => {
+test('runtime menu initialization retains view and the five alarm actions for supported backend resources', () => {
   const resources = [...new Set(menus.flatMap(menu => menu.permissions.map(permission => permission.permission)))]
   const result = flatten(filterMenuByPermission(resources, initializeMenu(), true))
     .filter(menu => menu.code === 'iot-user/device/alarm')
   assert.equal(result.length, 1)
-  for (const menu of result) assert.deepEqual(menu.buttons.map(button => button.id), ['view', 'add', 'update', 'delete', 'handle'])
+  for (const menu of result) assert.deepEqual(menu.buttons.map(button => button.id), ['view', 'add', 'update', 'delete', 'manageScope', 'handle'])
 })

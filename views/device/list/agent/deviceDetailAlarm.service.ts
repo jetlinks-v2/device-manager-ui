@@ -7,6 +7,7 @@ import {
   resolveDomainAgentTimeRange,
 } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools'
 import type { IotDevice } from '../types'
+import { deviceAlarmTerms } from '../../alarm/recordScope'
 import { iotDeviceDetailRealApi } from '../services/iotDeviceDetailReal.service'
 import {
   asRecord,
@@ -51,7 +52,7 @@ const alarmRecordFilters = (args: DeviceDetailAgentArgs) => {
   if (keyword) {
     terms.push({
       type: 'or',
-      terms: ['alarmName', 'triggerDesc', 'actualDesc', 'sourceName']
+      terms: ['alarmName', 'triggerDesc', 'actualDesc', 'targetName']
         .map(column => ({ column, termType: 'like', value: keyword })),
     })
   }
@@ -71,8 +72,8 @@ const mapAlarmRecord = (value: unknown) => {
     trigger: safeText(row.triggerDesc, 600) || undefined,
     actual: safeText(row.actualDesc, 600) || undefined,
     summary: safeText(row.actualDesc || row.triggerDesc || row.description, 800),
-    deviceId: normalizeText(row.sourceId || row.targetId),
-    deviceName: safeText(row.sourceName || row.targetName, 300),
+    deviceId: normalizeText(row.targetId || row.sourceId),
+    deviceName: safeText(row.targetName || row.sourceName, 300),
     handleTime: row.handleTime,
     handleType: row.handleType ? enumValue(row.handleType) : undefined,
   }
@@ -107,10 +108,7 @@ export const createDeviceDetailAlarmService = (device: IotDevice) => {
     pageSize,
     sorts: [{ name: 'alarmTime', order: 'desc' }],
     terms: [
-      { type: 'and', terms: [
-        { column: 'sourceId', termType: 'eq', value: device.id },
-        { column: 'targetType', termType: 'eq', value: 'device' },
-      ] },
+      { type: 'and', terms: deviceAlarmTerms(device.id) },
       buildTimeTerm(range),
       ...alarmRecordFilters(args),
       ...extraTerms,

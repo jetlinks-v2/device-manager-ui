@@ -24,7 +24,8 @@ export const getOrgList = (parmas?:any) => request.get('/organization/_query/no-
 /**
  * 搜索
  */
-export const query = (data:any) => request.post('/alarm/record/_query/',data);
+export const query = (data: Record<string, unknown>, config?: Pick<AxiosRequestConfig, 'signal'>) =>
+  request.post('/alarm/record/_query', data, config)
 
 /**
  * 设备产品专用查询

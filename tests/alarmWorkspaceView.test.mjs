@@ -36,6 +36,10 @@ test('release code excludes local metric demos and preview-only branches', async
   assert.doesNotMatch(page + recordCard, /:preview|demoState|v-if="!preview"/)
 })
 
+test('scope tab passes the selected policy and its source to the records table', () => {
+  assert.match(page, /useDeviceAlarmRecords\(activeRule, \$t, undefined, \{ includeStatusField: false, scoped: showScope \}\)/)
+})
+
 test('record table fills the workspace scroll region beneath the toolbar', () => {
   assert.match(recordTable, /\.alarm-record-table \{[\s\S]*?flex: 1 1 0;[\s\S]*?height: 0;[\s\S]*?min-height: 0;/)
   assert.match(pageStyle, /\.alarm-record-filter \{[\s\S]*?flex: none;[\s\S]*?min-width: 0;/)

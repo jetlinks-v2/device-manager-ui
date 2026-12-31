@@ -72,7 +72,7 @@ import { formatApiTime } from '../../list/services/iotDeviceDetailReal.service'
 import DiagnosticsAction from '../../Instance/Detail/DeviceDocument/DiagnosticsAction.vue'
 import type { DiagnosticSnapshot } from '../../Instance/Detail/DeviceDocument/deviceDiagnostics'
 import { enumText, enumValue } from '../utils'
-import { alarmDeviceId, alarmDuration, canHandleRecord } from '../workspaceUtils'
+import { alarmDeviceId, alarmDuration, alarmObjectName, canHandleRecord } from '../workspaceUtils'
 import type { AlarmLevelOption } from '../types'
 import type { DeviceAlarmEvent, HistoryTab } from '../workspaceTypes'
 
@@ -105,7 +105,7 @@ const diagnostics = computed<DiagnosticSnapshot>(() => {
   return {
     kind: 'alarm',
     deviceId,
-    deviceName: device?.name || props.row.sourceName || props.row.targetName,
+    deviceName: device?.name || alarmObjectName(props.row),
     productId: device?.productId || device?.productKey,
     title: props.row.alarmName || props.row.alarmConfigName || $t('DeviceAlarm.title.page'),
     detail: props.row.actualDesc || props.row.triggerDesc,
@@ -123,7 +123,7 @@ const levelStatus = computed(() => props.row.level === 1 ? 'error' : (props.row.
 const fields = computed(() => [
   {
     label: $t('DeviceAlarm.workspace.alarmDevice'),
-    value: props.row.sourceName || props.row.targetName || '—',
+    value: alarmObjectName(props.row) || '—',
     deviceId: alarmDeviceId(props.row),
     tabular: false,
   },

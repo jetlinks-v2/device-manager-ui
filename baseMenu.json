@@ -3014,6 +3014,7 @@
             "supportDataAccess": true,
             "assetType": "device",
             "assetTypes": [
+              "alarmConfig",
               "device",
               "notifySubscriberProvider",
               "notifyConfig",
@@ -3247,6 +3248,25 @@
                   },
                   {
                     "permission": "device-instance",
+                    "actions": [
+                      "save"
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "manageScope",
+                "name": "管理范围告警",
+                "i18nMessages": {
+                  "zh_CN": "管理范围告警",
+                  "en_US": "Manage scope alarms",
+                  "en": "Manage scope alarms",
+                  "ja": "範囲アラーム管理",
+                  "ja_JP": "範囲アラーム管理"
+                },
+                "permissions": [
+                  {
+                    "permission": "alarm-config",
                     "actions": [
                       "save"
                     ]

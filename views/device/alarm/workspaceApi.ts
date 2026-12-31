@@ -1,7 +1,8 @@
 // 工作区按产品或设备组装记录查询与聚合条件，仅当前记录批次可提交处理。
 import { deviceAlarmApi } from '../../../api/deviceAlarm'
-import { handlePreconditioning, queryByDevice, queryLogList, queryPreHandleHistory } from '../../../api/rule-engine/log'
+import { handlePreconditioning, query as queryRecords, queryByDevice, queryLogList, queryPreHandleHistory } from '../../../api/rule-engine/log'
 import { METRIC_ALARM_SOURCE } from './metricAlarm'
+import { deviceAlarmTerms } from './recordScope'
 import type { DeviceAlarmEvent, HistoryTab } from './workspaceTypes'
 
 export interface AlarmQuery {
@@ -42,17 +43,19 @@ export async function queryRuleRecords(
   deviceId?: string,
   signal?: AbortSignal,
   state?: 'warning' | 'normal',
+  scoped = false,
 ) {
+  if (scoped && !ruleId) return { data: [], total: 0 }
+  // 范围告警可能归属空间，只在设备详情中限定设备目标。
+  const search = scoped && !deviceId ? queryRecords : queryByDevice
   const payload = { ...query, terms: [
     ...(ruleId ? [{ column: 'alarmConfigId', termType: 'eq', value: ruleId }] : []),
-    ...(deviceId ? [
-      { column: 'sourceId', termType: 'eq', value: deviceId },
-      { column: 'targetType', termType: 'eq', value: 'device' },
-    ] : [iotRuleSource()]),
+    ...(deviceId ? deviceAlarmTerms(deviceId, ruleId && !scoped ? 'sourceId' : 'targetId')
+      : scoped ? [{ column: 'alarmConfigSource', termType: 'eq', value: 'alarmCenter' }] : [iotRuleSource()]),
     ...(state ? [{ column: 'state', termType: 'eq', value: state }] : []),
     { terms: query.terms || [] },
   ] }
-  return pageOf(await (signal ? queryByDevice(payload, { signal }) : queryByDevice(payload)))
+  return pageOf(await search(payload, signal ? { signal } : undefined))
 }
 
 export async function queryRecordHistory(recordId: string, tab: HistoryTab, query: AlarmQuery) {
@@ -70,7 +73,7 @@ export async function queryActiveRuleCounts(ruleIds: string[], deviceId?: string
     limit: ruleIds.length,
     filter: { terms: [
       { column: 'state', termType: 'eq', value: 'warning' },
-      ...(deviceId ? [{ column: 'sourceId', termType: 'eq', value: deviceId }, { column: 'targetType', termType: 'eq', value: 'device' }] : []),
+      ...(deviceId ? deviceAlarmTerms(deviceId, 'sourceId') : []),
       iotRuleSource(),
       { column: 'alarmConfigId', termType: 'in', value: ruleIds },
     ] },
