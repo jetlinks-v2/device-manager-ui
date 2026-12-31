@@ -20,14 +20,16 @@ const result = await build({ stdin: {
   loader: 'ts', resolveDir: fileURLToPath(new URL('../views/link/plugin/', import.meta.url)),
 }, bundle: true, write: false, platform: 'node', format: 'esm', external: ['vue'], plugins: [{
   name: 'ui-boundaries', setup(api) {
-    api.onResolve({ filter: /vue-i18n|@jetlinks-web-core|components\/Form\/rules$|api\/link\/plugin$|^\.\/util$|\.vue$/ },
+    api.onResolve({ filter: /vue-i18n|@jetlinks-web-core|components\/Form\/rules$|api\/link\/plugin$|hooks\/usePermission$|^\.\/util$|\.vue$/ },
       args => ({ path: args.path, namespace: 'ui' }))
     api.onLoad({ filter: /.*/, namespace: 'ui' }, args => ({ contents:
       args.path === 'vue-i18n' ? `const labels = {
         'plugin.provider.jar': '本地上传', 'plugin.provider.marketplace': '能力市场'
       }; export const useI18n = () => ({t: (key, fallback) => labels[key] || fallback || key})`
       : args.path.endsWith('/rules') ? 'export const ID_Rule=[], Max_Length_64=[], Max_Length_200=[], RequiredStringFn=()=>({})'
-      : args.path.endsWith('/plugin') ? 'export const add=async()=>({success:true}), update=add, vailIdFn=add, getProviders=add'
+      : args.path.endsWith('/plugin') ? 'export const add=async()=>({success:true}), update=add, detail=async()=>({success:true,result:{}}), vailIdFn=add, getProviders=add'
+      : args.path.endsWith('/usePermission') ? 'export const usePluginPermission=()=>"link/plugin"'
+      : args.path.endsWith('/store') ? 'export const useAuthStore=()=>({hasPermission:()=>true})'
       : args.path === './util' ? 'export const getPluginTypeLabel=type=>type'
       : args.path.endsWith('/comm') ? 'export const onlyMessage=()=>{}'
       : args.path.endsWith('/hooks') ? 'export const useTabSaveSuccessBack=()=>({onBack(){}})'
@@ -53,6 +55,8 @@ async function render(data = {}, beforeRender = () => {}) {
   } }, { data })
   const slotContainer = { setup: (_, { slots }) => () => h('div', slots.default?.()) }
   app.component('AModal', slotContainer)
+  app.component('AAlert', slotContainer)
+  app.component('ASpin', slotContainer)
   app.component('AForm', slotContainer)
   app.component('AFormItem', slotContainer)
   app.component('ATooltip', slotContainer)
@@ -118,4 +122,29 @@ test('saving or uploading disables source radios and rejects a source change', a
     assert.equal(state.modelRef.version, '1.0')
     assert.equal(state.modelRef.configuration.location, 'old.jar')
   }
+})
+
+test('handleSave locks loading before async validation resolves and prevents duplicate submits', async () => {
+  const { state } = await render({ name: 'Demo', version: '1.0', configuration: { location: 'demo.jar' } })
+  let resolveValidate
+  let validateCount = 0
+  state.formRef.value = {
+    validate: () => {
+      validateCount += 1
+      return new Promise(resolve => { resolveValidate = resolve })
+    },
+  }
+  const first = state.handleSave()
+  assert.equal(state.loading.value, true)
+  const second = state.handleSave()
+  assert.equal(validateCount, 1)
+  resolveValidate({ name: 'Demo', description: '' })
+  await Promise.all([first, second])
+  assert.equal(state.loading.value, false)
+})
+
+test('creation with marketplace provider uses modal footer okText without rendering a duplicate inline primary button', async () => {
+  const { html, state } = await render({ provider: 'marketplace' })
+  assert.equal(state.modalOkText.value, '从能力市场安装插件包')
+  assert.equal(html.includes('marketplace-open-btn'), false)
 })

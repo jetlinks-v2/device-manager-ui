@@ -1,7 +1,7 @@
-import { ref } from 'vue';
-import { Upload, notification, type UploadChangeParam, type UploadFile, type UploadProps } from 'ant-design-vue';
-import { onlyMessage } from '@jetlinks-web/utils';
-import { useI18n } from 'vue-i18n';
+import { ref } from 'vue'
+import { Upload, notification, type UploadChangeParam, type UploadFile, type UploadProps } from 'ant-design-vue'
+import { onlyMessage } from '@jetlinks-web-core/utils'
+import { useI18n } from 'vue-i18n'
 import type { FileUploadResult } from './typings';
 import { uploadError } from './installProgress';
 

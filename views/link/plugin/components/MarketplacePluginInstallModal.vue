@@ -2,8 +2,7 @@
   <a-modal
     :open="visible"
     :title="title"
-    width="960px"
-    :z-index="MARKETPLACE_MODAL_Z_INDEX"
+    width="min(960px, calc(100vw - 48px))"
     :mask-closable="false"
     :closable="canCloseByCancel"
     :keyboard="canCloseByCancel"
@@ -35,7 +34,7 @@
           <a-button
             type="primary"
             :disabled="!canInstall"
-            :loading="installing"
+            :loading="installing || checkingInstalled"
             @click="onClickInstallOrPrompt"
           >
             {{ installText }}
@@ -68,10 +67,9 @@
   <a-modal
     v-model:open="installChoiceVisible"
     :title="choiceTitle"
-    :z-index="MARKETPLACE_CHOICE_MODAL_Z_INDEX"
     :mask-closable="false"
     :footer="null"
-    width="480px"
+    width="min(480px, calc(100vw - 48px))"
     @cancel="installChoiceVisible = false"
   >
     <p class="mp-install__choice-msg">{{ choiceMessage }}</p>
@@ -84,9 +82,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { onlyMessage } from '@jetlinks-web/utils'
+import { onlyMessage } from '@jetlinks-web-core/utils'
 import { MarketplaceResourcePicker } from '@jetlinks-web-core/components/MarketplaceResourcePicker'
 import { listInstalledMarketplaceResources } from '../../../../api/link/plugin'
 import {
@@ -131,56 +129,44 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const MARKETPLACE_MODAL_Z_INDEX = 1100
-const MARKETPLACE_CHOICE_MODAL_Z_INDEX = 1110
 
-const title = computed(() => t('plugin.Save.marketplaceInstallTitle', '从能力市场安装插件'))
-const tip = computed(() =>
-  t('plugin.Save.marketplaceInstallTip', '请选择插件能力并选择版本后安装'),
-)
-const typeLabel = computed(() => t('plugin.Save.marketplaceInstallTypeLabel', '插件'))
-const cancelText = computed(() => t('Save.index.903552-11'))
+const title = computed(() => t('plugin.Save.marketplaceInstallTitle'))
+const tip = computed(() => t('plugin.Save.marketplaceInstallTip'))
+const typeLabel = computed(() => t('plugin.Save.marketplaceInstallTypeLabel'))
+const cancelText = computed(() => t('plugin.Save.marketplaceInstallChoiceCancel'))
 const installText = computed(() =>
   props.pluginEditMode
-    ? t('plugin.Save.marketplaceInstallConfirm', '确认')
-    : t('plugin.Save.marketplaceInstallBtn', '安装'),
+    ? t('plugin.Save.marketplaceInstallConfirm')
+    : t('plugin.Save.marketplaceInstallBtn'),
 )
-const confirmText = computed(() => t('plugin.Save.marketplaceInstallConfirm', '确认'))
-const retryPickText = computed(() =>
-  t('plugin.Save.marketplaceInstallRetryPick', '重新选择'),
-)
-const choiceTitle = computed(() =>
-  t('plugin.Save.marketplaceInstallChoiceTitle', '检测到已安装资源'),
-)
-const choiceMessage = computed(() =>
-  t(
-    'plugin.Save.marketplaceInstallChoiceMsg',
-    '当前能力在本地已有安装记录，请选择重新安装或升级到所选版本。',
-  ),
-)
-const choiceCancel = computed(() => t('plugin.Save.marketplaceInstallChoiceCancel', '取消'))
-const choiceInstall = computed(() => t('plugin.Save.marketplaceInstallChoiceInstall', '安装'))
-const choiceUpgrade = computed(() => t('plugin.Save.marketplaceInstallChoiceUpgrade', '升级'))
+const confirmText = computed(() => t('plugin.Save.marketplaceInstallConfirm'))
+const retryPickText = computed(() => t('plugin.Save.marketplaceInstallRetryPick'))
+const choiceTitle = computed(() => t('plugin.Save.marketplaceInstallChoiceTitle'))
+const choiceMessage = computed(() => t('plugin.Save.marketplaceInstallChoiceMsg'))
+const choiceCancel = computed(() => t('plugin.Save.marketplaceInstallChoiceCancel'))
+const choiceInstall = computed(() => t('plugin.Save.marketplaceInstallChoiceInstall'))
+const choiceUpgrade = computed(() => t('plugin.Save.marketplaceInstallChoiceUpgrade'))
 
 const pickerLabels = computed(() => ({
-  all: t('plugin.Save.marketplacePickerAll', '全部'),
-  tags: t('plugin.Save.marketplacePickerTags', '标签'),
-  searchPlaceholder: t('plugin.Save.marketplacePickerSearch', '搜索'),
-  empty: t('plugin.Save.marketplacePickerEmpty', '暂无能力'),
-  noResourceTypes: t('plugin.Save.marketplacePickerNoTypes', '暂无类型'),
-  version: t('plugin.Save.marketplaceInstallVersion', '版本'),
-  versionPlaceholder: t('plugin.Save.marketplaceInstallVersionPh', '请选择版本'),
-  viewReleaseNotes: t('plugin.Save.marketplaceViewReleaseNotes', '查看版本说明'),
-  releaseNotesTitle: t('plugin.Save.marketplaceReleaseNotesTitle', '版本说明'),
-  viewDocument: t('plugin.Save.marketplaceViewDocument', '查看文档'),
-  resourceDocumentTitle: t('plugin.Save.marketplaceResourceDocumentTitle', '资源文档'),
-  versionSummary: t('plugin.Save.marketplaceVersionSummary', '版本摘要'),
+  all: t('plugin.Save.marketplacePickerAll'),
+  tags: t('plugin.Save.marketplacePickerTags'),
+  searchPlaceholder: t('plugin.Save.marketplacePickerSearch'),
+  empty: t('plugin.Save.marketplacePickerEmpty'),
+  noResourceTypes: t('plugin.Save.marketplacePickerNoTypes'),
+  version: t('plugin.Save.marketplaceInstallVersion'),
+  versionPlaceholder: t('plugin.Save.marketplaceInstallVersionPh'),
+  viewReleaseNotes: t('plugin.Save.marketplaceViewReleaseNotes'),
+  releaseNotesTitle: t('plugin.Save.marketplaceReleaseNotesTitle'),
+  viewDocument: t('plugin.Save.marketplaceViewDocument'),
+  resourceDocumentTitle: t('plugin.Save.marketplaceResourceDocumentTitle'),
+  versionSummary: t('plugin.Save.marketplaceVersionSummary'),
 }))
 
 const step = ref<'pick' | 'progress'>('pick')
 const selectedId = ref<string | undefined>(undefined)
 const selectedVersion = ref<string | undefined>(undefined)
 const installing = ref(false)
+const checkingInstalled = ref(false)
 /** 本次弹窗内是否已完成安装/升级，确认后再将结果回传给调用方 */
 const installSucceededOnce = ref(false)
 const lastSuccessPayload = ref<MarketplaceInstallSuccessPayload>()
@@ -192,8 +178,23 @@ const progressStatus = ref<'active' | 'success' | 'exception' | 'normal'>('activ
 const installedResources = ref<any[]>([])
 const installChoiceVisible = ref(false)
 
+let disposed = false
+let installedCheckSeq = 0
+let installAbort: AbortController | undefined
+
+function abortActiveInstall() {
+  installAbort?.abort()
+  installAbort = undefined
+}
+
+onBeforeUnmount(() => {
+  disposed = true
+  installedCheckSeq += 1
+  abortActiveInstall()
+})
+
 const canInstall = computed(
-  () => Boolean(selectedId.value && selectedVersion.value && !installing.value),
+  () => Boolean(selectedId.value && selectedVersion.value && !installing.value && !checkingInstalled.value),
 )
 const canCloseByCancel = computed(
   () => !installing.value && !(installSucceededOnce.value && progressStatus.value === 'success'),
@@ -245,33 +246,50 @@ watch(
   () => props.visible,
   (v) => {
     if (v) {
+      abortActiveInstall()
+      installedCheckSeq += 1
       step.value = 'pick'
       selectedId.value = undefined
       selectedVersion.value = undefined
       installedResources.value = []
+      checkingInstalled.value = false
       installChoiceVisible.value = false
       installSucceededOnce.value = false
       lastSuccessPayload.value = undefined
       logLines.value = []
       progressPercent.value = 0
       progressStatus.value = 'active'
+    } else {
+      installedCheckSeq += 1
+      abortActiveInstall()
     }
   },
 )
 
 watch(selectedId, async (capId) => {
+  const seq = ++installedCheckSeq
   installedResources.value = []
-  if (!capId) return
+  if (!capId) {
+    checkingInstalled.value = false
+    return
+  }
+  checkingInstalled.value = true
   try {
     const res: any = await listInstalledMarketplaceResources(props.capabilityType, capId, [])
+    if (disposed || seq !== installedCheckSeq) return
     installedResources.value = unwrapInstalledList(res)
   } catch {
+    if (disposed || seq !== installedCheckSeq) return
     installedResources.value = []
+  } finally {
+    if (!disposed && seq === installedCheckSeq) {
+      checkingInstalled.value = false
+    }
   }
 })
 
 function onClickInstallOrPrompt() {
-  if (!selectedId.value || !selectedVersion.value) return
+  if (!canInstall.value) return
   if (props.pluginEditMode) {
     runInstallStream(hasInstalledResources.value)
     return
@@ -285,11 +303,14 @@ function onClickInstallOrPrompt() {
 
 function runInstallStream(useUpgrade: boolean) {
   installChoiceVisible.value = false
-  startInstall(useUpgrade)
+  void startInstall(useUpgrade)
 }
 
 async function startInstall(useUpgrade: boolean) {
-  if (!selectedId.value || !selectedVersion.value) return
+  if (!selectedId.value || !selectedVersion.value || installing.value) return
+  abortActiveInstall()
+  const controller = new AbortController()
+  installAbort = controller
   installing.value = true
   step.value = 'progress'
   logLines.value = []
@@ -307,6 +328,7 @@ async function startInstall(useUpgrade: boolean) {
       selectedVersion.value,
       request,
       (state: ProgressStatePayload) => {
+        if (disposed || controller.signal.aborted) return
         const st = String(state.type || '').toLowerCase() as ProgressStatePayload['type']
         if (state.message) logLines.value.push(state.message)
         if (st === 'progress') {
@@ -318,27 +340,36 @@ async function startInstall(useUpgrade: boolean) {
           progressStatus.value = 'success'
           installSucceededOnce.value = true
           lastSuccessPayload.value = buildSuccessPayload(state, useUpgrade)
-          onlyMessage(t('plugin.Save.marketplaceInstallOk', '安装成功'), 'success')
+          onlyMessage(t('plugin.Save.marketplaceInstallOk'), 'success')
         }
         if (st === 'error') {
           progressStatus.value = 'exception'
-          onlyMessage(state.message || 'error', 'error')
+          onlyMessage(state.message || t('plugin.Save.marketplaceInstallFailed'), 'error')
         }
       },
+      controller.signal,
     )
+    if (disposed || controller.signal.aborted) return
     if (!finished && progressStatus.value === 'active') {
       progressPercent.value = 100
       progressStatus.value = 'success'
       installSucceededOnce.value = true
       lastSuccessPayload.value = buildSuccessPayload(undefined, useUpgrade)
-      onlyMessage(t('plugin.Save.marketplaceInstallOk', '安装成功'), 'success')
+      onlyMessage(t('plugin.Save.marketplaceInstallOk'), 'success')
     }
   } catch (e: any) {
+    if (disposed || controller.signal.aborted) return
     progressStatus.value = 'exception'
-    logLines.value.push(String(e?.message || e))
-    onlyMessage(e?.message || 'install failed', 'error')
+    const message = e?.message || t('plugin.Save.marketplaceInstallFailed')
+    logLines.value.push(String(message))
+    onlyMessage(message, 'error')
   } finally {
-    installing.value = false
+    if (installAbort === controller) {
+      installAbort = undefined
+    }
+    if (!disposed) {
+      installing.value = false
+    }
   }
 }
 
@@ -357,6 +388,8 @@ function handleSuccessConfirm() {
 }
 
 function handleClose() {
+  if (!canCloseByCancel.value) return
+  abortActiveInstall()
   installSucceededOnce.value = false
   lastSuccessPayload.value = undefined
   emit('update:visible', false)
@@ -367,54 +400,64 @@ function handleClose() {
 .mp-install__pick {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
 }
+
 .mp-install__tip {
   margin-bottom: 0;
 }
+
 .mp-install__picker-wrap {
-  height: 520px;
-  max-height: min(520px, calc(100vh - 200px));
+  height: 32.5rem;
+  max-height: min(32.5rem, calc(100vh - 12.5rem));
   overflow: hidden;
-  border: 1px solid rgba(0, 0, 0, 0.06);
-  border-radius: 8px;
-  padding: 8px;
-  background: #fafafa;
+  border: 1px solid var(--line);
+  border-radius: var(--r-5);
+  padding: var(--space-2);
+  background: var(--bg-subtle);
   display: flex;
   flex-direction: column;
   min-height: 0;
 }
+
 .mp-install__actions {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
-  margin-top: 8px;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
 }
+
 .mp-install__log-wrap {
-  max-height: 360px;
-  margin-top: 12px;
+  max-height: 22.5rem;
+  margin-top: var(--space-3);
   overflow: auto;
+  overscroll-behavior: contain;
 }
+
 .mp-install__log {
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
   line-height: 1.5;
   white-space: pre-wrap;
   word-break: break-all;
 }
+
 .mp-install__log-line {
   padding: 2px 0;
-  border-bottom: 1px dashed rgba(0, 0, 0, 0.06);
+  border-bottom: 1px dashed var(--line);
 }
+
 .mp-install__choice-msg {
-  margin: 0 0 8px;
-  color: rgba(0, 0, 0, 0.65);
+  margin: 0 0 var(--space-2);
+  color: var(--text-color-secondary);
   line-height: 1.6;
 }
+
 .mp-install__choice-actions {
   display: flex;
   justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 16px;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
 }
 </style>
