@@ -134,7 +134,7 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   const productCandidates = ref<IotDeviceProductTemplate[]>([])
   const productTotal = ref(0)
   const productPageIndex = ref(0)
-  const productPageSize = ref(4)
+  const productPageSize = ref(8)
   const productFilterTerms = ref<DeviceQueryTerm[]>([])
   const libraryTemplates = ref<DeviceTemplateProductInput[]>([])
   const libraryTagGroups = ref<IotDeviceLibraryTagGroup[]>([])

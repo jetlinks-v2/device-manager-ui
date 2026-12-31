@@ -1,9 +1,10 @@
 <template>
     <a-modal
-        :title="data.id ? $t('Save.index.978508-0') : $t('Save.index.978508-1')"
         :ok-text="$t('Save.index.978508-2')"
         :cancel-text="$t('Save.index.978508-3')"
         :open="true"
+        centered
+        wrap-class-name="firmware-save-modal"
         width="min(720px, calc(100vw - 48px))"
         :confirm-loading="loading"
         :ok-button-props="{ disabled: uploading }"
@@ -15,6 +16,14 @@
         @cancel="handleCancel"
         @ok="handleOk"
     >
+        <template #title>
+            <header class="firmware-save__title">
+                <span class="firmware-save__title-icon">
+                    <AIcon :type="data.id ? 'EditOutlined' : 'PlusOutlined'" aria-hidden="true" />
+                </span>
+                <h3>{{ data.id ? $t('Save.index.978508-0') : $t('Save.index.978508-1') }}</h3>
+            </header>
+        </template>
         <div class="firmware-save__body">
             <a-form
                 class="firmware-save__form"
@@ -146,6 +155,7 @@
                         >
                             <a-form
                                 :class="{ 'firmware-save__properties': dynamicValidateForm.properties.length > 0 }"
+                                layout="vertical"
                                 ref="formRef"
                                 name="dynamic_form_nest_item"
                                 :model="dynamicValidateForm"
@@ -270,11 +280,67 @@ const {
 </script>
 
 <style lang="less" scoped>
-.firmware-save__body {
-    max-height: min(68vh, 640px);
+:global(.firmware-save-modal .ant-modal) {
+    max-width: calc(100vw - 48px);
+    padding-bottom: 0;
+}
+
+:global(.firmware-save-modal .ant-modal-content) {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 48px);
+    overflow: hidden;
+}
+
+:global(.firmware-save-modal .ant-modal-header),
+:global(.firmware-save-modal .ant-modal-footer) {
+    flex: none;
+}
+
+:global(.firmware-save-modal .ant-modal-body) {
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding-right: var(--space-1);
+}
+
+.firmware-save__title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+
+    h3 {
+        margin: 0;
+        color: var(--text-color);
+        font-size: var(--fs-h3);
+        font-weight: 700;
+    }
+}
+
+.firmware-save__title-icon {
+    display: inline-grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: var(--r-5);
+    background: var(--primary-color-soft);
+    color: var(--primary-color);
+
+    :deep(svg) {
+        width: 1rem;
+        height: 1rem;
+    }
+}
+
+.firmware-save__form {
+    > :deep(.ant-row > .ant-col > .ant-form-item) {
+        margin-bottom: var(--space-4);
+    }
+
+    > :deep(.ant-row > .ant-col:last-child > .ant-form-item) {
+        margin-bottom: 0;
+        padding-bottom: var(--space-1);
+    }
 }
 
 .firmware-save__hint-icon {
@@ -291,7 +357,11 @@ const {
     display: flex;
     gap: var(--space-3);
     align-items: flex-start;
-    margin-bottom: var(--space-2);
+    margin-bottom: var(--space-3);
+
+    :deep(.ant-form-item) {
+        margin-bottom: 0;
+    }
 }
 
 .firmware-save__property-field {

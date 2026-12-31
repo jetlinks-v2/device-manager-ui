@@ -18,11 +18,12 @@ export const IotAddDeviceProductStepProps = {
   filterTerms: { type: Array as PropType<ConditionFilterTerm[]>, default: () => [] },
   total: { type: Number, default: 0 },
   pageIndex: { type: Number, default: 0 },
-  pageSize: { type: Number, default: 4 },
+  pageSize: { type: Number, default: 8 },
   loading: { type: Boolean, default: false },
   message: { type: String, default: '' },
   // 产品选择统一把类型和接入方式放在名称下方，说明区不重复展示元数据。
   compactMeta: { type: Boolean, default: true },
+  showDescription: { type: Boolean, default: true },
 } as const
 export type IotAddDeviceProductStepProps = ExtractPropTypes<typeof IotAddDeviceProductStepProps>
 export type IotAddDeviceProductStepEvents = {

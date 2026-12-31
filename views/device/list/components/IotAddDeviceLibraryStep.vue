@@ -1,22 +1,30 @@
 <template>
   <section class="add-device-library">
-    <a-input-search
+    <a-input
       v-model:value="keyword"
       class="add-device-library__search"
       allow-clear
-      enter-button
       :placeholder="$t('IotDeviceList.add.librarySearch')"
-      @search="handleKeywordSearch"
+      @press-enter="handleKeywordSearch(keyword)"
       @change="handleKeywordChange"
-    />
+    >
+      <template #prefix>
+        <button
+          type="button"
+          class="add-device-library__search-btn"
+          :aria-label="$t('IotDeviceList.add.librarySearch')"
+          @click="handleKeywordSearch(keyword)"
+        >
+          <AIcon type="SearchOutlined" aria-hidden="true" />
+        </button>
+      </template>
+    </a-input>
     <div class="add-device-library__body" :class="{ 'has-tag-panel': showTagPanel }">
-      <aside v-if="showTagPanel" class="add-device-library__tag-panel">
-        <div class="add-device-library__tag-panel-head">
-          <span>{{ $t('IotDeviceList.add.libraryTagFilter') }}</span>
-          <a-button v-if="hasActiveTagFilter" type="link" size="small" @click="clearTagFilters">
-            {{ $t('IotDeviceList.add.libraryTagClear') }}
-          </a-button>
-        </div>
+      <aside
+        v-if="showTagPanel"
+        class="add-device-library__tag-panel"
+        :aria-label="$t('IotDeviceList.add.libraryTagFilter')"
+      >
         <div v-if="tagLoading" class="add-device-library__tag-loading">
           <a-spin size="small" />
           <span>{{ $t('IotDeviceList.add.libraryTagLoading') }}</span>
@@ -39,6 +47,15 @@
             {{ tagGroupsExpanded ? $t('IotDeviceList.add.libraryTagCollapseGroups') : $t('IotDeviceList.add.libraryTagExpandGroups') }}
             <AIcon :type="tagGroupsExpanded ? 'UpOutlined' : 'DownOutlined'" />
           </a-button>
+          <a-button
+            v-if="hasActiveTagFilter"
+            class="add-device-library__tag-clear"
+            type="link"
+            size="small"
+            @click="clearTagFilters"
+          >
+            {{ $t('IotDeviceList.add.libraryTagClear') }}
+          </a-button>
         </template>
       </aside>
 
@@ -51,7 +68,8 @@
             type="PAGE"
             row-key="id"
             :data-source="templates"
-            :grid-columns="[2, 3, 3, 3]"
+            :grid-columns="[2, 2, 2, 2]"
+            :no-pagination="total <= pageSize"
             :alert-show="false"
             :body-style="{ padding: 0 }"
             :scroll="false"
@@ -60,6 +78,7 @@
               <IotAddDeviceLibraryCard
                 :template="template"
                 image-source="external"
+                compact-meta
                 :selected="template.id === selectedTemplateKey"
                 :disabled="isTemplateDisabled(template)"
                 class="add-device-library__template-card"
@@ -73,15 +92,12 @@
               />
             </template>
             <template #paginationRender>
-              <a-pagination
-                size="default"
+              <CorePagination
                 :current="pageIndex + 1"
                 :page-size="pageSize"
                 :total="total"
                 :disabled="loading"
                 :show-size-changer="false"
-                :show-quick-jumper="false"
-                :show-total="undefined"
                 @change="(page) => changePage(page - 1)"
               />
             </template>
@@ -95,6 +111,7 @@
 <script setup lang="ts">
 import { type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { CorePagination } from '@jetlinks-web-core/components'
 import {
   type IotDeviceLibraryTagGroup,
   type IotDeviceProductTemplate,

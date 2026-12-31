@@ -22,7 +22,7 @@
           <div v-else-if="mappings.length" class="mm-points" role="list" :aria-label="t('ModbusMapping.workspace.points')">
             <MappingPointCard v-for="(record, index) in mappings" :key="mappingView.rowKey(record)" :model="mappingView" :record="record" @copy="copyMapping(index)" @remove="removeMapping(index)" />
           </div>
-          <CloudEmpty v-if="!loading && !mappings.length" :description="t('ModbusMapping.ui.noMappings')">
+          <CloudEmpty v-if="!loading && !mappings.length" class="mm-points-empty" :description="t('ModbusMapping.ui.noMappings')">
             <a-button type="primary" @click="addMapping"><AIcon type="PlusOutlined" aria-hidden="true" />{{ t('ModbusMapping.ui.addPoint') }}</a-button>
           </CloudEmpty>
         </div>

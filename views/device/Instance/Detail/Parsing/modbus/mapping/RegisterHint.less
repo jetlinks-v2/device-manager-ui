@@ -4,142 +4,136 @@
 .reg-hint {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 6px;
+  color: var(--text-color);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
 }
-
 
 .reg-hint-row1 {
   display: flex;
   align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  line-height: 16px;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: var(--fs-13);
+  line-height: 1.4;
 }
-
 
 .reg-zone-badge {
   display: inline-flex;
   align-items: center;
-  padding: 0 4px;
-  border-radius: 3px;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 15px;
+  padding: 1px 6px;
+  border-radius: var(--r-1);
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  line-height: 1.35;
   flex-shrink: 0;
   white-space: nowrap;
 }
 
-
 .reg-zone-name {
-  font-size: 11px;
-  color: rgba(0, 0, 0, 0.55);
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--text-color);
   white-space: nowrap;
 }
-
 
 .reg-addr-val {
+  font-family: var(--font-mono);
   font-weight: 600;
-  font-size: 11px;
-  color: rgba(0, 0, 0, 0.82);
-  letter-spacing: 0.3px;
+  font-size: var(--fs-13);
+  color: var(--text-color);
   white-space: nowrap;
 }
-
 
 .reg-slave {
-  font-size: 10px;
-  padding: 0 4px;
-  background: #f5f5f5;
-  border-radius: 3px;
-  color: rgba(0, 0, 0, 0.45);
-  line-height: 14px;
+  padding: 1px 6px;
+  border-radius: var(--r-1);
+  background: var(--bg-control);
+  color: var(--text-color-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.35;
   white-space: nowrap;
 }
-
 
 .reg-hint-row2 {
   display: flex;
   align-items: center;
-  gap: 3px;
-  font-size: 10px;
-  color: rgba(0, 0, 0, 0.38);
-  line-height: 14px;
   flex-wrap: wrap;
+  gap: 4px 6px;
+  font-size: var(--fs-12);
+  color: var(--text-color-secondary);
+  line-height: 1.5;
 }
 
-
 .reg-hint-row3 {
-  margin-top: 2px;
-  font-size: 9px;
-  line-height: 13px;
-  color: rgba(0, 0, 0, 0.32);
-  font-style: italic;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+  color: var(--text-color-muted);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 6px;
+  gap: 4px 6px;
 }
-
 
 .reg-hint-zone-explain {
   flex: 1 1 120px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
-
 
 .reg-micro {
-  font-style: italic;
-  color: rgba(0, 0, 0, 0.28);
+  color: var(--text-color-muted);
 }
 
-
 .reg-fc-badge {
-  font-size: 9px;
-  padding: 0 3px;
-  background: rgba(0, 0, 0, 0.04);
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  border-radius: 2px;
-  color: rgba(0, 0, 0, 0.38);
-  line-height: 12px;
+  padding: 0 5px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-1);
+  color: var(--text-color-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+  line-height: 1.45;
   white-space: nowrap;
 }
 
-
 .reg-meta-sep {
-  color: rgba(0, 0, 0, 0.18);
+  color: var(--text-color-disabled);
   flex-shrink: 0;
 }
-
 
 // FC格式 inline 展示（用于 Row1 中 FC 代码）
 .reg-fc-inline {
-  font-size: 10px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
   font-weight: 600;
-  color: rgba(0, 0, 0, 0.5);
+  color: var(--text-color-secondary);
   white-space: nowrap;
   flex-shrink: 0;
 }
-
 
 // 交叉解释标签（"Modbus" / "PLC"）
 .reg-interp-label {
-  font-size: 9px;
-  padding: 0 4px;
-  border-radius: 2px;
-  background: rgba(0, 0, 0, 0.05);
-  color: rgba(0, 0, 0, 0.35);
-  font-weight: 600;
-  letter-spacing: 0.3px;
+  padding: 0 5px;
+  border-radius: var(--r-1);
+  background: var(--bg-control);
+  color: var(--text-color-secondary);
+  font-size: var(--fs-12);
+  font-weight: 500;
   white-space: nowrap;
   flex-shrink: 0;
-  line-height: 13px;
+  line-height: 1.45;
 }
-
 
 // Row2 中小号地址值（PLC 交叉解释）
 .reg-addr-val-sm {
-  font-size: 10px;
-  color: rgba(0, 0, 0, 0.55);
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+  color: var(--text-color);
   white-space: nowrap;
 }

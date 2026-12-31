@@ -78,6 +78,7 @@ export function alarmFixture(test, { keepAlive = false, metricCapability = false
       TableActionsItem: shell('TableActionsItem'),
     },
     '@jetlinks-web-core/components/ResponsiveToolbar': { __esModule: true, default: shell('ResponsiveToolbar') },
+    '@jetlinks-web-core/components/SkeletonText': { __esModule: true, default: shell('SkeletonText') },
     '../../Instance/Detail/DeviceDocument/useDeviceDiagnosticsPanel': { useDeviceDiagnosticsPanel: () => ({ open() {} }) },
     '../../Instance/Detail/DeviceDocument/useDeviceDocuments': { knowledgePreviewEnabled: false },
     '@jetlinks-web/core': { request: { get: request, post: request, put: request, remove: request } },

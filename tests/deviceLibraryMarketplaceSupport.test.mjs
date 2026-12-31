@@ -299,10 +299,10 @@ test('device library reads card display type from version resources returned by 
 })
 
 
-test('SaaS add-device drawer requests six templates or four products per page independently', async () => {
+test('SaaS add-device drawer requests six templates or eight products per page independently', async () => {
   const requests = []
   const templates = Array.from({ length: 8 }, (_, i) => ({ id: `t${i}`, name: `Template ${i}` }))
-  const products = Array.from({ length: 7 }, (_, i) => ({ id: `p${i}`, name: `Product ${i}` }))
+  const products = Array.from({ length: 11 }, (_, i) => ({ id: `p${i}`, name: `Product ${i}` }))
   const list = (source, entries) => async ({ pageIndex, pageSize, keyword }) => {
     requests.push([source, pageIndex, pageSize, keyword || ''])
     const matching = keyword ? entries.filter(entry => entry.name.includes(keyword)) : entries
@@ -336,22 +336,22 @@ test('SaaS add-device drawer requests six templates or four products per page in
     await flush()
     assert.equal(drawer.creationSource.value, 'library')
     assert.equal(drawer.libraryProducts.value.length, 6)
-    assert.equal(drawer.productCandidates.value.length, 4)
+    assert.equal(drawer.productCandidates.value.length, 8)
     await drawer.loadDeviceLibraryTemplates(true, { pageIndex: 1 })
     assert.deepEqual(drawer.libraryProducts.value.map(({ id }) => id), ['t6', 't7'])
     drawer.selectSource('product')
     await flush()
-    assert.equal(drawer.productCandidates.value.length, 4)
+    assert.equal(drawer.productCandidates.value.length, 8)
     await drawer.loadProductCandidates(true, { pageIndex: 1 })
-    assert.deepEqual(drawer.productCandidates.value.map(({ id }) => id), ['p4', 'p5', 'p6'])
+    assert.deepEqual(drawer.productCandidates.value.map(({ id }) => id), ['p8', 'p9', 'p10'])
     assert.equal(drawer.libraryPageIndex.value, 1)
     drawer.selectSource('library')
     await flush()
     await drawer.loadDeviceLibraryTemplates(true, { pageIndex: 0, keyword: '0' })
     assert.deepEqual(drawer.libraryProducts.value.map(({ id }) => id), ['t0'])
     assert.deepEqual(requests, [
-      ['product', 0, 4, ''], ['library', 0, 6, ''], ['library', 1, 6, ''],
-      ['product', 0, 4, ''], ['product', 1, 4, ''], ['library', 1, 6, ''], ['library', 0, 6, '0'],
+      ['product', 0, 8, ''], ['library', 0, 6, ''], ['library', 1, 6, ''],
+      ['product', 0, 8, ''], ['product', 1, 8, ''], ['library', 1, 6, ''], ['library', 0, 6, '0'],
     ])
   } finally {
     scope.stop()

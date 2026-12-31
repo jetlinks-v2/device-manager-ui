@@ -32,6 +32,7 @@
           </template>
           <template #title="node">
             <IotTreeNodeRow
+              :class="{ 'product-category-tree__scope-row': isScopeNode(node.id) }"
               :count="Math.max(0, Number(node.productCount) || 0)"
               :count-tooltip="$t('Product.index.660348-44', { count: Math.max(0, Number(node.productCount) || 0) })"
               :show-action="!isScopeNode(node.id)"
@@ -78,15 +79,17 @@
         <CloudEmpty v-else :description="$t('Product.index.660348-39')" />
       </a-spin>
     </div>
-    <j-permission-button
-      :has-permission="canAdd"
-      class="product-category-tree__create-category"
-      block
-      @click="emit('add-root')"
-    >
-      <template #icon><AIcon type="PlusOutlined" /></template>
-      {{ $t('Category.index.779033-15') }}
-    </j-permission-button>
+    <div v-if="showCreateAction">
+      <j-permission-button
+        :has-permission="canAdd"
+        class="product-category-tree__create-category"
+        block
+        @click="emit('add-root')"
+      >
+        <template #icon><AIcon type="PlusOutlined" /></template>
+        {{ $t('Category.index.779033-15') }}
+      </j-permission-button>
+    </div>
   </div>
 </template>
 
@@ -106,6 +109,7 @@ const props = withDefaults(defineProps<{
   canAdd?: boolean
   canUpdate?: boolean
   canDelete?: boolean
+  showCreateAction?: boolean
 }>(), {
   treeData: () => [],
   activeId: undefined,
@@ -115,6 +119,7 @@ const props = withDefaults(defineProps<{
   canAdd: false,
   canUpdate: false,
   canDelete: false,
+  showCreateAction: true,
 })
 
 const emit = defineEmits<{

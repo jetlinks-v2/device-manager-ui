@@ -1,4 +1,21 @@
-/* 解析器下拉挂载在 body，需全局样式 */
+/* 解析器下拉与点位浮层挂载在 body，需精准命名空间全局样式 */
+.inline-edit-surface__layer.is-cover.mm-point-surface {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-5);
+  background: var(--bg);
+  box-shadow: var(--shadow-shell-menu);
+  overscroll-behavior: contain;
+}
+
+.mm-register-hint-popover.ant-popover {
+  max-width: min(360px, calc(100vw - 32px));
+}
+
+.mm-register-hint-popover .ant-popover-inner {
+  border-radius: var(--r-4);
+  padding: var(--space-3);
+}
+
 .mm-codec-select-dropdown.ant-select-dropdown {
   min-width: 280px !important;
   max-width: min(440px, 92vw);

@@ -1,15 +1,19 @@
 <template>
   <CardSummary
+    class="add-device-library__card"
     :data="cardData"
     :active="selected"
     :disabled="disabled"
-    style="border-color:var(--color-jet-border);padding-bottom: var(--space-4)"
+    :background-opacity="100"
     @click="emit('select', template.id)"
   >
     <template #title>
       <a-tooltip :title="cardData.title">{{ cardData.title }}</a-tooltip>
     </template>
-    <template #description>
+    <template #subtitle>
+      <a-tooltip :title="subtitleTooltip">{{ cardData.subtitle }}</a-tooltip>
+    </template>
+    <template v-if="cardData.description" #description>
       <a-tooltip :title="cardData.description">{{ cardData.description }}</a-tooltip>
     </template>
     <template v-if="visibleTags.length" #tags>
@@ -26,7 +30,7 @@
 </template>
 
 <script setup lang="ts">
-import type { PropType } from 'vue'
+import { computed, type PropType } from 'vue'
 import type { IotDeviceProductTemplate } from '@device-manager-ui/api/device'
 import { CardSummary } from '@jetlinks-web-core/components'
 import type { FileReadSource } from '@jetlinks-web-core/services/file-address'
@@ -38,6 +42,7 @@ const props = defineProps({
   selected: { type: Boolean, default: false },
   disabled: { type: Boolean, default: false },
   compactMeta: { type: Boolean, default: false },
+  showDescription: { type: Boolean, default: true },
 })
 
 const emit = defineEmits<{
@@ -46,6 +51,11 @@ const emit = defineEmits<{
 
 // 展示与事件转发留在组件，禁用点击和键盘行为由 CardSummary 统一处理。
 const { cardData, visibleTags, hiddenTagCount, tagTooltip } = useDeviceLibraryCard(props)
+const subtitleTooltip = computed(() => (
+  !props.showDescription && props.template.summary
+    ? `${cardData.value.subtitle} · ${props.template.summary}`
+    : cardData.value.subtitle
+))
 </script>
 
 <style scoped src="./IotAddDeviceDrawer.css" lang="less">

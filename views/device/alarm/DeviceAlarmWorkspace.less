@@ -148,15 +148,53 @@
 .alarm-scroll:has(.cloud-empty) {
   display: flex;
   flex-direction: column;
+  justify-content: safe center;
+}
 
-  :deep(.ant-spin-nested-loading),
-  :deep(.ant-spin-container) {
-    display: flex;
-    flex: 1;
-    min-height: 0;
-    flex-direction: column;
-    justify-content: safe center;
+.alarm-total-placeholder {
+  display: flex;
+  height: 0.75rem;
+}
+
+.alarm-rule-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--r-5);
+}
+
+.alarm-rule-skeleton__top,
+.alarm-rule-skeleton__bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: calc(var(--fs-13) * 1.4);
+}
+
+.alarm-rule-skeleton__bottom {
+  min-height: 1.125rem;
+}
+
+.alarm-rule-skeleton__tag {
+  width: 2.5rem;
+  height: 1.125rem;
+  border-radius: var(--r-pill);
+  background: var(--shell-control-bg, var(--bg-hover));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .alarm-rule-skeleton,
+  .alarm-total-placeholder {
+    animation: alarm-rule-pulse 1.4s ease-in-out infinite alternate;
   }
+}
+
+@keyframes alarm-rule-pulse {
+  to { opacity: 0.5; }
 }
 
 .alarm-rule-more {
