@@ -7,7 +7,7 @@
     row-key="id"
     :columns="columns"
     :request="request"
-    :scroll="{ x: 960 }"
+    :scroll="{ x: 900 }"
     :alert-show="false"
     :body-style="{ padding: 0, background: 'transparent' }"
   >
@@ -73,9 +73,7 @@
       <TableActions>
         <TableActionsItem common>
           <j-permission-button
-            type="default"
-            size="small"
-            class="alarm-record-table__handle-btn"
+            type="link"
             has-permission="iot-user/device/alarm:handle"
             :disabled="!canHandleRecord(record)"
             @click="emit('handle', record)"
@@ -158,7 +156,6 @@ const columns = computed(() => [
     dataIndex: 'alarmName',
     key: 'alarmName',
     scopedSlots: true,
-    width: 260,
     ellipsis: true,
   },
   {
@@ -188,7 +185,7 @@ const columns = computed(() => [
     key: 'action',
     scopedSlots: true,
     fixed: 'right' as const,
-    width: 156,
+    width: 110,
   },
 ])
 
@@ -292,9 +289,5 @@ function openDiagnostics(record: DeviceAlarmEvent) {
 
 .alarm-record-table__state {
   font-size: var(--fs-13);
-}
-
-.alarm-record-table__handle-btn {
-  padding-inline: var(--space-2);
 }
 </style>

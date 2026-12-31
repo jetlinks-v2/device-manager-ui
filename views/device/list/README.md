@@ -252,6 +252,12 @@
 
 验证限制：模块与工作区未提供 lint 脚本；`pnpm exec vue-tsc -p modules/device-manager-ui/tsconfig.json --noEmit` 被未改动的 `views/link/Certificate/type.d.ts:2` TS1005 语法错误阻断，修复后需在 `runtime-ui` 重跑该命令。当前设备的数值属性尚未上报，浏览器已验证趋势区域保留，未覆盖有历史数值时的实际曲线。
 
+### 多数值属性实时与聚合趋势修复
+
+Zentao #42612 的修复覆盖 `services/iotDeviceDetailReal.service.ts` 和 `components/device-detail/useIotDevicePropertySparklineData.ts`。单属性 WebSocket 帧先按 `property` 字段归一化，避免订阅属性名为 `value` 等测量字段时串值。实时点优先读取有限的 `rawValue`，格式化数值会移除千分位逗号并拒绝空值、布尔值和空引用。趋势窗口允许服务器时间略超浏览器时间，聚合查询在多属性模式下只接受属性作用域字段，单属性模式保留通用聚合字段回退。
+
+回归验证在模块根执行 `node --test tests/deviceDetailRealtimeRequestWatchers.test.mjs tests/devicePropertySubscriptionLifecycle.test.mjs tests/iotDeviceDetailP0.test.mjs tests/iotDeviceWorkbenchP0.test.mjs`，75 项通过。`git diff --check` 通过。模块级 `vue-tsc` 因仓库既有内存占用达到 Node 上限，尚未完成。
+
 ## 设备数据属性详情弹窗
 
 `device-manager-ui` 的 `components/device-detail/IotDevicePropertyDetailModal.vue` 底栏仅显示「确认」，点击直接关闭，不提交数据；保留右上角关闭入口。不改变属性历史查询、列表、图表或单条记录详情。
