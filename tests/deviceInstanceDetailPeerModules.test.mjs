@@ -476,6 +476,8 @@ function createEnvironment(t, options = {}) {
     '@jetlinks-web-core/utils/utils': { openEdgeUrl: async () => {}, isNoCommunity: false },
     '../../../../assets': { device: { deviceCard: 'device-card', button: 'refresh-icon' } },
     '@device-manager-ui/utils/dashboardProject': { isApplyDashboard: () => false },
+    '../../list/hooks/useIotDeviceRouting': { resolveIotProjectId: () => 'P' },
+    '@jetlinks-web-core/utils/module-registry': { moduleRegistry: { getResourceItem: () => undefined } },
     '../../list/hooks/useDeviceDetailTabs': {
       useDeviceDetailTabs: () => vue.ref(options.extensions ?? []),
     },

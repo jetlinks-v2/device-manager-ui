@@ -76,7 +76,7 @@ type DeviceDetailRecord = Record<string, any>
 type TranslateFn = (key: string, params?: Record<string, any>) => string
 type RemoteSystemFileRecord = Record<string, any>
 
-interface DeviceClientToolContext {
+export interface DeviceClientToolContext {
   device: DeviceDetailRecord
 }
 
@@ -1043,7 +1043,8 @@ const fallbackT: TranslateFn = (key) => key
 
 export const createDeviceDetailClientToolRuntime = (
   getDevice: () => DeviceDetailRecord,
-  t: TranslateFn = fallbackT
+  t: TranslateFn = fallbackT,
+  knowledgeTools: readonly AiClientToolDefinition<DeviceClientToolContext>[] = [],
 ): AiClientToolRuntime => {
   const collectPagedToolData = createPagedCollector(t)
   const writeRecordsToSessionFile = createRecordWriter(t)
@@ -2022,7 +2023,8 @@ export const createDeviceDetailClientToolRuntime = (
       withWriteToPathInput,
       writeRecordsToSessionFile,
       getDeviceId
-    })
+    }),
+      ...knowledgeTools,
     ]),
     {
       toolsName: 'device-detail-client-tools',

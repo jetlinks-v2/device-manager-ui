@@ -37,6 +37,7 @@
       </template>
       <full-page><DeviceInstanceDetailContent :state="state" /></full-page>
     </j-page-container>
+    <component v-if="!contentOnly && KnowledgePanels" :is="KnowledgePanels" />
   </div>
 </template>
 
@@ -54,6 +55,7 @@ const state = reactive(useDeviceInstanceDetail(props, deviceId => emit('changed'
 const {
   $t,
   userStore,
+  KnowledgePanels,
   instanceStore,
   detailPageLoading,
   pageContainerTabList,

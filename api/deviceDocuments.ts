@@ -16,6 +16,10 @@ export type DeviceDocument = {
   parseState?: 'pending' | 'parsing' | 'parsed' | 'failed'
   publishState?: 'unpublished' | 'publishing' | 'published' | 'failed'
   inherited?: boolean
+  knowledgeResourceId?: string
+  knowledgePreviousResourceId?: string
+  knowledgeStatus?: string | { value: string; text: string }
+  knowledgeMessage?: string
 }
 export type DocumentDraft = Pick<DeviceDocument, 'documentType' | 'name' | 'fileId' | 'i18nMessages' | 'sortIndex'> & { id?: string }
 
@@ -43,3 +47,10 @@ export async function saveBoundDocument(target: DocumentTarget, draft: DocumentD
 export async function removeBoundDocument(target: DocumentTarget, id: string) {
   unwrap(await request.remove(`${documentsPath(target)}/${encodeURIComponent(id)}`))
 }
+
+async function knowledgeAction(target: DocumentTarget, id: string, action: 'import' | 'retry') {
+  unwrap(await request.post(`${documentsPath(target)}/${encodeURIComponent(id)}/_knowledge/${action}`))
+}
+
+export const importBoundDocumentToKnowledge = (target: DocumentTarget, id: string) => knowledgeAction(target, id, 'import')
+export const retryBoundDocumentKnowledge = (target: DocumentTarget, id: string) => knowledgeAction(target, id, 'retry')

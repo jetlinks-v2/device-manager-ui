@@ -61,6 +61,8 @@ function environment(t) {
     '@jetlinks-web-core/hooks': { useRegistryOptions: ({ baseOptions }) => ({ mergedOptions: baseOptions }) },
     '@jetlinks-web-core/api/comm': {}, '@jetlinks-web-core/utils/utils': {}, '../../../../assets': {},
     '@device-manager-ui/utils/dashboardProject': { isApplyDashboard: () => false },
+    '../../list/hooks/useIotDeviceRouting': { resolveIotProjectId: () => 'P' },
+    '@jetlinks-web-core/utils/module-registry': { moduleRegistry: { getResourceItem: () => undefined } },
     '../../list/hooks/useDeviceDetailTabs': { useDeviceDetailTabs: () => vue.ref([]) },
     './asyncComponent': { tabs: { Running: {}, Metadata: {} } },
     './edgeDiagnosisTool': { isEdgeDiagnosisAccessProvider: () => false },

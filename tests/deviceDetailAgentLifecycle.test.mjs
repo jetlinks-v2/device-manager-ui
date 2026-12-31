@@ -103,6 +103,7 @@ function mountAssistant(t, props, options = {}) {
     '@jetlinks-web-core/utils/project-runtime': { getProjectIdFromLocation: () => 'P' },
     '../services/adapters/iotDeviceApiAdapter': { mapApiDevice: device => device },
     '../services/iotDevice.service': {},
+    '@jetlinks-web-core/utils/module-registry': { moduleRegistry: { getResourceItem: () => options.useKnowledge } },
     './deviceDetailAgent.service': { createDeviceDetailAgentService(device, config) {
       const service = { device, ...config, disposed: false, dispose() { this.disposed = true } }
       services.push(service)
@@ -179,6 +180,23 @@ function mountAssistant(t, props, options = {}) {
   }
   return { prepares, releases, queries, services, navigations, runtimes, store, link, route, unmount, all: f.all }
 }
+
+test('installed knowledge extension is scoped to the current device and preserves its existing tools', async t => {
+  let scope
+  const props = vue.reactive({ deviceId: 'd1', deviceDetail: { id: 'd1' }, tabs: ['overview', 'documents'] })
+  const host = mountAssistant(t, props, { useKnowledge: getScope => {
+    scope = getScope
+    return { tools: ['knowledge_search', 'knowledge_read'], systemPrompt: 'cite knowledge', markdownLinkHandler: () => false }
+  } })
+  await flush()
+  assert.deepEqual(scope(), { scopeKey: 'P', contextObject: { type: 'device', id: 'd1' }, libraryIds: ['device-docs'], resourcesOnly: true })
+  assert.deepEqual(host.queries.at(-1).clientTools, ['overview', 'documents', 'knowledge_search', 'knowledge_read'])
+  assert.match(host.queries.at(-1).systemPrompt, /cite knowledge/)
+  assert.equal(host.link('#tab=documents'), true)
+  props.deviceId = 'd2'; props.deviceDetail = { id: 'd2' }
+  await flush()
+  assert.equal(scope().contextObject.id, 'd2')
+})
 
 test('公开助手默认使用统一详情页签，显式页签、默认项及链接跟随宿主更新', async t => {
   const props = vue.reactive({ deviceId: 'A', deviceDetail: { id: 'A', name: 'a' } })
@@ -611,6 +629,7 @@ test('Instance detail keeps its own agent lifecycle and does not use the unified
   assert.match(agent, /prepareAgentConversation\(DEVICE_DETAIL_AGENT_CLIENT_ID/)
   assert.match(agent, /releaseAgentConversation\(DEVICE_DETAIL_AGENT_CLIENT_ID/)
   assert.match(instance, /useDeviceInstanceDetailAgent\(/)
+  assert.match(agent, /libraryIds: \[deviceDocumentLibraryId\],\s*resourcesOnly: true/)
   assert.doesNotMatch(agent, /useDeviceDetailAgent/)
   assert.doesNotMatch(instance, /useDeviceDetailAgent/)
   assert.doesNotMatch(instanceView, /useDeviceDetailAgent/)

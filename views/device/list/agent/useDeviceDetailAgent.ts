@@ -1,4 +1,4 @@
-import { computed, onActivated, onBeforeUnmount, onDeactivated, toValue, watch, type MaybeRefOrGetter } from 'vue'
+import { computed, onActivated, onBeforeUnmount, onDeactivated, ref, toValue, watch, type MaybeRefOrGetter } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import i18n from '@jetlinks-web-core/locales'
 import { useAIStore } from '@jetlinks-web-core/store/ai'
@@ -17,6 +17,8 @@ import { isEdgeDiagnosisAccessProvider } from './deviceDetailEdge.shared'
 import { resolveIotProjectId } from '../hooks/useIotDeviceRouting'
 import { iotDeviceService } from '../services/iotDevice.service'
 import type { IotDevice } from '../types'
+import type { AgentConversationMarkdownLinkPayload } from '@jetlinks-web-core/layout/components/AiChat/agentConversationContracts'
+import { deviceDocumentAgentExtension, deviceDocumentLibraryId } from '../../Instance/Detail/DeviceDocument/deviceDocumentKnowledge'
 
 export const DEVICE_DETAIL_AGENT_CLIENT_ID = 'deviceDetailChat'
 export const DEVICE_AGENT_SUBJECT_TYPE = 'device'
@@ -72,7 +74,7 @@ export function useDeviceDetailAgent(options?: UseDeviceDetailAgentOptions) {
   const router = useRouter()
   const aiStore = useAIStore()
   let requestVersion = 0
-  let suspended = false
+  const suspended = ref(false)
   let pendingParameters: object | undefined
   // 等待详情和失主清理后都可能没有运行时，仍须记住本次已准备过的导航身份。
   let preparedKey = ''
@@ -139,13 +141,23 @@ export function useDeviceDetailAgent(options?: UseDeviceDetailAgentOptions) {
   // 页签范围由嵌入方决定，不能从路由名称推断。
   const resolveTabs = () => toValue(options?.tabs) ?? IOT_DEVICE_DETAIL_AGENT_TABS
   const resolveDefaultTab = () => normalizeText(toValue(options?.defaultTab)) || resolveTabs()[0] || 'overview'
+  const currentProjectId = computed(() => normalizeText(resolveIotProjectId(route)))
+  const currentDeviceId = computed(resolveDeviceId)
   const navigation = computed(() => {
-    const projectId = normalizeText(resolveIotProjectId(route))
-    const deviceId = resolveDeviceId()
+    const projectId = currentProjectId.value
+    const deviceId = currentDeviceId.value
     const key = JSON.stringify([projectId, deviceId])
     const tabsKey = JSON.stringify([resolveTabs(), resolveDefaultTab(), toValue(options?.tabLabels)])
     return { projectId, deviceId, key, tabsKey }
   })
+
+  const useKnowledge = deviceDocumentAgentExtension()
+  const knowledge = useKnowledge?.(() => ({
+    scopeKey: currentProjectId.value,
+    contextObject: { type: 'device', id: suspended.value || !isEnabled() ? '' : currentDeviceId.value },
+    libraryIds: [deviceDocumentLibraryId],
+    resourcesOnly: true,
+  }))
 
   // 链接与工具走同一条宿主切页路径，兼容参数由各自的路由入口清理。
   const navigateTab = async (tab: string) => {
@@ -153,7 +165,13 @@ export function useDeviceDetailAgent(options?: UseDeviceDetailAgentOptions) {
     else await router.replace({ query: { ...route.query, tab } })
   }
 
-  const handleMarkdownLink = ({ href, event }: { href: string; event: MouseEvent }) => {
+  const handleMarkdownLink = (payload: AgentConversationMarkdownLinkPayload) => {
+    if (suspended.value || !ownsConversation()) return false
+    if (knowledge?.markdownLinkHandler(payload)) {
+      payload.event.preventDefault()
+      return true
+    }
+    const { href, event } = payload
     const tab = resolveMarkdownTab(href)
     if (!resolveTabs().includes(tab)) return false
     event.preventDefault()
@@ -163,7 +181,7 @@ export function useDeviceDetailAgent(options?: UseDeviceDetailAgentOptions) {
 
   const publishTools = (runtime: AiClientToolRuntime) => {
     // queryAgent 可能尚未把页面参数写回。不能替换它的空占位对象，版本变化在查询结束后补发。
-    if (suspended || runtime !== activeRuntime || aiStore.parameters?.markdownLinkHandler !== handleMarkdownLink) return
+    if (suspended.value || runtime !== activeRuntime || aiStore.parameters?.markdownLinkHandler !== handleMarkdownLink) return
     if (aiStore.activeClientId !== DEVICE_DETAIL_AGENT_CLIENT_ID
       && aiStore.pendingClientId !== DEVICE_DETAIL_AGENT_CLIENT_ID) return
     aiStore.parameters = {
@@ -197,7 +215,7 @@ export function useDeviceDetailAgent(options?: UseDeviceDetailAgentOptions) {
         i18n.global.t('DeviceDetail.edgeTools.description.supported.2'),
       ].join('\n')
       : t('toolsDescription', { device: device.name })
-    const runtime = createAiClientToolRuntime(tools, {
+    const runtime = createAiClientToolRuntime([...tools, ...(knowledge?.tools ?? [])], {
       toolsName: t('toolsName'),
       toolsDescription,
       getContext: () => ({}),
@@ -244,7 +262,8 @@ export function useDeviceDetailAgent(options?: UseDeviceDetailAgentOptions) {
         t('systemPrompt.tabs', { links: tabLinks }),
         i18n.global.t('PropertyRuleAgent.usage'),
         i18n.global.t('DeviceConnectionAgent.usage'),
-      ].join('\n'),
+        knowledge?.systemPrompt,
+      ].filter(Boolean).join('\n'),
       openingStatement: t(`opening.${status}`, { device: device.name }),
       promptExamples: promptKeysByStatus[status].map(key => t(key)),
       bubbleIcon: 'HddOutlined',
@@ -267,7 +286,7 @@ export function useDeviceDetailAgent(options?: UseDeviceDetailAgentOptions) {
   }
 
   const sync = async (reactivated = false) => {
-    if (suspended) return
+    if (suspended.value) return
     if (!isEnabled()) {
       requestVersion += 1
       preparedKey = ''
@@ -329,7 +348,7 @@ export function useDeviceDetailAgent(options?: UseDeviceDetailAgentOptions) {
   )
 
   onDeactivated(() => {
-    suspended = true
+    suspended.value = true
     // Store 在 queryAgent 返回前就会写入气泡。只有本实例仍持有查询占位时才能推进 Store 版本。
     if (!activeRuntime) {
       requestVersion += 1
@@ -340,8 +359,8 @@ export function useDeviceDetailAgent(options?: UseDeviceDetailAgentOptions) {
   })
 
   onActivated(() => {
-    if (!suspended) return
-    suspended = false
+    if (!suspended.value) return
+    suspended.value = false
     void sync(true)
   })
 
@@ -354,4 +373,5 @@ export function useDeviceDetailAgent(options?: UseDeviceDetailAgentOptions) {
     }
     release()
   })
+  return { KnowledgePanels: knowledge?.Panels }
 }
