@@ -13,7 +13,7 @@ import { buildAreaTreeData } from '../hooks/iotAreaTreeOptions'
 import { buildDeviceGroupTreeData } from '../hooks/iotDeviceGroupTreeOptions'
 import type { IotAddDeviceCreatedPayload } from '../hooks/useIotAddDeviceDrawer'
 import type { DeviceScopeKind, UnifiedDeviceResultsModel } from './deviceListPresentation'
-import { getIotDeviceListMenuCode, resolveIotProjectId } from '../hooks/useIotDeviceRouting'
+import { getDeviceListRouteContext, getIotDeviceListMenuCode, resolveIotProjectId } from '../hooks/useIotDeviceRouting'
 import type { DeviceGroup } from '../../../../api/deviceGroup'
 import { useUnifiedDeviceList } from './useUnifiedDeviceList'
 import { useDeviceListChannelSupport } from './useDeviceListChannelSupport'
@@ -36,7 +36,7 @@ const deviceMenuCode = computed(() => gateway?.menuCode || getIotDeviceListMenuC
 const authStore = useAuthStore()
 // 兼容历史菜单编码，但菜单访问不能代替操作按钮授权。
 function canDeviceBatchAction(action: 'add' | 'update' | 'delete' | 'enable' | 'export' | 'import' | 'syncStatus') {
-  const menuCodes = deviceMenuCode.value === 'iot-user-edge-node-list'
+  const menuCodes = getDeviceListRouteContext(route) || deviceMenuCode.value === 'iot-user-edge-node-list'
     ? [deviceMenuCode.value]
     : [deviceMenuCode.value, 'iot-user-device-list', 'iot-user/device/list', 'device/Instance']
   const actionCodes = action === 'enable' ? ['enable', 'action'] : [action === 'syncStatus' ? 'action' : action]

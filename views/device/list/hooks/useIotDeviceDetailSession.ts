@@ -14,7 +14,7 @@ import type { DeviceTemplate } from '../services/device-library/types'
 import { iotDeviceService } from '../services/iotDevice.service'
 import { iotDeviceDetailRealApi } from '../services/iotDeviceDetailReal.service'
 import { mapApiDevice } from '../services/adapters/iotDeviceApiAdapter'
-import { resolveIotProjectId } from './useIotDeviceRouting'
+import { getIotRouteDeviceId, resolveIotProjectId } from './useIotDeviceRouting'
 import { getIotDeviceConnectionStatus } from './useIotDeviceStatus'
 import {
   displayDeviceText,
@@ -44,8 +44,6 @@ interface SessionOptions {
   onDeviceLoaded: (context: DetailLoad) => Promise<void>
 }
 
-const detailRoutes = new Set(['iot-user-device-list/Detail', 'iot-user/device/list/Detail'])
-
 async function queryChildCount(deviceId: string) {
   const response = await iotDeviceDetailRealApi.queryChildDevices({
     pageIndex: 0, pageSize: 100, terms: [{ column: 'parentId', value: deviceId, termType: 'eq' }],
@@ -61,12 +59,6 @@ function findTemplate(device: IotDevice | null, templates: DeepReadonly<DeviceTe
 }
 
 type EmbeddedDetail = NonNullable<IotDeviceDetailViewProps['embedded']>['deviceDetail']
-
-// 产品详情也使用 :id，路由离开时不能把它当作新设备。
-function routeDeviceId(route: ReturnType<typeof useRoute>) {
-  const matched = route.matched.some(record => detailRoutes.has(String(record.name || '')))
-  return matched ? String(route.params.deviceId ?? route.params.id ?? '') : ''
-}
 
 function isNotFoundError(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false
@@ -142,7 +134,7 @@ export function useIotDeviceDetailSession(props: IotDeviceDetailViewProps, optio
   const route = useRoute()
   const { t } = useI18n()
   const projectId = computed(() => resolveIotProjectId(route))
-  const deviceId = computed(() => props.embedded?.deviceId ?? routeDeviceId(route))
+  const deviceId = computed(() => props.embedded?.deviceId ?? getIotRouteDeviceId(route))
   const standaloneDeviceId = props.embedded ? undefined : deviceId.value
   const device = ref<IotDevice | null>(null)
   const initializing = ref(true), awaitingDevice = ref(false), loadError = ref(''), notFound = ref(false)

@@ -8,6 +8,25 @@ type IotRouteLike = {
   path?: string
   params?: Record<string, unknown>
   query?: Record<string, unknown>
+  meta?: Record<string, unknown>
+  matched?: Array<{ name?: unknown }>
+}
+
+/** 业务模块通过已注册路由声明列表上下文；查询参数不能覆盖菜单或返回地址。 */
+export function getDeviceListRouteContext(route?: IotRouteLike) {
+  const context = route?.meta?.deviceList as { menuCode?: unknown; path?: unknown; type?: unknown } | undefined
+  if (!context || typeof context.menuCode !== 'string' || !context.menuCode.trim()
+    || typeof context.path !== 'string' || !context.path.startsWith('/') || context.path.startsWith('//')) return undefined
+  return { menuCode: context.menuCode, path: context.path, type: context.type }
+}
+
+/** 仅设备详情路由消费设备 ID，离开到同样带 :id 的产品或编辑页时清空。 */
+export function getIotRouteDeviceId(route: IotRouteLike) {
+  const context = getDeviceListRouteContext(route)
+  const matched = context
+    ? route.path?.startsWith(`${context.path}/Detail/`)
+    : route.matched?.some(record => ['iot-user-device-list/Detail', 'iot-user/device/list/Detail'].includes(String(record.name || '')))
+  return matched ? String(route.params?.deviceId ?? route.params?.id ?? '') : ''
 }
 
 const firstRouteValue = (value: unknown) => Array.isArray(value) ? value[0] : value
@@ -35,6 +54,8 @@ export function resolveIotProjectId(route: IotRouteLike, fallback = 'doraemon') 
 }
 
 export function buildIotDeviceListPath(projectId: string, route?: IotRouteLike) {
+  const context = getDeviceListRouteContext(route)
+  if (context) return context.path
   // 资源中心根列表和隐藏的设备子菜单各自拥有详情子路由，跳转必须保留当前入口。
   return route?.path?.startsWith('/iot-center/')
     ? '/iot-center/device/list'
@@ -45,6 +66,8 @@ export function buildIotDeviceListPath(projectId: string, route?: IotRouteLike) 
 
 /** 返回当前设备列表入口对应的菜单 code，供父路由和菜单型跳转共享。 */
 export function getIotDeviceListMenuCode(route?: IotRouteLike) {
+  const context = getDeviceListRouteContext(route)
+  if (context) return context.menuCode
   if (typeof route?.name === 'string' && route.name.split('/')[0] === 'iot-user-edge-node-list') return 'iot-user-edge-node-list'
   if (/^\/resources\/devices\/edge-nodes(?:\/|$)/.test(route?.path || '')) return 'iot-user-edge-node-list'
   return route?.path?.startsWith('/iot-center/') || route?.path?.startsWith('/resources/devices/list/device')
@@ -97,7 +120,7 @@ export function currentDeviceDocumentsTab(route: IotRouteLike, deviceId: string)
   }
   if (firstRouteValue(route.params?.deviceId ?? route.params?.id) !== deviceId) return undefined
   if (route.path?.toLowerCase().includes('/device/instance/detail')) return 'DeviceDocument'
-  if (route.name === 'iot-user-device-list/Detail' || route.name === 'iot-user/device/list/Detail') return 'documents'
+  if (route.name === 'iot-user-device-list/Detail' || route.name === 'iot-user/device/list/Detail' || getIotRouteDeviceId(route)) return 'documents'
 }
 
 export function buildIotDeviceHealthPath(projectId: string, deviceId?: string, todoId?: string, route?: IotRouteLike) {

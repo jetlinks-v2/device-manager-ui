@@ -8,7 +8,7 @@ import { deployDevice_api, undeployDevice_api, deleteDevice_api } from '../../..
 import { useDeviceBatchOperation } from '../hooks/useDeviceBatchOperation'
 import { bindDeviceGroupDevices_api, type DeviceGroup } from '../../../../api/deviceGroup'
 import { reassignIotDevicesToArea } from '../hooks/iotDeviceAreaGroupBindings'
-import { buildIotDeviceDetailPath, resolveIotProjectId } from '../hooks/useIotDeviceRouting'
+import { buildIotDeviceDetailPath, getDeviceListRouteContext, resolveIotProjectId } from '../hooks/useIotDeviceRouting'
 import type { IotAddDeviceCreatedPayload } from '../hooks/useIotAddDeviceDrawer'
 import type { DeviceCreateDrawerOptions, DeviceCreateEntry, DeviceListProvider, UnifiedDevice } from '../../../../deviceListProvider'
 import { isSaaS } from '@jetlinks-web-core/utils/consts'
@@ -165,6 +165,7 @@ export function useUnifiedDeviceActions(
   // 旧物联入口没有完整的按钮定义，仅当前入口为旧菜单时允许用其可见性兼容。
   function canWriteDevice(action: 'update' | 'delete' | 'action') {
     const code = context.deviceMenuCode.value
+    if (getDeviceListRouteContext(route)) return auth.hasPermission(`${code}:${action}`)
     if (code === 'iot-user-edge-node-list') return auth.hasPermission(`${code}:${action}`)
     if (code === 'iot-user/device/list' && menu.hasMenu(code)) return true
     if (action === 'action') {

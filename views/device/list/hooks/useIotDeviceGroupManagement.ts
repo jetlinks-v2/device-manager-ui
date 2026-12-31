@@ -11,7 +11,7 @@ import {
   type DeviceGroup,
 } from '@device-manager-ui/api/deviceGroup'
 import { planGroupMove, type GroupMoveIntent, type GroupFormValue } from './iotDeviceGroupTreeInteractions'
-import { getIotDeviceListMenuCode } from './useIotDeviceRouting'
+import { getDeviceListRouteContext, getIotDeviceListMenuCode } from './useIotDeviceRouting'
 
 type ScopeChange = { type: 'area' | 'group'; id: string }
 type GroupDialogMode = 'create' | 'createChild' | 'edit'
@@ -32,7 +32,7 @@ export function useIotDeviceGroupManagement(options: IotDeviceGroupManagementOpt
   const deviceMenuCode = computed(() => getIotDeviceListMenuCode(route))
   // 仅按设备列表独立分组按钮授权判定，避免设备自身增删改或菜单查询越权操作分组。
   const hasGroupPermission = (action: 'group-add' | 'group-update' | 'group-delete') => {
-    if (deviceMenuCode.value === 'iot-user-edge-node-list') return authStore.hasPermission(`${deviceMenuCode.value}:${action}`)
+    if (getDeviceListRouteContext(route) || deviceMenuCode.value === 'iot-user-edge-node-list') return authStore.hasPermission(`${deviceMenuCode.value}:${action}`)
     const menuCodes = new Set([deviceMenuCode.value, 'iot-user-device-list'])
     return [...menuCodes].some((menuCode) => authStore.hasPermission(`${menuCode}:${action}`))
   }

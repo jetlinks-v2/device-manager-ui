@@ -19,7 +19,7 @@ const permissionSource = (await readFile(permissionSourcePath, 'utf8'))
     "const useAuthStore = () => ({ hasPermission: globalThis.__hasPermission })\nconst useMenuStore = () => ({ hasMenu: globalThis.__hasMenu })",
   )
   .replace("import { useDeviceListProvider } from './useDeviceListProvider'", 'const useDeviceListProvider = () => ({ value: globalThis.__provider })')
-  .replace("import { getIotDeviceListMenuCode } from './useIotDeviceRouting'\n", '')
+  .replace("import { getDeviceListRouteContext, getIotDeviceListMenuCode } from './useIotDeviceRouting'\n", '')
   .replace("import type { IotDevice } from '../types'\n", '')
 
 const { code } = await transform(`${routingSource}\n${permissionSource}\nmodule.exports = { useDeviceDetailPermissions }`, {
@@ -30,6 +30,25 @@ const module = { exports: {} }
 const context = { module, exports: module.exports, __route: {}, __provider: undefined, __hasPermission: () => false, __hasMenu: () => false }
 vm.runInNewContext(code, context)
 const { useDeviceDetailPermissions } = module.exports
+
+test('独立业务详情仅使用所属菜单操作授权，不借用设备菜单权限', () => {
+  context.__route = { path: '/resources/video/devices/Detail/device-1', meta: {
+    deviceList: { menuCode: 'video/devices', path: '/resources/video/devices', type: 'video' },
+  } }
+  context.__provider = { id: 'video', menuCode: 'video/devices' }
+  const grants = new Set(['iot-user-device-list:update', 'device/Instance:action'])
+  context.__hasPermission = code => grants.has(code)
+  context.__hasMenu = () => true
+  const can = useDeviceDetailPermissions({ value: { id: 'device-1' } })
+  assert.equal(can('update'), false)
+  assert.equal(can('enable'), false)
+  grants.add('video/devices:update')
+  assert.equal(can('update'), true)
+  assert.equal(can('delete'), false)
+  grants.add('video/devices:action')
+  assert.equal(can('enable'), true)
+  assert.equal(can('disable'), true)
+})
 
 beforeEach(() => {
   context.__route = { path: '/resources/devices/list/Detail/device-1' }

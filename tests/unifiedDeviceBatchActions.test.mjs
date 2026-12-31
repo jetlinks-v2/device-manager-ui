@@ -8,12 +8,23 @@ const actionsSource = await readFile(new URL('../views/device/list/unified/useUn
 const listSource = await readFile(new URL('../views/device/list/unified/useUnifiedDeviceList.ts', import.meta.url), 'utf8')
 
 const permissionCheck = source.match(/function canDeviceBatchAction[\s\S]*?\n}/)[0]
-const makePermissionCheck = (grants, code = 'iot-user-device-list') => {
+const makePermissionCheck = (grants, code = 'iot-user-device-list', context) => {
   const js = ts.transpileModule(permissionCheck, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
-  return new Function('deviceMenuCode', 'authStore', `${js}; return canDeviceBatchAction`)(
-    { value: code }, { hasPermission: permission => grants.includes(permission) },
+  return new Function('deviceMenuCode', 'authStore', 'getDeviceListRouteContext', 'route', `${js}; return canDeviceBatchAction`)(
+    { value: code }, { hasPermission: permission => grants.includes(permission) }, () => context, {},
   )
 }
+
+test('独立业务列表批量操作不继承普通设备菜单的写授权', () => {
+  const context = { menuCode: 'video/devices', path: '/resources/video/devices', type: 'video' }
+  const can = makePermissionCheck(['iot-user-device-list:delete', 'device/Instance:export'], 'video/devices', context)
+  assert.equal(can('delete'), false)
+  assert.equal(can('export'), false)
+  const allowed = makePermissionCheck(['video/devices:delete', 'video/devices:action'], 'video/devices', context)
+  assert.equal(allowed('delete'), true)
+  assert.equal(allowed('enable'), true)
+  assert.equal(allowed('import'), false)
+})
 
 test('query-only users cannot use the create or batch operations', () => {
   const can = makePermissionCheck(['iot-user-device-list:view'])
@@ -55,7 +66,7 @@ test('状态统计继承当前页面的范围，不再请求分类计数', () =>
 })
 
 // Execute the production hook to verify that opening a dialog does not bypass a revoked grant.
-async function actionFixture(initialGrants = [], query = {}, provider) {
+async function actionFixture(initialGrants = [], query = {}, provider, routeContext) {
   const vue = await import('vue')
   const grants = vue.ref(initialGrants), calls = [], confirmations = []
   const deviceMenuCode = vue.ref(provider?.id === 'gateway' ? 'iot-user-edge-node-list' : 'iot-user-device-list'), batchMode = vue.ref(false), legacyVisible = vue.ref(false)
@@ -86,7 +97,7 @@ async function actionFixture(initialGrants = [], query = {}, provider) {
     '../../../../api/deviceGroup': {bindDeviceGroupDevices_api: async (...args) => calls.push(['group', ...args])},
     '../hooks/iotDeviceAreaGroupBindings': {reassignIotDevicesToArea: async (...args) => calls.push(['area', ...args])},
     '../hooks/useDeviceBatchOperation': {useDeviceBatchOperation: () => ({})},
-    '../hooks/useIotDeviceRouting': {resolveIotProjectId: () => 'project'},
+    '../hooks/useIotDeviceRouting': {resolveIotProjectId: () => 'project', getDeviceListRouteContext: () => routeContext},
     '@jetlinks-web-core/utils/consts': {isSaaS: false},
   }
   const js = ts.transpileModule(actionsSource, {compilerOptions: {target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS}}).outputText
