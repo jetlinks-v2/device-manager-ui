@@ -63,7 +63,8 @@ export function useDeviceListViewport(
   function tableScroll(event: Event) {
     if (compact.value || restoring || !model.value.rows.length) return
     const target = event.target as HTMLElement | null
-    if (!target || target === viewport.value || target.clientHeight <= 0 || target.scrollHeight <= target.clientHeight) return
+    if (!target || target === viewport.value || (tableBody.value && target !== tableBody.value)) return
+    if (target.clientHeight <= 0 || target.scrollHeight <= target.clientHeight) return
     top = target.scrollTop; visible()
     if (target.scrollHeight - top - target.clientHeight < tableRowHeight.value * 2 && !model.value.error && !model.value.appendError && model.value.hasMore) events.more()
   }
