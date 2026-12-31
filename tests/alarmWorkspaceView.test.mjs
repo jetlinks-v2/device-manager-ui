@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { reactive } from 'vue'
-import { flush, textContent } from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
+import { flush, textContent, walk } from '../../../jetlinks-web-core/tests/helpers/componentRuntime.mjs'
 import { alarmFixture } from './helpers/alarmWorkspaceMount.mjs'
 
 const page = await readFile(new URL('../views/device/alarm/DeviceAlarmWorkspace.vue', import.meta.url), 'utf8')
@@ -177,6 +177,54 @@ test('shared alarm editor mounts four sections, trigger/recovery and the form re
   assert.deepEqual(model.notification.channelProviders, ['inside-mail'])
 })
 
+test('alarm summary hides edit shortcuts only for the locked target and property', async t => {
+  const f = alarmFixture(t)
+  const { model, methods } = notificationFixture(f)
+  model.targetId = 'device-1'
+  const props = reactive({ open: true, model, notifyMethods: methods, readonlyScope: true,
+    propertyOptions: [{ id: 'temperature', name: 'Temperature' }] })
+  f.mount('alarm/components/DeviceAlarmEditorModal.vue', props)
+  await flush()
+  const summary = () => f.byClass('device-alarm-editor__summary')[0]
+  const card = key => walk(summary(), node => node.type === 'a-card').find(node => textContent(node).includes(key))
+  const actions = node => walk(node, item => item.type === 'a-button' && item.props.type === 'link')
+  assert.equal(actions(card('DeviceAlarm.editor.target')).length, 0)
+  assert.equal(actions(card('DeviceAlarm.form.property')).length, 0)
+  for (const key of ['DeviceAlarm.editor.level', 'DeviceAlarm.column.trigger', 'DeviceAlarm.editor.relieve', 'DeviceAlarm.editor.notification']) {
+    assert.ok(actions(card(key)).some(item => typeof item.props.onClick === 'function'))
+  }
+  f.button('DeviceAlarm.editor.target').props.onClick()
+  await flush()
+  assert.equal(f.byClass('device-alarm-editor__main')[0].props['data-panel'], 'target', 'readonly target is still inspectable')
+  assert.equal(f.all('a-select').find(node => node.props.options?.some(option => option.value === 'temperature')).props.disabled, true)
+  props.readonlyScope = false
+  await flush()
+  assert.equal(actions(card('DeviceAlarm.editor.target')).length, 1)
+  assert.equal(actions(card('DeviceAlarm.form.property')).length, 1)
+})
+
+test('alarm property search matches display names and IDs without enabling configured options', async t => {
+  const f = alarmFixture(t)
+  const { model } = notificationFixture(f)
+  f.mount('alarm/components/editor/DeviceAlarmTargetForm.vue', {
+    model, fixedProductScope: true, readonlyScope: false, productReloadKey: 0,
+    productRequest: async () => ({ data: [] }), deviceRequest: async () => ({ data: [] }),
+    propertyOptions: [
+      { id: 'sysMemoryUsed', name: '系统内存使用率', alarmConfigured: true },
+      { id: 'liquidlevel', name: 'Liquid level' },
+      { id: 'sysCpuUsage', name: '系统 CPU 使用率' },
+    ],
+  })
+  await flush()
+  const select = f.all('a-select')[0]
+  const matching = keyword => select.props.options.filter(option => select.props['filter-option'](keyword, option)).map(option => option.value)
+  assert.deepEqual(matching(' 内存 '), ['sysMemoryUsed'])
+  assert.deepEqual(matching(' LIQUID LEVEL '), ['liquidlevel'])
+  assert.deepEqual(matching('sys'), ['sysMemoryUsed', 'sysCpuUsage'])
+  assert.deepEqual(matching('unknown'), [])
+  assert.equal(select.props.options[0].disabled, true)
+})
+
 test('unified detail forwards the device permission, model and identity and remounts alarm records by device', async t => {
   const f = alarmFixture(t)
   const state = reactive({ $t: key => key, activeTab: 'property-rules', deviceUpdatePermission: false,
@@ -328,7 +376,7 @@ test('a writable metric source uses the same create flow, notification draft and
     assert.equal(channel().props.value, 'inside-mail')
     assert.equal(f.byClass('alarm-rule-create').length, 1)
     assert.equal(f.byClass('device-alarm-editor__workspace').length, 1)
-    assert.equal(f.all('DeviceAlarmTargetForm').length, kind === 'property' ? 1 : 0)
+    assert.equal(f.byClass('alarm-target-form').length, kind === 'property' ? 1 : 0)
   }
   assert.ok(f.mounted.includes('MetricAlarmTargetForm'))
   assert.equal(f.requests.filter(item => item.url === '/notify/channel/all').length, 1)

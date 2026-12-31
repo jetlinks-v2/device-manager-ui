@@ -127,7 +127,7 @@
             <a-card v-for="item in summaryItems" :key="item.key" size="small"
               class="device-alarm-editor__summary-card" :class="{ 'is-pending': item.state === 'pending' }">
               <template #title><span>{{ $t(item.labelKey) }}</span></template>
-              <template #extra>
+              <template v-if="!readonlyScope || item.panel !== 'target'" #extra>
                 <a-button type="link" size="small" :disabled="saving"
                   :aria-label="$t('DeviceAlarm.editor.configureSection', { section: $t(item.labelKey) })"
                   @click="selectPanel(item.panel)">

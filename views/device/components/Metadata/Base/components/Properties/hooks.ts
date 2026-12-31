@@ -161,35 +161,29 @@ export const useMetrics = (props: any) => {
     const metrics = ref([])
 
     const metricsQuery = async (isCurrent: () => boolean = () => true) => {
+        if (!isCurrent()) return
+        const fallback = props.record?.expands?.metrics || []
         if (props.target === 'product') {
-            metrics.value = props.record?.expands?.metrics || []
+            metrics.value = fallback
+            return
         }
-        if (props.target === 'device' && props.record.id) {
-            if(props.record.id){
-                const resp = await queryMetric(deviceStore.current.id, props.record.id)
-                if (!isCurrent()) return
-                if(resp.success){
-                    metrics.value = resp.result || []
-                } else throw new Error(resp.message || t('ThingModelEditor.settingsLoadFailed'))
-            }
-            // 如果是新增的数据该怎么办
-            const arr = props.record?.expands?.metrics || []
-            if(arr.length > 0 && metrics.value.length === 0) {
-                metrics.value = arr
-            }
-        }
+        const deviceId = deviceStore.current?.id
+        const propertyId = props.record?.id
+        if (props.target !== 'device' || !deviceId || !propertyId) return
+
+        const resp = await queryMetric(deviceId, propertyId)
+        if (!isCurrent() || deviceStore.current?.id !== deviceId || props.record?.id !== propertyId) return
+        if (!resp.success) throw new Error(resp.message || t('ThingModelEditor.settingsLoadFailed'))
+        metrics.value = resp.result?.length ? resp.result : fallback
     }
 
     const metricsUpdate = async (arr = []) => {
-        if(props.target === 'device'){
-            const resp = await saveMetric(
-              deviceStore.current.id || '',
-              props.record.id || '',
-              arr,
-            )
-            if(!resp.success) throw new Error(resp.message || t('ThingModelEditor.settingsApplyFailed'))
-        }
-
+        if (props.target !== 'device') return
+        const deviceId = deviceStore.current?.id
+        const propertyId = props.record?.id
+        if (!deviceId || !propertyId) throw new Error(t('ThingModelEditor.settingsApplyFailed'))
+        const resp = await saveMetric(deviceId, propertyId, arr)
+        if (!resp.success) throw new Error(resp.message || t('ThingModelEditor.settingsApplyFailed'))
     }
 
     return {
