@@ -65,3 +65,45 @@ test('a cached anchor waits for mounted virtual owner and measured height withou
   width.value = 1400; await flush()
   assert.equal(tableTop, 335.5, 'returning to the gateway table keeps the same anchor')
 })
+
+test('empty device and product tables omit table scroll and rebind table body once rows arrive', async t => {
+  const source = readFileSync(new URL('../views/device/list/unified/useDeviceListViewport.ts', import.meta.url), 'utf8')
+  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText
+  const exports = {}, viewportWidth = vue.ref(880), height = vue.ref(600), bodyWidth = vue.ref(0)
+  const observedTargets = []
+  const model = vue.ref({
+    rows: [], revision: 0, readingIndex: 0, readingOffset: 0,
+    activeType: 'all', loading: false, loadingMore: false, hasMore: false, error: '', appendError: '',
+  })
+  new Function('require', 'exports', code)(id => id === 'vue' ? vue : {
+    useElementSize: target => {
+      observedTargets.push(target)
+      return observedTargets.length === 1 ? { width: viewportWidth, height } : { width: bodyWidth, height: vue.ref(0) }
+    },
+  }, exports)
+  const scope = vue.effectScope()
+  const viewport = scope.run(() => exports.useDeviceListViewport(model, { visible() {}, more() {}, reading() {} }))
+  t.after(() => scope.stop())
+  const flush = async () => { for (let i = 0; i < 4; i++) await vue.nextTick() }
+
+  let bodyEl = null
+  viewport.viewport.value = { querySelector: selector => (selector === '.ant-table-body' ? bodyEl : null) }
+  viewport.table.value = { scrollTo() {} }
+  await flush()
+  assert.equal(observedTargets[1].value, null)
+  assert.equal(viewport.availableWidth.value, 880)
+
+  bodyEl = { tagName: 'DIV' }
+  bodyWidth.value = 864
+  model.value = { ...model.value, rows: [{ id: 'd1' }] }
+  await flush()
+  assert.equal(observedTargets[1].value, bodyEl, 'table body ref rebinds when VirtualTable switches from empty to scrollable')
+  assert.equal(viewport.availableWidth.value, 864)
+
+  const deviceResults = readFileSync(new URL('../views/device/list/unified/UnifiedDeviceResults.vue', import.meta.url), 'utf8')
+  const productResults = readFileSync(new URL('../views/device/Product/components/ProductDirectoryResults.vue', import.meta.url), 'utf8')
+  assert.match(deviceResults, /tableScrollConfig\s*=\s*computed\(\(\)\s*=>\s*\(props\.model\.rows\.length\s*\?\s*\{\s*x:\s*tableWidth\.value,\s*y:\s*bodyHeight\.value\s*\}\s*:\s*undefined\)\)/)
+  assert.match(deviceResults, /:scroll="tableScrollConfig"/)
+  assert.match(productResults, /tableScroll\s*=\s*computed\(\(\)\s*=>\s*\(list\.items\.value\.length\s*\?\s*\{\s*x:\s*tableWidth\.value,\s*y:\s*bodyHeight\.value\s*\}\s*:\s*undefined\)\)/)
+  assert.match(productResults, /:scroll="tableScroll"/)
+})

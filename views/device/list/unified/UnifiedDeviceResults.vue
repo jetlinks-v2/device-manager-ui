@@ -119,7 +119,7 @@
   <SplitterPane class="device-results" :scroll="false" :padding="0">
     <template #header><slot name="header" /></template>
     <a-alert v-if="model.error && model.rows.length" type="error" show-icon :message="model.error"><template #action><a-button type="link" @click="$emit('refresh')">{{ t('UnifiedDeviceList.refresh') }}</a-button></template></a-alert>
-    <div ref="viewport" class="device-results__viewport" @scroll.capture="tableScroll">
+    <div ref="viewport" class="device-results__viewport" :class="{ 'is-empty': !model.rows.length }" @scroll.capture="tableScroll">
       <div v-if="compact" class="device-results__cards">
         <div class="device-results__select-loaded" :style="{ height: headerHeight + 'px' }"><a-checkbox :checked="allLoaded" :indeterminate="partlyLoaded" :disabled="!model.rows.length || model.loading" @change="toggleLoaded">{{ t('UnifiedDeviceList.selectLoaded', { count: model.rows.length }) }}</a-checkbox></div>
         <VirtualScroll v-if="model.rows.length" ref="cards" class="device-results__card-scroll" :data="model.rows" :item-height="cardHeight" @range-change="cardRange" @reach-bottom="more">
@@ -155,7 +155,7 @@
         :show-area="model.showArea"
       />
       <a-config-provider v-else :theme="tableTheme">
-        <VirtualTable :key="tableRowHeight" ref="table" size="middle" row-key="id" :columns="columns" :data-source="model.rows" :pagination="false" :row-selection="rowSelection" :scroll="{ x: tableWidth, y: bodyHeight }" :virtual="{ itemHeight: tableRowHeight, overscan: 3, threshold: 1 }" :custom-row="() => ({ style: { height: `${tableRowHeight}px` } })" :custom-header-row="() => ({ style: { height: headerHeight + 'px' } })">
+        <VirtualTable :key="tableRowHeight" ref="table" size="middle" row-key="id" :columns="columns" :data-source="model.rows" :pagination="false" :row-selection="rowSelection" :scroll="tableScrollConfig" :virtual="{ itemHeight: tableRowHeight, overscan: 3, threshold: 1 }" :custom-row="() => ({ style: { height: `${tableRowHeight}px` } })" :custom-header-row="() => ({ style: { height: headerHeight + 'px' } })">
           <template #headerCell="{ column }">
             <div class="device-results__heading">
               <span :title="column.title">{{ column.title }}</span>
@@ -230,6 +230,7 @@ const productField: Record<string, keyof UnifiedDevice> = { manufacturer: 'produ
 const splitProduct = computed(() => columns.value.some(column => column.key === 'manufacturer'))
 const splitAccess = computed(() => !compact.value && columns.value.some(column => column.key === 'access'))
 const tableWidth = computed(() => deviceListTableWidth(columns.value))
+const tableScrollConfig = computed(() => (props.model.rows.length ? { x: tableWidth.value, y: bodyHeight.value } : undefined))
 const tableTheme: ThemeConfig = { components: { Table: { borderRadiusLG: 0, colorBorderSecondary: 'var(--line)' } } }
 const allLoaded = computed(() => !!props.model.rows.length && props.model.rows.every(row => props.model.selectedIds.includes(row.id)))
 const partlyLoaded = computed(() => !allLoaded.value && props.model.selectedIds.length > 0)
@@ -290,6 +291,7 @@ const [DefineEmpty, Empty] = createReusableTemplate()
   --splitter-pane-footer-padding: 12px 0 0 0;
 }
 .device-results__viewport { flex:1; min-width:0; min-height:0; overflow:hidden; }
+.device-results__viewport.is-empty { overflow-y:auto; }
 .device-results :deep(.ant-table-body), .device-results__card-scroll { overscroll-behavior:contain; }
 // 空态占位以表体实际可视宽度为上限，避免滚动条宽度估算造成假溢出。
 .device-results :deep(.ant-table-empty .ant-table-body) { container-type:inline-size; }
