@@ -8,7 +8,6 @@ import { onlyMessage } from '@jetlinks-web-core/utils'
 import { detail, save, update } from '../../../../api/link/protocol'
 import { FormDataType } from '../type.d'
 import { useProtocolTypeProviders } from '../useProtocolTypeProviders'
-import { PROTOCOL_TYPE_ORDER } from '../protocolTypes'
 import {
   isProtocolResponseSuccess,
   mergeProtocolConfiguration,
@@ -124,17 +123,7 @@ export function useProtocolSave(options: UseProtocolSaveOptions) {
     ]
   })
 
-  /** 编辑态：固定三种 + 可能的历史未知类型 */
-  const typeRowTypes = computed(() => {
-    const cur = currentTypeId.value
-    const base = [...PROTOCOL_TYPE_ORDER] as string[]
-    if (cur && !base.includes(cur)) {
-      base.push(cur)
-    }
-    return base
-  })
-
-  /** 新建：仅展示后端支持的类型 */
+  /** 新建展示当前环境支持的类型，编辑只展示已保存的实际类型。 */
   const typePickTypes = computed(() => {
     let values = [...supportedTypes.value] as string[]
     const cur = currentTypeId.value
@@ -145,7 +134,9 @@ export function useProtocolSave(options: UseProtocolSaveOptions) {
   })
 
   const displayTypes = computed(() =>
-    protocolId.value ? typeRowTypes.value : typePickTypes.value,
+    protocolId.value
+      ? (currentTypeId.value ? [currentTypeId.value] : [])
+      : typePickTypes.value,
   )
 
   function applyRecordToForm(raw?: Record<string, any>) {
