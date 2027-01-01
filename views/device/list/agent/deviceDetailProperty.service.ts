@@ -5,6 +5,8 @@ import {
   resolveDomainAgentStringList,
 } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools'
 import { deviceAnalysisService } from '../../../../agentCapabilities/deviceAnalysis/deviceAnalysis.service'
+import type { AiClientToolCall } from '@jetlinks-web-core/layout/components/AiChat/clientTools'
+import { reportDeviceCheck, receiptText } from '../../../../agentCapabilities/deviceGuidance/receipt'
 import { createDeviceMetadataResolver } from '../../../../agentCapabilities/deviceAnalysis/deviceAnalysis.shared'
 import type { IotDevice } from '../types'
 import {
@@ -23,7 +25,7 @@ export const createDeviceDetailPropertyService = (
 
   const modelGet = (args: DeviceDetailAgentArgs) => deviceAnalysisService.getModel(withSubject(args), resolveMetadata)
 
-  const latestProperties = (args: DeviceDetailAgentArgs) => runDetailTool<Array<Record<string, unknown>>>([], async () => {
+  const latestProperties = (args: DeviceDetailAgentArgs, call?: AiClientToolCall) => runDetailTool<Array<Record<string, unknown>>>([], async () => {
     let propertyIds = resolveDomainAgentStringList(args.propertyIds, { name: 'propertyIds', max: 20 })
     if (!propertyIds.length) {
       const limit = resolveDomainAgentInteger(args.limit, { name: 'limit', defaultValue: 10, min: 1, max: 20 })
@@ -34,10 +36,10 @@ export const createDeviceDetailPropertyService = (
         .slice(0, limit)
     }
     if (!propertyIds.length) throw inputError('DEVICE_PROPERTY_REQUIRED', 'propertyListEmpty')
-    return deviceAnalysisService.latestProperties({ deviceIds: [device.id], propertyIds })
+    return deviceAnalysisService.latestProperties({ deviceIds: [device.id], propertyIds }, call)
   })
 
-  const propertyHistorySummary = (args: DeviceDetailAgentArgs) => runDetailTool<Record<string, unknown> | Record<string, unknown>[]>({}, async () => {
+  const propertyHistorySummary = (args: DeviceDetailAgentArgs, call?: AiClientToolCall) => runDetailTool<Record<string, unknown> | Record<string, unknown>[]>({}, async () => {
     const sampleLimit = resolveDomainAgentInteger(args.sampleLimit, {
       name: 'sampleLimit', defaultValue: 3, min: 0, max: 10,
     })
@@ -49,6 +51,10 @@ export const createDeviceDetailPropertyService = (
     if (result.success === false) return result
     const samples = Array.isArray(result.data) ? result.data.slice(0, sampleLimit) : []
     const total = result.total
+    if (typeof result.summary?.queriedAt === 'number' && total !== undefined &&
+      (total > 0 || result.evidence?.supportsAbsenceClaim === true)) {
+      reportDeviceCheck(call, result.summary.queriedAt, () => receiptText('history', total))
+    }
     const summary = {
       deviceId: device.id,
       propertyId: normalizeText(args.propertyId),
@@ -84,7 +90,10 @@ export const createDeviceDetailPropertyService = (
     propertyHistorySummary,
     propertyHistory: (
       args: DeviceDetailAgentArgs,
-    ) => deviceAnalysisService.propertyHistoryRecords(withSubject(args), resolveMetadata),
-    propertyAggregate: (args: DeviceDetailAgentArgs) => deviceAnalysisService.propertyAggregate(withSubject(args), resolveMetadata),
+      locale?: string,
+    ) => deviceAnalysisService.propertyHistoryRecords(withSubject(args), resolveMetadata, locale),
+    propertyAggregate: (args: DeviceDetailAgentArgs, locale?: string) => (
+      deviceAnalysisService.propertyAggregate(withSubject(args), resolveMetadata, locale)
+    ),
   }
 }

@@ -6,17 +6,23 @@ import {
   type HomeAgentCapabilityProvider,
   type HomeAgentWorkflowGuide,
 } from '@jetlinks-web-core/layout/components/AiChat/homeAgentCapabilities';
-import type { AiClientToolDefinition } from '@jetlinks-web-core/layout/components/AiChat/clientTools';
+import type { AiClientToolCall, AiClientToolDefinition } from '@jetlinks-web-core/layout/components/AiChat/clientTools';
+import { selectDomainAgentScopeCandidate } from '@jetlinks-web-core/layout/components/AiChat/clientToolScope';
+import { DomainAgentInputError } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools';
+import { getProjectIdFromLocation } from '@jetlinks-web-core/utils/project-path';
 import { clientToolOutput, defineClientTool } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi';
 import { adaptDeviceSearchPage, resolveSearchPage } from '../../../agentCapabilities/deviceSearchResult';
 import { compactHomeAgentCapability } from '@jetlinks-web-core/layout/components/AiChat/homeAgentCatalog';
 import { isPrivateDeployment } from '@jetlinks-web-core/utils/deployment';
-import { queryProductList } from '../../../api/product';
+import { queryGatewayList, queryProductList } from '../../../api/product';
+import { metadataFields, metadataItemId, parseJsonObject, propertyUnits } from '../agentTools/deviceMetadata';
 import {
   createDeviceGuidanceCapabilities,
+  DEVICE_GUIDANCE_MENU_CODES,
   DEVICE_ONBOARDING_CAPABILITY_ID,
 } from '../../../agentCapabilities/deviceGuidance/homeAgentProvider';
 import { findDeviceAgentMenu, isDeviceAgentMenuRoute } from '../../../agentCapabilities/deviceMenus';
+import { reportDeviceCheck, receiptText } from '../../../agentCapabilities/deviceGuidance/receipt';
 
 const DEVICE_PRODUCT_MENU_CODE = 'device/Product';
 const DEVICE_PRODUCT_DETAIL_ROUTE = 'device/Product/Detail';
@@ -24,7 +30,7 @@ const DEVICE_PRODUCT_SEARCH_CAPABILITY = 'asset.product.search';
 const DEVICE_PRODUCT_SEARCH_TOOL = 'device_product_search';
 const PRODUCT_SEARCH_INPUT_IDS = [
   'keyword', 'idOrName', 'id', 'name', 'state', 'deviceType',
-  'classifiedId', 'accessId', 'accessProvider', 'describe', 'limit', 'pageIndex',
+  'classifiedId', 'accessId', 'accessProvider', 'model', 'transportProtocol', 'describe', 'limit', 'pageIndex',
 ];
 
 const normalizeText = (value: unknown) => String(value || '').trim();
@@ -81,8 +87,7 @@ const setLikeFilterValue = (filter: Record<string, any>, key: string, value: unk
 const setIdOrNameLikeFilter = (filter: Record<string, any>, value: unknown) => {
   const text = likeValue(value);
   if (text) {
-    filter['id$like'] = text;
-    filter['$or$name$like'] = text;
+    filter.$nest = { 'id$like': text, '$or$name$like': text };
   }
 };
 
@@ -115,6 +120,8 @@ const buildProductSearchFilter = (args: Record<string, any>) => {
   setFilterValue(filter, 'classifiedId', firstTextArg(args, 'classifiedId', 'categoryId'));
   setFilterValue(filter, 'accessId', firstTextArg(args, 'accessId', 'gatewayId'));
   setFilterValue(filter, 'accessProvider', firstTextArg(args, 'accessProvider'));
+  setLikeFilterValue(filter, 'model', args.model);
+  setFilterValue(filter, 'transportProtocol', args.transportProtocol);
   setLikeFilterValue(filter, 'describe', firstTextArg(args, 'describe', 'description'));
 
   return filter;
@@ -128,6 +135,9 @@ const compactProduct = (item: Record<string, any>) => {
     id,
     ...(id ? { reference: { type: 'product', id } satisfies ObjectReference } : {}),
     name: item.name,
+    model: item.model,
+    transportProtocol: item.transportProtocol,
+    messageProtocol: item.messageProtocol,
     deviceType: {
       value: enumValue(item.deviceType),
       text: enumText(item.deviceType),
@@ -150,8 +160,27 @@ const compactProduct = (item: Record<string, any>) => {
   };
 };
 
-const searchProducts = async (args: Record<string, any>, context: HomeAgentCapabilityContext) => {
+// 仅核对所选产品已绑定的网关。无受权回执时不推断未配置，也不向模型传递连接参数。
+const readProductGateway = async (accessId: string, context: HomeAgentCapabilityContext, signal?: AbortSignal) => {
+  const canRead = () => DEVICE_GUIDANCE_MENU_CODES.gateway.some(code => context.findMenu(code));
+  if (!accessId || !canRead()) return;
+  const response = await queryGatewayList({
+    paging: false,
+    terms: [{ column: 'id', termType: 'eq', value: accessId }],
+    includes: ['id', 'name', 'state', 'transport', 'protocol'],
+  }).catch(() => undefined);
+  signal?.throwIfAborted();
+  const rows = response?.result;
+  if (!canRead() || response?.success === false || (response?.status != null && Number(response.status) !== 200) ||
+    !Array.isArray(rows) || rows.length !== 1 || rows[0]?.id !== accessId) return;
+  const { id, name, state, transport, protocol } = rows[0];
+  return { id, name, state: enumValue(state), transport, protocol, queriedAt: Date.now() };
+};
+
+const searchProducts = async (args: Record<string, any>, context: HomeAgentCapabilityContext, call?: AiClientToolCall) => {
   const menu = findDeviceAgentMenu(context, 'product');
+  const project = getProjectIdFromLocation();
+  const message = (key: string) => i18n.global.t(`Product.homeAgent.tool.search.${key}`, {}, { locale: call?.executionContext?.locale });
   if (!menu) {
     return {
       ok: false,
@@ -161,20 +190,81 @@ const searchProducts = async (args: Record<string, any>, context: HomeAgentCapab
 
   const pageSize = clampPageSize(args.limit ?? args.pageSize);
   const pageIndex = toPageIndex(args.pageIndex);
-  const response = await queryProductList({
-    paging: true,
-    pageIndex,
-    pageSize,
-    filter: buildProductSearchFilter(args),
-  });
-
-  if (response?.success === false) {
-    throw new Error(response?.message || 'device product search failed');
+  const filter = buildProductSearchFilter(args);
+  const checkScope = () => {
+    call?.signal?.throwIfAborted();
+    if (project !== getProjectIdFromLocation() || !isDeviceProductAvailable(context)) {
+      throw new DomainAgentInputError('scope.selection.invalid', message('noPermission'), 'terminal');
+    }
+  };
+  const query = async (criteria: Record<string, unknown>) => {
+    const response = await queryProductList({ paging: true, pageIndex, pageSize, filter: criteria });
+    checkScope();
+    return resolveSearchPage(response);
+  };
+  let { list, total } = await query(filter);
+  let queriedAt = Date.now();
+  let access;
+  if (args.checkAccess === true && (list.length || total !== 0)) {
+    const choices = list.map(item => {
+      const id = normalizeText(item.id);
+      const name = normalizeText(item.name);
+      return {
+        id, value: id,
+        title: name && name !== id ? name : i18n.global.t('Product.homeAgent.menu.deviceProduct'),
+        description: [item.model, item.transportProtocol, item.accessName]
+          .filter(text => typeof text === 'string' && text && text !== id && text !== item.accessId).join(' · '),
+      };
+    });
+    // An opaque ID can bind an option, but cannot help a user distinguish otherwise identical choices.
+    if (new Set(choices.map(item => JSON.stringify([item.title, item.description]))).size !== choices.length) {
+      throw new DomainAgentInputError('scope.selection.incomplete', message('refine'), 'terminal');
+    }
+    const selected = await selectDomainAgentScopeCandidate(call, choices, pageIndex === 0 && total === list.length, total ?? 0, {
+      question: message('choose'), required: message('choose'), cancel: message('cancel'),
+      cancelled: message('cancelled'), incomplete: message('refine'), invalid: message('refine'),
+    });
+    if (selected.source === 'user') {
+      checkScope();
+      ({ list, total } = await query({ ...filter, id: selected.value }));
+      queriedAt = Date.now();
+      if (total !== 1 || list.length !== 1 || list[0].id !== selected.value) {
+        throw new DomainAgentInputError('scope.selection.invalid', message('refine'), 'terminal');
+      }
+    }
+    const product = list[0];
+    const properties = parseJsonObject(product.metadata).properties;
+    const fields = metadataFields(properties);
+    const gateway = await readProductGateway(normalizeText(product.accessId), context, call?.signal);
+    access = {
+      productId: product.id,
+      selection: selected.source,
+      gateway,
+      gatewayVerified: gateway?.state != null,
+      ...(Array.isArray(properties) ? {
+        properties: fields.slice(0, 20).map(field => ({ id: metadataItemId(field), name: field.name, ...propertyUnits(field) })),
+        truncated: fields.length > 20 || fields.length !== properties.length,
+      } : {}),
+    };
+    checkScope();
+    reportDeviceCheck(call, gateway?.queriedAt ?? queriedAt, () => {
+      const gatewayStatus = gateway?.state === 'enabled' ? 'gatewayEnabled'
+        : gateway?.state === 'disabled' ? 'gatewayDisabled' : 'gatewayUnknown';
+      const protocol = product.messageProtocol && product.transportProtocol ? 'protocol' : 'protocolUnknown';
+      return [
+        receiptText(protocol), receiptText(gatewayStatus),
+        Array.isArray(properties) && fields.length === properties.length
+          ? receiptText('properties', fields.length) : receiptText('propertiesUnknown'),
+        receiptText('afterSetup'),
+      ].join(' · ');
+    });
+  } else if (args.checkAccess === true && total === 0) {
+    reportDeviceCheck(call, queriedAt, () => receiptText('noProduct'));
   }
-
-  const { list, total } = resolveSearchPage(response);
   return {
     ok: true,
+    queriedAt,
+    access,
     total,
     pageIndex,
     pageSize,
@@ -188,11 +278,12 @@ const searchProducts = async (args: Record<string, any>, context: HomeAgentCapab
       total,
       list.length,
     ]),
-    instruction: i18n.global.t('Product.homeAgent.tool.search.instruction'),
+    instruction: message(args.checkAccess === true ? 'accessEvidence' : 'instruction'),
   };
 };
 
 const getProductPromptExamples = () => [
+  i18n.global.t('DeviceFunctionGuidance.receipt.checkProduct'),
   i18n.global.t('Product.homeAgent.prompt.searchProduct'),
   i18n.global.t('Product.homeAgent.prompt.findEnabledProduct'),
   i18n.global.t('Product.homeAgent.prompt.ruleProduct'),
@@ -319,20 +410,23 @@ const createProductTools = (): AiClientToolDefinition<HomeAgentCapabilityContext
       help: i18n.global.t('Product.homeAgent.tool.search.help'),
       capabilities: [DEVICE_PRODUCT_SEARCH_CAPABILITY],
     },
-    inputs: PRODUCT_SEARCH_INPUT_IDS.map((id) => ({
+    inputs: [...PRODUCT_SEARCH_INPUT_IDS.map((id) => ({
       id,
       name: id,
       description: i18n.global.t(`Product.homeAgent.tool.search.${id}`),
       required: false,
       valueType: ['limit', 'pageIndex'].includes(id) ? 'int' : 'string',
-    })),
+    })), {
+      id: 'checkAccess', name: 'checkAccess', valueType: 'boolean', required: false,
+      description: i18n.global.t('Product.homeAgent.tool.search.checkAccess'),
+    }],
     output: [
       clientToolOutput.lookup({ name: 'product-id', shape: 'product.ids', select: result => result.items?.map(item => item.id) || [] }),
       clientToolOutput.recordSet({ name: 'product-records', shape: 'tabular.records', select: result => result.items || [] }),
     ],
     effect: { kind: 'READ' },
     owner: { module: 'device-manager-ui', group: 'device-search' },
-    execute: async (args, context) => adaptDeviceSearchPage(await searchProducts(args, context)),
+    execute: async (args, context, call) => adaptDeviceSearchPage(await searchProducts(args, context, call)),
   }),
 ]);
 
@@ -366,7 +460,7 @@ export const deviceProductHomeAgentProvider: HomeAgentCapabilityProvider = {
   order: 80,
   getCapabilities: (context) => (isDeviceProductAvailable(context) ? createProductCapabilities(context) : []),
   getClientTools: (context) => (isDeviceProductAvailable(context) ? createProductTools() : []),
-  getPromptExamples: (context) => (isDeviceProductRoute(context) ? getProductPromptExamples() : []),
+  getPromptExamples: (context) => (isDeviceProductAvailable(context) && isDeviceProductRoute(context) ? getProductPromptExamples() : []),
   getWorkflowGuides: (context) => (isDeviceProductAvailable(context)
     ? [...getPrivateProductCreationGuides(context), ...getProductWorkflowGuides()]
     : []),

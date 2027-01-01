@@ -26,6 +26,7 @@ import {
 import { DEVICE_PROPERTY_AGGREGATE_TIME_FIELD } from './propertyAggregateSupport'
 import { pageCoverage } from '../../../agentCapabilities/devicePage'
 import { formatDeviceInstant } from '../../../agentCapabilities/deviceStateFields'
+import { reportDeviceSnapshot } from '../../../agentCapabilities/deviceGuidance/receipt'
 import { metadataFields, metadataItemId, metadataMatch, normalizeMetadataSection, type MetadataSection as SchemaSection } from './deviceMetadata'
 import i18n from '@jetlinks-web-core/locales'
 
@@ -435,6 +436,9 @@ export const createDeviceLatestPropertiesTool = <TContext, TResult extends JsonR
       ...result.summary,
       queriedAt: formatDeviceInstant(startedAt, timeZone),
       ...(claims?.length ? { description: claims[0].value } : {}),
+    }
+    if (result.complete && !result.truncated && Array.isArray(data)) {
+      reportDeviceSnapshot(call, summary.queriedAt, data)
     }
     return toClientToolResult({ ...result, summary }, claims)
   },

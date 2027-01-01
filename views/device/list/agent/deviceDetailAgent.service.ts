@@ -12,6 +12,7 @@ import { createDeviceDetailTraceService } from './deviceDetailTrace.service'
 import { queryDevicePropertyRules } from '../../../../agentCapabilities/deviceAnalysis/propertyRules/service'
 import { runDetailTool } from './deviceDetailAgent.shared'
 import type { PropertyRuleExplanation } from '../../../../agentCapabilities/deviceAnalysis/propertyRules/explain'
+import type { AiClientToolCall } from '@jetlinks-web-core/layout/components/AiChat/clientTools'
 import { queryDeviceConnectionSessions } from '../../../../agentCapabilities/deviceAnalysis/deviceConnection.service'
 
 export type DeviceDetailAgentServiceOptions = {
@@ -49,7 +50,7 @@ export const createDeviceDetailAgentService = (
     ...properties,
     ...commands,
     ...edge,
-    connectionSessions: () => queryDeviceConnectionSessions(device.id),
+    connectionSessions: (call?: AiClientToolCall) => queryDeviceConnectionSessions(device.id, call),
     // The verified host owns identity and metadata; tool arguments cannot switch to another device.
     propertyRules: (args: Record<string, unknown>) => runDetailTool<PropertyRuleExplanation[]>([], async () => {
       const current = getCurrentDevice()

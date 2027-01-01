@@ -1,4 +1,7 @@
 import i18n from '@jetlinks-web-core/locales'
+import { propertyUnits } from '../../views/device/agentTools/deviceMetadata'
+import type { AiClientToolCall } from '@jetlinks-web-core/layout/components/AiChat/clientTools'
+import { reportDeviceSnapshot } from '../deviceGuidance/receipt'
 import {
   createDomainAgentAggregateCardinality,
   createDomainAgentClaim,
@@ -65,10 +68,6 @@ import {
 
 type Aggregate = typeof IOT_DEVICE_PROPERTY_AGGREGATES[number]
 
-const aggregateText = (key: string, params?: Record<string, unknown>) => (
-  i18n.global.t(`IotGeneralAgent.propertyAggregate.${key}`, params || {})
-)
-
 interface PropertyHistoryRecord {
   deviceId: string
   propertyId: string
@@ -118,17 +117,17 @@ const mapPropertyHistoryRecord = (
 }
 
 export const devicePropertyService = {
-  latestProperties: (args: Record<string, unknown>) => runDeviceTool<Array<Record<string, unknown>>>([], async () => {
+  latestProperties: (args: Record<string, unknown>, call?: AiClientToolCall) => runDeviceTool<Array<Record<string, unknown>>>([], async () => {
     const deviceIds = resolveDomainAgentStringList(args.deviceIds ?? args.deviceId, { name: 'deviceIds', max: 20 })
     const propertyIds = resolveDomainAgentStringList(args.propertyIds, { name: 'propertyIds', max: 20 })
     if (!deviceIds.length || !propertyIds.length) {
       throw inputError('DEVICE_PROPERTY_REQUIRED', 'devicePropertiesRequired')
     }
     const devices = await Promise.all(deviceIds.map(getRawDevice))
-    devices.forEach((device) => {
+    const units = new Map(devices.map((device) => {
       const metadata = parseMetadata(device.metadata || device.deriveMetadata || device.productMetadata)
-      propertyIds.forEach(propertyId => findProperty(metadata, propertyId))
-    })
+      return [device.id, new Map(propertyIds.map(id => [id, propertyUnits(findProperty(metadata, id))]))] as const
+    }))
     const response = await iotDeviceDetailRealApi.queryDashboard(devices.map(device => ({
       dashboard: 'device',
       object: device.productId || device.id,
@@ -137,15 +136,22 @@ export const devicePropertyService = {
       group: device.id,
       params: { deviceId: device.id, history: 1, properties: propertyIds },
     })))
+    if (isRecord(response) && (response.success === false || Number(response.status) >= 400)) {
+      throw Object.assign(new Error('Property snapshot unavailable'), { status: response.status })
+    }
     const rows = extractRows(unwrapResult<unknown>(response)) as unknown[]
-    const data = rows.map((item) => ({
-      deviceId: asRecord(item).group,
-      ...mapLatestDashboardValue(item),
-    }))
+    const data = rows.map((item) => {
+      const deviceId = normalizeText(asRecord(item).group)
+      const point = mapLatestDashboardValue(item)
+      const unit = units.get(deviceId)?.get(normalizeText(point.property))
+      if (!unit) throw new Error('Property snapshot does not match the requested device and property')
+      return { deviceId, ...point, ...unit }
+    })
+    const facts = { deviceCount: deviceIds.length, propertyCount: propertyIds.length, returned: data.length, queriedAt: Date.now() }
+    reportDeviceSnapshot(call, facts.queriedAt, data)
     return createDomainAgentToolResult({
       domain: 'device',
-      summary: { deviceCount: deviceIds.length, propertyCount: propertyIds.length, returned: data.length },
-      facts: { deviceCount: deviceIds.length, propertyCount: propertyIds.length, returned: data.length },
+      summary: facts, facts, supportsAbsenceClaim: false,
       data,
       total: data.length,
       cardinality: createDomainAgentRecordSetCardinality({ returnedCount: data.length }),
@@ -160,7 +166,7 @@ export const devicePropertyService = {
     const pageIndex = resolveDomainAgentInteger(args.pageIndex, { name: 'pageIndex', defaultValue: 0, min: 0, max: 10000 })
     const pageSize = resolveDomainAgentInteger(args.pageSize ?? args.limit, { name: 'pageSize', defaultValue: 20, min: 1, max: 50 })
     const { metadata } = await resolveMetadata(deviceId)
-    findProperty(metadata, propertyId)
+    const units = propertyUnits(findProperty(metadata, propertyId))
     const response = await iotDeviceDetailRealApi.queryPropertyData(deviceId, propertyId, {
       pageIndex,
       pageSize,
@@ -177,7 +183,7 @@ export const devicePropertyService = {
         timestamp: row.timestamp ?? value.timestamp,
       }
     })
-    const summary = { deviceId, propertyId, returned: data.length }
+    const summary = { deviceId, propertyId, ...units, queriedAt: Date.now(), returned: data.length }
     if (total === undefined || (data.length && total < pageIndex * pageSize + data.length)) {
       return createDomainAgentToolResult({
         domain: 'device', timeRange: range, status: 'partial', data, summary, facts: summary,
@@ -210,21 +216,24 @@ export const devicePropertyService = {
   propertyHistoryRecords: (
     args: Record<string, unknown>,
     resolveMetadata: DeviceMetadataResolver = getMetadata,
+    locale?: string,
   ) => runDeviceToolExecution([], async () => {
     const deviceId = normalizeText(args.deviceId)
     const propertyId = normalizeText(args.propertyId)
     if (!deviceId || !propertyId) throw inputError('DEVICE_PROPERTY_REQUIRED', 'devicePropertyRequired')
     const range = resolveDomainAgentTimeRange(args)
     const { metadata } = await resolveMetadata(deviceId)
-    findProperty(metadata, propertyId)
+    const facts = { deviceId, propertyId, ...propertyUnits(findProperty(metadata, propertyId)), queriedAt: Date.now() }
     return createDomainAgentToolResult({
       domain: 'device',
       timeRange: range,
       summary: {
-        deviceId,
-        propertyId,
+        ...facts,
+        description: i18n.global.t('IotGeneralAgent.historyRecordCoverage', {}, { locale }),
       },
-      facts: { deviceId, propertyId },
+      facts,
+      // 流式接口只返回记录，没有独立的时段总数。
+      supportsAbsenceClaim: false,
       data: createAiClientToolRecordStream({
         source: createAiClientToolNdjsonSource({
           url: buildDevicePropertyNoPagingUrl(deviceId, propertyId),
@@ -243,7 +252,14 @@ export const devicePropertyService = {
 
   // 详情注入当前设备的模型，通用入口按获准的设备 ID 读取。先校验模式和点数，再查标量、
   // 分配轨迹预算。拒绝或缺失回执交给 runDeviceTool 处理，已知总数有缺口时只交付部分证据。
-  propertyAggregate: (args: Record<string, unknown>, resolveMetadata: DeviceMetadataResolver = getMetadata) => runDeviceTool<Array<Record<string, unknown>>>([], async () => {
+  propertyAggregate: (
+    args: Record<string, unknown>,
+    resolveMetadata: DeviceMetadataResolver = getMetadata,
+    locale?: string,
+  ) => runDeviceTool<Array<Record<string, unknown>>>([], async () => {
+    const aggregateText = (key: string, params?: Record<string, unknown>) => (
+      i18n.global.t(`IotGeneralAgent.propertyAggregate.${key}`, params || {}, { locale })
+    )
     const deviceId = normalizeText(args.deviceId)
     const propertyIds = resolveDomainAgentStringList(normalizeIotDevicePropertyIds(args), {
       name: 'propertyIds',
@@ -379,44 +395,32 @@ export const devicePropertyService = {
       populatedBucketCount,
       measurementCount,
     })
+    const facts = {
+      deviceId,
+      propertyIds,
+      analysisMode,
+      aggregates: Array.from(new Set(plan.columns.map(column => column.agg))),
+      interval: effectiveInterval,
+      requestedInterval: resolutionAdjusted ? interval : undefined,
+      resolutionAdjusted: resolutionAdjusted || undefined,
+      rawRecordCount: rawRecordCount || undefined,
+      bucketCount,
+      populatedBucketCount,
+      aggregateValueCount: measurementCount,
+      missingBucketCount,
+      samplingSemantics,
+    }
     const result = createDomainAgentToolResult({
       domain: 'device',
       timeRange: range,
-      summary: {
-        deviceId,
-        propertyIds,
-        analysisMode,
-        aggregates: Array.from(new Set(plan.columns.map(column => column.agg))),
-        interval: effectiveInterval,
-        requestedInterval: resolutionAdjusted ? interval : undefined,
-        resolutionAdjusted: resolutionAdjusted || undefined,
-        rawRecordCount: rawRecordCount || undefined,
-        bucketCount,
-        populatedBucketCount,
-        aggregateValueCount: measurementCount,
-        missingBucketCount,
-        samplingSemantics,
-      },
-      facts: {
-        deviceId,
-        propertyIds,
-        analysisMode,
-        aggregates: Array.from(new Set(plan.columns.map(column => column.agg))),
-        interval: effectiveInterval,
-        requestedInterval: resolutionAdjusted ? interval : undefined,
-        resolutionAdjusted: resolutionAdjusted || undefined,
-        rawRecordCount: rawRecordCount || undefined,
-        bucketCount,
-        populatedBucketCount,
-        aggregateValueCount: measurementCount,
-        missingBucketCount,
-        samplingSemantics,
-      },
+      summary: { ...facts, description: aggregateText('bucketCoverage') },
+      facts,
       claims: [],
       data,
       cardinality,
       truncated: historyTruncated,
-      supportsAbsenceClaim: !historyTruncated && measurementCount === 0,
+      // 统计值个数不是上报条数。没有返回桶时，即使查询的是 COUNT，也没有观测到计数。
+      supportsAbsenceClaim: false,
       warnings,
     })
     const observedRange = resolveIotDevicePropertyAggregateObservedRange(data)

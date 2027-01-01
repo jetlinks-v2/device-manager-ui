@@ -15,8 +15,9 @@ import {
   type DeviceGroupTrendPoint,
 } from '@device-manager-ui/api/deviceGroup'
 import { sumDeviceTrendPoints } from '@device-manager-ui/api/deviceTrend'
+import type { DeviceQueryTerm } from '@device-manager-ui/api/device'
 import { deviceStateCount, deviceStateScopeNote, deviceStateSummary, formatDeviceInstant } from '../deviceStateFields'
-import { buildDeviceAnalysisSearchTerms } from './deviceAnalysisScope'
+import { buildDeviceAnalysisScope } from './deviceAnalysisScope'
 
 const run = async <T>(
   data: T,
@@ -47,29 +48,29 @@ const trendSummary = (points: DeviceGroupTrendPoint[]) => {
 
 const trendInputs = (args: Record<string, unknown>) => resolveDomainAgentTimeRange(args)
 
+/** The health preview and the state summary both use a single authorized state aggregation. */
+export const queryDeviceStateMetrics = async (terms: DeviceQueryTerm[]) => {
+  const summary = await getDeviceStateCounts_api({ terms })
+  const total = deviceStateCount(summary.total ?? summary.deviceCount)
+  const online = deviceStateCount(summary.online)
+  const offline = deviceStateCount(summary.offline)
+  // Older hosts may omit notActive. A separate count would be a different observation.
+  const disabled = summary.notActive == null ? undefined : deviceStateCount(summary.notActive)
+  return {
+    ...deviceStateSummary(total, online, offline, disabled),
+    onlineRate: Number(summary.onlineRate ?? (total ? (online / total) * 100 : 0)),
+  }
+}
+
 export const deviceMetricsService = {
   stateSummary: (args: Record<string, unknown>, locale?: string, timeZone?: string) => run<Record<string, unknown>>({}, async () => {
-    const terms = await buildDeviceAnalysisSearchTerms(args)
+    const { terms, filters } = await buildDeviceAnalysisScope(args)
     const queriedAt = formatDeviceInstant(Date.now(), timeZone)
-    const summary = await getDeviceStateCounts_api({ terms })
-    const total = deviceStateCount(summary.total ?? summary.deviceCount)
-    const online = deviceStateCount(summary.online)
-    const offline = deviceStateCount(summary.offline)
-    // Older hosts may omit notActive. A separate count would be a different observation.
-    const disabled = summary.notActive == null ? undefined : deviceStateCount(summary.notActive)
-    const data = {
-      ...deviceStateSummary(total, online, offline, disabled),
-      onlineRate: Number(summary.onlineRate ?? (total ? (online / total) * 100 : 0)),
-    }
+    const data = await queryDeviceStateMetrics(terms)
     return createDomainAgentToolResult({
       domain: 'device',
-      filters: {
-        productId: args.productId,
-        productName: args.productName,
-        area: args.area,
-        group: args.group,
-      },
-      summary: { ...data, queriedAt, description: deviceStateScopeNote(locale) },
+      filters,
+      summary: { ...data, deviceScope: 'all', filters, queriedAt, description: deviceStateScopeNote(locale) },
       facts: data,
       claims: [
         createDomainAgentClaim(
@@ -102,8 +103,8 @@ export const deviceMetricsService = {
         ),
       ],
       data,
-      total,
-      cardinality: createDomainAgentRecordSetCardinality({ returnedCount: total }),
+      total: data.total,
+      cardinality: createDomainAgentRecordSetCardinality({ returnedCount: data.total }),
     })
   }),
 

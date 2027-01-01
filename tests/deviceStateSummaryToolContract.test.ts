@@ -130,6 +130,7 @@ test('unknown counts, gaps, out-of-range pages and pending organization selectio
   assert.equal(selection.summary?.total, undefined)
   assert.equal(selection.facts?.hasMore, undefined)
   assert.throws(() => resolveSearchPage({ status: 403, message: 'denied', result: { total: 0, data: [] } }), /denied/)
+  assert.throws(() => resolveSearchPage({ success: false, message: 'failed', result: { total: 0, data: [] } }), /failed/)
   assert.throws(() => resolveSearchPage({ result: { total: 0 } }))
 })
 
@@ -428,13 +429,16 @@ test('device state summary exposes only authoritative metrics to the model', asy
     const factory = createDeviceAnalysisTools().find(item => item.id === 'device_get_state_summary')
     assert.ok(factory)
     const tool = factory.build()
-    const execute = async (locale?: string) => tool.execute({ productId: 'product-a' }, deviceContext(), {
+    const execute = async (locale?: string) => tool.execute({ productId: 'product-a', productName: 'ignored' }, deviceContext(), {
       id: 'state-summary-call', toolName: tool.id, executionContext: { locale }, environment: { timeZone: 'Asia/Tokyo' },
     }) as any
     const result = await execute()
-    const { queriedAt, description, ...metrics } = result.summary
+    const { queriedAt, description, deviceScope, filters, ...metrics } = result.summary
     assert.match(queriedAt, /GMT\+09:00/)
     assert.equal(description, 'DashBoard.homeAgent.tool.deviceStats.help')
+    assert.equal(deviceScope, 'all')
+    assert.deepEqual(filters, { productId: 'product-a' })
+    assert.equal(result.outputBindings[0].label, `IotGeneralAgent.tools.device_get_state_summary.name · IotGeneralAgent.queriedAt ${queriedAt}`)
     const modelVisibleValues = [
       metrics,
       result.__clientToolOutputs?.output0,
@@ -530,6 +534,49 @@ test('device trend tools compile as execution-authored and emit exhaustive serie
     deviceMetricsService.onlineRateTrend = originalOnlineRateTrend
     deviceMetricsService.messageTrend = originalMessageTrend
   }
+})
+
+test('health counts and the separately read offline page retain their own scope and coverage', async t => {
+  const tool = createDeviceAnalysisTools().find(item => item.id === 'device_health_summary')!.build()
+  t.mock.method(i18n.global, 't', (key: string, _args: unknown, options?: { locale?: string }) =>
+    String(dictionaries[options?.locale ?? 'zh']?.[key] ?? key))
+  let page: Record<string, unknown> = { data: [{ id: 'a', state: 'offline' }], total: 3 }
+  t.mock.method(request, 'post', async (url: string, body: any) => {
+    const filter = { column: 'productId', termType: 'eq', value: 'p' }
+    if (url === '/device/group/device/_summary') {
+      assert.deepEqual(body.terms, [filter])
+      return { status: 200, result: { total: 10, online: 3, offline: 2, notActive: 5, noData: 0, watch: 2, normal: 8 } }
+    }
+    assert.equal(url, '/device/instance/_directory')
+    assert.deepEqual(body.terms, [filter, { column: 'state', termType: 'eq', value: 'offline' }])
+    return page
+  })
+  const read = () => tool.execute({ productId: 'p', limit: 1 }, deviceContext(), {
+    id: 'health', toolName: tool.id, executionContext: { locale: 'ja' }, environment: { timeZone: 'Asia/Tokyo' },
+  }) as any
+  const result = await read()
+  assert.equal(result.success, true)
+  assert.match(result.summary.queriedAt, /GMT\+09:00/)
+  assert.deepEqual(result.summary.filters, { productId: 'p' })
+  assert.equal(result.summary.offline, 2)
+  assert.equal(result.summary.nonOnline, 7)
+  assert.equal(result.summary.disabled, 5)
+  assert.deepEqual(result.summary.offlinePreview, { returned: 1, total: 3 })
+  assert.equal(result.exhaustive, false)
+  assert.equal(result.__clientToolOutputs.output0.offlineDevices[0].id, 'a')
+  for (const key of ['noData', 'watch', 'normal']) {
+    assert.equal(key in result.summary || key in result.__clientToolOutputs.output0, false)
+  }
+  assert.deepEqual(result.evidence.warnings, [ja['IotGeneralAgent.warnings.healthSnapshot']])
+  page = { data: [] }
+  const unknown = await read()
+  assert.equal(unknown.summary.offlinePreview.total, undefined)
+  assert.equal(unknown.evidence.supportsAbsenceClaim, false)
+  assert.equal(unknown.exhaustive, false)
+  page = { status: 403, message: 'denied', result: { data: [], total: 0 } }
+  const denied = await read()
+  assert.equal(denied.failureDisposition, 'permission/user')
+  assert.equal(denied.retryable, false)
 })
 
 test('device health summary exposes the offline event without inventing recent activity', () => {

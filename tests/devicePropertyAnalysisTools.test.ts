@@ -5,6 +5,7 @@ import { createDomainAgentTimeScopeContract, resolveDomainAgentEnum } from '@jet
 import { toAiClientToolSessionDefinition } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi'
 
 import {
+  createDeviceLatestPropertiesTool,
   createDeviceMetadataSearchTool,
   createDeviceModelGetTool,
   createDevicePropertyAggregateDefinition,
@@ -34,6 +35,27 @@ const copy = {
 }
 
 const callFor = (toolName: string) => ({ id: `${toolName}-call`, toolName })
+
+test('the stored snapshot reports sample time separately without exposing values or treating partial data as complete', async () => {
+  const receipts: string[] = []
+  const row = { propertyId: 'internal', success: true, source: 'history', timestamp: 1000, value: 0 }
+  let complete = true
+  const tool = createDeviceLatestPropertiesTool({
+    copy, inputs: [],
+    execute: () => devicePropertyAnalysisResult({ deviceName: 'unit', data: [row] }, { complete }),
+  }, 'snapshot')
+  const read = () => tool.execute({}, {}, {
+    ...callFor(tool.id), environment: { timeZone: 'Asia/Tokyo' },
+    reportProgress: step => receipts.push(step.label),
+  })
+  await read()
+  assert.equal(receipts.length, 1)
+  assert.match(receipts[0], /sampleAt.*09:00:01.*receipt.at/)
+  assert.doesNotMatch(receipts[0], /internal/)
+  complete = false
+  await read()
+  assert.equal(receipts.length, 1)
+})
 
 const declarationContract = (tool: Record<string, any>) => ({
   routing: tool.routing,
@@ -708,6 +730,11 @@ test('property pages only expose totals and count claims proved by the current s
       assert.equal(count.requestSatisfied, total === 5)
       assert.deepEqual(count.data, total === 5 ? { total: 5, samples: [] } : { samples: [] })
     }
+    iotDeviceDetailRealApi.queryPropertyData = async () => ({ result: { data: [], total: 0 } }) as any
+    const empty = await createDeviceDetailPropertyService({ id: 'sensor' } as any, metadata).propertyHistorySummary(args)
+    assert.equal(empty.status, 'empty')
+    assert.equal(empty.summary?.total, 0)
+    assert.equal(empty.evidence?.supportsAbsenceClaim, true)
     await assert.rejects(devicePropertyService.propertyHistory({ ...args, propertyId: 'unknown' }, metadata))
     assert.equal(calls, 9)
   } finally {
