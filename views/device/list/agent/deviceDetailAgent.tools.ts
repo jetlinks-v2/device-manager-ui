@@ -432,8 +432,8 @@ const propertyAggregateTool = (
       ),
     }),
     owner: { module: 'iot-ui', group: 'device-detail' },
-    execute: async args => adaptDomainAgentClientToolResult(
-      await service.propertyAggregate(args) as any,
+    execute: async (args, _context, call) => adaptDomainAgentClientToolResult(
+      await service.propertyAggregate(args, call?.executionContext?.locale) as any,
     ),
   })
   return withIotDevicePropertyAggregateBinding(tool)
@@ -568,7 +568,7 @@ export const createDeviceDetailAgentTools = (
   const tabs = options?.tabs ?? resolveDeviceDetailAgentTabs(options?.tabSurface)
   const tools: AiClientToolDefinition<DeviceDetailToolContext>[] = [
     readTool('device_context_get', [], service.contextGet, 'detail'),
-    readTool('device_connection_sessions_get', [], service.connectionSessions, 'detail'),
+    readTool('device_connection_sessions_get', [], (_args, _context, call) => service.connectionSessions(call), 'detail'),
     readTool('device_model_get', [
       input('keyword'),
       input('section', domainAgentEnumValueType(IOT_DEVICE_MODEL_SECTIONS)),
@@ -629,7 +629,7 @@ export const createDeviceDetailAgentTools = (
     readTool('device_latest_properties', [
       input('propertyIds', domainAgentStringArrayValueType(20)),
       input('limit', domainAgentIntegerValueType(1, 20)),
-    ], service.latestProperties, 'detail'),
+    ], (args, _context, call) => service.latestProperties(args, call), 'detail'),
     defineClientTool<Record<string, any>, DeviceDetailToolContext, any>({
       id: 'device_property_read',
       description: {
@@ -718,10 +718,10 @@ export const createDeviceDetailAgentTools = (
         ...input('sampleLimit', domainAgentIntegerValueType(0, 10)),
         description: i18n.global.t('DeviceDetail.agentTools.propertyHistorySummary.inputs.limit'),
       },
-    ], service.propertyHistorySummary, 'aggregate'),
+    ], (args, _context, call) => service.propertyHistorySummary(args, call), 'aggregate'),
     timeScopedReadTool('device_property_raw_records', [
       input('propertyId', 'string', true),
-    ], service.propertyHistory, 'records', 'file'),
+    ], (args, _context, call) => service.propertyHistory(args, call?.executionContext?.locale), 'records', 'file'),
     propertyAggregateTool(service),
     metricAggregateTool('device_activity_aggregate', service.activityAggregate),
     metricAggregateTool('device_message_aggregate', service.messageAggregate),

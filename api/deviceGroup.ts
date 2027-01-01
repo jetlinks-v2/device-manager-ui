@@ -480,15 +480,20 @@ export const getDeviceGroupSummary_api = async (groupId: string): Promise<Device
   return toDeviceGroupSummary(result)
 }
 
-export const getDeviceSummary_api = async (params: DeviceGroupDeviceQueryParams = {}): Promise<DeviceGroupSummary> => {
+/** Keep missing source counts distinct from the display defaults used by the device list. */
+export const getDeviceStateCounts_api = async (params: DeviceGroupDeviceQueryParams = {}) => {
   const response = await request.post(
     '/device/group/device/_summary',
     buildRuntimeQueryBody({ ...params, pageSize: 0 }),
-  ) as ApiResponse<DeviceGroupSummaryResponse>
-  const result = unwrapResult<DeviceGroupSummaryResponse>(response) ?? {}
-
-  return toDeviceGroupSummary(result)
+  ) as ApiResponse<DeviceGroupSummaryResponse> & { status?: number; success?: boolean; message?: string }
+  if (response.success === false || (response.status !== undefined && response.status !== 200)) {
+    throw Object.assign(new Error(response.message || 'Device summary failed'), { status: response.status })
+  }
+  return unwrapResult<DeviceGroupSummaryResponse>(response) ?? {}
 }
+
+export const getDeviceSummary_api = async (params: DeviceGroupDeviceQueryParams = {}): Promise<DeviceGroupSummary> =>
+  toDeviceGroupSummary(await getDeviceStateCounts_api(params))
 
 export const batchDeviceNodeSummary_api = async (
   requests: Array<{ id: string; query: DeviceGroupDeviceQueryParams }>,

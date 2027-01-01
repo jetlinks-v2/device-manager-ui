@@ -5,25 +5,31 @@ import {
   resolveDomainAgentInteger,
   resolveDomainAgentMessage,
 } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools'
-import { queryDevicePage_api } from '@device-manager-ui/api/device'
-import { getDeviceSummary_api } from '@device-manager-ui/api/deviceGroup'
+import i18n from '@jetlinks-web-core/locales'
+import { queryDevicePage_api, toDevice } from '@device-manager-ui/api/device'
+import { queryDeviceDirectory } from '@device-manager-ui/api/instance'
 import {
   mapDevice,
   runDeviceTool,
 } from './deviceAnalysis.shared'
-import { buildDeviceAnalysisSearchTerms } from './deviceAnalysisScope'
+import { buildDeviceAnalysisScope } from './deviceAnalysisScope'
+import { queryDeviceStateMetrics } from './deviceMetrics.service'
 import type { GeneralAgentContext } from '@jetlinks-web-core/layout/components/AiChat/generalAgentRuntime'
-import { withDeviceDisplayValues } from '../deviceSearchResult'
+import type { AiClientToolCall } from '@jetlinks-web-core/layout/components/AiChat/clientTools'
+import { reportDeviceCheck, receiptText } from '../deviceGuidance/receipt'
+import { resolveSearchPage, withDeviceDisplayValues } from '../deviceSearchResult'
+import { formatDeviceInstant } from '../deviceStateFields'
 import { findDeviceAgentMenu } from '../deviceMenus'
 import { resolveDeviceAgentDetailNavigation } from '../deviceAgentNavigation'
 
 export const deviceQueryService = {
-  search: (args: Record<string, unknown>, context: GeneralAgentContext, locale?: string) => runDeviceTool<Array<Record<string, unknown>>>([], async () => {
+  search: (args: Record<string, unknown>, context: GeneralAgentContext, locale?: string, timeZone?: string, call?: AiClientToolCall) => runDeviceTool<Array<Record<string, unknown>>>([], async () => {
     const menu = findDeviceAgentMenu(context, 'instance')
     if (!menu) throw Object.assign(new Error(resolveDomainAgentMessage('Instance.homeAgent.tool.search.noPermission')), { status: 403 })
     const pageIndex = resolveDomainAgentInteger(args.pageIndex, { name: 'pageIndex', defaultValue: 0, min: 0, max: 10000 })
     const pageSize = resolveDomainAgentInteger(args.pageSize, { name: 'pageSize', defaultValue: 20, min: 1, max: 50 })
-    const terms = await buildDeviceAnalysisSearchTerms(args)
+    const { terms, filters } = await buildDeviceAnalysisScope(args)
+    const queriedAt = formatDeviceInstant(Date.now(), timeZone)
     const page = await queryDevicePage_api({
       pageIndex,
       pageSize,
@@ -32,18 +38,17 @@ export const deviceQueryService = {
     })
     const mapped = page.data.map(device => withDeviceDisplayValues(mapDevice(device, context), locale))
     const singleResult = page.total === 1 && mapped.length === 1 ? mapped[0] : undefined
+    if (singleResult?.id && findDeviceAgentMenu(context, 'instance')) {
+      reportDeviceCheck(call, queriedAt, () => receiptText('registered'))
+    }
     const singleNavigation = singleResult ? resolveDeviceAgentDetailNavigation(context, page.data[0]) : undefined
     return createDomainAgentToolResult({
       domain: 'device',
-      filters: {
-        keyword: args.keyword,
-        state: args.state,
-        productId: args.productId,
-        productName: args.productName,
-        area: args.area,
-        group: args.group,
-      },
+      filters,
       summary: {
+        deviceScope: 'all',
+        filters,
+        queriedAt,
         returned: mapped.length,
         total: page.total,
         pageIndex,
@@ -70,45 +75,42 @@ export const deviceQueryService = {
     })
   }),
 
-  healthSummary: (args: Record<string, unknown>, context: GeneralAgentContext) => runDeviceTool<Record<string, unknown>>({}, async () => {
+  healthSummary: (args: Record<string, unknown>, context: GeneralAgentContext, locale?: string, timeZone?: string) => runDeviceTool<Record<string, unknown>>({}, async () => {
     const limit = resolveDomainAgentInteger(args.limit, { name: 'limit', defaultValue: 10, min: 1, max: 20 })
-    const terms = await buildDeviceAnalysisSearchTerms(args)
-    const [summary, offlinePage] = await Promise.all([
-      getDeviceSummary_api({ terms }),
-      queryDevicePage_api({
+    const { terms, filters } = await buildDeviceAnalysisScope(args)
+    const queriedAt = formatDeviceInstant(Date.now(), timeZone)
+    const [counts, response] = await Promise.all([
+      queryDeviceStateMetrics(terms),
+      queryDeviceDirectory({
         pageIndex: 0,
         pageSize: limit,
         terms: [...terms, { column: 'state', termType: 'eq', value: 'offline' }],
         sorts: [{ name: 'offlineTime', order: 'desc' }],
       }),
     ])
-    const data = {
-      total: summary.total,
-      online: summary.online,
-      offline: summary.offline,
-      noData: summary.noData,
-      watch: summary.watch,
-      normal: summary.normal,
-      offlineDevices: offlinePage.data.map(device => mapDevice(device, context)),
-    }
+    // The separately authorized directory sample is not a breakdown of the aggregation.
+    const { list, total } = resolveSearchPage(response)
+    const offlineDevices = list.map(item => mapDevice(toDevice(item), context))
+    const partial = total === undefined || list.length < total
     return createDomainAgentToolResult({
       domain: 'device',
-      status: summary.total === 0 ? 'empty' : 'ok',
+      filters,
+      status: partial ? 'partial' : counts.total === 0 && total === 0 ? 'empty' : 'ok',
       summary: {
-        snapshot: 'current',
-        total: summary.total,
-        offline: summary.offline,
-        noData: summary.noData,
-        watch: summary.watch,
+        deviceScope: 'all',
+        filters,
+        queriedAt,
+        ...counts,
+        offlinePreview: { returned: list.length, total },
       },
-      data,
+      data: { ...counts, offlineDevices },
       cardinality: createDomainAgentPreviewCardinality({
-        displayedCount: data.offlineDevices.length,
-        totalCount: offlinePage.total,
+        displayedCount: list.length,
+        totalCount: total,
       }),
-      truncated: offlinePage.total > limit,
-      supportsAbsenceClaim: summary.total === 0,
-      warnings: [resolveDomainAgentMessage('IotGeneralAgent.warnings.healthSnapshot')],
+      truncated: partial,
+      supportsAbsenceClaim: counts.total === 0 && total === 0,
+      warnings: [i18n.global.t('IotGeneralAgent.warnings.healthSnapshot', {}, { locale })],
     })
   }),
 }
