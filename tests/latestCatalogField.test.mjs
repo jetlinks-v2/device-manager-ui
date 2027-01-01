@@ -12,6 +12,7 @@ const result = await build({ stdin: { resolveDir: root, contents: `export * from
     plugin.onLoad({ filter: /.*/, namespace: 'help' }, () => ({ contents: 'export default function CatalogFieldHelp() {}' }))
     plugin.onResolve({ filter: /^@jetlinks-web-core\/api\/relation-objects$/ }, () => ({ path: resolve(core, 'api/relation-objects.ts') }))
     plugin.onResolve({ filter: /^@jetlinks-web-core\/components\/I18n$/ }, () => ({ path: resolve(core, 'components/I18n/text.ts') }))
+    plugin.onResolve({ filter: /^@jetlinks-web-core\/components\/ConditionFilter$/ }, () => ({ path: resolve(core, 'components/ConditionFilter/querySpec.ts') }))
     plugin.onResolve({ filter: /^(catalog-fixture|@jetlinks-web\/core|@jetlinks-web\/utils|@jetlinks-web-core\/locales)$/ }, () => ({ path: 'fixture', namespace: 'catalog' }))
     plugin.onLoad({ filter: /.*/, namespace: 'catalog' }, () => ({ contents: `
       export const requests=[]; export let response;

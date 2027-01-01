@@ -15,6 +15,8 @@
 
 ## 设备列表查询
 
+设备目录条件与其他查询声明共用 Web Core 的 `conditionValueSearch` 转换布尔、枚举、数值、时间及单位。目录仍负责来源范围、字段引用、支持的操作和状态时长。
+
 首页助手的设备统计沿用所选设备范围，一次状态分组返回总数、在线数、离线数、未激活数和在线率。未激活仅按 `notActive` 计数，未知状态只计入总数。
 
 设备列表沿用详情分页接口和 `api/instance.ts` 的 `deviceListQueryContext`。首页助手的 `device_instance_search` 使用 `POST /device/instance/_directory` 在原资产读权限内按条件分页，读取目录状态和匹配总数，不触发设备状态刷新。设备详情导航与交接沿用已授权的菜单和接入类型。
