@@ -160,9 +160,14 @@ const compactProduct = (item: Record<string, any>) => {
   };
 };
 
+// 仅旧宿主回退到菜单快照。实时复核没有命中表示原入口已失效。
+const canReadMenu = (context: HomeAgentCapabilityContext, code: string) => (
+  context.findCurrentMenu ? !!context.findCurrentMenu(code) : !!context.findMenu(code)
+);
+
 // 仅核对所选产品已绑定的网关。无受权回执时不推断未配置，也不向模型传递连接参数。
 const readProductGateway = async (accessId: string, context: HomeAgentCapabilityContext, signal?: AbortSignal) => {
-  const canRead = () => DEVICE_GUIDANCE_MENU_CODES.gateway.some(code => context.findMenu(code));
+  const canRead = () => DEVICE_GUIDANCE_MENU_CODES.gateway.some(code => canReadMenu(context, code));
   if (!accessId || !canRead()) return;
   const response = await queryGatewayList({
     paging: false,
@@ -181,7 +186,7 @@ const searchProducts = async (args: Record<string, any>, context: HomeAgentCapab
   const menu = findDeviceAgentMenu(context, 'product');
   const project = getProjectIdFromLocation();
   const message = (key: string) => i18n.global.t(`Product.homeAgent.tool.search.${key}`, {}, { locale: call?.executionContext?.locale });
-  if (!menu) {
+  if (!menu || !canReadMenu(context, menu.code)) {
     return {
       ok: false,
       error: i18n.global.t('Product.homeAgent.tool.search.noPermission'),
@@ -193,7 +198,7 @@ const searchProducts = async (args: Record<string, any>, context: HomeAgentCapab
   const filter = buildProductSearchFilter(args);
   const checkScope = () => {
     call?.signal?.throwIfAborted();
-    if (project !== getProjectIdFromLocation() || !isDeviceProductAvailable(context)) {
+    if (project !== getProjectIdFromLocation() || !canReadMenu(context, menu.code)) {
       throw new DomainAgentInputError('scope.selection.invalid', message('noPermission'), 'terminal');
     }
   };
@@ -224,8 +229,8 @@ const searchProducts = async (args: Record<string, any>, context: HomeAgentCapab
       question: message('choose'), required: message('choose'), cancel: message('cancel'),
       cancelled: message('cancelled'), incomplete: message('refine'), invalid: message('refine'),
     });
+    checkScope();
     if (selected.source === 'user') {
-      checkScope();
       ({ list, total } = await query({ ...filter, id: selected.value }));
       queriedAt = Date.now();
       if (total !== 1 || list.length !== 1 || list[0].id !== selected.value) {

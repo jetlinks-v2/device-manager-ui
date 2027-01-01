@@ -56,13 +56,15 @@ export const createDeviceDetailPropertyService = (
       reportDeviceCheck(call, result.summary.queriedAt, () => receiptText('history', total))
     }
     const summary = {
-      deviceId: device.id,
-      propertyId: normalizeText(args.propertyId),
-      ...(total === undefined ? {} : { total }),
+      ...result.summary,
+      returned: samples.length,
       sampleCount: samples.length,
     }
     if (total === undefined) {
-      return withDeviceDetailModelSample({ ...result, summary, data: { samples } }, samples.length)
+      return withDeviceDetailModelSample({
+        ...result, summary, data: { samples },
+        evidence: result.evidence && { ...result.evidence, facts: summary },
+      }, samples.length)
     }
     return withDeviceDetailModelSample(createDomainAgentToolResult({
       domain: 'device',

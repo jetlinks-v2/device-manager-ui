@@ -699,7 +699,9 @@ test('workbench and general analysis share aggregation semantics without treatin
 test('property pages only expose totals and count claims proved by the current source', async () => {
   const original = iotDeviceDetailRealApi.queryPropertyData
   const args = { deviceId: 'sensor', propertyId: 'reading', pageSize: 1, timeRange: '24h' }
-  const metadata = async () => ({ metadata: { properties: [{ id: 'reading', valueType: { type: 'double' } }] } }) as any
+  const metadata = async () => ({ metadata: { properties: [
+    { id: 'reading', valueType: { type: 'double', unit: 'm', unitName: 'metre' } },
+  ] } }) as any
   let calls = 0
   try {
     for (const total of [undefined, 0, 5]) {
@@ -722,8 +724,16 @@ test('property pages only expose totals and count claims proved by the current s
       assert.deepEqual(overview.evidence?.claims, result.evidence?.claims)
       assert.equal(overview.evidence?.modelSample?.count, 1)
       assert.equal(overview.summary?.sampleCount, 1)
+      assert.equal(overview.summary.unit, 'm')
+      assert.equal(overview.summary.unitLabel, 'metre')
+      assert.equal(typeof overview.summary.queriedAt, 'number')
+      assert.notEqual(overview.summary.queriedAt, 42)
+      assert.equal(overview.evidence?.facts?.queriedAt, overview.summary.queriedAt)
       const count = await detail.propertyHistorySummary({ ...args, sampleLimit: 0 })
       assert.equal(count.evidence?.modelSample?.count, 0)
+      assert.equal(count.summary.returned, 0)
+      assert.equal(count.evidence?.facts?.returned, 0)
+      assert.equal(count.evidence?.facts?.unit, 'm')
       assert.equal(count.evidence?.totalCount, total === 5 ? 5 : undefined)
       assert.equal(count.evidence?.returnedCount, total === 5 ? 0 : undefined)
       assert.equal(count.exhaustive, false)

@@ -200,6 +200,44 @@ test('cancelled, partial, revoked and unverified onboarding checks never borrow 
   assert.equal((await check()).summary.access.gatewayVerified, false)
 })
 
+test('onboarding rechecks live menus after selection and before returning a gateway from a stale snapshot', async () => {
+  const { provider, queries } = privateRuntime
+  const context = createContext([productMenu, menu('link/AccessConfig')])
+  let visible = context.menus
+  context.findCurrentMenu = code => visible.find(item => item.code === code)
+  const tool = provider.getClientTools(context)[0]
+  const check = next => tool.execute({ checkAccess: true }, context, {
+    requestInput: async () => {
+      visible = next
+      return { optionId: 'a' }
+    },
+  })
+  const products = [{ id: 'a', name: 'A', accessId: 'gw' }, { id: 'b', name: 'B' }]
+  let productCalls = 0
+  let gatewayCalls = 0
+  queries.products = ({ filter }) => {
+    productCalls++
+    const data = products.filter(item => !filter.id || item.id === filter.id)
+    return { result: { data, total: data.length } }
+  }
+  queries.gateway = () => {
+    gatewayCalls++
+    visible = [productMenu]
+    return { result: [{ id: 'gw', name: 'revoked-gateway', state: 'enabled' }] }
+  }
+
+  await assert.rejects(check([]), { code: 'scope.selection.invalid' })
+  assert.equal(productCalls, 1)
+  visible = context.menus
+  assert.equal((await check([productMenu])).summary.access.gatewayVerified, false)
+  assert.equal(gatewayCalls, 0)
+  visible = context.menus
+  const result = await check(visible)
+  assert.equal(gatewayCalls, 1)
+  assert.equal(result.summary.access.gatewayVerified, false)
+  assert.doesNotMatch(JSON.stringify(result), /revoked-gateway/)
+})
+
 test('private product guidance adds a creation flow while retaining product ID resolution and read-only lookup', () => {
   const context = createContext()
   const { provider } = privateRuntime
