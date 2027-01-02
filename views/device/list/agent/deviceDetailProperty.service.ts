@@ -1,3 +1,4 @@
+import i18n from '@jetlinks-web-core/locales'
 import {
   createDomainAgentRecordSetCardinality,
   createDomainAgentToolResult,
@@ -47,7 +48,7 @@ export const createDeviceDetailPropertyService = (
       ...withSubject(args),
       pageIndex: 0,
       pageSize: Math.max(1, sampleLimit),
-    }, resolveMetadata)
+    }, resolveMetadata, call?.environment?.timeZone)
     if (result.success === false) return result
     const samples = Array.isArray(result.data) ? result.data.slice(0, sampleLimit) : []
     const total = result.total
@@ -70,7 +71,10 @@ export const createDeviceDetailPropertyService = (
       domain: 'device',
       status: total === 0 ? 'empty' : 'ok',
       timeRange: result.timeRange,
-      summary,
+      summary: {
+        ...summary,
+        description: i18n.global.t('IotGeneralAgent.historyTotalCoverage', {}, { locale: call?.executionContext?.locale }),
+      },
       facts: summary,
       claims: result.evidence?.claims,
       data: { total, samples },
@@ -93,9 +97,10 @@ export const createDeviceDetailPropertyService = (
     propertyHistory: (
       args: DeviceDetailAgentArgs,
       locale?: string,
-    ) => deviceAnalysisService.propertyHistoryRecords(withSubject(args), resolveMetadata, locale),
-    propertyAggregate: (args: DeviceDetailAgentArgs, locale?: string) => (
-      deviceAnalysisService.propertyAggregate(withSubject(args), resolveMetadata, locale)
+      timeZone?: string,
+    ) => deviceAnalysisService.propertyHistoryRecords(withSubject(args), resolveMetadata, locale, timeZone),
+    propertyAggregate: (args: DeviceDetailAgentArgs, locale?: string, timeZone?: string) => (
+      deviceAnalysisService.propertyAggregate(withSubject(args), resolveMetadata, locale, timeZone)
     ),
   }
 }

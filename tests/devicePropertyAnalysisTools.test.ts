@@ -741,10 +741,23 @@ test('property pages only expose totals and count claims proved by the current s
       assert.deepEqual(count.data, total === 5 ? { total: 5, samples: [] } : { samples: [] })
     }
     iotDeviceDetailRealApi.queryPropertyData = async () => ({ result: { data: [], total: 0 } }) as any
-    const empty = await createDeviceDetailPropertyService({ id: 'sensor' } as any, metadata).propertyHistorySummary(args)
+    const detail = createDeviceDetailPropertyService({ id: 'sensor' } as any, metadata)
+    const empty = await detail.propertyHistorySummary(args, { environment: { timeZone: 'Asia/Tokyo' } } as any)
     assert.equal(empty.status, 'empty')
     assert.equal(empty.summary?.total, 0)
+    assert.equal(empty.evidence?.requestedRange?.zoneId, 'Asia/Tokyo')
     assert.equal(empty.evidence?.supportsAbsenceClaim, true)
+    const laterPage = await devicePropertyService.propertyHistory({ ...args, pageIndex: 1 }, metadata)
+    assert.equal(laterPage.evidence?.supportsAbsenceClaim, false)
+    iotDeviceDetailRealApi.queryPropertyData = async () => ({ result: { data: [] } }) as any
+    const unknown = await detail.propertyHistorySummary(args)
+    assert.equal(unknown.status, 'partial')
+    assert.equal(unknown.summary?.total, undefined)
+    assert.equal(unknown.evidence?.supportsAbsenceClaim, false)
+    iotDeviceDetailRealApi.queryPropertyData = async () => ({ status: 403, success: false, result: { data: [], total: 0 } }) as any
+    const denied = await detail.propertyHistorySummary(args)
+    assert.equal(denied.success, false)
+    assert.notEqual(denied.evidence?.supportsAbsenceClaim, true)
     await assert.rejects(devicePropertyService.propertyHistory({ ...args, propertyId: 'unknown' }, metadata))
     assert.equal(calls, 9)
   } finally {

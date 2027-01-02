@@ -1,5 +1,7 @@
 import i18n from '@jetlinks-web-core/locales'
 import { propertyUnits } from '../../views/device/agentTools/deviceMetadata'
+import { withDevicePropertyAggregateTimeZone } from '../../views/device/agentTools/propertyAggregateTimeZone'
+import { formatDeviceInstant } from '../deviceStateFields'
 import type { AiClientToolCall } from '@jetlinks-web-core/layout/components/AiChat/clientTools'
 import { reportDeviceSnapshot } from '../deviceGuidance/receipt'
 import {
@@ -147,18 +149,31 @@ export const devicePropertyService = {
       if (!unit) throw new Error('Property snapshot does not match the requested device and property')
       return { deviceId, ...point, ...unit }
     })
-    const facts = { deviceCount: deviceIds.length, propertyCount: propertyIds.length, returned: data.length, queriedAt: Date.now() }
-    reportDeviceSnapshot(call, facts.queriedAt, data)
+    const queriedAt = Date.now()
+    const timeZone = call?.environment?.timeZone
+    const facts = {
+      deviceCount: deviceIds.length, propertyCount: propertyIds.length, returned: data.length, queriedAt,
+      ...(timeZone ? { timeZone, queriedAtText: formatDeviceInstant(queriedAt, timeZone) } : {}),
+    }
+    reportDeviceSnapshot(call, queriedAt, data)
     return createDomainAgentToolResult({
       domain: 'device',
-      summary: facts, facts, supportsAbsenceClaim: false,
+      summary: {
+        ...facts,
+        description: i18n.global.t('IotGeneralAgent.snapshotCoverage', {}, { locale: call?.executionContext?.locale }),
+      },
+      facts, supportsAbsenceClaim: false,
       data,
       total: data.length,
       cardinality: createDomainAgentRecordSetCardinality({ returnedCount: data.length }),
     })
   }),
 
-  propertyHistory: (args: Record<string, unknown>, resolveMetadata: DeviceMetadataResolver = getMetadata) => runDeviceTool<Array<Record<string, unknown>>>([], async () => {
+  propertyHistory: (
+    args: Record<string, unknown>,
+    resolveMetadata: DeviceMetadataResolver = getMetadata,
+    timeZone?: string,
+  ) => runDeviceTool<Array<Record<string, unknown>>>([], async () => {
     const deviceId = normalizeText(args.deviceId)
     const propertyId = normalizeText(args.propertyId)
     if (!deviceId || !propertyId) throw inputError('DEVICE_PROPERTY_REQUIRED', 'devicePropertyRequired')
@@ -184,15 +199,16 @@ export const devicePropertyService = {
       }
     })
     const summary = { deviceId, propertyId, ...units, queriedAt: Date.now(), returned: data.length }
+    const timeRange = withDevicePropertyAggregateTimeZone(range, timeZone)
     if (total === undefined || (data.length && total < pageIndex * pageSize + data.length)) {
       return createDomainAgentToolResult({
-        domain: 'device', timeRange: range, status: 'partial', data, summary, facts: summary,
+        domain: 'device', timeRange, status: 'partial', data, summary, facts: summary,
         supportsAbsenceClaim: false,
       })
     }
     return createDomainAgentToolResult({
       domain: 'device',
-      timeRange: range,
+      timeRange,
       summary: { ...summary, total },
       facts: { ...summary, total },
       claims: [createDomainAgentClaim(
@@ -209,7 +225,7 @@ export const devicePropertyService = {
       }),
       truncated: (pageIndex + 1) * pageSize < total,
       nextPage: (pageIndex + 1) * pageSize < total ? pageIndex + 1 : undefined,
-      supportsAbsenceClaim: total === 0,
+      supportsAbsenceClaim: pageIndex === 0 && total === 0 && data.length === 0,
     })
   }),
 
@@ -217,16 +233,18 @@ export const devicePropertyService = {
     args: Record<string, unknown>,
     resolveMetadata: DeviceMetadataResolver = getMetadata,
     locale?: string,
+    timeZone?: string,
   ) => runDeviceToolExecution([], async () => {
     const deviceId = normalizeText(args.deviceId)
     const propertyId = normalizeText(args.propertyId)
     if (!deviceId || !propertyId) throw inputError('DEVICE_PROPERTY_REQUIRED', 'devicePropertyRequired')
     const range = resolveDomainAgentTimeRange(args)
+    const timeRange = withDevicePropertyAggregateTimeZone(range, timeZone)
     const { metadata } = await resolveMetadata(deviceId)
     const facts = { deviceId, propertyId, ...propertyUnits(findProperty(metadata, propertyId)), queriedAt: Date.now() }
     return createDomainAgentToolResult({
       domain: 'device',
-      timeRange: range,
+      timeRange,
       summary: {
         ...facts,
         description: i18n.global.t('IotGeneralAgent.historyRecordCoverage', {}, { locale }),
@@ -245,7 +263,7 @@ export const devicePropertyService = {
           mapRow: row => mapPropertyHistoryRecord(row, deviceId, propertyId),
         }),
         schema: PROPERTY_HISTORY_SCHEMA,
-        timeRange: { ...range },
+        timeRange: { ...timeRange },
       }),
     })
   }),
@@ -256,6 +274,7 @@ export const devicePropertyService = {
     args: Record<string, unknown>,
     resolveMetadata: DeviceMetadataResolver = getMetadata,
     locale?: string,
+    timeZone?: string,
   ) => runDeviceTool<Array<Record<string, unknown>>>([], async () => {
     const aggregateText = (key: string, params?: Record<string, unknown>) => (
       i18n.global.t(`IotGeneralAgent.propertyAggregate.${key}`, params || {}, { locale })
@@ -398,6 +417,7 @@ export const devicePropertyService = {
     const facts = {
       deviceId,
       propertyIds,
+      queriedAt: Date.now(),
       analysisMode,
       aggregates: Array.from(new Set(plan.columns.map(column => column.agg))),
       interval: effectiveInterval,
@@ -412,7 +432,7 @@ export const devicePropertyService = {
     }
     const result = createDomainAgentToolResult({
       domain: 'device',
-      timeRange: range,
+      timeRange: withDevicePropertyAggregateTimeZone(range, timeZone),
       summary: { ...facts, description: aggregateText('bucketCoverage') },
       facts,
       claims: [],
@@ -425,7 +445,7 @@ export const devicePropertyService = {
     })
     const observedRange = resolveIotDevicePropertyAggregateObservedRange(data)
     if (result.evidence) {
-      if (observedRange) result.evidence.observedRange = observedRange
+      if (observedRange) result.evidence.observedRange = withDevicePropertyAggregateTimeZone(observedRange, timeZone)
       if (historyTruncated) result.evidence.limitReason = 'records'
     }
     // 动态列由本次查询决定，绑定名称、路径和形状由工具声明统一维护。

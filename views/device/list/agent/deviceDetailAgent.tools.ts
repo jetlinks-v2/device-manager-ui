@@ -29,6 +29,7 @@ import {
   domainAgentStringArrayValueType,
 } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools'
 import {
+  IOT_DEVICE_CONNECTION_SESSION_USAGE,
   IOT_DEVICE_MODEL_SECTIONS,
   IOT_DEVICE_PROPERTY_AGGREGATES,
   IOT_DEVICE_PROPERTY_ANALYSIS_MODES,
@@ -98,8 +99,7 @@ const TOOL_ROUTING: Record<string, AiClientToolRoutingMetadata> = {
   device_connection_sessions_get: {
     capabilities: ['subject.connection.sessions.read'],
     produces: ['connection-sessions'],
-    intents: ['查询具体连接、会话及最近通信', 'inspect connections, sessions and recent communication'],
-    notFor: ['判断在线离线状态或最后属性上报', 'determine online state or last property report'],
+    ...IOT_DEVICE_CONNECTION_SESSION_USAGE,
     outputShapes: ['connection.sessions'],
     cost: 'low',
   },
@@ -433,7 +433,7 @@ const propertyAggregateTool = (
     }),
     owner: { module: 'iot-ui', group: 'device-detail' },
     execute: async (args, _context, call) => adaptDomainAgentClientToolResult(
-      await service.propertyAggregate(args, call?.executionContext?.locale) as any,
+      await service.propertyAggregate(args, call?.executionContext?.locale, call?.environment?.timeZone) as any,
     ),
   })
   return withIotDevicePropertyAggregateBinding(tool)
@@ -721,7 +721,7 @@ export const createDeviceDetailAgentTools = (
     ], (args, _context, call) => service.propertyHistorySummary(args, call), 'aggregate'),
     timeScopedReadTool('device_property_raw_records', [
       input('propertyId', 'string', true),
-    ], (args, _context, call) => service.propertyHistory(args, call?.executionContext?.locale), 'records', 'file'),
+    ], (args, _context, call) => service.propertyHistory(args, call?.executionContext?.locale, call?.environment?.timeZone), 'records', 'file'),
     propertyAggregateTool(service),
     metricAggregateTool('device_activity_aggregate', service.activityAggregate),
     metricAggregateTool('device_message_aggregate', service.messageAggregate),

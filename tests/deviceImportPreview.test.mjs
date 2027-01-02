@@ -29,26 +29,91 @@ test('映射变化重算整表和来源行，目录只按当前所选列中的 I
   const queries = []
   const { selection, previewDeviceImport, devicePreviewFacts } = loadPreview(async query => {
     queries.push(query.terms)
-    return { success: true, result: { data: [{ id: '00104' }, { id: '00001' }, { id: 'other' }] } }
+    const data = [{ id: '00104' }, { id: '00001' }].filter(item => query.terms[0].value.includes(item.id))
+    return { success: true, result: { total: data.length, data } }
   })
   const first = await previewDeviceImport(selection, product, 'id')
   const facts = devicePreviewFacts(selection, first)
   assert.deepEqual(queries[0], [{ column: 'id', termType: 'in', value: ['00101', '00102', '00104'] }])
   assert.equal(first.rows[0].identity, '00101')
+  assert.equal(facts.headerRow, 1)
+  assert.equal(facts.lastSourceRow, 8)
   assert.equal(facts.rowCount, 6)
-  assert.equal(facts.duplicateRows, '3,4')
-  assert.equal(facts.existingRows, '5')
-  assert.equal(facts.wrongProductRows, '6')
-  assert.equal(facts.missingRows, '8')
+  assert.equal(facts.rowCountBasis, 'nonblankDataRows')
+  assert.equal(facts.issueRowCount, 5)
+  assert.equal(facts.issueRows, '#3,#4,#5,#6,#8')
+  assert.equal(facts.existingRowCount, 1)
+  assert.equal(facts.uncheckedRowCount, 2)
+  assert.equal(facts.productCheck, 'compareWithSelectedProductIdOnly')
+  assert.equal(facts.notSeenInVisibleDirectoryRows, '#2,#3,#4')
+  assert.equal(facts.uncheckedRows, '#6,#8')
+  assert.equal(facts.examplesTruncated, false)
+  assert.equal(facts.duplicateRows, '#3,#4')
+  assert.equal(facts.existingRows, '#5')
+  assert.equal(facts.wrongProductRows, '#6')
+  assert.equal(facts.missingRows, '#8')
   assert.equal(facts.businessValidated, false)
+  assert.equal(facts.importOutcome, 'undetermined')
+  assert.equal(facts.duplicateKey, 'identityColumn')
   assert.equal(facts.importStarted, false)
   assert.doesNotMatch(JSON.stringify(facts), /00101|private.xlsx|pump-pressure/)
   const next = { ...selection, mapping: { ...selection.mapping, identity: [3] } }
   const revised = devicePreviewFacts(next, await previewDeviceImport(next, product, 'id'))
   assert.equal(revised.identityColumn, '资产编码')
-  assert.equal(revised.duplicateRows, '3,5')
-  assert.equal(revised.existingRows, '2')
-  assert.equal(revised.uncheckedRows, '3,4,5,6,8')
+  assert.equal(revised.issueRows, '#2,#3,#5,#6,#8')
+  assert.equal(revised.duplicateRows, '#3,#5')
+  assert.equal(revised.existingRows, '#2')
+  assert.equal(revised.notSeenInVisibleDirectoryRows, '#3,#4,#5')
+  assert.equal(revised.uncheckedRows, '#6,#8')
+  assert.equal(revised.wrongProductRows, '#6')
+  assert.equal(revised.missingRows, '#8')
+})
+
+test('问题行按原始行号去重，行号示例截断不影响计数，目录身份与产品独立核对', async () => {
+  const { selection, previewDeviceImport, devicePreviewFacts } = loadPreview(async () =>
+    ({ success: true, result: { total: 1, data: [{ id: 'same' }] } }))
+  const rows = [
+    [product, 'A', 'unseen'], [], ['other', '', 'same'], ['', 'C', 'same'],
+    ...Array.from({ length: 21 }, () => [product, 'D', 'same']),
+  ]
+  const current = { ...selection, table: { ...sheet, rows } }
+  const preview = await previewDeviceImport(current, product, 'id')
+  const facts = devicePreviewFacts(current, preview)
+  assert.equal(facts.rowCount, 24)
+  assert.equal(facts.issueRowCount, 23)
+  assert.equal(facts.duplicateRowCount, 23)
+  assert.equal(facts.existingRowCount, 21)
+  assert.equal(facts.examplesTruncated, true)
+  assert.equal(facts.issueRows.split(',').length, facts.maxExamplesPerIssue)
+  assert.deepEqual(preview.issueLines, Array.from({ length: 23 }, (_, i) => i + 4))
+  assert.equal(facts.notSeenInVisibleDirectoryRows, '#2')
+  assert.equal(facts.missingRows, '#4,#5')
+  assert.equal(facts.wrongProductRows, '#4')
+  assert.equal(facts.missingProductRows, '#5')
+  assert.equal(facts.uncheckedRows, '#4,#5')
+  assert.equal(facts.importOutcome, 'undetermined')
+})
+
+test('目录回执缺总数、未取全、越界或重复时只保留确切命中，完整空页仅表示可见范围内未见', async () => {
+  const hit = { id: '00104' }
+  for (const result of [
+    { data: [hit] }, { total: 2, data: [hit] },
+    { total: 2, data: [hit, { id: 'other' }] }, { total: 2, data: [hit, hit] },
+  ]) {
+    const { selection, previewDeviceImport, devicePreviewFacts } = loadPreview(async () => ({ success: true, result }))
+    const facts = devicePreviewFacts(selection, await previewDeviceImport(selection, product, 'id'))
+    assert.equal(facts.existingRows, '#5')
+    assert.equal(facts.notSeenInVisibleDirectoryRows, '')
+    assert.equal(facts.uncheckedRows, '#2,#3,#4,#6,#8')
+  }
+  const { selection, previewDeviceImport, devicePreviewFacts } = loadPreview(async () =>
+    ({ success: true, result: { total: 0, data: [] } }))
+  const facts = devicePreviewFacts(selection, await previewDeviceImport(selection, product, 'id'))
+  assert.equal(facts.notSeenInVisibleDirectoryRows, '#2,#3,#4,#5')
+  assert.equal(facts.uncheckedRows, '#6,#8')
+  assert.equal(facts.businessValidated, false)
+  assert.equal(facts.importOutcome, 'undetermined')
+  assert.equal(facts.duplicateKey, 'identityColumn')
 })
 
 test('插件、接入身份不能套用设备 ID 查询，模板不明确时不猜身份', async () => {
@@ -61,7 +126,7 @@ test('插件、接入身份不能套用设备 ID 查询，模板不明确时不�
   for (const [label, plugin, kind] of [['第三方设备ID', true, 'externalId'], ['身份标识', false, 'identifier']]) {
     assert.equal(deviceIdentityKind([label, '设备名称'], plugin), kind)
     const preview = await previewDeviceImport(selection, product, kind)
-    assert.ok(preview.rows.every(row => !row.existing))
+    assert.ok(preview.rows.every(row => row.existing === null))
     assert.ok(preview.rows[1].duplicate)
   }
   assert.equal(calls, 0)
@@ -77,7 +142,7 @@ test('按目录分页上限拆分，撤权不继续取数、旧结果不再成�
   const records = Array.from({ length: 240 }, (_, i) => [product, 'A', String(i).padStart(4, '0')])
   const preview = await previewDeviceImport({ ...selection, table: { ...sheet, rows: records } }, product, 'id')
   assert.deepEqual(sizes, [100, 100])
-  assert.ok(preview.rows.every(row => !row.existing))
+  assert.ok(preview.rows.every(row => row.existing === null))
   const provider = deviceImportPreviewProvider('device/Instance', () => ({ previewOnly: true }))
   assert.equal(await provider.getPageFacts({ findCurrentMenu: () => undefined }), undefined)
   assert.equal(await provider.getPageFacts({ findCurrentMenu: () => ({ code: 'other' }) }), undefined)
@@ -133,7 +198,7 @@ test('模板读取只触发已选产品，切换映射和组织后废弃在途�
   await flush()
   const ctx = { findCurrentMenu: code => ({ code }) }
   const mounted = page
-  assert.equal((await mounted.getPageFacts(ctx)).existingRows, '2')
+  assert.equal((await mounted.getPageFacts(ctx)).existingRows, '#2')
   assert.equal(calls.length, 2)
   state.change(selection)
   org.revision++

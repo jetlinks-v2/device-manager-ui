@@ -6,6 +6,7 @@
     <TablePreviewMapping :columns="columns" :scope-key="scopeKey" @change="change" />
     <a-spin v-if="checking" />
     <template v-if="preview">
+      <span>{{ t('reviewCount', { rows: preview.rows.length, issues: preview.issueLines.length }) }}</span>
       <a-table
         row-key="line" size="small" :columns="fields" :data-source="reviewRows" :scroll="{ x: 680 }"
         :pagination="{ pageSize: 12, hideOnSinglePage: true, showQuickJumper: false, showSizeChanger: false }"
@@ -42,7 +43,7 @@ const fields = computed(() => [
 
 function issueText(row: DeviceImportPreview['rows'][number]) {
   return [row.missing && t('missing'), row.wrongProduct && t('wrong'), row.duplicate && t('duplicate'),
-    row.existing ? t('existing') : t('unchecked')].filter(Boolean).join(' · ')
+    row.existing === null ? t('unchecked') : row.existing ? t('existing') : t('notSeen')].filter(Boolean).join(' · ')
 }
 
 const reviewRows = computed(() => preview.value?.rows.map(row => ({ ...row, note: issueText(row) })) ?? [])

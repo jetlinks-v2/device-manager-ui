@@ -46,6 +46,7 @@ import {
   withIotDevicePropertyAggregateBinding,
 } from './devicePropertyAggregate.support'
 import {
+  IOT_DEVICE_CONNECTION_SESSION_USAGE,
   IOT_DEVICE_MODEL_SECTIONS,
   IOT_DEVICE_OPEN_DETAIL_TABS,
   IOT_DEVICE_PROPERTY_AGGREGATES,
@@ -74,8 +75,7 @@ const DEVICE_TOOL_USAGE: Record<string, Omit<ClientToolDescription, 'text'>> = {
   },
   device_connection_sessions_get: {
     capabilities: ['subject.connection.sessions.read'],
-    intents: ['查询具体连接、会话及最近通信', 'inspect connections, sessions and recent communication'],
-    notFor: ['判断在线离线状态或最后属性上报', 'determine online state or last property report'],
+    ...IOT_DEVICE_CONNECTION_SESSION_USAGE,
   },
   device_query_online_rate_trend: {
     capabilities: ['asset.device.online-rate.aggregate'],
@@ -541,7 +541,7 @@ export const createDeviceAnalysisTools = () => defineClientTools<GeneralAgentCon
   ], deviceAnalysisService.propertyRules)),
   defineClientToolFactory('device_property_raw_records', () => timeScopedReadonlyTool('device_property_raw_records', [
     input('deviceId', 'string', true), input('propertyId', 'string', true),
-  ], (args, _context, call) => deviceAnalysisService.propertyHistoryRecords(args, undefined, call?.executionContext?.locale))),
+  ], (args, _context, call) => deviceAnalysisService.propertyHistoryRecords(args, undefined, call?.executionContext?.locale, call?.environment?.timeZone))),
   defineClientToolFactory('device_property_aggregate', () => {
     const tool = timeScopedReadonlyTool('device_property_aggregate', [
       input('deviceId', 'string', true),
@@ -551,7 +551,7 @@ export const createDeviceAnalysisTools = () => defineClientTools<GeneralAgentCon
       input('agg', domainAgentEnumValueType(IOT_DEVICE_PROPERTY_AGGREGATES)),
       input('aggregates', domainAgentEnumArrayValueType(IOT_DEVICE_PROPERTY_AGGREGATES)),
       input('interval'),
-    ], (args, _context, call) => deviceAnalysisService.propertyAggregate(args, undefined, call?.executionContext?.locale), {
+    ], (args, _context, call) => deviceAnalysisService.propertyAggregate(args, undefined, call?.executionContext?.locale, call?.environment?.timeZone), {
       cacheableWithinTurn: true,
       transformAlternatives: createIotDevicePropertyAggregateInputAlternatives,
       analytical: IOT_DEVICE_PROPERTY_AGGREGATE_ANALYTICAL,
