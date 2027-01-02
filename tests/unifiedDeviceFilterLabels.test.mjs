@@ -34,7 +34,7 @@ async function loadList(environment) {
       plugin.onResolve({ filter: /^(vue-router|vue-i18n|list-fixture|@jetlinks-web|.*\/(api|hooks)\/|.*deviceScope$|.*useSupportedDeviceListProviders$)/ }, ({ path }) => ({ path: path.endsWith('TagSearch.vue') ? 'tag' : 'fixture', namespace: 'list-test' }))
       plugin.onResolve({ filter: /\.vue$/ }, () => ({ path: 'tag', namespace: 'list-test' }))
       plugin.onLoad({ filter: /.*/, namespace: 'list-test' }, ({ path }) => ({ loader: 'js', resolveDir: root, contents: path === 'tag' ? 'export default {}'
-        : path === 'condition-filter' ? `export * from '${core}/components/ConditionFilter/utils.ts'; export * from '${core}/components/ConditionFilter/option-panel.ts';` : `
+        : path === 'condition-filter' ? `export * from '${core}/components/ConditionFilter/utils.ts'; export * from '${core}/components/ConditionFilter/option-panel.ts'; export * from '${core}/components/ConditionFilter/querySpec.ts';` : `
         import { computed, reactive, ref } from 'vue';
         export const route = reactive({path:'/iot/device',query:{},params:{}});
         export const sidebar = ref({areas:[],groups:[]});

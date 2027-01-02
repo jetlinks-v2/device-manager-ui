@@ -82,6 +82,11 @@ export default {
       }
     },
     open: (object) => openDevice(object.id),
+    directorySearchById: true,
+    directorySubtitle: ({ id, name, productName }) => [
+      name && name !== id ? id : undefined,
+      typeof productName === 'string' && productName !== name ? productName : undefined,
+    ].filter(Boolean).join(' · ') || undefined,
     fields: [
       {
         key: 'state',

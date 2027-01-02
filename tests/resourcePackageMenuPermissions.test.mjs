@@ -42,6 +42,7 @@ test('initialized import grants product actions without granting access resource
 
 test('menu initialization preserves parent and unrelated button permissions besides the metric extension', () => {
   assert.deepEqual(product.permissions, originalProduct.permissions)
+  assert.deepEqual(product.buttons.map(button => button.id), originalProduct.buttons.map(button => button.id))
   for (const button of product.buttons.filter(button => button.id !== 'resource-package-import')) {
     const metrics = button.id === 'view' ? [
       { permission: 'metric-config', actions: ['query'] },

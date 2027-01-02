@@ -1,5 +1,5 @@
 import { objectCatalogApi, type ObjectCatalogEntry } from '@jetlinks-web-core/api/relation-objects'
-import type { ConditionFilterField, ConditionFieldSuggestion, ConditionFieldSearchConfig } from '@jetlinks-web-core/components/ConditionFilter'
+import { conditionValueSearch, type ConditionFilterField, type ConditionFieldSuggestion } from '@jetlinks-web-core/components/ConditionFilter'
 import { i18nText, type I18nMessages } from '@jetlinks-web-core/components/I18n'
 import type { ObjectValueType } from '@jetlinks-web-core/object-capability/types'
 import i18n from '@jetlinks-web-core/locales'
@@ -8,7 +8,6 @@ import CatalogFieldHelp from '../components/CatalogFieldHelp.vue'
 import { expandStateDurationTerms, parseStateDurationColumn, stateDurationColumn, stateDurationOperations } from './latestStateDuration'
 
 type Translate = (key: string, params?: Record<string, unknown>) => string
-const numeric = new Set(['int', 'long', 'float', 'double', 'decimal', 'number'])
 const scalar = (entry: ObjectCatalogEntry) => entry.metadata.valueType && !['object', 'array'].includes(entry.metadata.valueType.type)
 const metricEntry = (entry: ObjectCatalogEntry) => entry.thingType === 'metric-template'
 
@@ -20,19 +19,15 @@ export function latestCatalogSchema(column: string, entry: ObjectCatalogEntry, t
 function catalogSuggestion(column: string, entry: ObjectCatalogEntry, t: Translate) {
   const schema = entry.metadata.valueType! as ObjectValueType
   const locale = String(i18n.global.locale.value)
-  const messages = schema.expands?.i18nMessages as I18nMessages | undefined
-  const isNumber = numeric.has(schema.type)
-  const isDate = schema.type === 'date'
-  const selectable = schema.type === 'enum' || schema.type === 'boolean'
+  const valueSearch = conditionValueSearch(schema, locale, {
+    trueText: t('LatestValue.true'), falseText: t('LatestValue.false'),
+  })
+  const isNumber = valueSearch.type === 'number'
+  const isDate = valueSearch.type === 'date'
   const operations = ['eq', 'not', ...(isNumber || isDate ? ['gt', 'gte', 'lt', 'lte', 'btw', 'nbtw'] : schema.type === 'string' ? ['like', 'nlike'] : []), 'in', 'nin', 'isnull', 'notnull', 'exists', 'missing']
   const unit = typeof schema.unit === 'string' ? schema.unit : ''
   const name = i18nText(entry.i18nName || entry.name || t('LatestValue.unavailable'),
     (entry.metadata.expands as { i18nMessages?: I18nMessages } | undefined)?.i18nMessages?.name, locale)
-  const options = schema.type === 'boolean'
-    ? [{ value: true, label: i18nText(schema.trueText || t('LatestValue.true'), messages?.trueText, locale) },
-      { value: false, label: i18nText(schema.falseText || t('LatestValue.false'), messages?.falseText, locale) }]
-    : (schema.elements || []).map(item => ({ value: item.value,
-      label: i18nText(item.text || String(item.value), item.textI18n || messages?.[`elements.${item.value}.text`], locale) }))
   const group = column.startsWith('semantic.group.')
   const metric = metricEntry(entry)
   const typeDefinition = entry.definitionScope === 'type'
@@ -44,14 +39,8 @@ function catalogSuggestion(column: string, entry: ObjectCatalogEntry, t: Transla
   const details = typeDefinition || metric ? meaning : `${t(`LatestValue.${kind}`)} · ${meaning}`
   const description = source ? `${source} · ${details}` : details
   const example = isNumber ? `${name} > 40${unit ? ` ${unit}` : ''}`
-    : selectable && options.length ? `${name} = ${options[0].label}`
+    : valueSearch.options?.length ? `${name} = ${valueSearch.options[0].label}`
         : isDate ? t('LatestValue.dateExample', { field: name }) : t('LatestValue.textExample', { field: name })
-  const valueSearch: ConditionFieldSearchConfig = {
-    type: selectable ? 'select' : isNumber ? 'number' : isDate ? 'date' : 'string',
-    termTypeOptions: operations,
-    ...(selectable ? { options } : {}),
-    ...(unit ? { componentProps: { addonAfter: unit } } : {}),
-  }
   const timeOperations = ['eq', 'not', 'gt', 'gte', 'lt', 'lte', 'btw', 'nbtw']
   const scopedName = group ? t('LatestValue.anyProduct', { field: name })
     : !typeDefinition && source ? t('LatestValue.fromSource', { field: name, source }) : name
@@ -180,7 +169,7 @@ export function createLatestCatalogField(t: Translate): ConditionFilterField {
           const type = entry.metadata.valueType!.type
           const declaredState = (entry.metadata.expands as Record<string, unknown> | undefined)?.valueSemantics === 'state'
           const compatible = type === 'string' ? typeof source.state === 'string'
-            : numeric.has(type) ? typeof source.state === 'number' && Number.isFinite(source.state)
+            : base.search?.type === 'number' ? typeof source.state === 'number' && Number.isFinite(source.state)
               : type === 'date' && (typeof source.state === 'string' || typeof source.state === 'number')
           return declaredState && compatible ? [latestCatalogDurationField(base, entry, t, source.state)] : []
         }
