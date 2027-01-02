@@ -29,7 +29,10 @@ async function loadProvider(environment) {
     stdin: {
       contents: `
         export { deviceProductHomeAgentProvider as provider } from ${JSON.stringify(path.join(packageRoot, 'views/device/Product/homeAgentProvider.ts'))}
+        export { createDeviceGuidanceCapabilities } from ${JSON.stringify(path.join(packageRoot, 'agentCapabilities/deviceGuidance/homeAgentProvider.ts'))}
+        export { compactHomeAgentCapability } from '@jetlinks-web-core/layout/components/AiChat/homeAgentCatalog'
         export { setLocale } from 'product-creation-test-i18n'
+        export { queries } from '../../../api/product'
       `,
       resolveDir: packageRoot,
       loader: 'ts',
@@ -86,7 +89,11 @@ async function loadProvider(environment) {
           path: 'product-api', namespace: 'product-creation-test',
         }))
         buildApi.onLoad({ filter: /^product-api$/, namespace: 'product-creation-test' }, () => ({
-          contents: `export const queryProductList = () => { throw new Error('Product guidance must not query or mutate products') }`,
+          contents: `
+            export const queries = {}
+            export const queryProductList = async body => queries.products(body)
+            export const queryGatewayList = async body => queries.gateway(body)
+          `,
           loader: 'js',
         }))
       },
@@ -115,6 +122,124 @@ function createContext(menus = [productMenu]) {
 const creationGuide = (runtime, context) => runtime.provider.getWorkflowGuides(context)
   .find(guide => guide.id === creationGuideId)
 
+test('onboarding uses a verified selection and only the selected gateway, without exposing connection settings', async () => {
+  const { provider, queries } = privateRuntime
+  const context = createContext([productMenu, menu('link/AccessConfig')])
+  const tool = provider.getClientTools(context)[0]
+  const records = ['one', 'two'].map(id => ({
+    id, name: 'Sensor', model: 'R1', transportProtocol: 'MQTT', messageProtocol: 'p',
+    accessId: 'gw-' + id, accessName: id === 'one' ? 'North' : 'South', configuration: { key: 'not-for-display' },
+    metadata: JSON.stringify({ properties: [{ id: 'x', name: 'X', valueType: { unit: 'm' } }] }),
+  }))
+  const calls = []
+  queries.products = ({ filter }) => {
+    calls.push(filter)
+    const data = records.filter(item => !filter.id || item.id === filter.id)
+    return { result: { data, total: data.length } }
+  }
+  queries.gateway = ({ terms }) => {
+    calls.push(terms)
+    return { result: [{ id: 'gw-two', state: { value: 'enabled' }, configuration: 'not-for-display' }] }
+  }
+  const query = { keyword: 'Sensor', model: 'R1', transportProtocol: 'MQTT' }
+  const list = await tool.execute(query, context)
+  assert.equal(list.summary.total, 2)
+  assert.equal(list.summary.access, undefined)
+  assert.deepEqual(calls, [{
+    $nest: { 'id$like': '%Sensor%', '$or$name$like': '%Sensor%' },
+    'model$like': '%R1%', transportProtocol: 'MQTT',
+  }])
+  const receipts = []
+  const result = await tool.execute({ ...query, checkAccess: true }, context, {
+    reportProgress: receipt => receipts.push(receipt),
+    requestInput: async ({ options }) => {
+      assert.deepEqual(options.map(item => item.id), ['one', 'two'])
+      assert.deepEqual(options.map(item => item.title), ['Sensor', 'Sensor'])
+      assert.deepEqual(options.map(item => item.description), ['R1 · MQTT · North', 'R1 · MQTT · South'])
+      return { optionId: 'two' }
+    },
+  })
+  assert.deepEqual(calls[2], { ...calls[0], id: 'two' })
+  assert.deepEqual(calls[3], [{ column: 'id', termType: 'eq', value: 'gw-two' }])
+  assert.equal(result.summary.access.productId, 'two')
+  assert.equal(result.summary.access.gateway.state, 'enabled')
+  assert.equal(result.summary.access.properties[0].unit, 'm')
+  assert.ok(result.summary.queriedAt <= result.summary.access.gateway.queriedAt)
+  assert.doesNotMatch(JSON.stringify(result), /not-for-display|gw-one/)
+  assert.equal(receipts.length, 1)
+  assert.equal(receipts[0].stepId, 'receipt')
+  assert.match(receipts[0].label, /网关已启用.*1 项属性.*查询于/)
+  assert.doesNotMatch(receipts[0].label, /not-for-display|gw-|Sensor|South|one|two/)
+  assert.equal(JSON.stringify(result).includes(receipts[0].label), false)
+})
+
+test('cancelled, partial, revoked and unverified onboarding checks never borrow another gateway', async () => {
+  const { provider, queries } = privateRuntime
+  const context = createContext([productMenu, menu('link/AccessConfig')])
+  const tool = provider.getClientTools(context)[0]
+  const check = requestInput => tool.execute({ checkAccess: true }, context, { requestInput })
+  const data = [{ id: 'a', name: 'A', accessId: 'gw' }, { id: 'b', name: 'B' }]
+  let gatewayCalls = 0
+  queries.gateway = () => { gatewayCalls++; return { result: [{ id: 'unrelated', state: 'enabled' }] } }
+  queries.products = () => ({ result: { data, total: 3 } })
+  await assert.rejects(check(), { code: 'scope.selection.incomplete' })
+  queries.products = () => ({ result: { data: data.map(row => ({ ...row, name: 'Same' })), total: 2 } })
+  await assert.rejects(check(async () => assert.fail('Indistinguishable products')), { code: 'scope.selection.incomplete' })
+  queries.products = () => ({ result: { data, total: 2 } })
+  await assert.rejects(check(async () => undefined), { code: 'scope.selection.cancelled' })
+  await assert.rejects(check(async () => {
+    context.menus = []
+    return { optionId: 'a' }
+  }), { code: 'scope.selection.invalid' })
+  context.menus = [productMenu]
+  queries.products = () => ({ result: { data: [data[0]], total: 1 } })
+  assert.equal((await check()).summary.access.gatewayVerified, false)
+  assert.equal(gatewayCalls, 0)
+  context.menus.push(menu('link/AccessConfig'))
+  assert.equal((await check()).summary.access.gateway, undefined)
+  assert.equal(gatewayCalls, 1)
+  queries.gateway = () => ({ success: false, status: 403, result: [{ id: 'gw', state: 'enabled' }] })
+  assert.equal((await check()).summary.access.gatewayVerified, false)
+})
+
+test('onboarding rechecks live menus after selection and before returning a gateway from a stale snapshot', async () => {
+  const { provider, queries } = privateRuntime
+  const context = createContext([productMenu, menu('link/AccessConfig')])
+  let visible = context.menus
+  context.findCurrentMenu = code => visible.find(item => item.code === code)
+  const tool = provider.getClientTools(context)[0]
+  const check = next => tool.execute({ checkAccess: true }, context, {
+    requestInput: async () => {
+      visible = next
+      return { optionId: 'a' }
+    },
+  })
+  const products = [{ id: 'a', name: 'A', accessId: 'gw' }, { id: 'b', name: 'B' }]
+  let productCalls = 0
+  let gatewayCalls = 0
+  queries.products = ({ filter }) => {
+    productCalls++
+    const data = products.filter(item => !filter.id || item.id === filter.id)
+    return { result: { data, total: data.length } }
+  }
+  queries.gateway = () => {
+    gatewayCalls++
+    visible = [productMenu]
+    return { result: [{ id: 'gw', name: 'revoked-gateway', state: 'enabled' }] }
+  }
+
+  await assert.rejects(check([]), { code: 'scope.selection.invalid' })
+  assert.equal(productCalls, 1)
+  visible = context.menus
+  assert.equal((await check([productMenu])).summary.access.gatewayVerified, false)
+  assert.equal(gatewayCalls, 0)
+  visible = context.menus
+  const result = await check(visible)
+  assert.equal(gatewayCalls, 1)
+  assert.equal(result.summary.access.gatewayVerified, false)
+  assert.doesNotMatch(JSON.stringify(result), /revoked-gateway/)
+})
+
 test('private product guidance adds a creation flow while retaining product ID resolution and read-only lookup', () => {
   const context = createContext()
   const { provider } = privateRuntime
@@ -141,6 +266,7 @@ test('missing product permission and lookalike menu titles expose no product ins
     assert.deepEqual(privateRuntime.provider.getWorkflowGuides(context), [])
     assert.deepEqual(privateRuntime.provider.getSystemPromptLines(context), [])
     assert.deepEqual(privateRuntime.provider.getClientTools(context), [])
+    assert.deepEqual(privateRuntime.provider.getPromptExamples(context), [])
   }
 })
 
@@ -162,6 +288,26 @@ test('first-device instructions follow the current authorized device-list identi
     assert.equal(guide.steps.length, 3)
     assert.ok(guide.notes.includes(messages.zh['Product.homeAgent.workflow.createPrivateProduct.noDeviceMenu']))
     assert.ok(privateRuntime.provider.getSystemPromptLines(context).includes(messages.zh['Product.homeAgent.workflow.createPrivateProduct.noDeviceMenu']))
+  }
+})
+
+test('only product details with a visible unified entry describe conditional product reuse, without linking a product ID', () => {
+  const { createDeviceGuidanceCapabilities, compactHomeAgentCapability } = privateRuntime
+  privateRuntime.setLocale('zh')
+  const context = createContext([productMenu, menu('iot-user-device-list')])
+  const entry = () => compactHomeAgentCapability(createDeviceGuidanceCapabilities(context).find(item => item.id === 'device-entry:onboarding'))
+  const regular = entry().description
+  for (const name of ['device/Product/Detail', 'iot-user/device/Product/Detail']) {
+    context.currentRoute = { name, path: '/resources/devices/products/detail/private-product' }
+    assert.match(entry().description, /复核.*自动沿用当前产品.*无需重选/)
+    assert.equal(entry().markdownLink, '[接入设备](#feature=device-entry%3Aonboarding)')
+    assert.doesNotMatch(JSON.stringify(entry()), /private-product/)
+  }
+  context.menus = [menu('iot-user-device-list')]
+  assert.equal(entry().description, regular)
+  for (const code of ['iot-user/device/list', 'device/Instance']) {
+    context.menus = [productMenu, menu(code)]
+    assert.equal(entry().description, regular)
   }
 })
 

@@ -26,6 +26,8 @@ export type DeviceCreateDrawerOptions = {
   accessProviders?: string[]
   /** 不探测或展示设备库，只允许从当前环境的产品创建。 */
   productOnly?: boolean
+  /** 来自当前页面的预选意图在取回候选及进入下一步时仍须有效。 */
+  canPreselectProduct?: (productId: string) => boolean
 }
 /** 各模块提供分类及详情/编辑入口，列表、分页和范围统计统一由宿主管理。 */
 export interface DeviceListProvider {

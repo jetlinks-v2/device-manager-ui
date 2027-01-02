@@ -6,7 +6,6 @@ import { cloneDeep } from 'lodash-es'
 import {
   createDevice_api,
   queryDeviceProductCategoryTree_api,
-  queryDeviceProductById_api,
   queryDeviceProductPage_api,
   type DeviceCreationSource,
   type DeviceQueryTerm,
@@ -146,6 +145,7 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   const formRef = ref<{ validate?: () => Promise<unknown>; clearValidate?: () => void } | null>(null)
   let openSequence = 0
   let productRequestSequence = 0
+  let initialSelection: string | undefined
   let libraryRequestSequence = 0
   let submitSequence = 0
   let installAbortController: AbortController | undefined
@@ -162,6 +162,11 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   const isLibraryAvailable = computed(() => !isProductOnly.value && marketplaceCapability.value === 'available')
   // hasMenu 还会包含 hideInMenu 的权限路由；这里只按当前项目实际可见菜单决定是否开放按产品创建。
   const productMenuAvailable = computed(() => hasVisibleMenu(menuStore.siderMenus, 'device/Product'))
+  function canUseInitialProduct(id: string) {
+    const check = props.productFilter?.canPreselectProduct
+    return props.open && props.allowed !== false && props.initialProductId === id
+      && (!check || (productMenuAvailable.value && check(id)))
+  }
   const selectedSource = computed<IotDeviceProductTemplate | DeviceTemplateProductInput | null>(() => (
     creationSource.value === 'library' ? selectedTemplate.value : selectedProduct.value
   ))
@@ -281,6 +286,9 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   async function loadProductCandidates(force = false, query?: { terms?: DeviceQueryTerm[]; pageIndex?: number }) {
     if (productLoading.value && !force) return
     const requestSequence = ++productRequestSequence
+    // 仅初次加载预选。用户另行搜索、切换分类或选择产品后，不把引导产品重新插回列表。
+    const id = initialSelection
+    initialSelection = undefined
     productLoading.value = true
     productMessage.value = ''
     if (query?.terms !== undefined) productFilterTerms.value = query.terms
@@ -298,22 +306,24 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
         accessProviders: props.productFilter?.accessProviders,
       })
       if (requestSequence !== productRequestSequence || !props.open) return
+      if (id && !canUseInitialProduct(id)) return
       productCandidates.value = page.data
       productTotal.value = page.total
       productPageIndex.value = page.pageIndex
       productPageSize.value = page.pageSize
-      if (props.initialProductId && !selectedProduct.value) {
-        // A just-created product may not appear on the current page; resolve it by ID before selecting it.
-        const initial = page.data.find((item) => item.id === props.initialProductId)
-          ?? await queryDeviceProductById_api(props.initialProductId)
-        if (initial && requestSequence === productRequestSequence && props.open) {
-          // Keep the product cards visible long enough for the guided selection to be perceptible.
-          await new Promise<void>((resolve) => window.setTimeout(resolve, 250))
-        }
-        if (initial && requestSequence === productRequestSequence && props.open) {
-          if (!productCandidates.value.some((item) => item.id === initial.id)) productCandidates.value.unshift(initial)
-          selectProduct(initial.id)
-        }
+      if (id && creationSource.value === 'product' && !selectedProductKey.value) {
+        const canPreselect = () => requestSequence === productRequestSequence
+          && !selectedProductKey.value && creationSource.value === 'product' && canUseInitialProduct(id)
+        // 跨页预选也必须使用当前项目允许创建的启用产品，与手选使用同一来源和限制。
+        const initial = page.data.find(item => item.id === id) ?? (await queryDeviceProductPage_api({
+          pageSize: 1, terms: [{ column: 'id', termType: 'eq', value: id }],
+          deviceType: props.deviceType, accessProviders: props.productFilter?.accessProviders,
+        }).catch(() => undefined))?.data.find(item => item.id === id)
+        if (!initial || !canPreselect()) return
+        await new Promise<void>(resolve => window.setTimeout(resolve, 250))
+        if (!canPreselect()) return
+        if (!productCandidates.value.some(item => item.id === id)) productCandidates.value.unshift(initial)
+        selectProduct(id)
       }
     } catch (error) {
       if (requestSequence !== productRequestSequence) return
@@ -663,6 +673,7 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
     })
     if (!open) return
     resetForm()
+    initialSelection = props.initialProductId
     // 受限新增（如私有化边缘网关）只允许从产品创建，不探测设备库能力。
     if (isProductOnly.value) {
       marketplaceCapability.value = 'unavailable'
@@ -689,7 +700,7 @@ export function useIotAddDeviceDrawer(props: IotAddDeviceDrawerProps, handlers: 
   }, { immediate: true })
 
   return {
-    creationSource, creationMode, marketplaceCapability, isLibraryAvailable, productMenuAvailable,
+    creationSource, creationMode, marketplaceCapability, isLibraryAvailable, productMenuAvailable, canUseInitialProduct,
     selectedProductKey, selectedTemplateKey, selectedProduct, selectedTemplate, selectedSource,
     productMessage, libraryMessage, errorMessage, productLoading, productFilterTerms, libraryLoading, libraryTagLoading, initialTemplateLoading,
     busy, submitAction, installProgressState, installRecovery, installUnconfirmed,

@@ -5,6 +5,7 @@ import { createDomainAgentTimeScopeContract, resolveDomainAgentEnum } from '@jet
 import { toAiClientToolSessionDefinition } from '@jetlinks-web-core/layout/components/AiChat/clientToolApi'
 
 import {
+  createDeviceLatestPropertiesTool,
   createDeviceMetadataSearchTool,
   createDeviceModelGetTool,
   createDevicePropertyAggregateDefinition,
@@ -34,6 +35,27 @@ const copy = {
 }
 
 const callFor = (toolName: string) => ({ id: `${toolName}-call`, toolName })
+
+test('the stored snapshot reports sample time separately without exposing values or treating partial data as complete', async () => {
+  const receipts: string[] = []
+  const row = { propertyId: 'internal', success: true, source: 'history', timestamp: 1000, value: 0 }
+  let complete = true
+  const tool = createDeviceLatestPropertiesTool({
+    copy, inputs: [],
+    execute: () => devicePropertyAnalysisResult({ deviceName: 'unit', data: [row] }, { complete }),
+  }, 'snapshot')
+  const read = () => tool.execute({}, {}, {
+    ...callFor(tool.id), environment: { timeZone: 'Asia/Tokyo' },
+    reportProgress: step => receipts.push(step.label),
+  })
+  await read()
+  assert.equal(receipts.length, 1)
+  assert.match(receipts[0], /sampleAt.*09:00:01.*receipt.at/)
+  assert.doesNotMatch(receipts[0], /internal/)
+  complete = false
+  await read()
+  assert.equal(receipts.length, 1)
+})
 
 const declarationContract = (tool: Record<string, any>) => ({
   routing: tool.routing,
@@ -677,7 +699,9 @@ test('workbench and general analysis share aggregation semantics without treatin
 test('property pages only expose totals and count claims proved by the current source', async () => {
   const original = iotDeviceDetailRealApi.queryPropertyData
   const args = { deviceId: 'sensor', propertyId: 'reading', pageSize: 1, timeRange: '24h' }
-  const metadata = async () => ({ metadata: { properties: [{ id: 'reading', valueType: { type: 'double' } }] } }) as any
+  const metadata = async () => ({ metadata: { properties: [
+    { id: 'reading', valueType: { type: 'double', unit: 'm', unitName: 'metre' } },
+  ] } }) as any
   let calls = 0
   try {
     for (const total of [undefined, 0, 5]) {
@@ -700,14 +724,40 @@ test('property pages only expose totals and count claims proved by the current s
       assert.deepEqual(overview.evidence?.claims, result.evidence?.claims)
       assert.equal(overview.evidence?.modelSample?.count, 1)
       assert.equal(overview.summary?.sampleCount, 1)
+      assert.equal(overview.summary.unit, 'm')
+      assert.equal(overview.summary.unitLabel, 'metre')
+      assert.equal(typeof overview.summary.queriedAt, 'number')
+      assert.notEqual(overview.summary.queriedAt, 42)
+      assert.equal(overview.evidence?.facts?.queriedAt, overview.summary.queriedAt)
       const count = await detail.propertyHistorySummary({ ...args, sampleLimit: 0 })
       assert.equal(count.evidence?.modelSample?.count, 0)
+      assert.equal(count.summary.returned, 0)
+      assert.equal(count.evidence?.facts?.returned, 0)
+      assert.equal(count.evidence?.facts?.unit, 'm')
       assert.equal(count.evidence?.totalCount, total === 5 ? 5 : undefined)
       assert.equal(count.evidence?.returnedCount, total === 5 ? 0 : undefined)
       assert.equal(count.exhaustive, false)
       assert.equal(count.requestSatisfied, total === 5)
       assert.deepEqual(count.data, total === 5 ? { total: 5, samples: [] } : { samples: [] })
     }
+    iotDeviceDetailRealApi.queryPropertyData = async () => ({ result: { data: [], total: 0 } }) as any
+    const detail = createDeviceDetailPropertyService({ id: 'sensor' } as any, metadata)
+    const empty = await detail.propertyHistorySummary(args, { environment: { timeZone: 'Asia/Tokyo' } } as any)
+    assert.equal(empty.status, 'empty')
+    assert.equal(empty.summary?.total, 0)
+    assert.equal(empty.evidence?.requestedRange?.zoneId, 'Asia/Tokyo')
+    assert.equal(empty.evidence?.supportsAbsenceClaim, true)
+    const laterPage = await devicePropertyService.propertyHistory({ ...args, pageIndex: 1 }, metadata)
+    assert.equal(laterPage.evidence?.supportsAbsenceClaim, false)
+    iotDeviceDetailRealApi.queryPropertyData = async () => ({ result: { data: [] } }) as any
+    const unknown = await detail.propertyHistorySummary(args)
+    assert.equal(unknown.status, 'partial')
+    assert.equal(unknown.summary?.total, undefined)
+    assert.equal(unknown.evidence?.supportsAbsenceClaim, false)
+    iotDeviceDetailRealApi.queryPropertyData = async () => ({ status: 403, success: false, result: { data: [], total: 0 } }) as any
+    const denied = await detail.propertyHistorySummary(args)
+    assert.equal(denied.success, false)
+    assert.notEqual(denied.evidence?.supportsAbsenceClaim, true)
     await assert.rejects(devicePropertyService.propertyHistory({ ...args, propertyId: 'unknown' }, metadata))
     assert.equal(calls, 9)
   } finally {

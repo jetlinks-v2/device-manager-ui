@@ -1,7 +1,7 @@
 import i18n from '@jetlinks-web-core/locales'
 import { deviceRecordSet } from '../deviceSearchResult'
-import { createDeviceMessageTrendFields } from '../deviceTrendFields'
-import { createDeviceStateFields, deviceStateUnitLabels } from '../deviceStateFields'
+import { createDeviceMessageTrendFields, deviceTrendFieldLabels } from '../deviceTrendFields'
+import { createDeviceStateFields, deviceQueryLabel, deviceStateFieldLabels } from '../deviceStateFields'
 import {
   clientToolOutput,
   defineClientTool,
@@ -46,6 +46,7 @@ import {
   withIotDevicePropertyAggregateBinding,
 } from './devicePropertyAggregate.support'
 import {
+  IOT_DEVICE_CONNECTION_SESSION_USAGE,
   IOT_DEVICE_MODEL_SECTIONS,
   IOT_DEVICE_OPEN_DETAIL_TABS,
   IOT_DEVICE_PROPERTY_AGGREGATES,
@@ -74,8 +75,7 @@ const DEVICE_TOOL_USAGE: Record<string, Omit<ClientToolDescription, 'text'>> = {
   },
   device_connection_sessions_get: {
     capabilities: ['subject.connection.sessions.read'],
-    intents: ['查询具体连接、会话及最近通信', 'inspect connections, sessions and recent communication'],
-    notFor: ['判断在线离线状态或最后属性上报', 'determine online state or last property report'],
+    ...IOT_DEVICE_CONNECTION_SESSION_USAGE,
   },
   device_query_online_rate_trend: {
     capabilities: ['asset.device.online-rate.aggregate'],
@@ -106,7 +106,7 @@ const DEVICE_TOOL_USAGE: Record<string, Omit<ClientToolDescription, 'text'>> = {
   },
   device_property_raw_records: {
     capabilities: ['subject.property.history.read'],
-    intents: ['读取设备属性完整历史明细', 'read complete device property history'],
+    intents: ['读取设备属性历史明细', 'read device property records'],
     notFor: ['统计属性趋势', 'aggregate property trends'],
   },
   device_property_aggregate: {
@@ -356,6 +356,8 @@ const deviceOutputs = (id: string): ClientToolOutput<any> | ClientToolOutput<any
       name: 'device-online-rate-series',
       shape: 'metric.time-series',
       label: t('tools.device_query_online_rate_trend.name'),
+      resolveLabel: (_result, _value, _fields, locale) => i18n.global.t('IotGeneralAgent.tools.device_query_online_rate_trend.name', {}, { locale }),
+      fieldLabels: deviceTrendFieldLabels,
       delivery: 'auto',
       optional: true,
       select: selectMetricPoints,
@@ -370,6 +372,8 @@ const deviceOutputs = (id: string): ClientToolOutput<any> | ClientToolOutput<any
       name: 'device-message-series',
       shape: 'metric.time-series',
       label: t('tools.device_query_message_trend.name'),
+      resolveLabel: (_result, _value, _fields, locale) => i18n.global.t('IotGeneralAgent.tools.device_query_message_trend.name', {}, { locale }),
+      fieldLabels: deviceTrendFieldLabels,
       delivery: 'auto',
       optional: true,
       select: selectMetricPoints,
@@ -417,10 +421,15 @@ const deviceOutputs = (id: string): ClientToolOutput<any> | ClientToolOutput<any
   return clientToolOutput.aggregateSeries({
     name: 'device-state-summary',
     shape: 'tabular.summary',
+    label: t('tools.device_get_state_summary.name'),
+    resolveLabel: (result, _value, _fields, locale) => [
+      i18n.global.t('IotGeneralAgent.tools.device_get_state_summary.name', {}, { locale }),
+      deviceQueryLabel(result.summary.queriedAt, locale),
+    ].join(' · '),
     select: selectData,
     recordPath: '$',
     fields: createDeviceStateFields(),
-    fieldLabels: deviceStateUnitLabels,
+    fieldLabels: deviceStateFieldLabels,
   })
 }
 
@@ -492,17 +501,17 @@ const timeScopedReadonlyTool = (
 export const createDeviceAnalysisTools = () => defineClientTools<GeneralAgentContext>([
   defineClientToolFactory('device_state_get', () => readonlyTool('device_state_get', [
     input('deviceId', 'string', true),
-  ], deviceAnalysisService.stateGet)),
+  ], (args, _context, call) => deviceAnalysisService.stateGet(args, call))),
   defineClientToolFactory('device_connection_sessions_get', () => readonlyTool('device_connection_sessions_get', [
     input('deviceId', 'string', true),
-  ], deviceAnalysisService.connectionSessions)),
+  ], (args, _context, call) => deviceAnalysisService.connectionSessions(args, call))),
   defineClientToolFactory('device_search', () => readonlyTool('device_search', [
     input('keyword'), input('state', domainAgentEnumValueType(IOT_DEVICE_STATES)), input('productId'), input('productName'), input('area'), input('group'),
     input('pageIndex', domainAgentIntegerValueType(0, 10000)), input('pageSize', domainAgentIntegerValueType(1, 50)),
-  ], (args, context, call) => deviceAnalysisService.search(args, context, call?.executionContext?.locale))),
+  ], (args, context, call) => deviceAnalysisService.search(args, context, call?.executionContext?.locale, call?.environment?.timeZone, call))),
   defineClientToolFactory('device_get_state_summary', () => readonlyTool('device_get_state_summary', [
     input('productId'), input('productName'), input('area'), input('group'),
-  ], deviceMetricsService.stateSummary)),
+  ], (args, _context, call) => deviceMetricsService.stateSummary(args, call?.executionContext?.locale, call?.environment?.timeZone))),
   defineClientToolFactory('device_query_online_rate_trend', () => timeScopedReadonlyTool(
     'device_query_online_rate_trend',
     [],
@@ -512,7 +521,7 @@ export const createDeviceAnalysisTools = () => defineClientTools<GeneralAgentCon
   defineClientToolFactory('device_query_message_trend', () => timeScopedReadonlyTool(
     'device_query_message_trend',
     [],
-    deviceMetricsService.messageTrend,
+    (args, _context, call) => deviceMetricsService.messageTrend(args, call?.executionContext?.locale),
     { analytical: DEVICE_MESSAGE_TREND_CAPABILITY },
   )),
   // 通用入口按获准的显式设备查询，模型、历史和聚合服务的第二参只供详情注入页面模型解析器。
@@ -525,14 +534,14 @@ export const createDeviceAnalysisTools = () => defineClientTools<GeneralAgentCon
   defineClientToolFactory('device_latest_properties', () => readonlyTool('device_latest_properties', [
     input('deviceIds', domainAgentStringArrayValueType(20), true),
     input('propertyIds', domainAgentStringArrayValueType(20), true),
-  ], deviceAnalysisService.latestProperties)),
+  ], (args, _context, call) => deviceAnalysisService.latestProperties(args, call))),
   defineClientToolFactory('device_property_rules_get', () => readonlyTool('device_property_rules_get', [
     input('deviceId', 'string', true), input('propertyId'),
     input('pageIndex', domainAgentIntegerValueType(0, 10000)), input('pageSize', domainAgentIntegerValueType(1, 50)),
   ], deviceAnalysisService.propertyRules)),
   defineClientToolFactory('device_property_raw_records', () => timeScopedReadonlyTool('device_property_raw_records', [
     input('deviceId', 'string', true), input('propertyId', 'string', true),
-  ], args => deviceAnalysisService.propertyHistoryRecords(args))),
+  ], (args, _context, call) => deviceAnalysisService.propertyHistoryRecords(args, undefined, call?.executionContext?.locale, call?.environment?.timeZone))),
   defineClientToolFactory('device_property_aggregate', () => {
     const tool = timeScopedReadonlyTool('device_property_aggregate', [
       input('deviceId', 'string', true),
@@ -542,7 +551,7 @@ export const createDeviceAnalysisTools = () => defineClientTools<GeneralAgentCon
       input('agg', domainAgentEnumValueType(IOT_DEVICE_PROPERTY_AGGREGATES)),
       input('aggregates', domainAgentEnumArrayValueType(IOT_DEVICE_PROPERTY_AGGREGATES)),
       input('interval'),
-    ], args => deviceAnalysisService.propertyAggregate(args), {
+    ], (args, _context, call) => deviceAnalysisService.propertyAggregate(args, undefined, call?.executionContext?.locale, call?.environment?.timeZone), {
       cacheableWithinTurn: true,
       transformAlternatives: createIotDevicePropertyAggregateInputAlternatives,
       analytical: IOT_DEVICE_PROPERTY_AGGREGATE_ANALYTICAL,
@@ -551,7 +560,7 @@ export const createDeviceAnalysisTools = () => defineClientTools<GeneralAgentCon
   }),
   defineClientToolFactory('device_health_summary', () => readonlyTool('device_health_summary', [
     input('productId'), input('productName'), input('area'), input('group'), input('limit', domainAgentIntegerValueType(1, 20)),
-  ], deviceAnalysisService.healthSummary)),
+  ], (args, context, call) => deviceAnalysisService.healthSummary(args, context, call?.executionContext?.locale, call?.environment?.timeZone))),
   defineClientToolFactory('device_open_detail', () => defineClientTool<Record<string, any>, GeneralAgentContext, any>({
     id: 'device_open_detail',
     description: {

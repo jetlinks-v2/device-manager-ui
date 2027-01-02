@@ -53,6 +53,19 @@ export function resolveIotProjectId(route: IotRouteLike, fallback = 'doraemon') 
   return getProjectIdFromLocation() || fallback
 }
 
+/** 仅从当前产品详情继承已加载的产品，不消费链接或对话附带的产品参数。 */
+export function resolveOnboardingProductId(
+  from: IotRouteLike | undefined,
+  projectId: string,
+  product: { id: string; state: number },
+) {
+  if (!from || !projectId || resolveIotProjectId(from) !== projectId) return
+  if (from.name !== 'device/Product/Detail' && from.name !== 'iot-user/device/Product/Detail') return
+  if (![from.params?.projectId, from.query?.projectId].every(value => value === undefined || value === projectId)) return
+  const id = from.params?.id
+  return typeof id === 'string' && id.trim() && id === product.id && product.state === 1 ? id : undefined
+}
+
 export function buildIotDeviceListPath(projectId: string, route?: IotRouteLike) {
   const context = getDeviceListRouteContext(route)
   if (context) return context.path

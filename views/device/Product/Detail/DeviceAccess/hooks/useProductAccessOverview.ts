@@ -1,6 +1,7 @@
 import { computed, ref, useId } from 'vue'
 import { useElementSize } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
+import { useAgentPageFields } from '@jetlinks-web-core/layout/components/AiChat/useAgentPageFields'
 import { useResponsivePanel } from '@jetlinks-web-core/components/Splitter/useResponsivePanel'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import { isProjectRuntime } from '@jetlinks-web-core/utils/project-runtime'
@@ -30,6 +31,21 @@ export function useProductAccessOverview(state: ReturnType<typeof useProductDevi
   const editingDisabled = computed(() => state.submitLoading.value || state.accessLoading.value || state.metadataVisible.value || !canEdit.value)
   const hasParameters = computed(() => state.metadata.value.some(group => group.properties?.length) || state.productTypes.value.length || (state.access.value.configuration?.gateways || []).some((gateway: any) => gateway.transportDetail?.allConfig?.some((group: any) => group.properties?.length)))
   const protocolName = computed(() => getI18nText(state.access.value.protocolDetail, 'name') || state.productStore.current.protocolName)
+  const productId = state.productStore.current.id
+  useAgentPageFields('device/Product', () => {
+    const access = state.access.value
+    if (!productId || state.productStore.current.id !== productId || !access.id || state.accessLoading.value || state.accessError.value) return []
+    // 复合接入的折叠标题只有标签。展开后才显示接入信息中的协议字段。
+    const visible = access.provider === 'composite-device-gateway'
+      ? access.configuration?.gateways?.some((gateway: { id: string; protocolDetail?: Record<string, unknown> }) =>
+        state.activeKey.value.includes(gateway.id) && getI18nText(gateway.protocolDetail, 'name'))
+      : protocolName.value
+    return visible ? [{
+      section: t('Product.access.connection'),
+      name: t('DeviceAccess.index.594346-6'),
+      description: [t('Product.access.help.connection.text'), t('Product.access.help.protocol.text')].join(' '),
+    }] : []
+  })
   const messages = computed(() => ({ save: t('Product.directory.save'), cancel: t('Product.directory.cancel'), empty: t('Product.directory.notSet'), saving: t('Product.access.saving'), failed: t('Product.access.saveFailed') }))
   const help = computed(() => ({
     title: t(topic.value === 'general' ? 'Product.access.explanation' : `Product.access.${topic.value}`),

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { request } from '@jetlinks-web/core'
 import { deviceConnectionService, queryDeviceConnectionSessions } from '../agentCapabilities/deviceAnalysis/deviceConnection.service'
+import { devicePropertyService } from '../agentCapabilities/deviceAnalysis/deviceProperty.service'
 import { iotDeviceDetailRealApi } from '../views/device/list/services/iotDeviceDetailReal.service'
 import { mapApiDevice } from '../views/device/list/services/adapters/iotDeviceApiAdapter'
 import { createDeviceDetailAgentService } from '../views/device/list/agent/deviceDetailAgent.service'
@@ -12,6 +13,111 @@ import zh from '../locales/lang/zh.json'
 import en from '../locales/lang/en.json'
 import tw from '../locales/lang/zh-TW.json'
 import ja from '../locales/lang/ja.json'
+
+test('onboarding reads scoped stored samples with their own timestamps, units and zero values', async t => {
+  const api = iotDeviceDetailRealApi
+  const { getStoredDeviceModel, queryDashboard } = api
+  t.after(() => Object.assign(api, { getStoredDeviceModel, queryDashboard }))
+  api.getStoredDeviceModel = async id => ({
+    result: { id, metadata: { properties: [{ id: 'value', valueType: { unit: 'm' } }] } },
+  })
+  const receipts = []
+  const read = () => devicePropertyService.latestProperties({ deviceId: 'a', propertyIds: ['value'] }, {
+    environment: { timeZone: 'Asia/Tokyo' }, reportProgress: item => receipts.push(item),
+  })
+  const sample = { group: 'a', data: { value: { property: 'value', value: 0 }, timestamp: 1000 } }
+  api.queryDashboard = async ([query]) => {
+    assert.deepEqual(query.params, { deviceId: 'a', history: 1, properties: ['value'] })
+    return { result: [sample] }
+  }
+  const point = await read()
+  assert.equal(point.data[0].value, 0)
+  assert.equal(point.summary.timeZone, 'Asia/Tokyo')
+  assert.match(point.summary.queriedAtText, /GMT\+09:00/)
+  assert.ok(point.summary.description)
+  assert.equal(point.evidence.supportsAbsenceClaim, false)
+  for (const messages of [zh, tw, en, ja]) {
+    assert.ok(messages['IotGeneralAgent.snapshotCoverage'])
+    assert.ok(messages['IotGeneralAgent.historyTotalCoverage'])
+  }
+  assert.equal(point.data[0].unit, 'm')
+  assert.equal(point.data[0].timestamp, 1000)
+  assert.ok(point.summary.queriedAt > point.data[0].timestamp)
+  assert.match(receipts[0].label, /09:00:01.*GMT\+09:00/)
+  api.queryDashboard = async () => ({ result: [] })
+  assert.equal((await read()).evidence.supportsAbsenceClaim, false)
+  for (const response of [
+    { result: [{ ...sample, group: 'b' }] },
+    { success: false, status: 403, result: [sample] },
+  ]) {
+    api.queryDashboard = async () => response
+    const failed = await read()
+    assert.equal(failed.success, false)
+    assert.deepEqual(failed.data, [])
+  }
+  assert.equal(receipts.length, 2)
+  assert.ok(receipts.every(item => item.stepId === 'receipt' && item.status === 'completed'))
+})
+
+test('a history stream without a total does not establish absence', async () => {
+  const result = await devicePropertyService.propertyHistoryRecords(
+    { deviceId: 'sensor', propertyId: 'load', timeRange: 'custom', startTime: 1704067200000, endTime: 1704070800000 },
+    async () => ({ metadata: { properties: [{ id: 'load', valueType: { type: 'double' } }] } }),
+    'ja', 'Asia/Tokyo',
+  )
+  assert.equal(result.data.kind, 'ai-client-tool-record-stream/v1')
+  assert.equal(result.evidence.requestedRange.zoneId, 'Asia/Tokyo')
+  assert.equal(result.evidence.requestedRange.start, 1704067200000)
+  assert.equal(result.evidence.requestedRange.end, 1704070800000)
+  assert.equal(result.evidence.supportsAbsenceClaim, false)
+})
+
+test('general and detail aggregates distinguish absent buckets, missing values and an explicit zero', async t => {
+  const api = iotDeviceDetailRealApi
+  const { getStoredDeviceModel, queryPropertyAggregation } = api
+  t.after(() => Object.assign(api, { getStoredDeviceModel, queryPropertyAggregation }))
+  const device = { id: 'sensor', metadata: { properties: [{ id: 'load', valueType: { type: 'double' } }] } }
+  api.getStoredDeviceModel = async () => ({ result: device })
+  const service = createDeviceDetailAgentService(mapApiDevice(device, 'project'))
+  t.after(() => service.dispose())
+  const id = 'device_property_aggregate'
+  const detail = createDeviceDetailAgentTools(service).find(tool => tool.id === id)
+  const general = createDeviceAnalysisTools().find(factory => factory.id === id).build()
+  const startTime = Date.parse('2031-02-03T00:00:00+08:00')
+  const args = {
+    deviceId: device.id, propertyId: 'load', analysisMode: 'statistics', agg: 'COUNT',
+    timeRange: 'custom', startTime, endTime: startTime + 60000, interval: '1m',
+  }
+  for (const messages of [zh, tw, en, ja]) assert.ok(messages['IotGeneralAgent.propertyAggregate.bucketCoverage'])
+  for (const tool of [general, detail]) {
+    const read = result => {
+      api.queryPropertyAggregation = async () => ({ result })
+      return tool.execute(args, {}, {
+        id: 'aggregate', toolName: id, executionContext: { locale: 'ja' }, environment: { timeZone: 'Asia/Tokyo' },
+      })
+    }
+    for (const rows of [[], [{ time: startTime, load: null }]]) {
+      const empty = await read(rows)
+      assert.equal(empty.status, 'empty')
+      assert.equal(empty.evidence.supportsAbsenceClaim, false)
+      assert.equal(empty.evidence.exhaustive, false)
+      assert.equal(empty.evidence.complete, false)
+      assert.equal(empty.summary.bucketCount, rows.length)
+      assert.equal(empty.summary.missingBucketCount, rows.length)
+      assert.equal(empty.summary.aggregateValueCount, 0)
+      assert.ok(empty.summary.description)
+    }
+    const zero = await read([{ time: startTime, load: 0 }])
+    assert.equal(zero.evidence.requestedRange.start, startTime)
+    assert.equal(zero.evidence.requestedRange.end, startTime + 60000)
+    assert.equal(zero.evidence.requestedRange.zoneId, 'Asia/Tokyo')
+    assert.equal(zero.evidence.observedRange.zoneId, 'Asia/Tokyo')
+    assert.ok(zero.summary.queriedAt)
+    assert.equal(zero.complete, true)
+    assert.equal(zero.summary.aggregateValueCount, 1)
+    assert.equal(zero.__clientToolOutputs.output0[0].load, 0)
+  }
+})
 
 test('state and connection APIs use independent authorized device routes', async () => {
   const original = request.get
@@ -37,13 +143,20 @@ test('agent reads only the authorized stored state of the selected ID, never the
       return { result: [{ id: 'device/id', state: { value: 'notActive', text: 'Not activated' } }] }
     }
     const start = Date.now()
-    const result = await deviceConnectionService.stateGet({ deviceId: ' device/id ' })
+    const result = await deviceConnectionService.stateGet({ deviceId: ' device/id ' }, { environment: { timeZone: 'Asia/Tokyo' } })
     assert.deepEqual(requests, [['/device-instance/_query/no-paging?paging=false', {
       paging: false, includes: ['id', 'state'], terms: [{ column: 'id', termType: 'in', value: ['device/id'] }],
     }]])
     assert.equal(result.success, true)
     assert.equal(result.data.status.value, 'notActive')
     assert.equal(result.data.status.text, 'Not activated')
+    assert.match(result.summary.description, /GMT\+09:00/)
+    const receipts = []
+    const signal = AbortSignal.abort()
+    await deviceConnectionService.stateGet({ deviceId: 'device/id' }, { reportProgress: item => receipts.push(item) })
+    await deviceConnectionService.stateGet({ deviceId: 'device/id' }, { signal, reportProgress: item => receipts.push(item) })
+    assert.equal(receipts.length, 1)
+    assert.doesNotMatch(receipts[0].label, /device\/id/)
     assert.ok(result.data.status.checkedAt >= start && result.data.status.checkedAt <= Date.now())
     const row = { id: 'device/id', state: 'online' }
     for (const response of [
@@ -138,11 +251,13 @@ test('session facts preserve multiple connections, exact communication times and
   }
   iotDeviceDetailRealApi.getDeviceState = async () => { throw new Error('Sessions do not query state') }
   try {
-    const result = await deviceConnectionService.connectionSessions({ deviceId: ' one ' })
+    const result = await deviceConnectionService.connectionSessions({ deviceId: ' one ' }, { environment: { timeZone: 'Asia/Tokyo' } })
     assert.equal(result.success, true)
     assert.equal(result.summary.sessionCount, 2)
     assert.equal(result.summary.connectionCount, 3)
     assert.equal(result.summary.lastCommunicationAt, 6000)
+    assert.match(result.summary.lastCommunicationAtText, /09:00:06\.000 GMT\+09:00/)
+    assert.match(result.data[0].connectedAtText, /09:00:01\.000 GMT\+09:00/)
     assert.ok(result.summary.queriedAt > 0)
     assert.equal(result.data[0].connections[0].connectedAt, 2000)
     assert.equal(result.data[0].connections[0].lastCommunicationAt, 5000)
@@ -160,6 +275,21 @@ test('session facts preserve multiple connections, exact communication times and
     iotDeviceDetailRealApi.getDeviceSessions = original
     iotDeviceDetailRealApi.getDeviceState = originalState
   }
+})
+
+test('the same device can have a stored online state without a visible live session', async t => {
+  const deviceId = 'registered'
+  t.mock.method(request, 'post', async () => ({ result: [{ id: deviceId, state: 'online' }] }))
+  const sessions = t.mock.method(iotDeviceDetailRealApi, 'getDeviceSessions', async () => ({ result: [] }))
+  const stored = await deviceConnectionService.stateGet({ deviceId })
+  assert.equal(stored.summary.status, 'online')
+  assert.equal(sessions.mock.callCount(), 0)
+  const live = await deviceConnectionService.connectionSessions({ deviceId })
+  assert.deepEqual(sessions.mock.calls[0].arguments, [deviceId])
+  assert.equal(live.summary.deviceId, stored.summary.deviceId)
+  assert.equal(live.summary.sessionCount, 0)
+  assert.equal(live.evidence.supportsAbsenceClaim, false)
+  assert.equal(live.summary.status, undefined)
 })
 
 test('empty or missing connection information never establishes offline state or absent reports', async () => {
@@ -214,6 +344,10 @@ test('permission, state and malformed session failures remain errors instead of 
     assert.equal(failed.success, false)
     assert.notEqual(failed.evidence?.supportsAbsenceClaim, true)
     assert.notEqual(failed.status, 'empty')
+    iotDeviceDetailRealApi.getDeviceSessions = async () => ({ success: false, status: 403, result: [{ connectTime: 1000 }] })
+    const stale = await queryDeviceConnectionSessions('one')
+    assert.equal(stale.status, 'forbidden')
+    assert.deepEqual(stale.data, [])
     iotDeviceDetailRealApi.getDeviceSessions = async () => ({ result: {} })
     assert.equal((await queryDeviceConnectionSessions('one')).success, false)
     request.post = async () => ({ result: {} })
@@ -227,7 +361,7 @@ test('permission, state and malformed session failures remain errors instead of 
   }
 })
 
-test('both agent entries expose separate state/session semantics and complete bilingual descriptions', () => {
+test('general and detail tools expose the same live session scope with separate subject bindings', () => {
   const global = createDeviceAnalysisTools().map(factory => factory.build())
   for (const id of ['device_state_get', 'device_connection_sessions_get']) {
     const serialized = toAiClientToolSessionDefinition(global.find(tool => tool.id === id))
@@ -238,6 +372,10 @@ test('both agent entries expose separate state/session semantics and complete bi
     const local = createDeviceDetailAgentTools(service).find(tool => tool.id === 'device_connection_sessions_get')
     assert.deepEqual(local.inputs, [])
     assert.ok(local.routing.capabilities.includes('subject.connection.sessions.read'))
+    const byId = global.find(tool => tool.id === local.id)
+    const routing = tool => toAiClientToolSessionDefinition(tool).expands['x-ai-routing']
+    assert.deepEqual(routing(local).intents, routing(byId).intents)
+    assert.deepEqual(routing(local).notFor, routing(byId).notFor)
   } finally { service.dispose() }
   const keys = Object.keys(zh).filter(key => key.startsWith('DeviceConnectionAgent.') || key.includes('tools.device_connection_sessions_get.') || key.includes('tools.device_state_get.'))
   for (const key of keys) {
@@ -245,6 +383,11 @@ test('both agent entries expose separate state/session semantics and complete bi
     assert.ok(en[key], key)
   }
   for (const messages of [zh, tw, en, ja]) {
+    for (const scope of ['IotGeneralAgent', 'IotDeviceDetailAgent']) {
+      assert.ok(messages[scope + '.tools.device_connection_sessions_get.description'])
+      assert.ok(messages[scope + '.tools.device_latest_properties.description'])
+    }
+    assert.ok(messages['IotGeneralAgent.tools.device_search.description'])
     assert.match(messages['IotGeneralAgent.tools.device_state_get.description'], /checkedAt/)
     assert.match(messages['IotDeviceDetailAgent.tools.device_context_get.description'], /checkedAt/)
   }
