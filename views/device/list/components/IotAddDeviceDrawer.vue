@@ -10,7 +10,7 @@
       ? { maxHeight: 'calc(100dvh - 11rem)', overflowY: 'auto' }
       : undefined"
     centered
-    @cancel="onActiveClose"
+    @cancel="closeDrawer"
   >
     <template #title>
       <IotAddDeviceModalTitle :edit-mode="isEditMode" :title-text="isEditMode ? $t('IotDeviceDetail.header.deviceInfo') : ''" :current-step="currentStep" :creating="showInstallProgress" :creation-source="creationSource" />
@@ -157,6 +157,7 @@
         <template v-else>
           <IotAddDeviceSelectedTemplate
             :template="selectedSource"
+            :creation-source="creationSource"
             :image-source="creationSource === 'library' ? 'external' : 'platform'"
             @change="backToSource"
           />
@@ -179,7 +180,11 @@
             :on-area-change="onAreaChange"
             show-icon
             :show-area="spaceAreaSupported !== false"
-          />
+          >
+            <template #after-name>
+              <div v-if="creationSource === 'product'" ref="nameConfirmation" class="add-device__name-confirmation" />
+            </template>
+          </IotDeviceBasicFields>
         </template>
       </a-form>
     </section>
@@ -191,7 +196,7 @@
         :busy="activePrimaryBusy"
         :submit-disabled="activeSubmitDisabled"
         :submit-text="activeSubmitText"
-        @close="onActiveClose"
+        @close="closeDrawer"
         @previous="backToSource"
         @submit="onActiveSubmit"
       />
@@ -201,6 +206,10 @@
 
 <script setup lang="ts">
 import { onActivated, onDeactivated, ref } from 'vue'
+import { useRoute } from 'vue-router'
+import { useDeviceCreationLeave } from '../../components/useDeviceCreationLeave'
+import { useDeviceCreationFields } from '../../../../agentCapabilities/deviceGuidance/useDeviceCreationFields'
+import { getIotDeviceListMenuCode } from '../hooks/useIotDeviceRouting'
 import type { DeviceCreationSource } from '@device-manager-ui/api/device'
 import DocumentHelp from '@jetlinks-web-core/components/DocumentHelp'
 import IotAddDeviceProductStep from './IotAddDeviceProductStep.vue'
@@ -218,6 +227,34 @@ const active = ref(true)
 onActivated(() => { active.value = true })
 onDeactivated(() => { active.value = false })
 const { $t, isEditMode, currentStep, creationExtension, creationSource, creationMode, isLibraryAvailable, selectedProductKey, selectedProduct, selectedTemplateKey, selectedSource, productMessage, productLoading, productFilterTerms, libraryLoading, libraryTagLoading, initialTemplateLoading, busy, form, installProgressState, areaTreeData, groupTreeData, spaceAreaSupported, categoryTree, categoryLoading, categoryFailed, loadProductCategories, totalProductCount, unclassifiedProductCount, selectedCategoryId, productCandidates, productTotal, productPageIndex, productPageSize, libraryProducts, libraryTagGroups, libraryPageIndex, libraryPageSize, libraryTotal, selectSource, selectProductCategory, selectUnclassifiedProductCategory, loadProductCandidates, loadDeviceLibraryTemplates, onAreaChange, editSpaceAreaSupported, sourceOptions, activePrimaryBusy, optionsFailed, retryOptions, editOptionsLoading, activeSubmitDisabled, activeErrorMessage, activeForm, activeFormRules, activeAreaTreeData, activeGroupTreeData, activeOnAreaChange, isCreating, showInstallProgress, installRecovery, installUnconfirmed, creationExtensionRef, activeSubmitText, setActiveFormRef, onActiveClose, backToSource, handleProductSelect, handleTemplateSelect, onActiveSubmit, handleExtensionCreated } = useIotDeviceCreationDialog(props, emit)
+const route = useRoute()
+const menuCode = getIotDeviceListMenuCode(route)
+const confirmDiscard = useDeviceCreationLeave({
+  open: () => props.open && !isEditMode.value && !props.parentId && creationSource.value === 'product'
+    && !creationExtension.value && !showInstallProgress.value,
+  editing: () => currentStep.value === 1,
+  form,
+  discard: () => emit('update:open', false),
+})
+async function closeDrawer() {
+  if (!activePrimaryBusy.value && await confirmDiscard()) await onActiveClose()
+}
+const nameConfirmation = ref<HTMLElement>()
+useDeviceCreationFields(menuCode, {
+  confirmationTarget: () => nameConfirmation.value,
+  open: () => props.open && !isEditMode.value,
+  visible: () => active.value && props.allowed && !props.parentId
+    && menuCode === getIotDeviceListMenuCode(route) && sourceOptions.value.some(item => item.value === 'product')
+    && currentStep.value === 1 && creationSource.value === 'product' && !creationExtension.value
+    && !initialTemplateLoading.value && !showInstallProgress.value
+    && !!selectedProduct.value && selectedProduct.value.id === selectedProductKey.value,
+  product: () => activeSubmitDisabled.value ? undefined : selectedProduct.value ?? undefined,
+  mode: () => creationMode.value,
+  form,
+})
 </script>
 
 <style scoped src="./IotAddDeviceDrawer.css"></style>
+<style scoped>
+.add-device__name-confirmation:empty { display: none; }
+</style>

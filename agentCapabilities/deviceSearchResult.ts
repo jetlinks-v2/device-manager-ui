@@ -71,8 +71,8 @@ export const resolveSearchPage = (response: unknown) => {
     ? envelope : envelope.result ?? envelope.data ?? envelope
   const page = result as Record<string, unknown>
   const list = Array.isArray(result) ? result : page.data ?? page.records ?? page.result
-  if (!Array.isArray(list) || Number(envelope.status) >= 400) {
-    throw new Error(String(envelope.message || 'Invalid search page'))
+  if (envelope.success === false || !Array.isArray(list) || Number(envelope.status) >= 400) {
+    throw Object.assign(new Error(String(envelope.message || 'Invalid search page')), { status: envelope.status })
   }
   const total = sourceCount(page.total ?? page.count ?? envelope.total ?? envelope.count)
   return { list, total: total !== undefined && total >= list.length ? total : undefined }

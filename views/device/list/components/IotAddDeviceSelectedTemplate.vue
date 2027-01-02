@@ -28,11 +28,12 @@ import type { FileReadSource } from '@jetlinks-web-core/services/file-address'
 import { useFileReadImage } from '@jetlinks-web-core/hooks/useFileReadImage'
 import { computed, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { DeviceTemplateProductInput, IotDeviceProductTemplate } from '@device-manager-ui/api/device'
+import type { DeviceCreationSource, DeviceTemplateProductInput, IotDeviceProductTemplate } from '@device-manager-ui/api/device'
 import { deviceLibraryCategoryIcon } from '../hooks/device-library/useDeviceLibraryCard'
 
 const props = defineProps({
   template: { type: Object as PropType<IotDeviceProductTemplate | DeviceTemplateProductInput | null>, default: null },
+  creationSource: { type: String as PropType<DeviceCreationSource>, default: 'product' },
   imageSource: { type: String as PropType<FileReadSource>, default: 'platform' },
 })
 
@@ -44,9 +45,10 @@ const { t: $t } = useI18n()
 const image = useFileReadImage(() => String(props.template?.photoUrl || '').trim(), () => props.imageSource)
 const categoryIcon = computed(() => deviceLibraryCategoryIcon(props.template?.category))
 const templateMeta = computed(() => [
+  $t(props.creationSource === 'library' ? 'IotDeviceList.add.librarySource' : 'IotDeviceList.add.existingProduct'),
   props.template?.manufacturer,
   props.template?.model,
-].filter(Boolean).join(' · ') || $t('IotDeviceList.add.librarySource'))
+].filter(Boolean).join(' · '))
 </script>
 
 <style scoped src="./IotAddDeviceDrawer.css"></style>

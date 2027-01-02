@@ -8,7 +8,7 @@
     @cancel='cancel'
   >
     <template #title>
-      <IotAddDeviceModalTitle :title-text="$t('Import.modal.422832-0')" help-text="" icon="ImportOutlined" />
+      <IotAddDeviceModalTitle :title-text="$t(previewOpen ? 'AgentMapping.preview' : 'Import.modal.422832-0')" help-text="" icon="ImportOutlined" />
     </template>
     <a-alert v-if="error" :message="error" type="error" show-icon />
     <div>
@@ -41,15 +41,25 @@
       </div>
       <!-- Ant 会保留已关闭的内容。成功后卸载插件，避免恢复成功窗时重查；暂时停用仍保留勾选。 -->
       <div v-else-if="visible" :inert="saving">
-        <File v-if='importData.type ==="file"' :product='importData.productId' :accessProvider="productDetail?.accessProvider"  />
+        <template v-if="importData.type === 'file'">
+          <DeviceImportPreview
+            v-if="previewOpen && productDetail && productDetail.id === importData.productId" :id="productDetail.id"
+            :access-id="productDetail.accessId" :access-provider="productDetail.accessProvider"
+          />
+          <File v-else-if="!previewOpen" :product="importData.productId" :access-provider="productDetail?.accessProvider" />
+        </template>
         <Plugin v-else :access-id="productDetail?.accessId" :locked="saving" @change="pluginChange" />
       </div>
     </div>
     <template #footer>
       <a-button v-if='steps === 0' @click='cancel' >{{ $t('Import.modal.422832-2') }}</a-button>
-      <a-button v-if='steps !== 0' :disabled="saving" @click='prev' >{{ $t('Import.modal.422832-3') }}</a-button>
+      <j-permission-button
+        v-if="steps === 2 && importData.type === 'file' && !previewOpen"
+        :has-permission="importPermissions" :disabled="flag || !productDetail || productDetail.id !== importData.productId" @click="previewOpen = true"
+      >{{ $t('AgentMapping.preview') }}</j-permission-button>
+      <a-button v-if='steps !== 0' :disabled="saving" @click="previewOpen ? previewOpen = false : prev()" >{{ $t('Import.modal.422832-3') }}</a-button>
       <a-button v-if='steps !== 2' @click='next' type='primary' :disabled="steps === 0 ? !importData.productId : !importData.type">{{ $t('Import.modal.422832-4') }}</a-button>
-      <a-button v-if='steps === 2' @click='save' type='primary' :disabled="flag || saving" :loading="saving">{{ $t('Import.modal.422832-5') }}</a-button>
+      <a-button v-if="steps === 2 && !previewOpen" @click="save" type='primary' :disabled="flag || saving" :loading="saving">{{ $t('Import.modal.422832-5') }}</a-button>
     </template>
   </a-modal>
   <a-modal
@@ -68,12 +78,18 @@
 import IotAddDeviceProductStep from '../../list/components/IotAddDeviceProductStep.vue'
 import { useIotDeviceProductPicker } from '../../list/hooks/useIotDeviceProductPicker'
 import IotAddDeviceModalTitle from '../../list/components/IotAddDeviceModalTitle.vue'
+import { defineAsyncComponent, onDeactivated, ref } from 'vue'
+import { DEVICE_AGENT_MENU_CODES } from '../../../../agentCapabilities/deviceMenus'
 import File from './file.vue'
 import Plugin from './plugin.vue'
 import { useDeviceImportWizard } from './useDeviceImportWizard'
 // 初始产品只用于引导。向导保管整行和步骤草稿，搜索焦点留给选择步骤，底栏按步骤提交。
 // 插件成功由独立确认窗接管焦点，确认后发 save 和 cancel，关闭主窗只发 cancel。
 defineOptions({ name: 'DeviceImport' })
+const DeviceImportPreview = defineAsyncComponent(() => import('./DeviceImportPreview.vue'))
+const previewOpen = ref(false)
+const importPermissions = DEVICE_AGENT_MENU_CODES.instance.map(menu => menu + ':import')
+onDeactivated(() => { previewOpen.value = false })
 const props = withDefaults(defineProps<{ initialProductId?: string; autoAdvanceInitialProduct?: boolean }>(), { initialProductId: '', autoAdvanceInitialProduct: false })
 const emit = defineEmits<{ cancel: []; save: [] }>()
 const { $t, steps, importData, productDetail, active, visible, importVisible, count, flag, saving, error,

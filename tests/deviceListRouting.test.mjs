@@ -72,3 +72,22 @@ test('详情返回来源白名单校验并剥离详情内部 query 参数', () =
     { q: 'cam', status: 'online', type: 'video' },
   )
 })
+
+test('设备接入仅复用已载入且同项目的产品详情，忽略链接参数与同名对象', () => {
+  const resolve = module.exports.resolveOnboardingProductId
+  const product = { id: 'p1', state: 1 }
+  const from = { name: 'device/Product/Detail', params: { id: product.id, projectId: 'project' } }
+  assert.equal(resolve(from, 'project', product), product.id)
+  assert.equal(resolve({ ...from, name: 'iot-user/device/Product/Detail' }, 'project', product), product.id)
+  assert.equal(resolve({ ...from, params: { id: product.id } }, 'doraemon', product), product.id)
+  assert.equal(resolve({ ...from, query: { productId: 'other' } }, 'project', product), product.id)
+  for (const route of [undefined, { ...from, name: 'device/Instance/Detail' },
+    { ...from, params: { projectId: 'project' }, query: { productId: product.id } },
+    { ...from, params: { id: ['p1'], projectId: 'project' } },
+    { ...from, query: { projectId: 'other' } }]) {
+    assert.equal(resolve(route, 'project', product), undefined)
+  }
+  assert.equal(resolve(from, 'other', product), undefined)
+  assert.equal(resolve(from, 'project', { ...product, id: 'p2' }), undefined)
+  assert.equal(resolve(from, 'project', { ...product, state: 0 }), undefined)
+})

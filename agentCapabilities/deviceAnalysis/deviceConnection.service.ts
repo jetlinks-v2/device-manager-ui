@@ -1,3 +1,5 @@
+import i18n from '@jetlinks-web-core/locales'
+import type { AiClientToolCall } from '@jetlinks-web-core/layout/components/AiChat/clientTools'
 import {
   createDomainAgentRecordSetCardinality,
   createDomainAgentToolResult,
@@ -6,7 +8,9 @@ import {
 import { queryDeviceInstanceStates } from '../../api/deviceInstanceMonitoring'
 import { iotDeviceDetailRealApi } from '../../views/device/list/services/iotDeviceDetailReal.service'
 import { resolveSearchPage } from '../deviceSearchResult'
-import { asRecord, inputError, normalizeText, runDeviceTool, unwrapResult } from './deviceAnalysis.shared'
+import { formatDeviceInstant } from '../deviceStateFields'
+import { reportDeviceCheck, receiptText } from '../deviceGuidance/receipt'
+import { asRecord, inputError, isRecord, normalizeText, runDeviceTool, unwrapResult } from './deviceAnalysis.shared'
 
 const MAX_SESSION_ITEMS = 20
 const MAX_CONNECTION_ITEMS = 20
@@ -14,7 +18,7 @@ const MAX_CONNECTION_ITEMS = 20
 const timestamp = (value: unknown): number | undefined => {
   if (typeof value !== 'number' && typeof value !== 'string') return undefined
   const result = Number(value)
-  return Number.isFinite(result) && result > 0 ? result : undefined
+  return result > 0 && Number.isFinite(new Date(result).getTime()) ? result : undefined
 }
 
 const latestTimestamp = (values: unknown[]): number | undefined => {
@@ -48,10 +52,16 @@ export async function readDeviceState(deviceId: string) {
 }
 
 /** Keep concrete connection facts separate from online state; no session never establishes that a device is offline. */
-export const queryDeviceConnectionSessions = (deviceId: string) => runDeviceTool<Array<Record<string, unknown>>>([], async () => {
-  const response = unwrapResult<unknown>(await iotDeviceDetailRealApi.getDeviceSessions(deviceId))
-  if (!Array.isArray(response)) throw new Error(resolveDomainAgentMessage('DeviceConnectionAgent.sessionsUnavailable'))
-  const sessions = response.map(asRecord)
+export const queryDeviceConnectionSessions = (deviceId: string, call?: AiClientToolCall) => runDeviceTool<Array<Record<string, unknown>>>([], async () => {
+  const timeZone = call?.environment?.timeZone
+  const locale = call?.executionContext?.locale
+  const response = await iotDeviceDetailRealApi.getDeviceSessions(deviceId)
+  const { success, status } = asRecord(response)
+  const sessions = unwrapResult<unknown>(response)
+  if (success === false || (status != null && Number(status) !== 200)
+    || !Array.isArray(sessions) || !sessions.every(isRecord)) {
+    throw Object.assign(new Error(resolveDomainAgentMessage('DeviceConnectionAgent.sessionsUnavailable')), { status })
+  }
   const connectionsOf = (session: Record<string, unknown>) => Array.isArray(session.connections)
     ? session.connections.map(asRecord) : undefined
   const connectionCount = sessions.every(session => Array.isArray(session.connections))
@@ -63,10 +73,12 @@ export const queryDeviceConnectionSessions = (deviceId: string) => runDeviceTool
   // Session/node identifiers and arbitrary metrics stay out of the agent result.
   const data = sessions.slice(0, MAX_SESSION_ITEMS).map(session => {
     const connections = connectionsOf(session)
+    const connectedAt = timestamp(session.connectTime)
     return {
       transport: normalizeText(session.transport) || undefined,
       address: normalizeText(session.address).slice(0, 500) || undefined,
-      connectedAt: timestamp(session.connectTime),
+      connectedAt,
+      ...(connectedAt && timeZone ? { connectedAtText: formatDeviceInstant(connectedAt, timeZone) } : {}),
       lastCommunicationAt: timestamp(session.lastCommTime),
       connectionCount: connections?.length,
       connections: connections?.slice(0, MAX_CONNECTION_ITEMS).map(connection => ({
@@ -77,28 +89,42 @@ export const queryDeviceConnectionSessions = (deviceId: string) => runDeviceTool
       truncated: Boolean(connections && connections.length > MAX_CONNECTION_ITEMS),
     }
   })
+  const queriedAt = Date.now()
+  reportDeviceCheck(call, queriedAt, () => sessions.length
+    ? receiptText('sessions', sessions.length) : receiptText('noSessions'))
   return createDomainAgentToolResult({
     domain: 'device',
     status: sessions.length ? undefined : 'empty',
-    summary: { deviceId, queriedAt: Date.now(), sessionCount: sessions.length, connectionCount, lastCommunicationAt },
+    summary: {
+      deviceId, queriedAt, sessionCount: sessions.length, connectionCount, lastCommunicationAt,
+      ...(timeZone ? { queriedAtText: formatDeviceInstant(queriedAt, timeZone) } : {}),
+      ...(lastCommunicationAt && timeZone ? { lastCommunicationAtText: formatDeviceInstant(lastCommunicationAt, timeZone) } : {}),
+    },
     data,
     cardinality: createDomainAgentRecordSetCardinality({ returnedCount: data.length, totalCount: sessions.length }),
     truncated: data.length < sessions.length || data.some(session => session.truncated),
     supportsAbsenceClaim: false,
-    warnings: [resolveDomainAgentMessage('DeviceConnectionAgent.sessionSemantics')],
+    warnings: [i18n.global.t('DeviceConnectionAgent.sessionSemantics', {}, { locale })],
   })
 })
 
 export const deviceConnectionService = {
-  stateGet: (args: Record<string, unknown>) => runDeviceTool<Record<string, unknown>>({}, async () => {
+  stateGet: (args: Record<string, unknown>, call?: AiClientToolCall) => runDeviceTool<Record<string, unknown>>({}, async () => {
     const deviceId = normalizeText(args.deviceId)
     if (!deviceId) throw inputError('DEVICE_ID_REQUIRED', 'deviceIdRequired')
     const status = await readDeviceState(deviceId)
-    return createDomainAgentToolResult({ domain: 'device', summary: { deviceId, status: status.value }, data: { deviceId, status } })
+    reportDeviceCheck(call, status.checkedAt, () => receiptText('stored',
+      i18n.global.t(`DeviceDataCapability.state.${status.value}`)))
+    const locale = call?.executionContext?.locale
+    const description = i18n.global.t('DeviceConnectionAgent.stateFact', [
+      i18n.global.t(`DeviceDataCapability.state.${status.value}`, {}, { locale }),
+      formatDeviceInstant(status.checkedAt, call?.environment?.timeZone),
+    ], { locale })
+    return createDomainAgentToolResult({ domain: 'device', summary: { deviceId, status: status.value, description }, data: { deviceId, status } })
   }),
-  connectionSessions: async (args: Record<string, unknown>) => {
+  connectionSessions: async (args: Record<string, unknown>, call?: AiClientToolCall) => {
     const deviceId = normalizeText(args.deviceId)
     if (!deviceId) throw inputError('DEVICE_ID_REQUIRED', 'deviceIdRequired')
-    return queryDeviceConnectionSessions(deviceId)
+    return queryDeviceConnectionSessions(deviceId, call)
   },
 }

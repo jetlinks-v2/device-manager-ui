@@ -33,12 +33,16 @@ export const createDeviceGuidanceCapabilities = (
   const menu = codes.map(code => context.findMenu(code)).find(Boolean)
   if (!menu) return []
   const directOnboarding = key === 'onboarding' && menu.code !== 'device/Instance'
+  // Only the unified entry can carry an eligible product. The destination still validates the live product and permissions.
+  const fromProduct = directOnboarding && menu.code === 'iot-user-device-list'
+    && (context.currentRoute.name === 'device/Product/Detail' || context.currentRoute.name === 'iot-user/device/Product/Detail')
+    && context.menus.some(item => item.code === 'device/Product')
   return [{
     id: `device-entry:${key}`,
     kind: 'feature',
     category: 'device',
     name: directOnboarding ? String(i18n.global.t('IotDeviceList.action.create')) : menu.title,
-    description: String(i18n.global.t(`DeviceFunctionGuidance.description.${key}`)),
+    description: String(i18n.global.t(`DeviceFunctionGuidance.description.${fromProduct ? 'onboardingFromProduct' : key}`)),
     keywords: keywords[key as keyof typeof DEVICE_GUIDANCE_MENU_CODES],
     menuCode: menu.code,
     ...(directOnboarding ? { entry: { activate: true, query: { type: 'all' } } } : {}),

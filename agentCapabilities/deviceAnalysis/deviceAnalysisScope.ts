@@ -21,25 +21,30 @@ const inputError = (code: string, key: string, params?: Record<string, string | 
   createDomainAgentInputError(code, `IotGeneralAgent.errors.${key}`, params)
 )
 
-/** Converts the public business filters into the bounded device query terms used by iot-ui APIs. */
-export const buildDeviceAnalysisSearchTerms = async (
-  args: Record<string, unknown>,
-): Promise<DeviceQueryTerm[]> => {
+/** Keep the applied public filters alongside the terms, without exposing resolved asset IDs. */
+export const buildDeviceAnalysisScope = async (args: Record<string, unknown>) => {
   const terms: DeviceQueryTerm[] = []
+  const filters: Record<string, string> = {}
   const keyword = normalizeText(args.keyword)
   if (keyword) {
+    filters.keyword = keyword
     terms.push(createDeviceKeywordQueryTerm(keyword))
   }
 
   const state = normalizeText(args.state)
   if (state) {
     const value = resolveDomainAgentEnum(state, IOT_DEVICE_STATES, { name: 'state' })
+    filters.state = value
     terms.push({ column: 'state', termType: 'eq', value: value === 'disabled' ? 'notActive' : value })
   }
-  if (normalizeText(args.productId)) {
-    terms.push({ column: 'productId', termType: 'eq', value: normalizeText(args.productId) })
-  } else if (normalizeText(args.productName)) {
-    terms.push(createDeviceIgnoreCaseLikeTerm('productName', normalizeText(args.productName)))
+  const productId = normalizeText(args.productId)
+  const productName = normalizeText(args.productName)
+  if (productId) {
+    filters.productId = productId
+    terms.push({ column: 'productId', termType: 'eq', value: productId })
+  } else if (productName) {
+    filters.productName = productName
+    terms.push(createDeviceIgnoreCaseLikeTerm('productName', productName))
   }
 
   const group = normalizeText(args.group)
@@ -53,6 +58,7 @@ export const buildDeviceAnalysisSearchTerms = async (
     if (matched.length !== 1) {
       throw inputError('DEVICE_GROUP_NOT_UNIQUE', 'groupNotUnique', { group })
     }
+    filters.group = group
     terms.push({ column: 'id', termType: 'dev-group-tree', value: matched[0].id })
   }
 
@@ -64,7 +70,8 @@ export const buildDeviceAnalysisSearchTerms = async (
       throw inputError('DEVICE_AREA_NOT_UNIQUE', 'areaNotUnique', { area })
     }
     const deviceIds = await querySpaceAreaDeviceIds_api([matched[0].id])
+    filters.area = area
     terms.push({ column: 'id', termType: 'in', value: deviceIds.length ? deviceIds : ['__none__'] })
   }
-  return terms
+  return { terms, filters }
 }

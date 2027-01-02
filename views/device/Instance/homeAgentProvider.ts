@@ -15,6 +15,7 @@ import { getIotDeviceScopeTerms } from '../../../deviceListProvider';
 import { saveAiAgentHandoff } from '@jetlinks-web-core/layout/components/AiChat/agentHandoff';
 import { getOrgList, queryDeviceDirectory } from '../../../api/instance';
 import { findDeviceAgentMenu, isDeviceAgentMenuRoute } from '../../../agentCapabilities/deviceMenus';
+import { reportDeviceCheck, receiptText } from '../../../agentCapabilities/deviceGuidance/receipt';
 import { resolveDeviceAgentDetailNavigation } from '../../../agentCapabilities/deviceAgentNavigation';
 import { toDevice } from '../../../api/device';
 
@@ -112,6 +113,7 @@ const isDeviceInstanceAvailable = (context: HomeAgentCapabilityContext) => (
 );
 
 const getPromptExamples = () => [
+  i18n.global.t('DeviceFunctionGuidance.receipt.checkDevice'),
   i18n.global.t('Instance.homeAgent.prompt.searchDevice'),
   i18n.global.t('Instance.homeAgent.prompt.onlineDevices'),
   i18n.global.t('Instance.homeAgent.prompt.offlineDevices'),
@@ -530,6 +532,9 @@ const searchDevices = async (args: Record<string, any>, context: HomeAgentCapabi
 
   const { list, total } = resolveSearchPage(response);
   const latestUserGoal = resolveLatestUserGoal(context);
+  if (total === 1 && list.length === 1 && list[0].id && isDeviceInstanceAvailable(context)) {
+    reportDeviceCheck(call, queriedAt, () => receiptText('registered'));
+  }
   const explicitUserGoal = firstTextArg(args, 'userGoal');
   const explicitSourceContext = firstTextArg(args, 'handoffContext');
   const shouldPrepareHandoff = total === 1 && list.length === 1 && isPositiveHandoffIntent(args.handoffIntent);
@@ -771,7 +776,7 @@ export const deviceInstanceHomeAgentProvider: HomeAgentCapabilityProvider = {
     ? createDeviceInstanceCapabilities(context)
     : []),
   getClientTools: (context) => (isDeviceInstanceAvailable(context) ? createDeviceInstanceTools(context) : []),
-  getPromptExamples: (context) => (isDeviceInstanceRoute(context)
+  getPromptExamples: (context) => (isDeviceInstanceAvailable(context) && isDeviceInstanceRoute(context)
     ? getPromptExamples()
     : []),
   getWorkflowGuides: (context) => (isDeviceInstanceAvailable(context)

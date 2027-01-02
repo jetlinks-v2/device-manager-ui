@@ -1,3 +1,4 @@
+import i18n from '@jetlinks-web-core/locales'
 import {
   createDomainAgentAggregateCardinality,
   createDomainAgentClaim,
@@ -6,17 +7,17 @@ import {
   createDomainAgentToolResult,
   DomainAgentInputError,
   resolveDomainAgentTimeRange,
-  resolveDomainAgentMessage,
   type DomainAgentToolResult,
 } from '@jetlinks-web-core/layout/components/AiChat/domainAgentTools'
-import { countDevice_api } from '@device-manager-ui/api/device'
 import {
-  getDeviceSummary_api,
+  getDeviceStateCounts_api,
   queryAllDeviceMetricTrend_api,
   type DeviceGroupTrendPoint,
 } from '@device-manager-ui/api/deviceGroup'
 import { sumDeviceTrendPoints } from '@device-manager-ui/api/deviceTrend'
-import { buildDeviceAnalysisSearchTerms } from './deviceAnalysisScope'
+import type { DeviceQueryTerm } from '@device-manager-ui/api/device'
+import { deviceStateCount, deviceStateScopeNote, deviceStateSummary, formatDeviceInstant } from '../deviceStateFields'
+import { buildDeviceAnalysisScope } from './deviceAnalysisScope'
 
 const run = async <T>(
   data: T,
@@ -47,66 +48,63 @@ const trendSummary = (points: DeviceGroupTrendPoint[]) => {
 
 const trendInputs = (args: Record<string, unknown>) => resolveDomainAgentTimeRange(args)
 
+/** The health preview and the state summary both use a single authorized state aggregation. */
+export const queryDeviceStateMetrics = async (terms: DeviceQueryTerm[]) => {
+  const summary = await getDeviceStateCounts_api({ terms })
+  const total = deviceStateCount(summary.total ?? summary.deviceCount)
+  const online = deviceStateCount(summary.online)
+  const offline = deviceStateCount(summary.offline)
+  // Older hosts may omit notActive. A separate count would be a different observation.
+  const disabled = summary.notActive == null ? undefined : deviceStateCount(summary.notActive)
+  return {
+    ...deviceStateSummary(total, online, offline, disabled),
+    onlineRate: Number(summary.onlineRate ?? (total ? (online / total) * 100 : 0)),
+  }
+}
+
 export const deviceMetricsService = {
-  stateSummary: (args: Record<string, unknown>) => run<Record<string, unknown>>({}, async () => {
-    const terms = await buildDeviceAnalysisSearchTerms(args)
-    const summary = await getDeviceSummary_api({ terms })
-    // Newer summary APIs include notActive; older deployments only expose it through the count endpoint.
-    const disabled = summary.notActive ?? await countDevice_api({
-      terms: [...terms, { column: 'state', termType: 'eq', value: 'notActive' }],
-    })
-    const total = Number(summary.total || summary.deviceCount || 0)
-    const data = {
-      total,
-      online: Number(summary.online || 0),
-      offline: Number(summary.offline || 0),
-      disabled,
-      noData: Number(summary.noData || 0),
-      onlineRate: Number(summary.onlineRate || (total ? (summary.online / total) * 100 : 0)),
-    }
+  stateSummary: (args: Record<string, unknown>, locale?: string, timeZone?: string) => run<Record<string, unknown>>({}, async () => {
+    const { terms, filters } = await buildDeviceAnalysisScope(args)
+    const queriedAt = formatDeviceInstant(Date.now(), timeZone)
+    const data = await queryDeviceStateMetrics(terms)
     return createDomainAgentToolResult({
       domain: 'device',
-      filters: {
-        productId: args.productId,
-        productName: args.productName,
-        area: args.area,
-        group: args.group,
-      },
-      summary: data,
+      filters,
+      summary: { ...data, deviceScope: 'all', filters, queriedAt, description: deviceStateScopeNote(locale) },
       facts: data,
       claims: [
         createDomainAgentClaim(
           'deviceTotal',
-          resolveDomainAgentMessage('components.AiChat.domainAgent.claims.deviceTotal'),
+          i18n.global.t('components.AiChat.domainAgent.claims.deviceTotal', {}, { locale }),
           data.total,
           'integer',
           { binding: 'device-state-summary', measure: 'devices', statistic: 'count', unit: 'count' },
         ),
         createDomainAgentClaim(
           'onlineDevices',
-          resolveDomainAgentMessage('components.AiChat.domainAgent.claims.onlineDevices'),
+          i18n.global.t('components.AiChat.domainAgent.claims.onlineDevices', {}, { locale }),
           data.online,
           'integer',
           { binding: 'device-state-summary', measure: 'online_devices', statistic: 'count', unit: 'count' },
         ),
         createDomainAgentClaim(
           'offlineDevices',
-          resolveDomainAgentMessage('components.AiChat.domainAgent.claims.offlineDevices'),
+          i18n.global.t('components.AiChat.domainAgent.claims.offlineDevices', {}, { locale }),
           data.offline,
           'integer',
           { binding: 'device-state-summary', measure: 'offline_devices', statistic: 'count', unit: 'count' },
         ),
         createDomainAgentClaim(
           'onlineRate',
-          resolveDomainAgentMessage('components.AiChat.domainAgent.claims.onlineRate'),
+          i18n.global.t('components.AiChat.domainAgent.claims.onlineRate', {}, { locale }),
           data.onlineRate,
           'percent',
           { binding: 'device-state-summary', measure: 'online_rate', statistic: 'current', unit: 'percent' },
         ),
       ],
       data,
-      total,
-      cardinality: createDomainAgentRecordSetCardinality({ returnedCount: total }),
+      total: data.total,
+      cardinality: createDomainAgentRecordSetCardinality({ returnedCount: data.total }),
     })
   }),
 
@@ -131,7 +129,7 @@ export const deviceMetricsService = {
     })
   }),
 
-  messageTrend: (args: Record<string, unknown>) => run<Record<string, unknown>>({}, async () => {
+  messageTrend: (args: Record<string, unknown>, locale?: string) => run<Record<string, unknown>>({}, async () => {
     const timeRange = trendInputs(args)
     const metric = await queryAllDeviceMetricTrend_api('uplink', timeRange)
     const totalMessages = sumDeviceTrendPoints(metric.points)
@@ -146,7 +144,7 @@ export const deviceMetricsService = {
       claims: totalMessages === undefined ? [] : [
         createDomainAgentClaim(
           'messageTotal',
-          resolveDomainAgentMessage('components.AiChat.domainAgent.claims.messageTotal'),
+          i18n.global.t('components.AiChat.domainAgent.claims.messageTotal', {}, { locale }),
           totalMessages,
           'integer',
           { binding: 'device-message-series', measure: 'uplink_messages', statistic: 'sum', unit: 'count' },

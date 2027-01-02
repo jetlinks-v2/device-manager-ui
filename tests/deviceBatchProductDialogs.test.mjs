@@ -148,6 +148,9 @@ function dialogs(t, entries, inklingApi) {
     '../../../../services/inklingDevice': { loadInklingDevices: inklingApi },
   }).component('views/device/components/InklingDevice/index.vue') : shell('inkling')
   const { component } = detailComponents(t, {
+    'vue-router': { useRoute: () => ({ path: '/resources/devices/list' }) },
+    '../hooks/useIotDeviceRouting': { getIotDeviceListMenuCode: () => 'iot-user-device-list' },
+    '../../../../agentCapabilities/deviceGuidance/useDeviceCreationFields': { useDeviceCreationFields() {} },
     '@jetlinks-web-core/components': { CardSummary: shell('card'), CorePagination: shell('a-pagination') },
     '@jetlinks-web-core/components/ConditionFilter': shell('filter'),
     '@jetlinks-web-core/components/DocumentHelp': shell('help'),
