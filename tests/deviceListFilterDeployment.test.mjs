@@ -49,7 +49,7 @@ async function loadDeployment(environment, { community = false, hasDepartmentMen
           locales: `const messages = ${JSON.stringify(messages)}; export default {global: {locale: {value: 'zh'}, t: key => messages[key] || key}}`,
           user: 'export const useUserStore = () => ({userInfo:{id:"current-user"}})',
           registry: 'export const moduleRegistry = {getAllModules:()=>new Map(),onChange:()=>()=>{}}',
-          'condition-filter': `export * from '${coreRoot}components/ConditionFilter/utils.ts'; export * from '${coreRoot}components/ConditionFilter/option-panel.ts';`,
+          'condition-filter': `export * from '${coreRoot}components/ConditionFilter/utils.ts'; export * from '${coreRoot}components/ConditionFilter/option-panel.ts'; export * from '${coreRoot}components/ConditionFilter/querySpec.ts';`,
           edition: `export const isNoCommunity = ${!community}`,
           menu: `export const useMenuStore = () => ({ hasMenu: code => code === 'system/Department' && ${hasDepartmentMenu} })`,
           random: 'export const randomString = () => Math.random().toString(36).slice(2)',
