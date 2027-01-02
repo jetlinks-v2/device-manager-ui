@@ -319,6 +319,7 @@ test('project and admin detail keep basic editing, deletion and lifecycle contro
 test('device access permissions remain owned by deployment mode and update permission', () => {
   for (const isProject of [true, false]) {
     const { useProductAccessOverview } = loadHook('views/device/Product/Detail/DeviceAccess/hooks/useProductAccessOverview.ts', {
+      '@jetlinks-web-core/layout/components/AiChat/useAgentPageFields': { useAgentPageFields() {} },
       vue: { ...vue, useId: () => 'access-test' }, 'vue-i18n': { useI18n: () => ({ t }) },
       '@vueuse/core': { useElementSize: () => ({ width: vue.ref(1000) }) },
       '@jetlinks-web-core/components/Splitter/useResponsivePanel': { useResponsivePanel: () => ({ collapsed: vue.ref(false), setCollapsed() {} }) },

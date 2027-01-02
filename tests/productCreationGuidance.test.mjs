@@ -29,6 +29,8 @@ async function loadProvider(environment) {
     stdin: {
       contents: `
         export { deviceProductHomeAgentProvider as provider } from ${JSON.stringify(path.join(packageRoot, 'views/device/Product/homeAgentProvider.ts'))}
+        export { createDeviceGuidanceCapabilities } from ${JSON.stringify(path.join(packageRoot, 'agentCapabilities/deviceGuidance/homeAgentProvider.ts'))}
+        export { compactHomeAgentCapability } from '@jetlinks-web-core/layout/components/AiChat/homeAgentCatalog'
         export { setLocale } from 'product-creation-test-i18n'
         export { queries } from '../../../api/product'
       `,
@@ -286,6 +288,26 @@ test('first-device instructions follow the current authorized device-list identi
     assert.equal(guide.steps.length, 3)
     assert.ok(guide.notes.includes(messages.zh['Product.homeAgent.workflow.createPrivateProduct.noDeviceMenu']))
     assert.ok(privateRuntime.provider.getSystemPromptLines(context).includes(messages.zh['Product.homeAgent.workflow.createPrivateProduct.noDeviceMenu']))
+  }
+})
+
+test('only product details with a visible unified entry describe conditional product reuse, without linking a product ID', () => {
+  const { createDeviceGuidanceCapabilities, compactHomeAgentCapability } = privateRuntime
+  privateRuntime.setLocale('zh')
+  const context = createContext([productMenu, menu('iot-user-device-list')])
+  const entry = () => compactHomeAgentCapability(createDeviceGuidanceCapabilities(context).find(item => item.id === 'device-entry:onboarding'))
+  const regular = entry().description
+  for (const name of ['device/Product/Detail', 'iot-user/device/Product/Detail']) {
+    context.currentRoute = { name, path: '/resources/devices/products/detail/private-product' }
+    assert.match(entry().description, /复核.*自动沿用当前产品.*无需重选/)
+    assert.equal(entry().markdownLink, '[接入设备](#feature=device-entry%3Aonboarding)')
+    assert.doesNotMatch(JSON.stringify(entry()), /private-product/)
+  }
+  context.menus = [menu('iot-user-device-list')]
+  assert.equal(entry().description, regular)
+  for (const code of ['iot-user/device/list', 'device/Instance']) {
+    context.menus = [productMenu, menu(code)]
+    assert.equal(entry().description, regular)
   }
 })
 

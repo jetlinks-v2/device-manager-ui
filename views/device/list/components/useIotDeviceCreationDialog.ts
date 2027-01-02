@@ -86,6 +86,7 @@ export function useIotDeviceCreationDialog(props: Readonly<IotAddDeviceDrawerPro
     selectedTemplateKey,
     selectedSource,
     productMenuAvailable,
+    canUseInitialProduct,
     productMessage,
     productLoading,
     productFilterTerms,
@@ -233,6 +234,8 @@ export function useIotDeviceCreationDialog(props: Readonly<IotAddDeviceDrawerPro
     void loadConfigOptions()
   }
   function handleProductSelect(productId: string) {
+    pendingInitialGuideAdvance.value = false
+    guidedProductAdvanceVersion++
     selectProduct(productId, preserveFormOnSourceSelection.value)
     preserveFormOnSourceSelection.value = false
     creationExtension.value = undefined
@@ -259,11 +262,17 @@ export function useIotDeviceCreationDialog(props: Readonly<IotAddDeviceDrawerPro
       await new Promise<void>((resolve) => (guidedAdvanceTimer = setTimeout(resolve, 450)))
       if (
         advanceVersion !== guidedProductAdvanceVersion ||
-        !props.open ||
+        !props.open || creationSource.value !== 'product' ||
+        props.initialProductId !== product.id ||
         selectedProduct.value?.id !== product.id ||
         currentStep.value !== 0
       )
         return
+      if (!canUseInitialProduct(product.id)) {
+        // 仅撤销这次尚未完成的自动预选，手选和已开始编辑的草稿不受影响。
+        selectProduct('')
+        return
+      }
       enterConfigurationStep()
     }
   })

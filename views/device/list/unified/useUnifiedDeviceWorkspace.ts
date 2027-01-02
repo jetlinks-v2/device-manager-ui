@@ -5,7 +5,8 @@ import { useI18n } from 'vue-i18n'
 import { onlyMessage } from '@jetlinks-web/utils'
 import { ResponsiveSplitter } from '@jetlinks-web-core/components'
 import { useRoute } from 'vue-router'
-import { useAuthStore } from '@jetlinks-web-core/store'
+import { useAuthStore, useMenuStore, useOrganizationScopeStore, useUserStore } from '@jetlinks-web-core/store'
+import { useProductStore } from '../../../../store/product'
 import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
 import { useIotDeviceGroupManagement } from '../hooks/useIotDeviceGroupManagement'
 import { saveIotDeviceAreaGroupBindings } from '../hooks/iotDeviceAreaGroupBindings'
@@ -13,7 +14,7 @@ import { buildAreaTreeData } from '../hooks/iotAreaTreeOptions'
 import { buildDeviceGroupTreeData } from '../hooks/iotDeviceGroupTreeOptions'
 import type { IotAddDeviceCreatedPayload } from '../hooks/useIotAddDeviceDrawer'
 import type { DeviceScopeKind, UnifiedDeviceResultsModel } from './deviceListPresentation'
-import { getDeviceListRouteContext, getIotDeviceListMenuCode, resolveIotProjectId } from '../hooks/useIotDeviceRouting'
+import { getDeviceListRouteContext, getIotDeviceListMenuCode, resolveIotProjectId, resolveOnboardingProductId } from '../hooks/useIotDeviceRouting'
 import type { DeviceGroup } from '../../../../api/deviceGroup'
 import { useUnifiedDeviceList } from './useUnifiedDeviceList'
 import { useDeviceListChannelSupport } from './useDeviceListChannelSupport'
@@ -22,7 +23,7 @@ import { useUnifiedDeviceActions } from './useUnifiedDeviceActions'
 import { useUnifiedDeviceBatchNavigation } from './useUnifiedDeviceBatchNavigation'
 import { useHomeAgentFeatureEntry } from '@jetlinks-web-core/layout/components/AiChat/useHomeAgentFeatureEntry'
 import { DEVICE_ONBOARDING_CAPABILITY_ID } from '@device-manager-ui/agentCapabilities/deviceGuidance/homeAgentProvider'
-import type { DeviceListProvider, UnifiedDevice } from '../../../../deviceListProvider'
+import { getProductDeviceListMenuCode, type DeviceListProvider, type UnifiedDevice } from '../../../../deviceListProvider'
 import { IOT_UNBOUND_AREA_SCOPE_ID, IOT_UNASSIGNED_GROUP_SCOPE_ID, IOT_ALL_BOUND_AREAS_SCOPE_ID, IOT_ALL_ASSIGNED_GROUPS_SCOPE_ID } from '../hooks/iotDeviceScopeTerms'
 
 // Optional monitor payloads are owned by the registered monitor component.
@@ -163,7 +164,35 @@ function openCreateDrawer() {
   editOpen.value = true
   return true
 }
-if (!gateway && !video) useHomeAgentFeatureEntry(DEVICE_ONBOARDING_CAPABILITY_ID, openCreateDrawer)
+if (!gateway && !video) {
+  const menu = useMenuStore()
+  const products = useProductStore()
+  const user = useUserStore()
+  const organization = useOrganizationScopeStore()
+  useHomeAgentFeatureEntry(DEVICE_ONBOARDING_CAPABILITY_ID, from => {
+    const alreadyOpen = editOpen.value
+    if (!openCreateDrawer()) return false
+    // 已打开的草稿原样复用，不能因第二次进入而触发 initialProductId 监听重置表单。
+    if (alreadyOpen) return true
+    const id = resolveOnboardingProductId(from, projectId.value, products.current)
+    if (!id) return true
+    const owner = user.userInfo.id
+    const revision = organization.revision
+    const path = route.fullPath
+    const project = projectId.value
+    const canPreselectProduct = (candidate: string) => candidate === id && !!owner && user.userInfo.id === owner
+      && user.isCurrentSession() && organization.revision === revision && route.fullPath === path
+      && projectId.value === project && activeType.value === 'device'
+      && menu.hasMenu('device/Product') && authStore.hasPermission('device/Product:view')
+      && getProductDeviceListMenuCode(products.current.accessProvider) === 'iot-user-device-list'
+      && resolveOnboardingProductId(from, project, products.current) === id
+    if (canPreselectProduct(id)) {
+      createDrawerOptions.value = { canPreselectProduct }
+      initialProductId.value = id
+    }
+    return true
+  })
+}
 function confirmDeleteGroup(group: DeviceGroup) {
   if (!canDeleteGroup.value) return
   Modal.confirm({ title: t('IotDeviceList.scope.deleteGroup'), onOk: () => deleteGroup(group) })

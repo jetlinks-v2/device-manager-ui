@@ -1,4 +1,8 @@
 {
+  "IotDeviceList.add.existingProduct": "既有產品",
+  "DeviceFunctionGuidance.description.onboardingFromProduct": "從目前產品詳情進入接入設備，頁面會複核同專案的已啟用一般產品與新增權限。通過後自動沿用目前產品，直接填寫設備基本資訊，無須重選。僅當頁面未帶入產品時才手動選擇。產品設定不能證明特定型號受支援。",
+  "Product.homeAgent.prompt.privateDeviceEntry": "新增首台設備請使用目前帳號已授權的入口 {0}，連結只提供一次。若僅開啟設備清單，請使用頁面的接入設備或新增入口。保留已選產品，依頁面提示填寫設備資訊。設備數量為 0 不影響從此入口建立。",
+  "Product.homeAgent.workflow.createPrivateProduct.step.device.description": "透過{0}接入設備。若僅開啟設備清單，請使用其接入設備或新增入口。核對已帶入的產品，未帶入時才選擇所屬產品。依頁面提示填寫設備資訊並自行儲存。設備數量為 0 時也使用此入口，不透過設備數量跳轉。若頁面提示設定或啟用產品，請先處理該提示。",
   "DeviceFunctionGuidance.receipt.at": "查詢於 {0}",
   "DeviceFunctionGuidance.receipt.protocol": "協定已設定",
   "DeviceFunctionGuidance.receipt.protocolUnknown": "協定待核實",
@@ -11,6 +15,7 @@
   "DeviceFunctionGuidance.receipt.noProduct": "目前範圍內未找到相符產品，請核對型號或協定",
   "DeviceFunctionGuidance.receipt.checkProduct": "幫我看看現有產品裡，哪個適合接入這台設備？",
   "DeviceFunctionGuidance.receipt.checkDevice": "我已經設定好了，幫我查查設備有沒有連上、有沒有上報資料。",
+  "DeviceFunctionGuidance.prefillName": "確認後只在目前的新增表單填入設備名稱。請核對後自行儲存。",
   "DeviceFunctionGuidance.receipt.registered": "已查到一台登記設備，連線和上報需分別核實",
   "DeviceFunctionGuidance.receipt.stored": "平台紀錄為{0}，未主動探測",
   "DeviceFunctionGuidance.receipt.sessions": "查到 {0} 個連線工作階段，上報以屬性紀錄為準",

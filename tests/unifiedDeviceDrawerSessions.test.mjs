@@ -12,7 +12,7 @@ function mount(t, kind, api) {
   const events = []
   const deps = {
     vue, 'lodash-es': { cloneDeep }, 'vue-i18n': { useI18n: () => ({ t: (key, args) => [key, args?.deviceId].join(' ') }) },
-    '@jetlinks-web-core/store': { useMenuStore: () => ({ siderMenus: [] }) },
+    '@jetlinks-web-core/store': { useMenuStore: () => ({ siderMenus: api.menus ?? [] }) },
     '@jetlinks-web-core/utils': { onlyMessage: (message, type) => events.push([type, message]) },
     '@device-manager-ui/api/device': {
       queryDeviceProductCategoryTree_api: async () => ({ categories: [] }),
@@ -31,9 +31,23 @@ function mount(t, kind, api) {
   const name = 'useIot' + kind + 'DeviceDrawer'
   const source = readFileSync(new URL('../views/device/list/hooks/' + name + '.ts', import.meta.url), 'utf8')
   const module = { exports: {} }
-  new Function('module', 'require', transformSync(source, { loader: 'ts', format: 'cjs' }).code)(module, id => deps[id])
+  new Function('module', 'require', 'window', transformSync(source, { loader: 'ts', format: 'cjs' }).code)(
+    module, id => deps[id], { setTimeout: api.schedule ?? setImmediate },
+  )
   const scope = vue.effectScope()
   t.after(() => scope.stop())
+  if (api.dialog) {
+    const dialog = { exports: {} }
+    const file = new URL('../views/device/list/components/useIotDeviceCreationDialog.ts', import.meta.url)
+    deps['../hooks/useIotAddDeviceDrawer'] = module.exports
+    deps['../hooks/useIotEditDeviceDrawer'] = { useIotEditDeviceDrawer: () => ({}) }
+    deps['@jetlinks-web-core/utils/module-registry'] = { moduleRegistry: { getAllModuleIds: () => [] } }
+    new Function('module', 'require', 'setTimeout', transformSync(readFileSync(file, 'utf8'), { loader: 'ts', format: 'cjs' }).code)(
+      dialog, id => deps[id], api.schedule,
+    )
+    const state = scope.run(() => dialog.exports.useIotDeviceCreationDialog(props, (...args) => events.push(args)))
+    return { props, state, events }
+  }
   const state = scope.run(() => module.exports[name](props, {
     updateOpen: open => events.push(['open', open]),
     saved: id => events.push(['saved', id]), created: payload => events.push(['created', payload.deviceId]),
@@ -134,3 +148,73 @@ for (const kind of ['Add', 'Edit']) {
     assert.equal(state.busy.value, false)
   })
 }
+
+test('跨页引导仅从可选产品查询预选，保留默认名称，延迟返回不覆盖手选或撤权', async t => {
+  for (const mode of ['select', 'manual', 'revoked', 'unavailable']) {
+    const requests = [], timers = []
+    const { props, state, events } = mount(t, 'Add', {
+      schedule: done => timers.push(done),
+      queryDeviceProductPage_api: async query => {
+        const byId = query.terms.find(term => term.column === 'id')
+        if (byId) requests.push({ byId, providers: query.accessProviders })
+        return {
+          data: !byId ? [{ id: 'first', name: 'First' }] : mode === 'unavailable' ? [] : [{ id: 'wanted', name: 'Pump' }],
+          pageIndex: 0, pageSize: 4, total: 1,
+        }
+      },
+    })
+    await settle()
+    props.productFilter.accessProviders = ['gateway']
+    props.initialProductId = 'wanted'
+    await settle()
+    assert.deepEqual(requests, [{ byId: { column: 'id', termType: 'eq', value: 'wanted' }, providers: ['gateway'] }])
+    if (mode === 'revoked') props.allowed = false
+    if (mode === 'manual') {
+      state.selectProduct('first')
+      state.form.name = 'user input'
+    }
+    for (const done of timers) done()
+    await settle()
+    assert.equal(state.selectedProduct.value?.id, mode === 'select' ? 'wanted' : mode === 'manual' ? 'first' : undefined)
+    assert.equal(state.form.name, mode === 'select' ? 'Pump' : mode === 'manual' ? 'user input' : '')
+    assert.deepEqual(events, [])
+  }
+})
+
+test('助手预选在候选返回、选中与进入基本信息前均复核产品菜单和原范围', async t => {
+  for (const mode of ['hidden', 'query', 'select', 'advance', 'changedScope', 'allowed']) {
+    const timers = []
+    let permitted = true
+    const menus = vue.reactive([{ name: 'device/Product' }])
+    const { props, state, events } = mount(t, 'Add', {
+      dialog: true, menus, schedule: (done, ms) => { timers.push({ done, ms }) },
+    })
+    await settle()
+    props.productFilter.canPreselectProduct = id => permitted && id === 'meter'
+    props.initialProductId = 'meter'
+    if (mode === 'hidden') menus.pop()
+    if (mode === 'query') permitted = false
+    await settle()
+    if (mode !== 'hidden' && mode !== 'query') {
+      assert.equal(timers[0].ms, 250)
+      if (mode === 'select') permitted = false
+      timers[0].done()
+      await settle()
+      if (mode !== 'select') {
+        assert.equal(state.selectedProduct.value?.id, 'meter')
+        assert.equal(timers[1].ms, 450)
+        if (mode === 'advance') menus.pop()
+        if (mode === 'changedScope') permitted = false
+        timers[1].done()
+        await settle()
+      }
+    } else {
+      assert.deepEqual(state.productCandidates.value, [])
+      assert.equal(timers.length, 0)
+    }
+    assert.equal(state.currentStep.value, mode === 'allowed' ? 1 : 0)
+    assert.equal(state.selectedProduct.value?.id, mode === 'allowed' ? 'meter' : undefined)
+    assert.equal(state.form.name, mode === 'allowed' ? 'Meter' : '')
+    assert.deepEqual(events, [])
+  }
+})

@@ -22,8 +22,9 @@ function fields(t, properties, values) {
 }
 const property = (key, kind = 'string', expands = {}) => ({ property: key, name: key, type: { type: kind, expands } })
 
-test('connection information distinguishes a missing network from an empty address', () => {
+function accessOverview(state, useAgentPageFields = () => {}) {
   const { useProductAccessOverview } = load('../views/device/Product/Detail/DeviceAccess/hooks/useProductAccessOverview.ts', {
+    '@jetlinks-web-core/layout/components/AiChat/useAgentPageFields': { useAgentPageFields },
     vue: { ...vue, useId: () => 'test' },
     '@vueuse/core': { useElementSize: () => ({ width: vue.ref(1000) }) },
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
@@ -34,7 +35,49 @@ test('connection information distinguishes a missing network from an empty addre
     '../../../../../../deviceListProvider': { getProductDeviceListMenuCode: () => 'iot-user-device-list' },
     '../../../../../../utils/i18n': { getI18nText: (item, key) => item?.[key] },
   })
-  const overview = useProductAccessOverview({ access: vue.ref({}) })
+  return useProductAccessOverview(state)
+}
+
+test('page help follows visible protocol fields without exposing values or carrying them across products', () => {
+  const current = { id: 'p1' }
+  const access = vue.ref({ id: 'gw' })
+  const activeKey = vue.ref([])
+  const accessLoading = vue.ref(false), accessError = vue.ref(false)
+  let fields
+  accessOverview({ productStore: { current }, access, activeKey, accessLoading, accessError }, (page, read) => {
+    assert.equal(page, 'device/Product')
+    fields = read
+  })
+  const expected = [{
+    section: 'Product.access.connection', name: 'DeviceAccess.index.594346-6',
+    description: 'Product.access.help.connection.text Product.access.help.protocol.text',
+  }]
+  assert.deepEqual(fields(), [])
+  access.value = {
+    id: 'gw', protocolDetail: { name: 'current protocol' },
+    get configuration() { assert.fail('must not read connection parameters') },
+    get channelInfo() { assert.fail('must not read addresses') },
+  }
+  assert.deepEqual(fields(), expected)
+  for (const hidden of [accessLoading, accessError]) {
+    hidden.value = true
+    assert.deepEqual(fields(), [])
+    hidden.value = false
+  }
+  access.value = {
+    id: 'composite', provider: 'composite-device-gateway',
+    configuration: { gateways: [{ id: 'a' }, { id: 'b', protocolDetail: { name: 'private' } }], token: 'secret' },
+  }
+  activeKey.value = ['a']
+  assert.deepEqual(fields(), [])
+  activeKey.value = ['b']
+  assert.deepEqual(fields(), expected)
+  current.id = 'p2'
+  assert.deepEqual(fields(), [])
+})
+
+test('connection information distinguishes a missing network from an empty address', () => {
+  const overview = accessOverview({ access: vue.ref({}), productStore: { current: {} } })
   assert.deepEqual(overview.connection({ channel: 'network', channelId: 'deleted' }), {
     addresses: [], protocol: '', emptyText: 'Product.access.networkMissing',
   })

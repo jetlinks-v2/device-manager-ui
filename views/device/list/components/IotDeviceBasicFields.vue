@@ -18,6 +18,7 @@
         >
           <I18nTextField v-model:value="props.form.name" v-model:i18nMessages="props.form.i18nMessages" field="name" :label="$t('IotDeviceList.basicFields.label.name')" :i18n-max-length="64" :placeholder="$t('IotDeviceList.basicFields.placeholder.name')" />
         </a-form-item>
+        <slot v-if="props.showName !== false" name="after-name" />
       </div>
     </section>
 
